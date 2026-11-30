@@ -6,6 +6,9 @@
   .mv .wrap{padding:16px 32px 64px}
   /* The planner's header used to sit above this column; without it, 96px pushed the column below the list. */
   .mv .cols.tx>div:first-child{top:16px}
+  /* The filters column stays in place while the list scrolls; when it is taller than the window (the spending card
+     opened), it scrolls on its own instead of being cut off (30 Nov 2026). */
+  .mv .cols.tx>div:first-child{max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 4px 16px;margin:0 -4px}
 }
 /* The bar for selected rows sits above the app's tabs (phone) and in the money area (laptop). */
 .mv .bulkbar{bottom:calc(146px + env(safe-area-inset-bottom))}

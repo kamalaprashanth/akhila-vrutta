@@ -77,6 +77,11 @@ await p.dispatchEvent(`${V} #catCard [data-ccm="${bars[0]}"]`, "click"); await s
 ok(new RegExp(["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+bars[0].slice(5) - 1]).test(await p.innerText(`${V} .monthbar`)), "tapping a bar opens that month's transactions");
 await p.click(`${V} #catCard [data-ccv="list"]`); await settle();
 ok(!(await p.$(`${V} #catCard svg[data-ch]`)) && /Electricity/.test(await card()), "List goes back to the list");
+console.log("Laptop: the filters column scrolls on its own");
+await p.setViewportSize({ width: 1300, height: 560 }); await settle();
+await p.click(`${V} #catCard [data-fcat="cU"]`).catch(() => {}); await settle();
+const side = await p.$eval(`${V} .cols.tx>div:first-child`, (e) => { const h = [e.scrollHeight, e.clientHeight]; e.scrollTop = 9999; return [...h, e.scrollTop]; });
+ok(side[0] > side[1] && side[2] > 0, `when it is taller than the window, the filters column scrolls (${side.join(" / ")})`);
 ok(!errors.length, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
 await p.screenshot({ path: "test-results/catflow.png", fullPage: false });
 
