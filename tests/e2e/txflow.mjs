@@ -39,7 +39,8 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await f.waitForFunction(() => typeof S === "object" && !!S.data);
   await f.evaluate(() => { S.month = "2026-11"; go("activity"); });
   await p.waitForSelector(`${V} .dayhd`, { timeout: 15000 });
-  const rows = () => p.$$eval(`${V} .row[data-tx] .t`, (es) => es.map((e) => e.textContent));
+  // (from 1 Dec the month just ended also has its carried balance: not one of the sample's entries)
+  const rows = () => p.$$eval(`${V} .row[data-tx] .t`, (es) => es.map((e) => e.textContent).filter((t) => !/money in − out this month|Last month balance|Carried to next month/.test(t ?? "")));
   const frameShown = async () => !!(await p.$("#moneyFrame"));   // never: the planner frame is gone
   const settle = () => p.waitForTimeout(450);
 
@@ -103,6 +104,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.fill(`${L} #f_note`, "veg market");
   await p.fill(`${L} #tagNew`, "Weekly"); await p.click(`${L} #tagAdd`);
   await p.click(`${L} #sv`); await p.waitForTimeout(900);
+  await f.evaluate(() => { S.month = ymOf(today()); go("activity"); }); await settle();   // it's dated today
   ok(await p.$eval(V, (e) => e.textContent.includes("veg market") && e.textContent.includes("Weekly")), "the new expense is listed with its tag");
   const added = await p.evaluate(() => window.FAKE.writes.filter((x) => x.c === "txns" && x.r.note === "veg market").map((x) => x.r));
   ok(added.length === 1 && added[0].amount === 25000 && added[0].tags?.[0] === "Weekly" && !!added[0].categoryId, "saved once: ₹250 as 25000 paise, with category and tag");

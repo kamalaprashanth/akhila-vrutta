@@ -177,6 +177,9 @@ function testHooks(): void {
   /** A record in the planner's rupees, saved as the app saves it. */
   w.upsert = (c: string, r: Rec) => writeMoney([{ c, r: toStored(c, { ...r, updatedAt: Date.now() }) }]);
   w.fromStored = fromStored;
+  /** Saved straight to the store (through the family space's routing), without the automatic entries that follow. */
+  w.rawPut = (c: string, r: Rec) => ctx.store!.writeMany([{ c, id: r.id, r: toStored(c, { ...r, updatedAt: Date.now() }) }]);
+  w.mainId = () => mainAcc(currentData())?.id ?? "";
   const pd = (): Record<string, Rec[]> => plannerData(currentData()) as Record<string, Rec[]>;
   w.live = (c: string) => (pd()[c] || []).filter((x) => !x.deleted);
   w.byId = (c: string, id: string) => (pd()[c] || []).find((x) => x.id === id);
