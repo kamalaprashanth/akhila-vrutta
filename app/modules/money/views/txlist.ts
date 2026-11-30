@@ -11,6 +11,7 @@ import { mainAcc } from "../calc/forecast.ts";
 import { invChg, invNet, offBook } from "../calc/insights.ts";
 import { epfCalc, fyOf, ppfCalc, type Holding } from "../calc/invest.ts";
 import { esc } from "../../../core/dom.ts";
+import { catCard, type CatView } from "./catchart.ts";
 
 /** The planner's filter (amounts typed in rupees, as text). */
 export interface TxFilter {
@@ -18,7 +19,7 @@ export interface TxFilter {
   min?: string; max?: string; hist?: string; uncat?: boolean;
 }
 /** What the page shows: the filter, the month, how many rows, and selection mode. */
-export interface TxState { f: TxFilter; month: YM; txLimit?: number; selOn?: boolean; sel?: Set<string> }
+export interface TxState { f: TxFilter; month: YM; txLimit?: number; selOn?: boolean; sel?: Set<string>; cv?: CatView }
 
 export const TX_TYPES: [string, string][] = [["all", "All"], ["expense", "Expense"], ["income", "Income"], ["transfer", "Transfer"], ["investment", "Investment"], ["loan", "Loan"], ["epf", "EPF & PPF"], ["trade", "Trades"]];
 export const PERIODS: [string, string][] = [["month", "Month"], ["3m", "Last 3 months"], ["year", "This year"], ["all", "All time"], ["custom", "Custom range"]];
@@ -302,9 +303,6 @@ export function activityHtml(d: MoneyData, st: TxState): string {
   const acc = f.acc ? d.byId<Account>("accounts", f.acc) : undefined;
   let ain = 0, aout = 0;
   if (acc) for (const t of tx) { const e = accEff(acc.id, t); if (e > 0) ain += e; else aout -= e; }
-  const byCat = new Map<string, number>();
-  for (const t of tx) if (t.type === "expense" && (homeF || !offBook(t))) { const k = f.cat ? String(t.categoryId) : catTop(d, t.categoryId ?? ""); byCat.set(k, (byCat.get(k) ?? 0) + num(t.amount)); }
-  const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1]), max = cats[0]?.[1] || 1;
   const shown = all.slice(0, st.txLimit || 300), more = all.length - shown.length;
   const g2 = new Map<string, Item[]>();
   for (const t of shown) { const k = t.date ?? ""; if (!g2.has(k)) g2.set(k, []); g2.get(k)!.push(t); }
@@ -357,7 +355,7 @@ export function activityHtml(d: MoneyData, st: TxState): string {
   ${f.period === "month" ? `<div class="monthbar"><button class="btn sm" type="button" data-m="-1" aria-label="Previous month">‹</button><div class="m"><label class="pick">${mLabel(st.month)}<input type="month" id="mpick" value="${st.month}" aria-label="Pick a month"></label></div><button class="btn sm" type="button" data-m="1" aria-label="Next month">›</button></div>` : ""}
   <div class="sumcard">${tiles}<div class="sr cnt"><span>${tx.length} transaction${tx.length === 1 ? "" : "s"}${acc ? ` touching ${esc(acc.name)}` : ""}${etx.length ? ` + ${etx.length} EPF / trade entr${etx.length === 1 ? "y" : "ies"} (not counted)` : ""}</span></div></div>
   ${carryRow}
-  ${cats.length > 1 && (f.type === "all" || f.type === "expense") ? `<details class="fm"><summary><span class="mn">Spending by ${f.cat ? "subcategory" : "category"}</span><span class="sub" style="text-align:right">${cats.length}</span></summary><div class="list" style="border:0;border-top:1px solid var(--line);border-radius:0">${cats.map(([c, v]) => `<div class="row tap" data-fcat="${esc(c)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(catName(d, c))}</div><div class="bar"><i style="width:${(v / max * 100).toFixed(1)}%"></i></div></div><div class="amt">${money(v)}</div></div>`).join("")}</div></details>` : ""}
+  ${catCard(d, f, st.month, st.cv ?? {}, (t) => homeF || !offBook(t), (t) => othersPaid(d, t), othersName(d))}
   </div><div>
   ${days}
   ${more > 0 ? `<div class="btns" style="margin-top:12px;justify-content:center"><button class="btn" type="button" id="txMore">Show ${Math.min(more, 300)} more</button></div>` : ""}
