@@ -38,7 +38,7 @@ import { scheduleReminders, setReminderSource } from "../../core/reminders.ts";
 import { notePage, onBackClose } from "../../core/native.ts";
 import { prefGet, prefSet, setEnv, uid, type WriteOp as MoneyWrite } from "./ui/env.ts";
 import { txnForm } from "./ui/txform.ts";
-import { mainAcc } from "./calc/forecast.ts";
+import { mainAcc, monthEndBalance } from "./calc/forecast.ts";
 import { freshPage } from "./fresh.ts";
 import { addTip, hideStart, markSeen, setHelpGo } from "../../core/helptips.ts";
 import { recForm } from "./ui/planforms.ts";
@@ -180,6 +180,8 @@ function testHooks(): void {
   /** Saved straight to the store (through the family space's routing), without the automatic entries that follow. */
   w.rawPut = (c: string, r: Rec) => ctx.store!.writeMany([{ c, id: r.id, r: toStored(c, { ...r, updatedAt: Date.now() }) }]);
   w.mainId = () => mainAcc(currentData())?.id ?? "";
+  /** The main account's actual balance at the end of a month, in rupees (what its carry-over should be). */
+  w.monthEnd = (ym: string) => { const m = mainAcc(currentData()); return m ? monthEndBalance(currentData(), m.id, ym as never) / 100 : 0; };
   const pd = (): Record<string, Rec[]> => plannerData(currentData()) as Record<string, Rec[]>;
   w.live = (c: string) => (pd()[c] || []).filter((x) => !x.deleted);
   w.byId = (c: string, id: string) => (pd()[c] || []).find((x) => x.id === id);

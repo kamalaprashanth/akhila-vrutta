@@ -13,7 +13,7 @@ export function mainAcc(d: MoneyData): Account | null {
 }
 
 /**
- * Carry-over pairs still to be made: on the 1st, the main account's net for the month just ended is carried as
+ * Carry-over pairs still to be made: on the 1st, the main account's actual balance at the end of the month just ended is carried as
  * "Carried to next month" (last day) and "Last month balance" (the 1st). The pair nets to zero on the balance.
  * Ids are fixed per account and month, and a pair that was ever made (even deleted) is never made again.
  * Covers at most the last 12 months.
@@ -27,21 +27,30 @@ export function carriesToMake(d: MoneyData, allTxnIds: Set<string>): BalTxn[] {
     .map((t) => ymOf(t.date ?? "")).sort();
   if (!touched.length) return [];
   const out: BalTxn[] = [];
-  // Each new pair's "Last month balance" lands on the 1st of the next month and counts in that month's net,
-  // so carries roll forward month by month, exactly as when the planner made them one at a time.
-  const carriedIn = new Map<YM, Paise>();
+  // What's carried is the account's actual balance on the month's last day (owner's decision, 1 Dec 2026): so a
+  // carry typed in by hand, or made before every entry was in, never puts it out of step with the real balance.
   let ym = touched[0]! < addM(now, -12) ? addM(now, -12) : touched[0]!;
   for (; ym < now; ym = addM(ym, 1)) {
     const oid = `carry-out-${m.id}-${ym}`;
     if (allTxnIds.has(oid)) continue;
-    const net = Math.round(monthNet(d, m.id, ym, true) + (carriedIn.get(ym) ?? 0));
+    const net = monthEndBalance(d, m.id, ym);
     if (Math.abs(net) < 0.5) continue;
     const nx = addM(ym, 1);
-    carriedIn.set(nx, (carriedIn.get(nx) ?? 0) + net);
     out.push({ id: oid, type: "carry", dir: "out", accountId: m.id, ym, carry: net, amount: Math.abs(net), date: lastDay(ym), note: "" } as BalTxn);
     out.push({ id: `carry-in-${m.id}-${ym}`, type: "carry", dir: "in", accountId: m.id, ym, carry: net, amount: Math.abs(net), date: `${nx}-01`, note: "" } as BalTxn);
   }
   return out;
+}
+
+/** An account's actual balance at the end of a month: everything up to its last day, the carry-overs left out. */
+export function monthEndBalance(d: MoneyData, accId: string, ym: YM): Paise {
+  const end = lastDay(ym);
+  let b = balances(d, end).get(accId) ?? 0;
+  for (const t of d.live<BalTxn>("txns")) {
+    if (t.type !== "carry" || t.accountId !== accId || (t.date ?? "") > end || t.paidBy || t.hist) continue;
+    b -= t.dir === "in" ? Number(t.carry) || 0 : -(Number(t.carry) || 0);
+  }
+  return Math.round(b);
 }
 
 export interface ForecastRow extends PlanItem { paid: boolean; missed: boolean }

@@ -128,7 +128,8 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok((await p.$$eval(`${V} .row[data-tx] .t`, (es) => es.filter((e) => e.textContent === "veg market").length)) === 1, "one part is deleted");
   ok(await p.evaluate(() => window.FAKE.writes.some((x) => x.c === "txns" && x.r.deleted === true)), "…kept as deleted so other devices learn of it");
 
-  // Select two and tag them.
+  // Select two and tag them (back in the sample's month).
+  await f.evaluate(() => { S.month = "2026-11"; go("activity"); }); await settle();
   await p.click(`${V} #txSel`); await settle();
   await p.click(`${V} .row[data-tx]:has-text("sample expense 499")`);
   await p.click(`${V} .row[data-tx]:has-text("sample income 85000")`); await settle();
@@ -178,7 +179,8 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(!(await frameShown()) && (await rows()).length === 2, "a link from another page opens Transactions with its filter");
   await f.evaluate(() => { S.f = null; }); await p.evaluate(() => { location.hash = "#/money/home"; }); await p.waitForTimeout(500);
   await p.evaluate(() => { location.hash = "#/money/activity"; }); await p.waitForTimeout(700);
-  ok((await rows()).length === 6, "back to the default view (the 5 entries and the one added above)");
+  const nowIsNov = await f.evaluate(() => ymOf(today()) === "2026-11");   // the one added is dated today
+  ok((await rows()).length === (nowIsNov ? 6 : 5), "back to the default view (November: the sample's 5, and the one added above when it is November)");
 
   // Keyboard: Enter on a row opens it.
   await p.focus(`${V} .row[data-tx]`); await p.keyboard.press("Enter"); await settle();
