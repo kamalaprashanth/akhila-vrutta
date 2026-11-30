@@ -4,11 +4,11 @@
  * the stored records in paise.
  */
 import { esc } from "../../../core/dom.ts";
-import { addM, mLabel, todayOf, ymOf } from "../calc/dates.ts";
+import { addM, dLabel, lastDay, mLabel, todayOf, ymOf } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { monthNet } from "../calc/accounts.ts";
 import { activeBudgets, budgetSpent, stampDuty, accName, catName, fmtD, type Recurring } from "../calc/plan.ts";
-import { mainAcc } from "../calc/forecast.ts";
+import { mainAcc, monthEndBalance } from "../calc/forecast.ts";
 import { reserveAcc } from "../calc/properties.ts";
 import { holdingFor, UNIT_TYPES as _U } from "../calc/invest.ts";
 import { bankOf, kindOf } from "../calc/loans.ts";
@@ -377,10 +377,10 @@ export function splitSheet(base: TxIn): void {
 export function carrySheet(t: Tx): void {
   const d = E().data();
   const pair = [`carry-out-${t.accountId}-${t.ym}`, `carry-in-${t.accountId}-${t.ym}`].map((id) => d.byId<Tx>("txns", id)).filter((x): x is Tx => !!x && !x.deleted);
-  const calc = monthNet(d, t.accountId!, t.ym!, true);
+  const calc = monthEndBalance(d, t.accountId!, t.ym!);
   openSheet(`${mLabel(t.ym!)} balance carried`, `
     <p class="note">${esc(accName(d, t.accountId))}'s balance for ${mLabel(t.ym!)} is carried to ${mLabel(addM(t.ym!, 1))} as "Last month balance" income, and ${mLabel(t.ym!)} closes at ₹0.00. Your bank balance isn't changed by this.</p>
-    ${field(["carry", "Amount carried (₹)", "number", { value: rs(t.carry), step: "0.01", neg: 1, hint: `Calculated from your entries: ${money(calc)}. A negative amount carries a shortfall: type the amount, then tap − / +.` }])}
+    ${field(["carry", "Amount carried (₹)", "number", { value: rs(t.carry), step: "0.01", neg: 1, hint: `${accName(d, t.accountId)}'s balance on ${dLabel(lastDay(t.ym!))}: ${money(calc)}. A negative amount carries a shortfall: type the amount, then tap − / +.` }])}
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="rc" type="button">Use calculated</button><button class="btn danger" id="dl" type="button">Remove</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
     s.querySelector<HTMLElement>("#cx")!.onclick = closeModal;
     s.querySelector<HTMLElement>("#rc")!.onclick = () => { $<HTMLInputElement>("#mvLayer #f_carry")!.value = inrFmt(calc / 100); };

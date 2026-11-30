@@ -17,3 +17,12 @@ test("with the shared items in, the carry is the whole month's net", () => {
 test("while the family space isn't shown yet, no carry is made (rather than a wrong one)", () => {
   assert.equal(carry(autoEntries(D(own), 0, false)), undefined);
 });
+test("the carry is the actual month-end balance, whatever an earlier carry said (owner's decision, 1 Dec 2026)", () => {
+  const typed = [  // October's carry typed in by hand, ₹4,163.35 more than the balance
+    { id: "carry-out-hdfc-2026-10", type: "carry", dir: "out", accountId: "hdfc", ym: "2026-10", carry: 1293957, amount: 1293957, date: "2026-10-31" },
+    { id: "carry-in-hdfc-2026-10", type: "carry", dir: "in", accountId: "hdfc", ym: "2026-10", carry: 1293957, amount: 1293957, date: "2026-11-01" },
+    { id: "oct", type: "income", accountId: "hdfc", date: "2026-10-05", amount: 877622 },
+  ];
+  const d = new MoneyData({ accounts, txns: [...typed, { id: "nov", type: "income", accountId: "hdfc", date: "2026-11-05", amount: 1195362 }], payers: [], categories: [] } as never, "2026-12-01");
+  assert.equal(carry(autoEntries(d, 0, true)), 877622 + 1195362);   // ₹20,729.84, not ₹24,893.19
+});

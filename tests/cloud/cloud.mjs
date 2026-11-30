@@ -552,7 +552,8 @@ try {
   for (let i = 0; i < 30 && !/₹99/.test(shared); i++) { await X.page.goto(`${BASE}/#/family`); await X.page.waitForTimeout(1000); shared = await X.page.innerText("main").catch(() => ""); }
   check(/₹99/.test(shared), "…and the member sees it (₹99 shared spending this month)");
   // the carried balance waits for the family space (1 Dec 2026): a month with a shared expense and one of your own,
-  // its carry-over made on a fresh open must count both (made before the family space opened, it counted only yours)
+  // its carry-over (the month-end balance) made on a fresh open must count both (made before the family space opened,
+  // it counted only yours)
   const cym = await A.page.evaluate(() => { const now = ymOf(today()); for (let k = 10; k > 2; k--) { const y = addM(now, -k); if (!live("txns").some((t) => t.ym === y)) return y; } return ""; });
   await A.page.evaluate((ym) => { const acc = mainId(); rawPut("txns", { id: "famcarry1", type: "expense", amount: 99, date: `${ym}-10`, accountId: acc, note: "shared, long ago", tags: ["Home"] }); rawPut("txns", { id: "owncarry1", type: "expense", amount: 10, date: `${ym}-11`, accountId: acc, note: "mine, long ago" }); }, cym);
   for (let i = 0; i < 30; i++) { await A.page.waitForTimeout(500); if (((await api(`${FS}/homes/${famHome}/txns?pageSize=50`)).body.documents ?? []).length >= 2) break; }
@@ -562,7 +563,8 @@ try {
   await A.page.waitForFunction(() => typeof S === "object" && !!S.data, null, { timeout: 30000 });
   let carried = null;
   for (let i = 0; i < 40 && carried === null; i++) { await A.page.waitForTimeout(500); carried = await A.page.evaluate((ym) => { const t = byId("txns", `carry-out-${mainId()}-${ym}`); return t ? t.carry : null; }, cym); }
-  check(carried === -109, `the carry-over for ${cym}, made on a fresh open, counts the shared expense too (${carried}, expected -109)`);
+  const want = await A.page.evaluate((ym) => monthEnd(ym), cym);
+  check(carried !== null && Math.abs(carried - want) < 0.01, `the carry-over for ${cym}, made on a fresh open, is the balance with the shared expense in (${carried}, expected ${want})`);
   // family days shared by the switch: the owner's family day moves to the family space and the member sees it
   await A.page.goto(`${BASE}/#/family`);
   await A.page.waitForSelector("#fmDays", { timeout: 20000 });
