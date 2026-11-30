@@ -51,3 +51,13 @@ test("more coming back than the share: nothing for the reserve, the rest on Tues
   const tue = reserveBack(d, "2026-12-14", m.netted);
   assert.equal(tue[0]!.amt, 245000);
 });
+test("the main account can't spare it: the full share is still asked, with how short it is (1 Dec 2026)", () => {
+  // ₹5,10,000 out of HDFC on 28 Dec (it holds ₹5,00,000 and the card bills): already short before the set-aside
+  const loan = { id: "lr", name: "Loan Repayment", type: "expense", amount: 51000000, freq: "once", start: "2026-12", day: 28, accountId: "hdfc" };
+  const d = D([car, fees, loan]), m = monthSetAside(d)!;
+  assert.ok(m, "the card is shown");
+  assert.equal(m.share, 1100000);   // the full share, not what HDFC can spare
+  assert.equal(m.spare, 0);
+  assert.equal(m.short?.date, "2026-12-28");
+  assert.equal(m.short?.big.name, "Loan Repayment");
+});

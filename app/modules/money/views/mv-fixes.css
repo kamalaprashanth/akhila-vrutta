@@ -354,3 +354,5 @@
 .mv .dleg>i{width:12px;height:12px;border-radius:4px;flex:none}
 @container mv (min-width:900px){ .mv .catrange .seg button{padding-left:8px;padding-right:8px} }
 .mv .catrange .seg button{white-space:nowrap;padding-left:12px;padding-right:12px}
+/* the set-aside when the main account can't spare it all (1 Dec 2026) */
+.mv .sawarn{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--bad-soft,var(--sunk));color:var(--bad);font-size:13px;line-height:1.4}
