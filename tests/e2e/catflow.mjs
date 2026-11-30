@@ -46,11 +46,16 @@ await p.evaluate(() => {
     W.push({ c: "txns", id: `e${k}`, r: { id: `e${k}`, type: "expense", amount: 200000 + k * 10000, date: `${ym(k)}-05`, accountId: acc, categoryId: "cE", tags: ["Home"] } });
     W.push({ c: "txns", id: `w${k}`, r: { id: `w${k}`, type: "expense", amount: 70000, date: `${ym(k)}-06`, accountId: acc, categoryId: "cW", tags: ["Home"] } });
   }
+  ["Fuel", "Doctor", "Books", "Gifts", "Pets", "Repairs"].forEach((n, i) => {
+    W.push({ c: "categories", id: `cx${i}`, r: { id: `cx${i}`, name: n, kind: "expense" } });
+    W.push({ c: "txns", id: `x${i}`, r: { id: `x${i}`, type: "expense", amount: 10000 * (6 - i), date: `${ym(0)}-08`, accountId: acc, categoryId: `cx${i}`, tags: ["Home"] } });
+  });
   W.push({ c: "txns", id: "g0", r: { id: "g0", type: "expense", amount: 150000, date: `${ym(0)}-07`, accountId: acc, categoryId: "cG", tags: ["Home"] } });
   FAKE.writeMany(W);
 });
 await p.goto(`${base}/shell.html#/money/activity`); await settle();
 const card = () => p.innerText(`${V} #catCard`).catch(() => "");
+let c = "";
 
 console.log("Spending by category");
 await p.click(`${V} [data-ftag="Home"]`); await settle();
@@ -59,14 +64,39 @@ ok(/Utilities/.test(await card()) && /Garden/.test(await card()), "under the Hom
 await p.click(`${V} #catCard [data-fcat="cU"]`); await settle();
 ok(/All\s*›\s*Utilities/.test(await card()) && /Electricity/.test(await card()) && /Water/.test(await card()), "a main category opens its subcategories, with a trail back (All › Utilities)");
 await p.click(`${V} #catCard [data-fcat="cE"]`); await settle();
-let c = await card();
+c = await card();
 ok(/All\s*›\s*Utilities\s*›\s*Electricity/.test(c) && /Water/.test(c) && !!(await p.$(`${V} #catCard .row.on`)), "picking a subcategory keeps the card, the main category and the other subcategories (Electricity ticked)");
 ok(/Utilities › Electricity/.test(await p.innerText(V)), "the filter chip names the main category too");
 await p.click(`${V} #catCard .cattrail [data-fcat="cU"]`); await settle();
 ok(!(await p.$(`${V} #catCard .row.on`)) && /Utilities by subcategory/.test(await card()), "the trail goes back up to all of Utilities");
 
-console.log("Chart");
-await p.click(`${V} #catCard [data-ccv="chart"]`); await settle();
+console.log("Share");
+await p.click(`${V} .cattrail [data-fcat=""]`); await settle();
+await p.click(`${V} #catCard [data-ccv="share"]`); await settle();
+c = await card();
+ok(!!(await p.$(`${V} #catCard svg.donut`)) && /Month/.test(c) && /Other \(2\)/.test(c), "Share: a donut of this month's categories, six slices and Other (2)");
+ok((await p.$$(`${V} #catCard svg.donut path`)).length === 7 && /%/.test(c), "a slice for each, with amounts and %");
+await p.dispatchEvent(`${V} #catCard svg.donut path[data-fcat="cU"]`, "click"); await settle();
+c = await card();
+ok(/All\s*›\s*Utilities/.test(c) && /Electricity/.test(c) && /Water/.test(c) && !!(await p.$(`${V} #catCard svg.donut`)), "tapping a slice shows its subcategories as a donut, same month");
+await p.click(`${V} #catCard [data-ccp="12"]`); await settle();
+ok(/last 12 months/i.test(await card()) && /₹11,400/.test(await card()), "12 months: the subcategories over the last 12 months");
+await p.click(`${V} #catCard [data-ccp="yr"]`); await settle();
+ok(!!(await p.$(`${V} #catCard [data-ccsy]`)), "Year has ‹ › for the year");
+await p.click(`${V} #catCard [data-ccp="month"]`); await settle();
+await p.click(`${V} .cattrail [data-fcat=""]`); await settle();
+await p.click(`${V} #catCard .dleg[data-ccother]`); await settle();
+c = await card();
+ok(/All\s*›\s*Other/.test(c) && /Pets/.test(c) && /Repairs/.test(c) && !/Utilities/.test(c), "Other opens the categories it holds");
+await p.click(`${V} .cattrail [data-fcat=""]`); await settle();
+await p.click(`${V} #catCard [data-ccsm="-1"]`); await settle();
+ok(/Electricity|Utilities/.test(await card()) && !/Garden/.test(await card()), "‹ goes to last month (the page follows)");
+await p.click(`${V} #catCard [data-ccsm="1"]`); await settle();
+await p.click(`${V} #catCard .dleg[data-fcat="cU"]`); await settle();
+ok(/All\s*›\s*Utilities/.test(await card()), "a line in the legend opens the category too");
+
+console.log("Trend");
+await p.click(`${V} #catCard [data-ccv="trend"]`); await settle();
 ok(!!(await p.$(`${V} #catCard svg[data-ch]`)) && /12 months/.test(await card()) && /avg/.test(await card()), "Chart shows the last 12 months with the average");
 ok((await p.$$(`${V} #catCard [data-ccm]`)).length === 4, "one tappable bar for each month with spending");
 await p.click(`${V} #catCard [data-ccr="yr"]`); await settle();
