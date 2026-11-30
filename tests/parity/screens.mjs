@@ -174,8 +174,10 @@ const report = await f.evaluate(() => {
   const cmpSheet = (label, openOld, openNew) => {
     n++;
     const kid = (h) => h.replace(/data-kidid="([^"]+)"/g, (m, v) => (knownIds.has(v) ? m : 'data-kidid="NEW"'));
-    openOld(); const a = txnorm(moved(kid(sheetHtml("#modal")))); closeModal();
-    openNew(); const b = txnorm(kid(sheetHtml("#mvLayer #modal"))); N.kit.closeModal();
+    // the carry's "Use calculated" is the month-end balance now (owner's decision, 1 Dec 2026): its hint left out
+    const calcHint = (h) => h.replace(/<div class="hint">(?:Calculated from your entries|[^<]*?'s balance on [^:<]*): -?₹[\d,.]+\. /, '<div class="hint">');
+    openOld(); const a = calcHint(txnorm(moved(kid(sheetHtml("#modal"))))); closeModal();
+    openNew(); const b = calcHint(txnorm(kid(sheetHtml("#mvLayer #modal")))); N.kit.closeModal();
     if (a !== b) {
       let i = 0; while (i < a.length && a[i] === b[i]) i++;
       out.push(`sheet ${label}: differs at ${i}\n    old …${a.slice(Math.max(0, i - 100), i + 120)}\n    new …${b.slice(Math.max(0, i - 100), i + 120)}`);
@@ -208,12 +210,20 @@ const report = await f.evaluate(() => {
     S.cwFixed = 640; N.charts.setChartWidth(640);
     for (const k in CH) delete CH[k]; chSeq = 0; N.charts.resetCharts(); MEMO = new Map();
     let a, b;
-    try { a = moved(oldFn()); } catch (e) { a = "old threw: " + e.message; }
-    try { b = unterm(newFn()); } catch (e) { b = "new threw: " + e.message; }
+    try { a = shortOld(moved(oldFn())); } catch (e) { a = "old threw: " + e.message; }
+    try { b = shortNew(unterm(newFn())); } catch (e) { b = "new threw: " + e.message; }
     if (a !== b && sameButEstimates(a, b)) { estRounding++; return; }
     if (a.startsWith("old threw") && !b.includes("threw")) { fixedCrash.push(label); return; }
     if (a !== b) { let i = 0; while (i < a.length && a[i] === b[i]) i++; out.push(`${label}: differs at ${i} ${JSON.stringify([a.slice(i - 5, i + 30), b.slice(i - 5, i + 30)])}\n    old …${a.slice(Math.max(0, i - 100), i + 140)}\n    new …${b.slice(Math.max(0, i - 100), i + 140)}`); }
   };
+  // Reworded on purpose (1 Dec 2026): a shortfall names the day's payments ("short by ₹X on D · 6 payments, biggest …")
+  // instead of the one where the balance crossed zero and what it would have; compared without those words.
+  const shortOld = (h) => typeof h !== "string" ? h : h
+    .replace(/⚠ ([^<]+?) runs short on ([^<]+)<\/div><div class="s">([^<]*?) -?₹[\d,.]+ · it would have -?₹[\d,.]+(?: \(minimum ₹[\d,.]+\))?/g, '⚠ $1 on $2</div><div class="s">$3')
+    .replace(/⚠ ([^<]+?) runs short by (₹[\d,.]+) on ([^·<]+) · ([^<]*)<\/span>/g, "⚠ $1 short $2 on $3 · $4</span>");
+  const shortNew = (h) => typeof h !== "string" ? h : h
+    .replace(/⚠ ([^<]+?) short by ₹[\d,.]+ on ([^<]+)<\/div><div class="s">(?:\d+ payments that day \([^)]*\), biggest )?([^<]*?) -?₹[\d,.]+(?: · keeps the minimum ₹[\d,.]+)?/g, '⚠ $1 on $2</div><div class="s">$3')
+    .replace(/⚠ ([^<]+?) short by (₹[\d,.]+) on ([^·<]+) · (?:\d+ payments, biggest )?([^<]*?) -?₹[\d,.]+<\/span>/g, "⚠ $1 short $2 on $3 · $4</span>");
   // Rupee decimals summed in the planner can land just under a half rupee (52,012.4999 for an exact 52,012.50), so
   // a rounded total can be ₹1 apart. Accepted only in a table row or a chart's coordinates, only by ₹1, and counted.
   let estRounding = 0; const fixedCrash = [];
@@ -713,7 +723,8 @@ const report = await f.evaluate(() => {
     S.data = keep; MEMO = new Map();
     N.auto.resetSnapClock();
     const newOps = N.auto.autoEntries(N.dataFrom(base, today()));
-    const key = (o) => { const x = { ...o.r }; delete x.updatedAt; return JSON.stringify([o.c, Object.keys(x).sort().reduce((a, k) => ((a[k] = x[k]), a), {})]); };
+    // a carry's amount is the month-end balance now (owner's decision, 1 Dec 2026), checked in calc parity: left out here
+    const key = (o) => { const x = { ...o.r }; delete x.updatedAt; if (x.type === "carry") { delete x.amount; delete x.carry; } return JSON.stringify([o.c, Object.keys(x).sort().reduce((a, k) => ((a[k] = x[k]), a), {})]); };
     const A = oldOps.map(key).sort(), B = newOps.map(key).sort();
     if (JSON.stringify(A) !== JSON.stringify(B)) out.push(`automatic entries ${tag}: differ\n    old ${A.join("\n        ").slice(0, 1200)}\n    new ${B.join("\n        ").slice(0, 1200)}`);
     return A.length;
