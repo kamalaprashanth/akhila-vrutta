@@ -175,7 +175,8 @@ export function setAsideOf(d: MoneyData, ym: YM): Paise {
 
 /* ---------- ready for every payment ---------- */
 
-export interface Shortfall { acc: Account; date: Day; item: Obligation; need: Paise; bal: Paise; from?: Account | null; by?: Day }
+/** `n`, `out`, `big`: what goes out of the account that day (how many, how much, the biggest), for the warning's wording. */
+export interface Shortfall { acc: Account; date: Day; item: Obligation; need: Paise; bal: Paise; from?: Account | null; by?: Day; n: number; out: Paise; big: Obligation }
 export interface Low { acc: Account; low: Paise; lowD: Day; min: Paise }
 
 /**
@@ -222,7 +223,10 @@ export function readiness(d: MoneyData, days = 45): Shortfall[] & { lows: Low[] 
       const protect = a.id === res?.id ? Math.max(0, (bal.get(a.id) ?? 0) - held) : 0;
       spare.set(a.id, a.id === res?.id ? 0 : Math.max(0, low - min - protect));
       lows.push({ acc: a, low, lowD, min });
-      for (const e of eps) short.push({ acc: a, date: e.date, item: e.item, need: Math.ceil((min - e.gap) / 100) * 100, bal: e.bal });
+      for (const e of eps) {
+        const outs = ev.filter(([day, v]) => day === e.date && v < 0), big = outs.reduce((x, y) => (y[1] < x[1] ? y : x), outs[0] ?? [e.date, 0, e.item]);
+        short.push({ acc: a, date: e.date, item: e.item, need: Math.ceil((min - e.gap) / 100) * 100, bal: e.bal, n: outs.length, out: -outs.reduce((x, y) => x + y[1], 0), big: big[2] });
+      }
     }
     for (const s of short) {
       const src = [...spare.entries()].filter(([id, v]) => id !== s.acc.id && v >= s.need).sort((x, y) => y[1] - x[1])[0];
