@@ -557,6 +557,8 @@ try {
   const cym = await A.page.evaluate(() => { const now = ymOf(today()); for (let k = 10; k > 2; k--) { const y = addM(now, -k); if (!live("txns").some((t) => t.ym === y)) return y; } return ""; });
   await A.page.evaluate((ym) => { const acc = mainId(); rawPut("txns", { id: "famcarry1", type: "expense", amount: 99, date: `${ym}-10`, accountId: acc, note: "shared, long ago", tags: ["Home"] }); rawPut("txns", { id: "owncarry1", type: "expense", amount: 10, date: `${ym}-11`, accountId: acc, note: "mine, long ago" }); }, cym);
   for (let i = 0; i < 30; i++) { await A.page.waitForTimeout(500); if (((await api(`${FS}/homes/${famHome}/txns?pageSize=50`)).body.documents ?? []).length >= 2) break; }
+  // and your own one saved in your home before the reload (a write still on its way would be missing on a fresh open)
+  for (let i = 0; i < 30; i++) { await A.page.waitForTimeout(500); if ((await api(`${FS}/homes/${home}/txns/owncarry1`)).status === 200) break; }
   await A.page.waitForTimeout(1500);
   await A.page.goto(`${BASE}/#/money/activity`);
   await A.page.reload(); await unlockWithPass(A.page, PASS2); await A.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
