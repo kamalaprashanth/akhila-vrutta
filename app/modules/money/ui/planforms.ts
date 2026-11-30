@@ -3,6 +3,7 @@
  * (or undoing it), Invest day, Pay by Tuesday, market holidays, goals and the emergency fund target.
  * Read and saved in paise.
  */
+import { saWarn } from "../views/home.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, mLabel, MN, ymOf, type Day, type YM } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
@@ -235,6 +236,7 @@ export function saSheet(): void {
   const funds = m.funds.map((f) => `<div class="bkg"><div class="bkh"><span>${esc(f.p.name)} fund · ${money(f.need)} by ${MN[+f.by.slice(5) - 1]} ${f.by.slice(0, 4)}</span><b>${money(f.monthly)}</b></div></div>`).join("");
   openSheet(`Set aside for ${MN[+m.ym.slice(5) - 1]}`, `${res}${funds}
     <div class="bktot"><b>${m.total > 50 ? `${esc(m.from.name)} → ${esc(m.to.name)}` : "Nothing to move"}</b><b>${money(m.total)}</b></div>
+    ${saWarn(m)}
     ${m.netted ? `<p class="note" style="margin:8px 0 12px;font-size:13.5px;color:var(--ink)">These were paid by card from the reserve, so their money is already in ${esc(m.to.name)}: ${esc(m.from.name)} keeps ${money(m.netted)} for the card bill instead of moving it out and back.</p>` : ""}
     <div class="btns"><button class="btn pri" type="button" id="saGo">${m.total > 50 ? `Move ${money(m.total)}` : "Done"}</button><button class="btn" type="button" id="cx">Close</button></div>`, (sh) => {
     sh.querySelector<HTMLElement>("#cx")!.onclick = closeModal;
@@ -250,6 +252,13 @@ export function saMove(): void {
   E().write([{ c: "txns", r: { id: uid(), type: "transfer", date: d.today, accountId: m.from.id, toAccountId: m.to.id, amount: Math.max(0, m.total), parts,
     note: m.netted ? `Set aside for ${mon} (less ${money(m.netted)} for reserve bills paid by card)` : `Set aside for ${mon}`, updatedAt: Date.now() } as Rec }]);
   toast(m.total > 50 ? `Recorded: ${m.from.name} → ${m.to.name} ${money(m.total)}` : `${mon}'s set-aside is done`);
+}
+/** Move part of the month's set-aside: the reserve transfer to fill in, with what the main account can spare. */
+export function saPart(): void {
+  const d = E().data(), m = monthSetAside(d);
+  if (!m) return;
+  const mon = MN[+m.ym.slice(5) - 1];
+  txnForm({}, { type: "transfer", amount: m.spare > 50 ? m.spare : undefined, accountId: m.from.id, toAccountId: m.to.id, pot: "reserve", note: `Big-bills reserve · part of ${mon}'s set-aside` } as never);
 }
 export function ptAside(k: string, amt: string): void {
   const d = E().data(), a = reserveAcc(d), m = mainAcc(d); if (!a) { toast("Mark an account as the reserve first (edit the account)."); return; }
@@ -330,6 +339,7 @@ export function planAct(d: MoneyData, x: DOMStringMap, id: string): boolean {
   if (x.rback !== undefined) { backSheet(x.rback); return true; }
   if (x.sainfo !== undefined) { saSheet(); return true; }
   if (x.samove !== undefined) { saMove(); return true; }
+  if (x.sapart !== undefined) { saPart(); return true; }
   if (x.ptback !== undefined) { const [to, from, n] = x.ptback.split("|") as [string, string, string]; txnForm({}, { type: "transfer", amount: Math.round(+n * 100), accountId: from, toAccountId: to, note: "Back from the reserve: big bills paid by card", back: "reserve" } as never); return true; }
   if (x.ptmove !== undefined) { const [a, f, n, w] = x.ptmove.split("|") as [string, string, string, string]; ptMove(a, f, n, w); return true; }
   if (x.ptaside !== undefined) { const [k, n] = x.ptaside.split("|") as [string, string]; ptAside(k, n); return true; }

@@ -10,7 +10,7 @@ import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/da
 import { balances, cardInfo, countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "../calc/accounts.ts";
 import { accName, catName, catTop, cemiDue, paidMap, planFor } from "../calc/plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
-import { bigBills, isAutoItem, itemDate, monthSetAside, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type Shortfall } from "../calc/reserve.ts";
+import { bigBills, isAutoItem, itemDate, monthSetAside, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
 import { reserveAcc } from "../calc/properties.ts";
 import { catLbl, feeCat, invChg, monthFigures, offBook, type MonthFigures } from "../calc/insights.ts";
 import { kindOf, schedule } from "../calc/loans.ts";
@@ -55,15 +55,23 @@ export function advButton(d: MoneyData): string {
 }
 
 /* ---------- the month's set-aside (approved 27 Nov 2026): from the 1st, one transfer, the details in ⓘ ---------- */
+/** When the main account can't spare the whole set-aside (1 Dec 2026): how short it is, or would be after moving it. */
+export function saWarn(m: MonthSetAside): string {
+  if (m.total <= 50) return "";
+  if (m.short) return `<div class="sawarn">⚠ ${esc(m.from.name)} is already ${money(m.short.need)} short on ${dShort(m.short.date)} (${shortWhy(m.short)}). Moving this makes it ${money(m.short.need + m.total)} short.</div>`;
+  if (m.after) return `<div class="sawarn">⚠ Moving all of it leaves ${esc(m.from.name)} ${money(m.after.need)} short on ${dShort(m.after.date)}. It can spare ${money(m.spare)} this month.</div>`;
+  return "";
+}
 function setAsideCard(d: MoneyData): string {
   const m = monthSetAside(d);
   if (!m) return "";
   const mon = MN[+m.ym.slice(5) - 1]!, what = [m.share ? "reserve" : "", ...m.funds.map((f) => f.p.name + " fund")].filter(Boolean);
   const note = m.share && m.reserve < 50 && m.netted ? (m.funds.length ? `${m.funds.map((f) => esc(f.p.name) + " fund").join(", ")} only: the reserve is covered this month` : "nothing to move: the reserve is covered this month")
-    : `${esc(what.join(" and ").replace(/^reserve/, "reserve"))}${m.netted ? " · less than usual this month" : m.capped ? " · less than the full share this month" : ""}`;
+    : `${esc(what.join(" and ").replace(/^reserve/, "reserve"))}${m.netted ? " · less than usual this month" : ""}`;
   return `<div class="sacard" id="setAside"><div class="sah"><b>Set aside for ${mon}</b><button type="button" class="ii" data-sainfo="1" aria-label="What's in it">${INFO_ICON}</button></div>
     <div class="sas">${dLabel(m.ym + "-01")} · ${note}</div>
-    <div class="satot"><b>${m.total > 50 ? `${esc(m.from.name)} → ${esc(m.to.name)} · ${rs0(m.total)}` : "Nothing to move"}</b><button class="btn sm pri" type="button" data-samove="1">${m.total > 50 ? "Move" : "Done"}</button></div></div>`;
+    ${saWarn(m)}
+    <div class="satot"><b>${m.total > 50 ? `${esc(m.from.name)} → ${esc(m.to.name)} · ${rs0(m.total)}` : "Nothing to move"}</b><span class="btns" style="flex-wrap:nowrap;gap:6px">${m.total > 50 && (m.short || m.after) ? '<button class="btn sm" type="button" data-sapart="1">Move part</button>' : ""}<button class="btn sm pri" type="button" data-samove="1">${m.total > 50 ? "Move" : "Done"}</button></span></div></div>`;
 }
 
 /* ---------- pay by Tuesday, short balances, invest day, renewals ---------- */

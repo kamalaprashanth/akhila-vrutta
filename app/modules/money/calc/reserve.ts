@@ -302,17 +302,27 @@ export interface MonthSetAside {
   ym: YM; from: Account; to: Account;
   share: Paise; capped: boolean; full: Paise; back: ReserveBack | null; netted: Paise; reserve: Paise;
   funds: PropFund[]; total: Paise; rest: Paise;
+  /** What the main account can spare this month (its lowest point to month-end, above its minimum), and, when the
+   *  set-aside is more than that, how short it would be: already short (`short`), or only after moving it all. */
+  spare: Paise; short: Shortfall | null; after: { need: Paise; date: Day } | null;
 }
 export function monthSetAside(d: MoneyData): MonthSetAside | null {
   return d.memo("msa", () => {
     const rst = reserveState(d), a = rst.a, m = rst.spareFrom;
     if (!a || !m) return null;
-    const share = rst.B.length && !rst.doneThis && rst.setAside > 50 ? rst.setAside : 0;
+    // the full share, always (owner's decision, 1 Dec 2026): when the main account can't spare it all, the card says so
+    // instead of asking for less or hiding
+    const share = rst.B.length && !rst.doneThis && rst.setAsideFull > 50 ? rst.setAsideFull : 0;
     const funds = rst.funds.filter((f) => !f.done && f.monthly > 50);
     if (!share && !funds.length) return null;
     const back = share ? reserveBack(d, lastDay(ymOf(d.today))).find((b) => b.to.id === m.id) ?? null : null;
     const due = back?.amt ?? 0, netted = Math.min(share, due), reserve = share - netted;
-    return { ym: ymOf(d.today), from: m, to: a as Account, share, capped: rst.capped, full: rst.setAsideFull, back, netted, reserve,
-      funds, total: reserve + funds.reduce((x, f) => x + f.monthly, 0), rest: due - netted };
+    const total = reserve + funds.reduce((x, f) => x + f.monthly, 0), end = lastDay(ymOf(d.today));
+    const Rd = readiness(d, Math.max(1, dayDiff(d.today, end))), lo = Rd.lows.find((x) => x.acc.id === m.id);
+    const spare = lo ? Math.max(0, Math.floor((lo.low - lo.min) / 100) * 100) : total;
+    const short = Rd.find((x) => x.acc.id === m.id && x.date <= end) ?? null;
+    const after = !short && lo && total > spare + 50 ? { need: Math.ceil((lo.min - (lo.low - total)) / 100) * 100, date: lo.lowD } : null;
+    return { ym: ymOf(d.today), from: m, to: a as Account, share, capped: false, full: rst.setAsideFull, back, netted, reserve,
+      funds, total, rest: due - netted, spare, short, after };
   });
 }
