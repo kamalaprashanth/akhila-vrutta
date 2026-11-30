@@ -10,7 +10,7 @@ import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/da
 import { balances, cardInfo, countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "../calc/accounts.ts";
 import { accName, catName, catTop, cemiDue, paidMap, planFor } from "../calc/plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
-import { bigBills, isAutoItem, itemDate, monthSetAside, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned } from "../calc/reserve.ts";
+import { bigBills, isAutoItem, itemDate, monthSetAside, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type Shortfall } from "../calc/reserve.ts";
 import { reserveAcc } from "../calc/properties.ts";
 import { catLbl, feeCat, invChg, monthFigures, offBook, type MonthFigures } from "../calc/insights.ts";
 import { kindOf, schedule } from "../calc/loans.ts";
@@ -101,11 +101,13 @@ function payTueCard(d: MoneyData, st: HomeState): string {
     ${asides.length ? `<div class="ptsec">Set aside</div>${asideRows}` : ""}
     ${autoLine || nextLine ? `<div class="ptbot">${autoLine}${nextLine}</div>` : ""}</div>`;
 }
+/** What goes out that day (1 Dec 2026): "6 payments, biggest Loan Repayment ₹1,00,000", or the one payment. */
+export const shortWhy = (s: Shortfall): string => (s.n > 1 ? `${s.n} payments, biggest ${esc(s.big.name)} ${money(num(s.big.amount))}` : `${esc(s.big.name)} ${money(num(s.big.amount))}`);
 function shortAlert(d: MoneyData): string {
   const td = d.today, endNext = lastDay(ymOf(td)), Rd = readiness(d, Math.max(1, dayDiff(td, endNext))), wk = addDays(payTue(d), 6);
   const L = Rd.filter((s) => s.date <= endNext && !(s.from && s.by! <= wk));
   if (!L.length) return "";
-  return `<button type="button" class="rdyal" data-ptgo="cashflow">${L.map((s) => `<span class="ra1">⚠ ${esc(s.acc.name)} runs short by ${money(s.need)} on ${dShort(s.date)} · ${esc(s.item.name)}</span>
+  return `<button type="button" class="rdyal" data-ptgo="cashflow">${L.map((s) => `<span class="ra1">⚠ ${esc(s.acc.name)} short by ${money(s.need)} on ${dShort(s.date)} · ${shortWhy(s)}</span>
     <span class="ra2">${s.from ? `Move ${money(s.need)} from ${esc(s.from.name)} by ${dShort(s.by!)}` : `Add money to ${esc(s.acc.name)} before then`}${num((s.acc as Account & { minBal?: Paise }).minBal) ? ` · keeps ${money(num((s.acc as Account & { minBal?: Paise }).minBal))}` : ""}</span>`).join("")}<span class="raa" aria-hidden="true">›</span></button>`;
 }
 function investCard(d: MoneyData): string {
