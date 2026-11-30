@@ -6,7 +6,7 @@
  */
 import { esc } from "../../../core/dom.ts";
 import { formatINR } from "../../../core/money.ts";
-import { addM, MN, mLabel, ymOf, type YM } from "../calc/dates.ts";
+import { addM, lastDay, MN, mLabel, ymOf, type YM } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise } from "../calc/data.ts";
 import { catTop } from "../calc/plan.ts";
 import { offBook } from "../calc/insights.ts";
@@ -101,7 +101,7 @@ function arc(cx: number, cy: number, r0: number, r1: number, a0: number, a1: num
 }
 function catShare(d: MoneyData, f: TxFilter, month: YM, v: CatView, counts: (t: Tx) => boolean, others: (t: Tx) => boolean, othersName: string): string {
   const { group, sub } = catLevel(d, f.cat), per = sharePer(v, f), now = ymOf(d.today), yNow = +d.today.slice(0, 4), yr = v.syr || yNow;
-  const g: TxFilter = per === "month" ? { ...f, cat: group, period: "month" } : per === "12" ? { ...f, cat: group, period: "custom", from: `${addM(now, -11)}-01`, to: d.today } : { ...f, cat: group, period: "custom", from: `${yr}-01-01`, to: `${yr}-12-31` };
+  const g: TxFilter = per === "month" ? { ...f, cat: group, period: "month" } : per === "12" ? { ...f, cat: group, period: "custom", from: `${addM(now, -11)}-01`, to: lastDay(now) } : { ...f, cat: group, period: "custom", from: `${yr}-01-01`, to: `${yr}-12-31` };
   const by = new Map<string, { v: Paise; you: Paise; her: Paise }>();
   for (const t of d.live<Tx>("txns")) {
     if (t.type !== "expense" || !counts(t) || !txMatches(d, t, g, month)) continue;
