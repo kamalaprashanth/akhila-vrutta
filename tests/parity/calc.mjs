@@ -515,7 +515,7 @@ const report = await f.evaluate(() => {
     same(made.map((t) => [t.id, t.dir, t.date, t.ym, t.accountId]), want.map((t) => [t.id, t.dir, t.date, t.ym, t.accountId]), `${label}: carry-overs to make`);
     // Changed on purpose (owner's decision, 1 Dec 2026): the amount is the account's actual month-end balance, not the
     // planner's running sum of monthly nets; it must be that balance.
-    want.forEach((t) => close(t.carry, NF.monthEndBalance(d, t.accountId, t.ym), `${label} ${t.id}: carry is the month-end balance`));
+    want.forEach((t) => close(NF.monthEndBalance(d, t.accountId, t.ym) / 100, t.carry, `${label} ${t.id}: carry is the month-end balance`));
     return made.length;
   }
 
