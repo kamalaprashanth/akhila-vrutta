@@ -44,8 +44,12 @@ export const txPage: Page = {
     }
     if (d.ftag !== undefined) { f.tag = f.tag === d.ftag ? "" : d.ftag; return reset(); }
     if (d.ftype !== undefined) { f.type = d.ftype; return reset(); }
-    if (d.fcat !== undefined) { f.cat = d.fcat; s.cv = { ...s.cv, open: true }; return reset(); }
-    if (d.ccv !== undefined) { s.cv = { ...s.cv, chart: d.ccv === "chart", open: true }; return redraw(); }
+    if (d.fcat !== undefined) { f.cat = d.fcat; s.cv = { ...s.cv, open: true, other: false }; return reset(); }
+    if (d.ccv !== undefined) { s.cv = { ...s.cv, view: d.ccv as "list" | "share" | "trend", chart: undefined, open: true }; return redraw(); }
+    if (d.ccother !== undefined) { s.cv = { ...s.cv, other: true, open: true }; return redraw(); }
+    if (d.ccp !== undefined) { const per = d.ccp as "month" | "12" | "yr"; s.cv = { ...s.cv, per, open: true }; if (per === "month" && f.period !== "month") { f.period = "month"; f.from = f.to = ""; } return reset(); }
+    if (d.ccsm !== undefined) { s.month = addM(s.month, +d.ccsm); if (f.period !== "month") { f.period = "month"; f.from = f.to = ""; } s.cv = { ...s.cv, per: "month", open: true }; return reset(); }
+    if (d.ccsy !== undefined) { s.cv = { ...s.cv, syr: +d.ccsy, open: true }; return redraw(); }
     if (d.ccr !== undefined) { s.cv = { ...s.cv, range: d.ccr === "yr" ? "yr" : "12", open: true }; return redraw(); }
     if (d.ccy !== undefined) { s.cv = { ...s.cv, yr: +d.ccy, open: true }; return redraw(); }
     if (d.ccm !== undefined) { f.period = "month"; f.from = f.to = ""; s.month = d.ccm as typeof s.month; s.cv = { ...s.cv, open: true }; return reset(); }

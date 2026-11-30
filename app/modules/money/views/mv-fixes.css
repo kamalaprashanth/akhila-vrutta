@@ -341,3 +341,16 @@
 .mv .catrange .seg{margin:0}
 .mv .catbody .row.on{background:var(--accent-soft,var(--sunk))}
 .mv .catbody .chart{margin:0;box-shadow:none;padding:0}
+/* Share: the donut and its legend (30 Nov 2026) */
+.mv .catshare{display:grid;grid-template-columns:1fr;gap:10px;justify-items:center}
+.mv .catshare .dnwrap{position:relative;width:min(220px,70%)}
+.mv .catshare .donut{width:100%;height:auto;display:block}
+.mv .catshare .dnc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center}
+.mv .catshare .dnc b{font-size:17px}
+.mv .catshare .dnc span{font-size:12px;color:var(--muted);max-width:110px}
+.mv .catshare .cslice{cursor:pointer}
+.mv .catshare .dlegs{width:100%;border:0;border-radius:0}
+.mv .dleg{gap:10px}
+.mv .dleg>i{width:12px;height:12px;border-radius:4px;flex:none}
+@container mv (min-width:900px){ .mv .catrange .seg button{padding-left:8px;padding-right:8px} }
+.mv .catrange .seg button{white-space:nowrap;padding-left:12px;padding-right:12px}
