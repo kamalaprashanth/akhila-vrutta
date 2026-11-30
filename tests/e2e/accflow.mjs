@@ -138,6 +138,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
     await p.click(`${V} [data-nwn="12"]`); await settle();
     ok(await p.$eval(`${V} [data-nwn="12"]`, (e) => e.getAttribute("aria-pressed") === "true"), "net worth range: 1 year");
     const hit = await p.$(`${V} svg[data-ch] .hit`);
+    await hit.scrollIntoViewIfNeeded(); await p.waitForTimeout(300);   // (a scroll hides the tooltip: scroll first, then point)
     await hit.hover(); await p.waitForTimeout(200);
     ok(await p.$eval("#ctip", (e) => !e.hidden && e.textContent.includes("Net worth")), "the chart shows a tooltip");
   } else ok(true, "(no net worth history in the sample)");
