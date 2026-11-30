@@ -551,17 +551,22 @@ try {
   let shared = "";
   for (let i = 0; i < 30 && !/₹99/.test(shared); i++) { await X.page.goto(`${BASE}/#/family`); await X.page.waitForTimeout(1000); shared = await X.page.innerText("main").catch(() => ""); }
   check(/₹99/.test(shared), "…and the member sees it (₹99 shared spending this month)");
-  // the carried balance waits for the family space (1 Dec 2026): a month with a shared expense and one of your own,
-  // its carry-over (the month-end balance) made on a fresh open must count both (made before the family space opened,
-  // it counted only yours)
+  // the carried balance waits for the family space (1 Dec 2026): a month with an expense of yours, and one the member
+  // shares while your app is closed; the carry-over (the month-end balance) made when you open it again must count
+  // both (made before the family space opened, it counted only yours). Your app is closed first: with it open, the
+  // shared one arriving would make the carry-over there and then.
   const cym = await A.page.evaluate(() => { const now = ymOf(today()); for (let k = 10; k > 2; k--) { const y = addM(now, -k); if (!live("txns").some((t) => t.ym === y)) return y; } return ""; });
-  await A.page.evaluate((ym) => { const acc = mainId(); rawPut("txns", { id: "famcarry1", type: "expense", amount: 99, date: `${ym}-10`, accountId: acc, note: "shared, long ago", tags: ["Home"] }); rawPut("txns", { id: "owncarry1", type: "expense", amount: 10, date: `${ym}-11`, accountId: acc, note: "mine, long ago" }); }, cym);
-  for (let i = 0; i < 30; i++) { await A.page.waitForTimeout(500); if (((await api(`${FS}/homes/${famHome}/txns?pageSize=50`)).body.documents ?? []).length >= 2) break; }
-  // and your own one saved in your home before the reload (a write still on its way would be missing on a fresh open)
+  const aMain = await A.page.evaluate(() => mainId());
+  await A.page.evaluate((ym) => rawPut("txns", { id: "owncarry1", type: "expense", amount: 10, date: `${ym}-11`, accountId: mainId(), note: "mine, long ago" }), cym);
   for (let i = 0; i < 30; i++) { await A.page.waitForTimeout(500); if ((await api(`${FS}/homes/${home}/txns/owncarry1`)).status === 200) break; }
   await A.page.waitForTimeout(1500);
-  await A.page.goto(`${BASE}/#/money/activity`);
-  await A.page.reload(); await unlockWithPass(A.page, PASS2); await A.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
+  await A.page.goto("about:blank");
+  const famN = ((await api(`${FS}/homes/${famHome}/txns?pageSize=50`)).body.documents ?? []).length;
+  await X.page.goto(`${BASE}/#/money/activity`);
+  await X.page.waitForFunction(() => typeof S === "object" && !!S.data && typeof rawPut === "function", null, { timeout: 30000 });
+  await X.page.evaluate(([ym, acc]) => rawPut("txns", { id: "famcarry1", type: "expense", amount: 99, date: `${ym}-10`, accountId: acc, note: "shared, long ago", tags: ["Home"] }), [cym, aMain]);
+  for (let i = 0; i < 30; i++) { await X.page.waitForTimeout(500); if (((await api(`${FS}/homes/${famHome}/txns?pageSize=50`)).body.documents ?? []).length > famN) break; }
+  await A.page.goto(`${BASE}/#/money/activity`); await unlockWithPass(A.page, PASS2); await A.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
   await A.page.waitForFunction(() => typeof S === "object" && !!S.data, null, { timeout: 30000 });
   let carried = null;
   for (let i = 0; i < 40 && carried === null; i++) { await A.page.waitForTimeout(500); carried = await A.page.evaluate((ym) => { const t = byId("txns", `carry-out-${mainId()}-${ym}`); return t ? t.carry : null; }, cym); }
