@@ -328,3 +328,13 @@
 .mv .satot{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
 .mv .satot b{font-size:15px}
 .mv .bktot{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:10px;font-size:15px}
+/* Transactions › spending by category: the trail back up, List | Chart, the range (30 Nov 2026) */
+.mv .catbody{border-top:1px solid var(--line);padding:10px 12px 12px}
+.mv .cattrail{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;margin-bottom:8px}
+.mv .cattrail i{font-style:normal;color:var(--muted)}
+.mv .cattrail .lnk{padding:6px 0;min-height:32px}
+.mv .catseg{margin:0 0 8px}
+.mv .catrange{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.mv .catrange .seg{margin:0}
+.mv .catbody .row.on{background:var(--accent-soft,var(--sunk))}
+.mv .catbody .chart{margin:0;box-shadow:none;padding:0}

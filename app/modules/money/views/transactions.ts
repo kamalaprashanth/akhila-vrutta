@@ -18,7 +18,8 @@ export const txPage: Page = {
   html(d, h) {
     const S = h.state();
     S.f = S.f || blankFilter();
-    return activityHtml(d, { f: S.f, month: S.month, txLimit: S.txLimit, selOn: S.selOn, sel: S.sel });
+    S.cv = S.cv || {};
+    return activityHtml(d, { f: S.f, month: S.month, txLimit: S.txLimit, selOn: S.selOn, sel: S.sel, cv: S.cv });
   },
   after(root) {
     if (!keepFocus) return;
@@ -43,7 +44,11 @@ export const txPage: Page = {
     }
     if (d.ftag !== undefined) { f.tag = f.tag === d.ftag ? "" : d.ftag; return reset(); }
     if (d.ftype !== undefined) { f.type = d.ftype; return reset(); }
-    if (d.fcat !== undefined) { f.cat = d.fcat; return reset(); }
+    if (d.fcat !== undefined) { f.cat = d.fcat; s.cv = { ...s.cv, open: true }; return reset(); }
+    if (d.ccv !== undefined) { s.cv = { ...s.cv, chart: d.ccv === "chart", open: true }; return redraw(); }
+    if (d.ccr !== undefined) { s.cv = { ...s.cv, range: d.ccr === "yr" ? "yr" : "12", open: true }; return redraw(); }
+    if (d.ccy !== undefined) { s.cv = { ...s.cv, yr: +d.ccy, open: true }; return redraw(); }
+    if (d.ccm !== undefined) { f.period = "month"; f.from = f.to = ""; s.month = d.ccm as typeof s.month; s.cv = { ...s.cv, open: true }; return reset(); }
     if (d.fclear !== undefined) {
       const k = d.fclear;
       if (k === "all") s.f = blankFilter(f.type);
