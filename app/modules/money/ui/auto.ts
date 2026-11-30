@@ -14,11 +14,12 @@ import { ymOf } from "../calc/dates.ts";
 const PAYER_DEFAULTS = [{ id: "spouse", name: "Spouse", own: false, tag: "Home" }, { id: "cash", name: "Cash", own: true, tag: "" }, { id: "pluxee", name: "Pluxee", own: true, tag: "" }];
 let snapT = 0;
 
-export function autoEntries(d: MoneyData, now = Date.now()): { c: string; r: Rec }[] {
+/** `carries`: false while the family space's shared items aren't in `d` yet (the month's net would leave them out). */
+export function autoEntries(d: MoneyData, now = Date.now(), carries = true): { c: string; r: Rec }[] {
   const ops: { c: string; r: Rec }[] = [], st = (r: Rec): Rec => ({ ...r, updatedAt: now });
   if (!d.all("payers").length) for (const p of PAYER_DEFAULTS) ops.push({ c: "payers", r: { ...p, updatedAt: 1 } });
   const ids = new Set(d.all("txns").map((t) => t.id));
-  for (const t of carriesToMake(d, ids)) ops.push({ c: "txns", r: st(t as Rec) });
+  if (carries) for (const t of carriesToMake(d, ids)) ops.push({ c: "txns", r: st(t as Rec) });
   const intCat = catByName(d, "Interest Charges", "Fees & Charges", "Fees, legal & tax"), feeCat = catByName(d, "Service Charges", "Fees & Charges", "Fees, legal & tax");
   type CL = Rec & { kind?: string; accountId?: string; categoryId?: string; postFrom?: string; name?: string };
   for (const l of d.live<CL>("loans")) if (kindOf(l as never) === "cardemi" && l.accountId) for (const p of cemiParts(d, l as never)) {

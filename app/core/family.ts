@@ -173,13 +173,24 @@ export async function startFamily(store: Store, name: string, given?: Space): Pr
   fam.onWriteError((e) => toast(`Couldn't save a change to the family space${(e as { code?: string })?.code ? ` (${(e as { code?: string }).code})` : ""}. Check your connection and try again.`));
   fam.subscribe((ch) => { if (!ch.local && ch.keys.some((k) => k.c === "famRules")) localRules = null; mine?.overlayChanged(ch.keys); changed(); });
   store.attach(overlay);
+  shown = true;
   // always on the member list (the copier counts copies against it), with a first name when there is one
   const meRec = members().find((m) => m.id === me);
   if (!meRec || (myName && meRec.name !== myName)) fam.writeMany([{ c: "famMembers", id: me, r: { id: me, name: myName || meRec?.name || "" } }]);
   await moveForTags();   // a switch the other member changed: your own records follow it
   changed();
 }
-let lost = false;
+let lost = false, shown = false;
+/**
+ * Whether what you see includes the family space's shared items: true with no family space, or once it has been
+ * opened and joined to your own data. Sums over a whole month (the carried balance) wait for this, or they would
+ * leave out the shared items (1 Dec 2026: a carry-over made before the family space opened missed Rs 1,16,728).
+ */
+export function familyShown(store: Store): boolean {
+  const own = typeof store.own === "function" ? store.own<Space>(FAMILY) : (store as unknown as { all(c: string): Space[] }).all(FAMILY);
+  const sp = own.find((x) => x.id === "space" && !x.deleted);
+  return !sp || (shown && !!fam);
+}
 /** The family space couldn't be opened (removed, or App Check / connection trouble). */
 export const lostAccess = (): boolean => lost;
 /** The person confirmed it: forget the family space here and delete its files from their Drive. */
@@ -208,7 +219,7 @@ export function sharedByMe(c: string): Rec[] {
 /** What the files side does when you leave or were taken out (deletes your Family folder in Drive). */
 const hooks: { removed?: () => Promise<void>; leaving?: () => Promise<void> } = {};
 export const setFamilyHooks = (h: typeof hooks): void => { Object.assign(hooks, h); };
-function stopFamily(): void { fam?.close(); fam = null; current = null; localRules = null; mine?.attach(null); changed(); }
+function stopFamily(): void { shown = false; fam?.close(); fam = null; current = null; localRules = null; mine?.attach(null); changed(); }
 export const setMyName = (n: string): void => { myName = n; };
 
 /** Starts a family space with you as its owner. */
