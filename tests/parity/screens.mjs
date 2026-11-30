@@ -65,9 +65,15 @@ const report = await f.evaluate(() => {
   const run = (label, f, month, extra = {}) => {
     S.view = "activity"; S.f = JSON.parse(JSON.stringify(f)); S.month = month; S.selOn = !!extra.selOn; S.sel = new Set(extra.sel || []); S.txLimit = extra.txLimit || 0; MEMO = new Map();
     // Intended: rupee decimals could leave a net of −0.0000001, shown as a red ₹0; in paise it is exactly 0.
-    const a = vActivity().replace(/class="neg">₹0</g, 'class="">₹0<');
-    const b = N.txlist.activityHtml(dd, { f: JSON.parse(JSON.stringify(f)), month, selOn: !!extra.selOn, sel: new Set(extra.sel || []), txLimit: extra.txLimit || 0 });
+    let a = vActivity().replace(/class="neg">₹0</g, 'class="">₹0<');
+    let b = N.txlist.activityHtml(dd, { f: JSON.parse(JSON.stringify(f)), month, selOn: !!extra.selOn, sel: new Set(extra.sel || []), txLimit: extra.txLimit || 0 });
     n++;
+    // Redesigned on purpose (30 Nov 2026): "Spending by category" has a trail, List | Chart and stays when a subcategory is
+    // picked. Its amounts must still match the planner's, in order; where the planner hid the card, the new one is left out.
+    const card = (h) => { const m = /<details class="fm"[^>]*>.*?<\/details>/s.exec(h); return m ? m[0] : ""; };
+    const amts = (h) => `CARD[${[...card(h).matchAll(/<div class="amt">([^<]*)<\/div>/g)].map((x) => x[1]).join(",")}]`;
+    const ca = card(a), cb = card(b);
+    if (ca || cb) { a = a.replace(ca || "\u0000", ca ? amts(a) : ""); b = b.replace(cb || "\u0000", ca ? amts(b) : ""); }
     if (a !== b) {
       let i = 0; while (i < a.length && a[i] === b[i]) i++;
       out.push(`${label}: differs at ${i}\n    old …${a.slice(Math.max(0, i - 80), i + 120)}\n    new …${b.slice(Math.max(0, i - 80), i + 120)}`);
