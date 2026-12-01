@@ -95,7 +95,7 @@ function payTueCard(d: MoneyData, st: HomeState): string {
   const when = (o: typeof O[number]): string => { if (o.date < td) return `<span class="ccbad">was due ${dShort(o.date)}</span>`; if (o.anyDay) return `any day in ${MN[+o.ym.slice(5) - 1]}`; if (!isTue && o.date < T) return `<span class="ccbad">due ${dShort(o.date)} · before Tue</span>`; return `due ${dLabel(o.date)}`; };
   const row = (main: string, sub: string, amt: string, btn: string): string => `<div class="ptrow"><div class="main"><div class="t">${main}</div><div class="s">${sub}</div></div><div class="amt">${amt}</div>${btn}</div>`;
   const payRows = pay.map((o) => { const [m, pre] = split(o); return row(`${o.date < td ? "⚠ " : ""}${esc(m)}`, `${pre ? esc(pre) + " · " : ""}${when(o)}`, rs0(o.amount), `<button class="btn sm pri" type="button" data-ptpay="${esc(o.key)}">Pay</button>`); }).join("");
-  const moveRows = moves.map((s) => row(`${esc(s.from!.name)} → ${esc(s.acc.name)}`, `for ${esc(s.item.name)} · ${dShort(s.date)}`, rs0(s.need), `<button class="btn sm pri" type="button" data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.need / 100}|${esc(s.item.name)}">Move</button>`)).join("");
+  const moveRows = moves.map((s) => row(`${esc(s.from!.name)} → ${esc(s.acc.name)}`, `for ${esc(s.item.name)} · ${dShort(s.date)}`, rs0(s.first), `<button class="btn sm pri" type="button" data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(s.item.name)}">Move</button>`)).join("");
   // reserve bills paid by card or another account: the money goes back out of the reserve's account (27 Nov 2026)
   const backRows = backs.map((b) => { const n = b.groups.reduce((x, g) => x + g.items.length, 0), on = [...new Set(b.groups.map((g) => g.acc))].join(", ");
     return row(`${esc(b.from.name)} → ${esc(b.to.name)}<button type="button" class="ii" data-rback="${esc(b.to.id)}" aria-label="Which bills, and why">${INFO_ICON}</button>`, `${n} reserve bill${n === 1 ? "" : "s"} · ${esc(on)}`, rs0(b.amt), `<button class="btn sm pri" type="button" data-ptback="${esc(b.to.id)}|${esc(b.from.id)}|${b.amt / 100}">Move</button>`); }).join("");
@@ -110,13 +110,25 @@ function payTueCard(d: MoneyData, st: HomeState): string {
     ${autoLine || nextLine ? `<div class="ptbot">${autoLine}${nextLine}</div>` : ""}</div>`;
 }
 /** What goes out that day (1 Dec 2026): "6 payments, biggest Loan Repayment ₹1,00,000", or the one payment. */
-export const shortWhy = (s: Shortfall): string => (s.n > 1 ? `${s.n} payments, biggest ${esc(s.big.name)} ${money(num(s.big.amount))}` : `${esc(s.big.name)} ${money(num(s.big.amount))}`);
+export const shortWhy = (s: Shortfall): string => {
+  if (multi(s)) {   // short over several payments (1 Dec 2026): "2 × Upkar Galaxy EMI ₹9,879"
+    const o = s.outs, same = o.every((x) => x.name === o[0]!.name && num(x.amount) === num(o[0]!.amount));
+    return same ? `${o.length} × ${esc(o[0]!.name)} ${money(num(o[0]!.amount))}` : `${o.length} payments, biggest ${esc(o.reduce((x, y) => (num(y.amount) > num(x.amount) ? y : x)).name)}`;
+  }
+  return s.n > 1 ? `${s.n} payments, biggest ${esc(s.big.name)} ${money(num(s.big.amount))}` : `${esc(s.big.name)} ${money(num(s.big.amount))}`;
+};
+/** Short over more than one day with nothing coming in between. */
+export const multi = (s: Shortfall): boolean => s.last !== s.date && s.need > s.first + 50;
+/** "short by ₹9,265 on Thu 10 Dec, ₹19,144 by Sun 10 Jan" (or the one day). */
+export const shortHead = (s: Shortfall): string => `short by ${money(s.first)} on ${dShort(s.date)}${multi(s) ? `, ${money(s.need)} by ${dShort(s.last)}` : ""}`;
+/** What to move: the first day's shortfall (what covers them all, when it's more). */
+export const shortMove = (s: Shortfall): string => `${money(s.first)} from ${esc(s.from!.name)} by ${dShort(s.by!)}${multi(s) ? ` (${money(s.need)} covers all ${s.outs.length})` : ""}`;
 function shortAlert(d: MoneyData): string {
   const td = d.today, endNext = lastDay(ymOf(td)), Rd = readiness(d, Math.max(1, dayDiff(td, endNext))), wk = addDays(payTue(d), 6);
   const L = Rd.filter((s) => s.date <= endNext && !(s.from && s.by! <= wk));
   if (!L.length) return "";
-  return `<button type="button" class="rdyal" data-ptgo="cashflow">${L.map((s) => `<span class="ra1">⚠ ${esc(s.acc.name)} short by ${money(s.need)} on ${dShort(s.date)} · ${shortWhy(s)}</span>
-    <span class="ra2">${s.from ? `Move ${money(s.need)} from ${esc(s.from.name)} by ${dShort(s.by!)}` : `Add money to ${esc(s.acc.name)} before then`}${num((s.acc as Account & { minBal?: Paise }).minBal) ? ` · keeps ${money(num((s.acc as Account & { minBal?: Paise }).minBal))}` : ""}</span>`).join("")}<span class="raa" aria-hidden="true">›</span></button>`;
+  return `<button type="button" class="rdyal" data-ptgo="cashflow">${L.map((s) => `<span class="ra1">⚠ ${esc(s.acc.name)} ${shortHead(s)} · ${shortWhy(s)}</span>
+    <span class="ra2">${s.from ? `Move ${shortMove(s)}` : `Add money to ${esc(s.acc.name)} before then`}${num((s.acc as Account & { minBal?: Paise }).minBal) ? ` · keeps ${money(num((s.acc as Account & { minBal?: Paise }).minBal))}` : ""}</span>`).join("")}<span class="raa" aria-hidden="true">›</span></button>`;
 }
 function investCard(d: MoneyData): string {
   const now = ymOf(d.today), td = d.today, m = forecast(d, 1).months[0]!, inv = m.rows.filter((r) => r.type === "investment" && num(r.amount) > 50) as Row[];

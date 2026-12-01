@@ -219,12 +219,15 @@ const report = await f.evaluate(() => {
   };
   // Reworded on purpose (1 Dec 2026): a shortfall names the day's payments ("short by ₹X on D · 6 payments, biggest …")
   // instead of the one where the balance crossed zero and what it would have; compared without those words.
-  const shortOld = (h) => typeof h !== "string" ? h : h
-    .replace(/⚠ ([^<]+?) runs short on ([^<]+)<\/div><div class="s">([^<]*?) -?₹[\d,.]+ · it would have -?₹[\d,.]+(?: \(minimum ₹[\d,.]+\))?/g, '⚠ $1 on $2</div><div class="s">$3')
-    .replace(/⚠ ([^<]+?) runs short by (₹[\d,.]+) on ([^·<]+) · ([^<]*)<\/span>/g, "⚠ $1 short $2 on $3 · $4</span>");
-  const shortNew = (h) => typeof h !== "string" ? h : h
-    .replace(/⚠ ([^<]+?) short by ₹[\d,.]+ on ([^<]+)<\/div><div class="s">(?:\d+ payments that day \([^)]*\), biggest )?([^<]*?) -?₹[\d,.]+(?: · keeps the minimum ₹[\d,.]+)?/g, '⚠ $1 on $2</div><div class="s">$3')
-    .replace(/⚠ ([^<]+?) short by (₹[\d,.]+) on ([^·<]+) · (?:\d+ payments, biggest )?([^<]*?) -?₹[\d,.]+<\/span>/g, "⚠ $1 short $2 on $3 · $4</span>");
+  // Reworded on purpose (1 Dec 2026): a shortfall names the day's payments, and one that runs over several payments
+  // says what's short on the first day and at the lowest point, moving the first day's amount. Compared by account,
+  // day and where the money comes from, without the amounts and words.
+  const shortRow = (h) => h
+    .replace(/<div class="t">⚠ ([^<]+?) (?:runs short on|short by -?₹[\d,.]+ on) ((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w{3})[^<]*<\/div><div class="s">[^<]*?(?:move -?₹[\d,.]+ from ([^<]+?) by ((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w{3})[^<]*|(no account has enough spare))<\/div>/g, '<div class="t">⚠ $1 $2</div><div class="s">$3 $4$5</div>')
+    .replace(/data-ptmove="([^|"]*)\|([^|"]*)\|[^|"]*\|/g, 'data-ptmove="$1|$2|X|')
+    .replace(/<span class="ra1">⚠ ([^<]+?) (?:runs short by|short by) -?₹[\d,.]+ on ((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w{3})[^<]*<\/span>\s*<span class="ra2">(?:Move -?₹[\d,.]+ from ([^<]+?) by ((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ \w{3})[^<]*|(Add money to [^<]+? before then))/g, '<span class="ra1">⚠ $1 $2</span><span class="ra2">$3 $4$5');
+  const shortOld = (h) => typeof h !== "string" ? h : shortRow(h);
+  const shortNew = (h) => typeof h !== "string" ? h : shortRow(h);
   // Rupee decimals summed in the planner can land just under a half rupee (52,012.4999 for an exact 52,012.50), so
   // a rounded total can be ₹1 apart. Accepted only in a table row or a chart's coordinates, only by ₹1, and counted.
   let estRounding = 0; const fixedCrash = [];
@@ -308,7 +311,9 @@ const report = await f.evaluate(() => {
     const keep = S.advChat;
     // What Claude is sent: the whole picture, as text.
     n++;
-    const a = moved(ADV_RULES(advContext())) + "\n\nQUESTION: " + ADV_CHECK, b = N.advisor.ADV_RULES(N.advisor.advContext(dx, undefined, true)) + "\n\nQUESTION: " + ADV_CHECK;
+    // (the shortfalls line names the first day's and the lowest point's amounts now, 1 Dec 2026: compared without them)
+    const sf = (t) => t.replace(/^SHORTFALLS NEXT 45 DAYS: .*$/m, (l) => l.replace(/ short \d+ on ([\d-]+)(?:, \d+ by [\d-]+)?/g, " short on $1"));
+    const a = sf(moved(ADV_RULES(advContext())) + "\n\nQUESTION: " + ADV_CHECK), b = sf(N.advisor.ADV_RULES(N.advisor.advContext(dx, undefined, true)) + "\n\nQUESTION: " + ADV_CHECK);
     const la = a.split("\n"), lb = b.split("\n");
     const near = la.length === lb.length && la.every((x, k) => { const y = lb[k]; if (x === y) return true; const nx = x.match(/\d+/g) || [], ny = y.match(/\d+/g) || []; return x.replace(/\d+/g, "#") === y.replace(/\d+/g, "#") && nx.every((v, j) => Math.abs(+v - +ny[j]) <= 1); });
     if (a !== b && near) estRounding++;

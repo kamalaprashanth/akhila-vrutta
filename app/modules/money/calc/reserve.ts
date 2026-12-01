@@ -176,7 +176,13 @@ export function setAsideOf(d: MoneyData, ym: YM): Paise {
 /* ---------- ready for every payment ---------- */
 
 /** `n`, `out`, `big`: what goes out of the account that day (how many, how much, the biggest), for the warning's wording. */
-export interface Shortfall { acc: Account; date: Day; item: Obligation; need: Paise; bal: Paise; from?: Account | null; by?: Day; n: number; out: Paise; big: Obligation }
+export interface Shortfall {
+  acc: Account; date: Day; item: Obligation; need: Paise; bal: Paise; from?: Account | null; by?: Day; n: number; out: Paise; big: Obligation;
+  /** When it stays short over several payments with nothing coming in (1 Dec 2026: ICICI's two EMIs): `first` is
+   *  what's short at the end of the first day, `need` what's short at the lowest point, on `last`; `outs` the payments
+   *  from the first day to the lowest point. One day only: `first` = `need`, `last` = `date`. */
+  first: Paise; last: Day; outs: Obligation[];
+}
 export interface Low { acc: Account; low: Paise; lowD: Day; min: Paise }
 
 /**
@@ -210,13 +216,19 @@ export function readiness(d: MoneyData, days = 45): Shortfall[] & { lows: Low[] 
       let b = bal.get(a.id) ?? 0, low = b, lowD = td, first: { date: Day; item: Obligation; bal: number } | null = null;
       const min = num(a.minBal);
       let gap = 0, open = false, inShort = false;
-      const eps: { date: Day; item: Obligation; bal: number; gap: number }[] = [];
-      const close = (): void => { if (first) { eps.push({ ...first, gap }); first = null; } };
+      const eps: { date: Day; item: Obligation; bal: number; gap: number; gapD: Day; day1: number; outs: Obligation[] }[] = [];
+      let gapD = td, day1 = 0, outs: Obligation[] = [];
+      const close = (): void => { if (first) { eps.push({ ...first, gap, gapD, day1, outs: outs.filter((o) => (o as { _d?: Day })._d! <= gapD) }); first = null; } };
       for (const [day, v, o] of ev) {
         b += v;
         if (b < low) { low = b; lowD = day; }
-        if (b < min - 50 && !inShort && v < 0) { close(); first = { date: day, item: o, bal: b }; gap = b; open = true; inShort = true; }
-        else if (open) { if (v > 0) open = false; else if (b < gap) gap = b; }
+        if (b < min - 50 && !inShort && v < 0) {
+          close(); first = { date: day, item: o, bal: b }; gap = b; gapD = day; day1 = b; open = true; inShort = true;
+          outs = ev.filter(([dd, vv]) => dd === day && vv < 0).map(([dd, , oo]) => ({ ...oo, _d: dd }) as Obligation);
+        } else if (open) {
+          if (v > 0) open = false;
+          else { if (day === first!.date) day1 = Math.min(day1, b); else outs.push({ ...o, _d: day } as Obligation); if (b < gap) { gap = b; gapD = day; } }
+        }
         if (v > 0 && b >= min - 50) inShort = false;
       }
       close();
@@ -225,7 +237,8 @@ export function readiness(d: MoneyData, days = 45): Shortfall[] & { lows: Low[] 
       lows.push({ acc: a, low, lowD, min });
       for (const e of eps) {
         const outs = ev.filter(([day, v]) => day === e.date && v < 0), big = outs.reduce((x, y) => (y[1] < x[1] ? y : x), outs[0] ?? [e.date, 0, e.item]);
-        short.push({ acc: a, date: e.date, item: e.item, need: Math.ceil((min - e.gap) / 100) * 100, bal: e.bal, n: outs.length, out: -outs.reduce((x, y) => x + y[1], 0), big: big[2] });
+        const need = Math.ceil((min - e.gap) / 100) * 100, first = Math.min(need, Math.ceil((min - e.day1) / 100) * 100);
+        short.push({ acc: a, date: e.date, item: e.item, need, bal: e.bal, n: outs.length, out: -outs.reduce((x, y) => x + y[1], 0), big: big[2], first, last: e.gapD, outs: e.outs });
       }
     }
     for (const s of short) {
