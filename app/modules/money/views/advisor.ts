@@ -85,7 +85,7 @@ export function advContext(d: MoneyData, nextLbl: (r: Recurring) => string = (r)
   L.push("", "REGULAR ITEMS (name: amount type freq, next due):");
   for (const r of d.live<Recurring & { auto?: boolean }>("recurring").filter((r) => !r.end || r.end >= now)) L.push(`${r.name}: ${r0(r.amount)} ${r.type}${r.budget ? " budget" : ""} ${r.freq}${r.auto ? " auto" : ""}${(FREQ[String(r.freq)] || 1) >= 2 ? `, next ${nextLbl(r)}` : ""}`);
   const Rd = readiness(d, 45);
-  if (Rd.length) L.push("", "SHORTFALLS NEXT 45 DAYS: " + Rd.map((s) => `${s.acc.name} short ${r0(s.need)} on ${s.date} (${s.item.name})`).join("; "));
+  if (Rd.length) L.push("", "SHORTFALLS NEXT 45 DAYS: " + Rd.map((s) => `${s.acc.name} short ${r0(s.first)} on ${s.date}${s.last !== s.date && s.need > s.first + 50 ? `, ${r0(s.need)} by ${s.last}` : ""} (${s.item.name})`).join("; "));
   if (full) {   // every transaction, as the planner sent it (the parity tests compare this form)
     L.push("", "TRANSACTIONS, last 24 months (date|type|amount|category|account|note):");
     const tx = d.live<Tx & { pot?: string }>("txns").filter((t) => (t.date ?? "") >= from && t.type !== "carry").sort((a, b) => String(a.date).localeCompare(String(b.date)));
