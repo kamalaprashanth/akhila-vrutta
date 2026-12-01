@@ -10,7 +10,8 @@ import { addM, dayDiff, diffM, dLabel, mLabel, MN, mShort, pad, ymOf, type Day, 
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { accName, catName, fmtD, FREQ, paidMap, planned, type PlanItem, type Recurring } from "../calc/plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
-import { bigBills, isBigItem, itemDate, readiness, reserveState } from "../calc/reserve.ts";
+import { bigBills, isBigItem, itemDate, monthSetAside, readiness, reserveState } from "../calc/reserve.ts";
+import { saWarn } from "./home.ts";
 import { catLbl, emExcluded, emMonths, retireBase, spendByCat } from "../calc/insights.ts";
 import { propList, type Property } from "../calc/properties.ts";
 import { holdingSum, type Holding } from "../calc/invest.ts";
@@ -191,15 +192,17 @@ function readyParts(d: MoneyData, st: PlanState, h: PageHost) {
   let rs: string;
   if (!rst.a) rs = `<div class="sh"><h3>${term("reserve")}</h3></div><div class="list"><div class="empty">Choose the account that holds your reserve and emergency fund: edit the account (for example a separate savings account) and tick "Holds my big-bills reserve and emergency fund".</div></div>`;
   else {
-    const a = acc(rst.a), pct = rst.target > 0 ? Math.min(100, rst.held / rst.target * 100) : 100;
+    // the month's set-aside as Overview asks it (1 Dec 2026): the full share, the card spends netted, a warning if short
+    const a = acc(rst.a), pct = rst.target > 0 ? Math.min(100, rst.held / rst.target * 100) : 100, msa = monthSetAside(d);
     rs = `<div class="sh"><h3>${term("reserve")} · in ${esc(a.name)}</h3></div>
     <div class="card"><div class="kv" style="margin-top:0"><span>Put aside this month</span><b>${money(rst.monthly)}</b>
       ${rst.thisIn > 50 ? `<span>Added this month</span><b>${money(rst.thisIn)}</b>` : ""}
-      <span class="tot">${rst.doneThis ? "This month" : "Still to put aside"}</span><b class="tot">${rst.doneThis ? "✓ Done" : money(rst.setAside)}</b>
+      <span class="tot">${rst.doneThis ? "This month" : "Still to put aside"}</span><b class="tot">${rst.doneThis ? "✓ Done" : money(rst.setAsideFull)}</b>
+      ${msa && msa.netted > 50 ? `<span>Back to ${esc(msa.from.name)} for card bills paid from it</span><b>−${money(msa.netted)}</b><span class="tot">${esc(msa.from.name)} → ${esc(msa.to.name)}</span><b class="tot">${money(msa.total)}</b>` : ""}
       <span>Reserve holds</span><b>${money(rst.held)} of ${money(rst.target)}</b></div>
-      ${rst.capped ? `<p class="cnote">${money(rst.setAsideFull)} is due this month, but ${esc(rst.spareFrom!.name)} can only spare ${money(rst.setAside)} before month-end without going short. The other ${money(rst.setAsideFull - rst.setAside)} is spread over the next months automatically.</p>` : ""}
+      ${msa ? saWarn(msa) : ""}
       <div class="pmini" aria-hidden="true"><i style="width:${pct.toFixed(1)}%"></i></div>
-      <div class="btns" style="margin-top:12px">${rst.doneThis || rst.setAside <= 50 ? "" : `<button class="btn pri" type="button" data-ptaside="reserve|${Math.round(rst.setAside / 100)}">Put aside ${money(rst.setAside)}</button>`}<button class="btn" type="button" data-ptaside="reserve|extra">Add extra money</button></div></div>
+      <div class="btns" style="margin-top:12px">${rst.doneThis || !msa || msa.total <= 50 ? "" : `<button class="btn pri" type="button" data-samove="1">Move ${money(msa.total)}</button>${msa.short || msa.after ? '<button class="btn" type="button" data-sapart="1">Move part</button>' : ""}`}<button class="btn" type="button" data-ptaside="reserve|extra">Add extra money</button></div></div>
     <div class="list" style="margin-top:12px">${rst.B.map((x) => { const r = x.r as Recurring & { provider?: string }; return `<div class="row tap" data-rec="${esc(r.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(r.name)}${r.provider ? ` <span class="chip mute">${esc(r.provider)}</span>` : ""}</div><div class="s">${money(x.amt)} due ${dFull(itemDate({ day: r.day || 1 }, x.next)!)} · ${num(x.have) >= x.amt - 50 ? "fully set aside ✓" : `${money(num(x.have))} set aside`}${num(x.ask) > 50 ? ` · ${x.months} month${x.months === 1 ? "" : "s"} to go` : ""}</div></div><div class="amt">${num(x.ask) > 50 ? `${money(num(x.ask))}<div class="s mut" style="font-size:12px;font-weight:400">a month</div>` : "✓"}</div></div>`; }).join("") || '<div class="empty">No bills every 3 months or longer yet. Add them in Regular, with how often they come.</div>'}</div>
     <p class="note">Each bill's amount is spread over the months left before it's due, counting from when you start. If you skip a month, the gap is spread over the months that remain. Extra money goes to the bills due soonest and lowers what's asked in later months. Pay big bills from ${esc(a.name)} with "Paid from the big-bills reserve" ticked.</p>
     ${EM_CUT}${rst.funds.map((f) => `<div class="sh"><h3>${esc(f.p.name)} fund</h3></div><div class="card"><div class="kv" style="margin-top:0"><span>Needed by ${mLabel(f.by)}</span><b>${money(f.need)}</b><span>Set aside so far</span><b>${money(f.have)}</b><span class="tot">Each month</span><b class="tot">${money(f.monthly)}</b></div><p class="cnote">Your share of the price still to pay, the TDS, loan charges and registration costs from the property's Expected tab. Change the date in the property's Expected tab.</p></div>`).join("")}
@@ -232,7 +235,7 @@ function cashFolded(d: MoneyData, st: PlanState, h: PageHost): string {
   const B = bigBills(d), yr = B.reduce((x, b) => x + num(b.amt) * 12 / Math.max(1, FREQ[String(b.r.freq)] || 12), 0);
   return `<div class="cfl">
     ${fold("ready", "Readiness", p.Rd.length ? `${p.Rd.length} time${p.Rd.length === 1 ? "" : "s"} an account runs short in the next 45 days` : "Every account has enough for the next 45 days", !p.Rd.length, p.rd)}
-    ${fold("reserve", `Big-bills reserve${a ? ` · ${esc(a.name)}` : ""}`, !a ? "Choose the account that holds it" : `${money(rst.held)} of ${money(rst.target)} · ${rst.doneThis ? "done this month ✓" : rst.setAside > 50 ? `put aside ${money(rst.setAside)} this month` : "nothing to put aside this month"}`, !a ? false : rst.doneThis || rst.setAside <= 50, p.rs)}
+    ${fold("reserve", `Big-bills reserve${a ? ` · ${esc(a.name)}` : ""}`, !a ? "Choose the account that holds it" : `${money(rst.held)} of ${money(rst.target)} · ${rst.doneThis ? "done this month ✓" : rst.setAsideFull > 50 ? `put aside ${money(rst.setAsideFull)} this month` : "nothing to put aside this month"}`, !a ? false : rst.doneThis || rst.setAsideFull <= 50, p.rs)}
     ${a ? fold("emergency", "Emergency fund", `${money(rst.emergency)} of ${money(rst.emTarget)} (${emPct}%)${rst.funds.length ? ` · ${rst.funds.length} property fund${rst.funds.length === 1 ? "" : "s"}` : ""}`, emPct >= 100, p.em) : ""}
     ${fold("renew", "Renewals", B.length ? `${B.length} · ${money(yr)} a year` : "None yet", true, p.renew)}
     ${fold("big", "Big months", "The heavy months in the next 12", true, p.big)}
