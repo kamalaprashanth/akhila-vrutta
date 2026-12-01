@@ -177,7 +177,8 @@ const report = await f.evaluate(() => {
     // the carry's "Use calculated" is the month-end balance now (owner's decision, 1 Dec 2026): its hint left out
     const calcHint = (h) => h.replace(/<div class="hint">(?:Calculated from your entries|[^<]*?'s balance on [^:<]*): -?₹[\d,.]+\. /, '<div class="hint">');
     openOld(); const a = calcHint(txnorm(moved(kid(sheetHtml("#modal"))))); closeModal();
-    openNew(); const b = calcHint(txnorm(kid(sheetHtml("#mvLayer #modal")))); N.kit.closeModal();
+    // (added on purpose, 1 Dec 2026: the due day's "31 = the last day of every month")
+    openNew(); const b = calcHint(txnorm(kid(sheetHtml("#mvLayer #modal")))).replace(/<div class="hint">31 = the last day of every month[^<]*<\/div>/, ""); N.kit.closeModal();
     if (a !== b) {
       let i = 0; while (i < a.length && a[i] === b[i]) i++;
       out.push(`sheet ${label}: differs at ${i}\n    old …${a.slice(Math.max(0, i - 100), i + 120)}\n    new …${b.slice(Math.max(0, i - 100), i + 120)}`);
