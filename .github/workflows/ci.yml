@@ -72,6 +72,8 @@ jobs:
       - run: npm run test:e2e
       - name: Calculations match the planner (made-up sample)
         run: npm run test:calc
+      - name: Page checks on the 1st of next month and this month's last day
+        run: npm run test:dates
       - uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -101,6 +103,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Gradle's downloads kept between runs: Maven's "too many requests" (429) failed Android builds before
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle*
+            mobile/android/**/gradle-wrapper.properties
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - name: The site, as the app carries it (with the Android app's App Check id and key, read from Firebase)
