@@ -319,9 +319,12 @@ export function monthSetAside(d: MoneyData): MonthSetAside | null {
     const due = back?.amt ?? 0, netted = Math.min(share, due), reserve = share - netted;
     const total = reserve + funds.reduce((x, f) => x + f.monthly, 0), end = lastDay(ymOf(d.today));
     const Rd = readiness(d, Math.max(1, dayDiff(d.today, end))), lo = Rd.lows.find((x) => x.acc.id === m.id);
-    const spare = lo ? Math.max(0, Math.floor((lo.low - lo.min) / 100) * 100) : total;
+    // readiness already takes the set-aside it can afford (rst.setAside) out of the main account: added back here, or it
+    // would count twice (1 Dec 2026: "leaves HDFC ₹2,465 short" when HDFC could afford it all)
+    const incl = a.id !== m.id && rst.setAside > 50 ? rst.setAside : 0, low = lo ? lo.low + incl : 0;
+    const spare = lo ? Math.max(0, Math.floor((low - lo.min) / 100) * 100) : total;
     const short = Rd.find((x) => x.acc.id === m.id && x.date <= end) ?? null;
-    const after = !short && lo && total > spare + 50 ? { need: Math.ceil((lo.min - (lo.low - total)) / 100) * 100, date: lo.lowD } : null;
+    const after = !short && lo && total > spare + 50 ? { need: Math.ceil((lo.min - (low - total)) / 100) * 100, date: lo.lowD } : null;
     return { ym: ymOf(d.today), from: m, to: a as Account, share, capped: false, full: rst.setAsideFull, back, netted, reserve,
       funds, total, rest: due - netted, spare, short, after };
   });

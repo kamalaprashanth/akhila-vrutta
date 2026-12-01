@@ -61,3 +61,11 @@ test("the main account can't spare it: the full share is still asked, with how s
   assert.equal(m.short?.date, "2026-12-28");
   assert.equal(m.short?.big.name, "Loan Repayment");
 });
+test("the main account can afford it all: no warning (readiness's own set-aside isn't counted twice, 1 Dec 2026)", () => {
+  // HDFC's lowest point, with readiness's ₹11,000 set-aside already out, is ₹1,000: it can still afford the ₹2,550 move
+  const big = { id: "big", name: "Big payment", type: "expense", amount: 47955000, freq: "once", start: "2026-12", day: 28, accountId: "hdfc" };
+  const m = monthSetAside(D([car, fees, big]))!;
+  assert.ok(m.spare >= m.total, `spare ${m.spare} covers ${m.total}`);
+  assert.equal(m.after, null);
+  assert.equal(m.short, null);
+});
