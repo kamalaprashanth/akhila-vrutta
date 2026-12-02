@@ -48,7 +48,7 @@ async function api(url, opts = {}, token = "owner") {
 /* ---------- emulator setup ---------- */
 await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: "DELETE" });
 await fetch(`${AUTH}/emulator/v1/projects/${PROJECT}/accounts`, { method: "DELETE" });
-for (const [localId, who] of [[OWNER_UID, "owner"], ["intruder-uid", "intruder"]]) {
+for (const [localId, who] of [[OWNER_UID, "owner"], ["intruder-uid", "intruder"], ["visitor-uid", "visitor"], ...[1, 2, 3, 4].map((i) => [`m${i}-uid`, `m${i}`])]) {
   const r = await api(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts`, { method: "POST", body: JSON.stringify({ localId, email: `${who}@test.local`, password: "test-password-123" }) });
   if (r.status !== 200) throw new Error(`couldn't create test user ${who}: ${JSON.stringify(r.body)}`);
 }
@@ -57,6 +57,16 @@ async function idToken(who) {
   if (!r.body.idToken) throw new Error(`test sign-in failed for ${who}: ${JSON.stringify(r.body).slice(0, 200)}`);
   return r.body.idToken;
 }
+
+/** Calls a Cloud Function as a test account. */
+async function fnCall(name, token, data) {
+  const r = await fetch(`${FN}/${name}`, { signal: AbortSignal.timeout(60000), method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ data }) });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+/** Family space by hand (the rules' side of Web & family): an invite, joining with it, leaving. */
+const inviteDoc = (id, home, by, token) => api(`${FS}/invites?documentId=${id}`, { method: "POST", body: JSON.stringify({ fields: { home: { stringValue: home }, by: { stringValue: by }, exp: { timestampValue: new Date(Date.now() + 3600e3).toISOString() }, box: { mapValue: { fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "abc" } } } } } }) }, token);
+const joinAs = (uid, home, inv, token) => api(`${FS}/homes/${home}?updateMask.fieldPaths=${encodeURIComponent(`members.\`${uid}\``)}&updateMask.fieldPaths=invite`, { method: "PATCH", body: JSON.stringify({ fields: { members: { mapValue: { fields: { [uid]: { stringValue: "member" } } } }, invite: { stringValue: inv } } }) }, token);
+const leaveAs = (uid, home, token) => api(`${FS}/homes/${home}?updateMask.fieldPaths=${encodeURIComponent(`members.\`${uid}\``)}`, { method: "PATCH", body: JSON.stringify({ fields: {} }) }, token);
 
 /* ---------- browser helpers ---------- */
 const browser = await chromium.launch();
@@ -471,6 +481,36 @@ try {
     await shot(C.page, "bio");
   }
 
+  progress("web and family purchases");
+  /* 8a. Web & family (2 Dec 2026): on the website, an account without Web sees only the Web access screen. A
+     purchase is checked by the functions (made-up "test-" tokens in the emulator), counts for its own account only,
+     and opens the website. */
+  const V = await device("visitor", { user: "visitor" });
+  await V.page.goto(BASE);
+  await V.page.click("#lk_g");
+  await V.page.waitForSelector("#lk_wa", { timeout: 30000 });
+  const gate = await lockText(V.page);
+  check(/Web access/.test(gate) && /isn't part of it yet/.test(gate) && /Settings › Web & family/.test(gate) && !(await V.page.$("#lk_p")), "the website, without Web: only the Web access screen (how to get it), no passphrase");
+  await shot(V.page, "web-gate");
+  const vis = await idToken("visitor"), intr0 = await idToken("intruder");
+  const g0 = await fnCall("webAccess", vis, {});
+  check(g0.body?.result?.web === false, `functions: no Web for an account that hasn't bought it (${JSON.stringify(g0.body?.result)})`);
+  const p0 = await fnCall("verifyPurchase", vis, { product: "web", token: "test-other-v0" });
+  check(p0.body?.error?.status === "FAILED_PRECONDITION", "functions: a purchase made for another account doesn't count");
+  const p1 = await fnCall("verifyPurchase", vis, { product: "web", token: "test-web-v1" });
+  check(p1.body?.result?.web === true && p1.body?.result?.family === false, `functions: buying Web gives the web (${JSON.stringify(p1.body?.result ?? p1.body)})`);
+  const p2 = await fnCall("verifyPurchase", intr0, { product: "web", token: "test-web-v1" });
+  check(p2.body?.error?.status === "PERMISSION_DENIED", "functions: the same purchase can't be used by another account");
+  const p3 = await fnCall("verifyPurchase", intr0, { product: "family_upgrade", token: "test-up-x0" });
+  check(p3.body?.error?.status === "FAILED_PRECONDITION", "functions: Add Family is only for accounts with Web");
+  check((await api(`${FS}/entitlements/visitor-uid`, {}, vis)).status === 200 && (await api(`${FS}/entitlements/visitor-uid`, {}, intr0)).status === 403, "rules: an account reads only its own purchases");
+  await denied0("rules: an account can't give itself Web + Family", api(`${FS}/entitlements/intruder-uid`, { method: "PATCH", body: JSON.stringify({ fields: { web: { booleanValue: true }, family: { booleanValue: true } } }) }, intr0));
+  await V.page.click("#lk_wa");
+  await V.page.waitForSelector("#lk_p", { timeout: 30000 }).then(() => ok("…after buying, Check again opens the website (Create a passphrase)"), () => bad("after buying, Check again didn't open the website"));
+  await V.ctx.close();
+  const px = await fnCall("verifyPurchase", intr0, { product: "web", token: "test-web-x1" });
+  check(px.body?.result?.web === true, "the other test account buys Web too");
+
   progress("intruder and rules");
   /* 8. Open to everyone: another Google account sets up its own home, and still can't touch the owner's */
   const X = await device("intruder", { user: "intruder", forceSk: true });
@@ -565,6 +605,27 @@ try {
   const fh = await api(`${FS}/homes/${famHome}`);
   check(fh.body?.fields?.members?.mapValue?.fields?.["intruder-uid"]?.stringValue === "member", "the other account joins with the 6 words, as a member");
   check(((await api(`${FS}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "invites" }] } }) })).body ?? []).filter((x) => x.document).length === 0, "…and the invite is used up");
+  // Web & family: invites need Web + Family, and a family space has 5 people at most (the rules)
+  await denied("an account with Web only can't invite anyone", inviteDoc("inv-x0", xHome, "intruder-uid", intr));
+  const mt = {};
+  for (const i of [1, 2, 3, 4]) mt[i] = await idToken(`m${i}`);
+  check((await fnCall("webAccess", mt[1], {})).body?.result?.web === false, "functions: no Web before joining a family");
+  for (const i of [1, 2, 3]) check((await inviteDoc(`inv-m${i}`, famHome, OWNER_UID, owner)).status === 200, `rules: the owner (Web + Family) invites person ${i + 2}`);
+  check((await joinAs("m1-uid", famHome, "inv-m1", mt[1])).status === 200 && (await joinAs("m2-uid", famHome, "inv-m2", mt[2])).status === 200, "…two more join (4 people)");
+  check((await inviteDoc("inv-m4", famHome, OWNER_UID, owner)).status === 200, "…an invite while there's a place left");
+  check((await joinAs("m3-uid", famHome, "inv-m3", mt[3])).status === 200, "…the fifth joins");
+  const ga = await fnCall("webAccess", mt[1], {});
+  check(ga.body?.result?.web === true && ga.body?.result?.via === "family", `functions: a member of a Web + Family space gets the web free (${JSON.stringify(ga.body?.result)})`);
+  await denied("no invites once there are 5 people", inviteDoc("inv-m5", famHome, OWNER_UID, owner));
+  await denied("nobody joins a family of 5, even with an invite", joinAs("m4-uid", famHome, "inv-m4", mt[4]));
+  await denied("the owner can't add someone without an invite", api(`${FS}/homes/${famHome}?updateMask.fieldPaths=${encodeURIComponent("members.`m4-uid`")}`, { method: "PATCH", body: JSON.stringify({ fields: { members: { mapValue: { fields: { "m4-uid": { stringValue: "member" } } } } } }) }, owner));
+  for (const i of [1, 2, 3]) await leaveAs(`m${i}-uid`, famHome, mt[i]);
+  check(Object.keys((await api(`${FS}/homes/${famHome}`)).body?.fields?.members?.mapValue?.fields ?? {}).length === 2, "…and they leave again (2 people)");
+  await api(`${FS}/invites/inv-m4`, { method: "DELETE" }, owner);
+  const pu = await fnCall("verifyPurchase", intr, { product: "family_upgrade", token: "test-up-x1" });
+  check(pu.body?.result?.family === true, `functions: Web plus Add Family gives Web + Family (${JSON.stringify(pu.body?.result)})`);
+  check((await inviteDoc("inv-x1", xHome, "intruder-uid", intr)).status === 200, "rules: …and then it can invite");
+  await api(`${FS}/invites/inv-x1`, { method: "DELETE" }, intr);
   await denied("a member can't make itself the owner", api(`${FS}/homes/${famHome}?updateMask.fieldPaths=${encodeURIComponent("members.`intruder-uid`")}`, { method: "PATCH", body: JSON.stringify({ fields: { members: { mapValue: { fields: { "intruder-uid": { stringValue: "owner" } } } } } }) }, intr));
   await A.page.goto(`${BASE}/#/money/activity`);
   await A.page.waitForFunction(() => typeof S === "object" && !!S.data, null, { timeout: 30000 });
@@ -665,7 +726,7 @@ try {
   check(del0.status === 400 || del0.body?.error?.status === "INVALID_ARGUMENT", "deleting an account needs the typed confirmation");
   const del = await fnAs("deleteAccount", intr, { confirm: "DELETE" });
   check(del.body?.result?.ok === true, `an account deletes itself (${JSON.stringify(del.body).slice(0, 120)})`);
-  check((await api(`${FS}/homes/${xHome}`)).status === 404 && (await api(`${FS}/homes/${xHome}/keys/intruder-uid`)).status === 404 && (await api(`${FS}/users/intruder-uid`)).status === 404, "…its home, key and account record are gone");
+  check((await api(`${FS}/homes/${xHome}`)).status === 404 && (await api(`${FS}/homes/${xHome}/keys/intruder-uid`)).status === 404 && (await api(`${FS}/users/intruder-uid`)).status === 404 && (await api(`${FS}/entitlements/intruder-uid`)).status === 404, "…its home, key, account record and purchases record are gone");
   check((await api(`${FS}/homes/${home}`)).status === 200, "…and the owner's home is untouched");
   const ownRead = await api(`${FS}/homes/${home}`, {}, owner);
   check(ownRead.status === 200, `rules: the owner can read their home (HTTP ${ownRead.status})`);

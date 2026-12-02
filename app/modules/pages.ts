@@ -9,6 +9,7 @@ import { profile } from "./profile/index.ts";
 import { calendar } from "./calendar/index.ts";
 import { family } from "./family/index.ts";
 import { help } from "./help/index.ts";
+import { plans } from "./plans/index.ts";
 
 import { health } from "./health/index.ts";
 export { health };
@@ -19,4 +20,4 @@ export { docs };
 
 export { today };
 /** In the side menu's order. */
-export const MODULES: Module[] = [today, money, household, ...(__HEALTH__ ? [health] : []), habits, docs, calendar, profile, help, settings, search, family];   // Calendar just above Profile (27 Nov 2026)
+export const MODULES: Module[] = [today, money, household, ...(__HEALTH__ ? [health] : []), habits, docs, calendar, profile, help, settings, search, family, plans];   // Calendar just above Profile (27 Nov 2026)

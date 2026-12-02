@@ -10,6 +10,7 @@ import { connectDrive, famDrive } from "../../core/files.ts";
 import { notInMyDrive, syncFamilyFiles } from "../../core/famfiles.ts";
 import { cancelInvite, createFamily, familyOpen, forgetFamily, handOver, lostAccess, refreshRole, retryFamily, setShared, shares, joinFamily, leaveFamily, makeInvite, members, myUid, onFamily, removeMember, setSharedTags, sharedTags, space, togetherThisMonth } from "../../core/family.ts";
 import { askConfirm, closeModal, ensureLayer, openSheet, toast } from "../../core/ui.ts";
+import { FAMILY_MAX, plan } from "../../core/plan.ts";
 
 const ICON = "M8 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM16 8a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM2 20c.8-3.5 11.2-3.5 12 0M13 20c.6-2.6 7.4-2.6 8 0";
 const err = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -25,8 +26,9 @@ function draw(root: HTMLElement): void {
     root.innerHTML = html`<div class="mv fmv"><div class="wrap">
       <h2>Family</h2>
       <p class="note">A shared space for your family. What you share is end-to-end encrypted with the family's own key; everything else stays private to each of you.</p>
-      <div class="list"><button type="button" class="row tap fmbtn" id="fmNew"><div class="main"><div class="t">Start a family space</div><div class="s">Then invite your family with a one-time code</div></div><span class="amt mut">›</span></button>
+      <div class="list">${raw(plan().family ? html`<button type="button" class="row tap fmbtn" id="fmNew"><div class="main"><div class="t">Start a family space</div><div class="s">Then invite your family with a one-time code (up to ${FAMILY_MAX} people)</div></div><span class="amt mut">›</span></button>` : "")}
       <button type="button" class="row tap fmbtn" id="fmJoin"><div class="main"><div class="t">Join a family</div><div class="s">With the 6 words you were given</div></div><span class="amt mut">›</span></button></div>
+      ${raw(plan().family ? "" : planCard())}
     </div></div>`;
     return;
   }
@@ -44,7 +46,7 @@ function draw(root: HTMLElement): void {
     ${raw(familyOpen() ? "" : html`<p class="note err">The family space couldn't be opened just now. Check your connection.</p>`)}
     <h2>Members</h2>
     <div class="list">${raw(ms.map((m) => html`<div class="row"><span class="acav" aria-hidden="true">${(m.name || "?")[0]!.toUpperCase()}</span><div class="main"><div class="t">${m.id === me ? `${m.name || "You"} (you)` : m.name || "Member"}</div></div>${raw(owner && m.id !== me ? html`<button type="button" class="btn sm ghost" data-own="${m.id}">Make owner</button><button type="button" class="btn sm ghost" data-rm="${m.id}">Remove</button>` : "")}</div>`).join("") || html`<div class="empty">Only you so far.</div>`)}</div>
-    ${raw(owner ? html`<button type="button" class="btn pri fmwide" id="fmInvite" ${busy ? "disabled" : ""}>Invite someone</button>` : "")}
+    ${raw(owner ? inviteArea(Math.max(1, ms.length)) : "")}
     ${raw(notInMyDrive() ? html`<div class="list"><div class="row"><div class="main"><div class="t">${String(notInMyDrive())} family file${notInMyDrive() === 1 ? "" : "s"} not in your Drive yet</div><div class="s">${famDrive.ready() ? "Copying now; they open meanwhile. If it stays, your Google Drive may be full." : "They open meanwhile; tap to let this device save them to your Drive."}</div></div>${raw(famDrive.ready() ? "" : html`<button type="button" class="btn sm" id="fmDrive">Save to Drive</button>`)}</div></div>` : "")}
     <h2>Shared in Money</h2>
     <p class="note">Transactions with these tags are shared as soon as either of you saves them. Both of you can see and change them, and both count them as household spending; only the payer's balance changes.</p>
@@ -59,6 +61,21 @@ function draw(root: HTMLElement): void {
     <p class="note">Documents, appliances, vehicles and properties: share each one from its own page (in the next update).</p>
     <div class="btns" style="margin-top:12px">${raw(owner && ms.length > 1 ? "" : html`<button type="button" class="btn danger" id="fmLeave">Leave the family space</button>`)}</div>
   </div></div>`;
+}
+
+/** Without Web + Family: what it is, and where to get it (approved design P-Family, 2 Dec 2026). */
+const planCard = (): string => html`<div class="fmplan"><b>Without Web + Family</b>
+  <p class="note">A family space for up to ${FAMILY_MAX} people is part of Web + Family.</p>
+  <a class="btn" href="#/plans">See Web &amp; family</a>
+  <p class="note">If you were invited, you join without paying.</p></div>`;
+
+/** The owner's invite button: 5 people at most, and only with Web + Family. */
+function inviteArea(n: number): string {
+  if (!plan().family) return planCard();
+  const left = Math.max(0, FAMILY_MAX - n);
+  return html`<div class="fmcount"><span class="note">${n} of ${FAMILY_MAX} people</span><div class="fmmeter" aria-hidden="true"><i style="width:${Math.min(100, Math.round((n / FAMILY_MAX) * 100))}%"></i></div></div>
+    <button type="button" class="btn pri fmwide" id="fmInvite" ${busy || !left ? "disabled" : ""}>${left ? `Invite someone · ${left} place${left === 1 ? "" : "s"} left` : "The family is full"}</button>
+    ${raw(left ? "" : html`<p class="note">At ${FAMILY_MAX} people Invite turns off: remove someone to free a place.</p>`)}`;
 }
 
 function inviteSheet(code: string, id: string): void {

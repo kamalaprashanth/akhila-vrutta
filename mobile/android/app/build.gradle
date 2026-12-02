@@ -54,6 +54,8 @@ dependencies {
     implementation "androidx.credentials:credentials-play-services-auth:1.5.0"
     implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"
     implementation "androidx.biometric:biometric:1.1.0"
+    // Google Play purchases (Web & family)
+    implementation "com.android.billingclient:billing:8.0.0"
     // access to Google Drive (files this app made), for the encrypted vault
     implementation "com.google.android.gms:play-services-auth:21.3.0"
     // Firebase App Check with Play Integrity (the web code gets its tokens through our plugin)
