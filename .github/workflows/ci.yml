@@ -118,6 +118,7 @@ jobs:
             [ -n "$K" ] && echo "::add-mask::$K" && export ANDROID_API_KEY="$K" || echo "::warning title=App Check::Couldn't read the Android app's key; the app runs without App Check"
           fi
           AV_MOBILE=1 GOOGLE_WEB_CLIENT_ID="$(node -p 'require("./mobile/google-client.json").webClientId')" node scripts/build.mjs
+          node tests/android/nohealth.mjs   # the Play Store app has no Health area (2 Dec 2026)
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_AKHILA_VRUTTA }}
           ANDROID_APP_ID: "1:85806021255:android:ee14fc59d12561e064d622"

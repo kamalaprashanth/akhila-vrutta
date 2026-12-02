@@ -12,6 +12,7 @@
 import { ctx } from "./app.ts";
 import { aesKey, open, openJSON, sealJSON, TD, TE, unwrapWithPass, type PassWrap, type Sealed } from "./crypto.ts";
 import { BACKUP_LOG, COLLECTIONS, type Rec } from "./store.ts";
+import "./features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
 export const KIND = "akhila-vrutta-backup";
 export interface BackupFile { kind: typeof KIND; v: 1; made: string; build?: string; wrap: PassWrap; data: Sealed }
@@ -85,7 +86,7 @@ export function summary(counts: Record<string, number>): [string, number][] {
     ["Plan items, goals, categories", n(["recurring", "goals", "categories", "propItems", "payers", "snaps", "trades", "views", "settings"])],
     ["Household: homes, jobs, appliances, vehicles, lists", n(["hhHomes", "hhJobs", "hhDone", "hhAppliances", "hhItems", "hhVehicles", "hhFuel"])],
     ["Documents", n(["docs", "docOwners"])],
-    ["Health", n(["hlProfiles", "hlReadings", "hlLabs", "hlMeds", "hlMedLog", "hlVisits", "hlCheckups"])],
+    ...(__HEALTH__ ? [["Health", n(["hlProfiles", "hlReadings", "hlLabs", "hlMeds", "hlMedLog", "hlVisits", "hlCheckups"])] as const] : []),   // (kept in the backup, not listed, in the Play Store app)
     ["Habits and their days", n(["habits", "habitLog", "habitPrefs"])],
     ["Vault files (kept in your Drive)", n(["files"])],
   ] as [string, number][]).filter(([, v]) => v > 0);

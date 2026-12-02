@@ -14,8 +14,9 @@ import { health } from "./health/index.ts";
 export { health };
 
 import { documents as docs } from "./documents/index.ts";
+import "../core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 export { docs };
 
 export { today };
 /** In the side menu's order. */
-export const MODULES: Module[] = [today, money, household, health, habits, docs, calendar, profile, help, settings, search, family];   // Calendar just above Profile (27 Nov 2026)
+export const MODULES: Module[] = [today, money, household, ...(__HEALTH__ ? [health] : []), habits, docs, calendar, profile, help, settings, search, family];   // Calendar just above Profile (27 Nov 2026)
