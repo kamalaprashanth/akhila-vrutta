@@ -30,7 +30,7 @@ const watchdog = setTimeout(async () => {
   }
   console.error("  console:\n    " + consoleLines.slice(-30).join("\n    "));
   process.exit(1);
-}, 6 * 60 * 1000);
+}, 8 * 60 * 1000);   // (8: the unanswered-unlock step waits about 40 seconds on purpose)
 watchdog.unref();
 const ok = (m) => console.log(`✓ ${m}`);
 const bad = (m) => { failed++; console.error(`✗ ${m}`); };
@@ -428,6 +428,33 @@ try {
   await unlockWithPass(B.page, PASS2);
   await B.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
   ok("…the right one (typed in any case, with spaces) unlocks it, and next time the passphrase is enough there");
+
+  progress("unlocking when the cloud doesn't answer");
+  /* 5b. A new device whose first unlock gets no answer from the database (2 Dec 2026: a fresh phone install sat on
+     "Unlocking…" for minutes): it says what it's waiting for, gives up with a message keeping what was typed, and
+     Unlock again works once the cloud answers */
+  const D = await device("device 3");
+  await D.page.goto(BASE);
+  await D.page.click("#lk_g");
+  await D.page.waitForSelector("#lk_p");
+  const held = [], hold = (r) => { held.push(r); };
+  await D.ctx.route(/127\.0\.0\.1:8080/, hold);   // every request to the database waits, unanswered
+  await D.page.fill("#lk_p", PASS2);
+  await D.page.click("#lock .btn.pri");
+  await D.page.waitForSelector("#lk_s:not([hidden])", { timeout: 25000 });
+  check(/Still working: (fetching your key|asking the cloud again)/.test(await D.page.innerText("#lk_s")), "a slow unlock says what it's waiting for");
+  await D.page.waitForFunction(() => /Couldn't read your key from the cloud/.test(document.querySelector("#lk_e")?.textContent ?? ""), null, { timeout: 60000 });
+  check(!(await D.page.isDisabled("#lock .btn.pri")) && (await D.page.inputValue("#lk_p")) === PASS2, "…then gives up with a message, Unlock ready again and the passphrase kept");
+  await D.ctx.unroute(/127\.0\.0\.1:8080/, hold);
+  for (const r of held) await r.continue().catch(() => {});
+  await D.page.click("#lock .btn.pri");
+  await D.page.waitForSelector("#lk_skw:not([hidden])", { timeout: 30000 });
+  await D.page.fill("#lk_sk", SK);
+  await D.page.click("#lock .btn.pri");
+  await D.page.click('#lock [data-m="pass"]', { timeout: 30000 });
+  await D.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
+  ok("…and once the cloud answers, Unlock again opens it");
+  await D.ctx.close();
 
   progress("fingerprint");
   /* 7. Fingerprint unlock (virtual authenticator with PRF) */

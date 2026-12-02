@@ -12,10 +12,11 @@
  *   bioDek   the data key wrapped by the fingerprint secret   (mode "bio")
  *   dek      the data key as a non-extractable CryptoKey     (mode "remember")
  */
+import { TimedOut, withTimeout } from "./timeout.ts";
 import { isNative, nativeCall } from "./native.ts";
 import { aesKey, formatSecretKey, fromB64, needsUpgrade, open, parseSecretKey, rnd, seal, SecretKeyNeeded, toB64, unwrapWithPass, wrapWithPass, type PassWrap, type Sealed } from "./crypto.ts";
 import { IDB } from "./idb.ts";
-import { currentUser, initFirebase, signIn, type Fb } from "./firebase.ts";
+import { appCheckError, currentUser, initFirebase, signIn, type Fb } from "./firebase.ts";
 
 export type UnlockMode = "bio" | "remember" | "pass";
 export const MODE_LABEL: Record<UnlockMode, string> = {
@@ -55,7 +56,10 @@ async function readDoc<T>(...path: string[]): Promise<T | null> {
   const ref = fs.doc!(db, ...path);
   let snap;
   try {
-    snap = await fs.getDoc!(ref);
+    // a time limit, then once more straight from the server: the first unlock on a fresh phone install could wait
+    // forever (2 Dec 2026); asking again is what reopening the app did
+    try { snap = await withTimeout(fs.getDoc!(ref), READ_MS, "The cloud"); }
+    catch (e) { if (!(e instanceof TimedOut)) throw e; unlockStage = "asking the cloud again"; snap = await withTimeout(fs.getDocFromServer!(ref), READ_MS, "The cloud"); }
   } catch (e) {
     // Only being offline falls back to this device's copy. A refusal (permission-denied) is never "not found".
     if ((e as { code?: string }).code !== "unavailable") throw e;
@@ -250,15 +254,25 @@ export async function unlockBio(dev: Device): Promise<CryptoKey> {
 export const unlockRemembered = () => IDB.get<CryptoKey>("dek");
 
 /** Unwraps the data key with the passphrase; uses the cloud copy, or this device's copy offline. */
+/** How long one read of the key may take before asking again (then giving up with a message). */
+const READ_MS = 15000;
+/** What unlocking is doing now, for the lock screen when it takes long. */
+export let unlockStage = "";
 export async function unlockPass(dev: { uid: string; home: string }, pass: string, typedSk?: string): Promise<Uint8Array<ArrayBuffer> | null> {
-  let w: PassWrap | null | undefined = null;
-  try { w = await passWrapOf(dev.home, dev.uid); } catch { /* offline */ }
+  let w: PassWrap | null | undefined = null, why = "";
+  unlockStage = "fetching your key from the cloud";
+  try { w = await passWrapOf(dev.home, dev.uid); } catch (e) { why = e instanceof TimedOut ? "it didn't answer" : String((e as { code?: string }).code ?? (e as Error).message ?? e); }
   if (w) await IDB.set("wrap", w);
   else w = await IDB.get<PassWrap>("wrap");
-  if (!w) throw new Error("Couldn't read your key. Connect to the internet once and try again.");
+  if (!w) {
+    const ac = appCheckError ? `; app check: ${appCheckError}` : "";
+    throw new Error(`Couldn't read your key from the cloud${why ? ` (${why}${ac})` : ac ? ` (${ac.slice(2)})` : ""}. Check the internet and tap Unlock to try again.`);
+  }
   // a Secret Key: the one typed now (from the Emergency Kit), or this device's copy; none → SecretKeyNeeded
   const sk = await skBytes(typedSk);
+  unlockStage = "checking your passphrase";
   const raw = await unwrapWithPass(pass, w, sk);
+  unlockStage = "saving on this device";
   if (raw && typedSk && sk) await IDB.set("sk", formatSecretKey(sk));   // this device remembers it from now on
   // an older (PBKDF2) wrap: re-wrapped with Argon2id now, while the passphrase is at hand (best effort)
   if (raw && needsUpgrade(w)) await savePassWrap(dev.home, dev.uid, await wrapWithPass(pass, raw, "argon2id", w.sk ? sk : undefined)).catch((e) => console.warn("key upgrade", e));

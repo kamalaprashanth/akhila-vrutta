@@ -9,9 +9,9 @@ import { failsSoFar, noteRight, noteWrong, waitLabel, waitLeft } from "./attempt
 import { aesKey } from "./crypto.ts";
 import {
   bioCapable, createHome, currentUser, deviceInfo, forgetDevice, homeOf, setMode, setSecretKey, signIn,
-  unlockBio, unlockPass, unlockRemembered, type Device, type Session, type UnlockMode,
+  unlockBio, unlockPass, unlockRemembered, unlockStage, type Device, type Session, type UnlockMode,
 } from "./vault.ts";
-import { config, signOutNow, type SignedInUser } from "./firebase.ts";
+import { config, signOutNow, warmAppCheck, type SignedInUser } from "./firebase.ts";
 import { isNative } from "./native.ts";
 import "./features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
@@ -68,6 +68,7 @@ function askPassphrase<T>(title: string, note: string, o: AskOpts<T>): Promise<T
       ${raw(o.create ? html`<div id="lk_m"></div><label class="lockl" for="lk_p2">Type it again</label><input id="lk_p2" type="password" autocomplete="new-password" required>` : "")}
       ${raw(o.create ? "" : skField())}
       <p class="lockm err" id="lk_e" hidden></p>
+      <p class="lockm small" id="lk_s" role="status" hidden></p>
       <button class="btn pri" type="submit" data-lbl="${btn}">${btn}</button></form>
       ${raw(o.create ? html`<p class="lockm small">Tip: 5 or more unrelated words, like <i>mango kite river seventy lamp</i>. Write it down and keep it at home: nobody can recover it for you.</p>`
         : html`<div class="lockmore"><a href="/help#q-forgot" target="_blank" rel="noopener">Forgot your passphrase?</a><button type="button" class="lockalt" id="lk_out">Use another Google account</button></div>`)}`);
@@ -75,6 +76,8 @@ function askPassphrase<T>(title: string, note: string, o: AskOpts<T>): Promise<T
     const err = e.querySelector<HTMLElement>("#lk_e")!;
     const pass = e.querySelector<HTMLInputElement>("#lk_p")!, go = e.querySelector<HTMLButtonElement>(".btn.pri")!;
     const fail = (t: string) => { err.hidden = false; err.textContent = t; };
+    const st = e.querySelector<HTMLElement>("#lk_s")!, say = (t: string) => { st.hidden = !t; st.textContent = t; };
+    if (!o.create) warmAppCheck();   // the App Check token is fetched while the passphrase is typed (2 Dec 2026)
     if (o.create) attachMeter(pass, e.querySelector<HTMLElement>("#lk_m")!);
     const sk = wireSkField(e);
     // after 5 wrong tries on this device: a wait, counted down on the button
@@ -99,12 +102,16 @@ function askPassphrase<T>(title: string, note: string, o: AskOpts<T>): Promise<T
         if (p !== e.querySelector<HTMLInputElement>("#lk_p2")!.value) return fail("The two entries don't match.");
       }
       busy(e, true, o.create ? "Setting up…" : "Unlocking…");
+      // taking long: say what it's doing (2 Dec 2026: it used to spin on "Unlocking…" with no word)
+      const slow = window.setInterval(() => { if (unlockStage) say(`Still working: ${unlockStage}…`); }, 10000);
       let r: T | null = null;
       try { r = await o.check(p, sk.value()); } catch (x) {
+        clearInterval(slow); say("");
         busy(e, false);
         if (x instanceof SecretKeyNeeded) { sk.show(); return fail("This account also needs its Secret Key. It's on your Emergency Kit."); }
         return fail(x instanceof Error ? x.message : "Something went wrong.");
       }
+      clearInterval(slow); say("");
       busy(e, false);
       if (r) { if (!o.create) noteRight(); clearTimeout(timer); resolve(r); return; }
       if (!o.create) { noteWrong(); if (hold()) return; }

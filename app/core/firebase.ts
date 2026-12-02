@@ -4,6 +4,7 @@
  * from the FIREBASE_WEB_CONFIG repository variable.
  */
 
+import { withTimeout } from "./timeout.ts";
 import { isNative, nativeCall } from "./native.ts";
 
 const SDK = "10.14.1";
@@ -107,6 +108,9 @@ export function initFirebase(): Promise<Fb | null> {
  */
 /** Why this device couldn't get an App Check token, for Settings › Admin (null: no failure seen). */
 export let appCheckError: string | null = null;
+let warm: (() => void) | null = null;
+/** Starts getting an App Check token now (while the passphrase is typed), so unlocking doesn't wait for it. */
+export function warmAppCheck(): void { void ready?.then(() => warm?.()).catch(() => {}); }
 async function startAppCheck(app: unknown, cfg: FirebaseWebConfig): Promise<void> {
   const ac = config().appCheck;
   if (!ac || (isNative() ? !ac.android : !ac.siteKey)) return;
@@ -116,14 +120,16 @@ async function startAppCheck(app: unknown, cfg: FirebaseWebConfig): Promise<void
       ? new m.CustomProvider({
         getToken: async () => {
           try {
-            const r = await nativeCall<{ token: string; expires: number }>("AkhilaNative", "appCheckToken", { appId: ac.android!.appId, apiKey: ac.android!.apiKey, projectId: cfg.projectId });
+            // a time limit: Play Integrity's first answer on a fresh install can take long or never come (2 Dec 2026)
+            const r = await withTimeout(nativeCall<{ token: string; expires: number }>("AkhilaNative", "appCheckToken", { appId: ac.android!.appId, apiKey: ac.android!.apiKey, projectId: cfg.projectId }), 20000, "Play Integrity");
             appCheckError = null;
             return { token: r.token, expireTimeMillis: r.expires };
           } catch (e) { appCheckError = String((e as { message?: string })?.message ?? e); throw e; }
         },
       })
       : new m.ReCaptchaEnterpriseProvider(ac.siteKey!);
-    m.initializeAppCheck!(app, { provider, isTokenAutoRefreshEnabled: true });
+    const inst = m.initializeAppCheck!(app, { provider, isTokenAutoRefreshEnabled: true });
+    warm = () => { (m.getToken!(inst) as Promise<unknown>).catch(() => { /* counted in appCheckError */ }); };
   } catch (e) { appCheckError = String((e as { message?: string })?.message ?? e); console.warn("App Check", e); }
 }
 
