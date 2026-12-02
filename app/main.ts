@@ -21,6 +21,7 @@ import { startFamilyFiles } from "./core/famfiles.ts";
 import { userName } from "./core/firebase.ts";
 import { startBackups } from "./core/backup-auto.ts";
 import { addTip, installHelp, newAccountTips } from "./core/helptips.ts";
+import "./core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
 const AUTO_LOCK_MS = 2 * 60 * 1000;
 
@@ -162,7 +163,7 @@ async function boot(): Promise<void> {
   startHousehold();
   startHabits();
   startDocs();
-  startHealth();
+  if (__HEALTH__) startHealth();
   startCalendar();
   startBackups();
   // the family space, if this account is in one: its shared items join yours

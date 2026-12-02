@@ -8,6 +8,7 @@
  * (hhVehicles); docOwners.
  */
 import type { Rec } from "../../core/store.ts";
+import "../../core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
 export type Day = string;
 export type Kind = "property" | "vehicle" | "person" | "appliance" | "insurance" | "account" | "other";
@@ -73,11 +74,14 @@ export const TYPES: Record<Kind, DocType[]> = {
     { k: "ais", label: "Form 26AS / AIS", tax: true, yearly: true },
     { k: "taxproof", label: "Tax-saving proofs", tax: true, yearly: true },
     { k: "challan", label: "Tax payment challan", tax: true, yearly: true },
-    { k: "rx", label: "Prescription", med: true },
-    { k: "discharge", label: "Discharge summary", med: true },
-    { k: "medcert", label: "Medical certificate", med: true },
-    { k: "vaccine", label: "Vaccination record", med: true },
-    { k: "medbill", label: "Medical bills", med: true },
+    // medical papers: not in the Play Store app (2 Dec 2026); ones already added show there as other papers
+    ...(__HEALTH__ ? [
+      { k: "rx", label: "Prescription", med: true },
+      { k: "discharge", label: "Discharge summary", med: true },
+      { k: "medcert", label: "Medical certificate", med: true },
+      { k: "vaccine", label: "Vaccination record", med: true },
+      { k: "medbill", label: "Medical bills", med: true },
+    ] : []),
     OTHER,
   ],
   appliance: [

@@ -4,6 +4,7 @@
 import { build } from "esbuild";
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
+import { resolve } from "node:path";
 import { scopeCss } from "./scope-css.mjs";
 
 const out = "dist";
@@ -11,11 +12,18 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync("static", out, { recursive: true });
 
+// The Health area: on for the website, off for the Android app (AV_MOBILE) unless AV_HEALTH=1 (a personal build).
+const health = (process.env.AV_HEALTH ?? (process.env.AV_MOBILE === "1" ? "0" : "1")) === "1";
 await build({
   entryPoints: { app: "app/main.ts", help: "app/help-public.ts" },
   bundle: true, format: "esm", target: "es2022", minify: true, sourcemap: true,
-  outdir: out, logLevel: "info",
+  outdir: out, logLevel: "info", define: { __HEALTH__: String(health) },
+  // with Health off, imports of the Health area from elsewhere get its empty stand-in: none of its code ships
+  plugins: health ? [] : [{ name: "no-health", setup(b) {
+    b.onResolve({ filter: /health\/(index|data)\.ts$/ }, (a) => (a.importer.includes("/modules/health/") ? undefined : { path: resolve("app/modules/health/off.ts") }));
+  } }],
 });
+console.log(`health: ${health ? "on" : "off (the Play Store app)"}`);
 await build({ entryPoints: { app: "app/styles.css" }, bundle: true, minify: true, outdir: out, logLevel: "info" });
 
 // The old planner, kept only as the reference the parity tests compare against: built beside the site

@@ -4,10 +4,11 @@
  * like 5000, 5,000 or ₹5,000 also finds Money entries of that amount.
  */
 import type { Rec } from "../../core/store.ts";
+import "../../core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
 type Day = string;
 export type Area = "Money" | "Household" | "Health" | "Papers" | "Habits";
-export const AREAS: Area[] = ["Money", "Household", "Health", "Papers", "Habits"];
+export const AREAS: Area[] = __HEALTH__ ? ["Money", "Household", "Health", "Papers", "Habits"] : ["Money", "Household", "Papers", "Habits"];
 export interface Hit { area: Area; key: string; title: string; sub: string; date?: Day; amount?: number; href: string; open?: { c: string; id: string } }
 export interface Reader { all<T extends Rec = Rec>(c: string): T[]; get<T extends Rec = Rec>(c: string, id: string): T | undefined }
 
@@ -53,7 +54,8 @@ export function searchAll(r: Reader, q: string, opts: { catName?: (id: string) =
   for (const x of live(r, "hhJobs")) if (hit([s(x.name), s(x.note), homeName(x.home)], words)) out.push({ area: "Household", key: `j:${x.id}`, title: s(x.name), sub: [homeName(x.home), x.due ? `next ${dayLabel(s(x.due))}` : ""].filter(Boolean).join(" · "), date: s(x.due), href: "#/household/due" });
   for (const x of live(r, "hhItems")) if (hit([s(x.text)], words)) out.push({ area: "Household", key: `i:${x.id}`, title: s(x.text), sub: `${x.list === "grocery" ? "Groceries" : "To do"}${x.doneOn ? " · done" : ""}`, href: "#/household/lists" });
   for (const x of live(r, "hhHomes")) if (hit([s(x.name)], words)) out.push({ area: "Household", key: `h:${x.id}`, title: s(x.name), sub: "Home", href: "#/household/due" });
-  /* Health */
+  /* Health (not in the Play Store app) */
+  if (__HEALTH__) {
   const person = (id: unknown): string => s(r.get<R>("docOwners", s(id))?.name);
   for (const x of live(r, "hlMeds")) if (hit([s(x.name), s(x.dose), s(x.note), person(x.person)], words)) out.push({ area: "Health", key: `m:${x.id}`, title: s(x.name), sub: ["Medicine", person(x.person), x.stopped ? "stopped" : ""].filter(Boolean).join(" · "), href: "#/health" });
   for (const x of live(r, "hlLabs")) {
@@ -63,6 +65,7 @@ export function searchAll(r: Reader, q: string, opts: { catName?: (id: string) =
   }
   for (const x of live(r, "hlVisits")) if (hit([s(x.doctor), s(x.reason), s(x.notes), person(x.person), ...files("hlVisits", x.id)], words)) out.push({ area: "Health", key: `w:${x.id}`, title: s(x.doctor) || "Doctor visit", sub: ["Visit", dayLabel(s(x.date)), s(x.reason)].filter(Boolean).join(" · "), date: s(x.date), href: "#/health" });
   for (const x of live(r, "hlCheckups")) if (hit([s(x.name), person(x.person), "check-up checkup"], words)) out.push({ area: "Health", key: `c:${x.id}`, title: s(x.name), sub: ["Check-up", person(x.person), x.due ? `due ${dayLabel(s(x.due))}` : ""].filter(Boolean).join(" · "), href: "#/health" });
+  }
   /* Habits */
   for (const x of live(r, "habits")) if (hit([s(x.name)], words)) out.push({ area: "Habits", key: `b:${x.id}`, title: s(x.name), sub: x.stopped ? "Stopped" : "Habit", href: `#/habits/${encodeURIComponent(x.id)}` });
   return out;

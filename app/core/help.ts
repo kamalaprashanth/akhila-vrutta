@@ -5,6 +5,7 @@
  *
  * Text may hold <b> only: it's markup written here, never anything typed by a user.
  */
+import "./features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
 /** A paragraph, a list, the three-box picture, an example, or a small heading. */
 export type Block = string | { list: string[] } | { flow: [string, string][] } | { eg: string } | { h: string };
@@ -18,14 +19,14 @@ export const AREAS: { id: string; title: string; sub: string }[] = [
   { id: "money", title: "Money", sub: "Overview, Activity, Plan, Accounts, Insights" },
   { id: "days", title: "Dashboard and Calendar", sub: "What's due, family days, bills by date" },
   { id: "things", title: "Documents and Household", sub: "Papers, homes, vehicles, appliances" },
-  { id: "body", title: "Health and Habits", sub: "Readings, medicines, streaks" },
+  __HEALTH__ ? { id: "body", title: "Health and Habits", sub: "Readings, medicines, streaks" } : { id: "body", title: "Habits", sub: "Streaks and daily habits" },
   { id: "family", title: "Family", sub: "Invite, what's shared, leaving" },
 ];
 
 export const ARTICLES: Article[] = [
   /* ---------- start here ---------- */
   { id: "how", area: "start", title: "How Akhila Vrutta works", sub: "Your data, the areas, the + button", body: [
-    "Akhila Vrutta keeps the running of a household in one place: money, bills, papers, the home, health, habits and family days. <b>Dashboard</b> gathers what needs you from every area, so most days you only open the Dashboard.",
+    `Akhila Vrutta keeps the running of a household in one place: money, bills, papers, the home, ${__HEALTH__ ? "health, " : ""}habits and family days. <b>Dashboard</b> gathers what needs you from every area, so most days you only open the Dashboard.`,
     { h: "The areas" },
     { list: [
       "<b>Dashboard</b>: what's due today, your money at a glance, today's habits, your to-do list, and what's next.",
@@ -33,7 +34,7 @@ export const ARTICLES: Article[] = [
       "<b>Calendar</b>: birthdays, anniversaries and other family days, with reminders, and the bills due in the next 30 days.",
       "<b>Household</b>: home maintenance, appliances, vehicles, and your to-do and grocery lists.",
       "<b>Documents</b>: every paper, linked to what it belongs to, with expiry reminders.",
-      "<b>Health</b> and <b>Habits</b>: readings, lab reports, medicines, and the things you do every day.",
+      __HEALTH__ ? "<b>Health</b> and <b>Habits</b>: readings, lab reports, medicines, and the things you do every day." : "<b>Habits</b>: the things you do every day.",
     ] },
     { h: "Getting around" },
     "On a phone, each area's own pages are at the bottom; <b>Menu</b> (always last) opens every area. The <b>+</b> button adds the usual thing for the page you're on: a transaction on the Dashboard and in Money, a document in Documents.",
@@ -55,7 +56,7 @@ export const ARTICLES: Article[] = [
   { id: "devices", area: "start", title: "Phone, website and unlocking", sub: "Using it on more than one device", body: [
     "The Android app and the website show the same data: a change on one appears on the other in a few seconds.",
     "Each device remembers how it unlocks: <b>fingerprint or screen lock</b>, <b>passphrase every time</b>, or <b>stays unlocked</b> (only on a device nobody else uses). Change it in Settings.",
-    "The app locks itself when it's been in the background for a while. Bill and medicine reminders come as notifications on the Android phone even when the app is closed.",
+    `The app locks itself when it's been in the background for a while. Bill${__HEALTH__ ? " and medicine" : ""} reminders come as notifications on the Android phone even when the app is closed.`,
   ] },
   { id: "backups", area: "start", title: "Backups and your data", sub: "Weekly backups, downloads, deleting", body: [
     "Once a week the app saves an encrypted backup to your Google Drive by itself, and keeps the last 8. Settings › Backup also lets you make one now, download one, or restore from one.",
@@ -137,9 +138,9 @@ export const ARTICLES: Article[] = [
 
   /* ---------- today and calendar ---------- */
   { id: "today", area: "days", title: "Dashboard", sub: "Everything that needs you, on one page", body: [
-    "The Dashboard collects what's due from every area: bills and EMIs, medicines and check-ups, habits to tick, home jobs, warranties and vehicle renewals, and papers that are expiring.",
+    `The Dashboard collects what's due from every area: bills and EMIs, ${__HEALTH__ ? "medicines and check-ups, " : ""}habits to tick, home jobs, warranties and vehicle renewals, and papers that are expiring.`,
     { list: [
-      "<b>Today</b>: what's due today. Medicines can be ticked right here; anything else opens in its own area.",
+      __HEALTH__ ? "<b>Today</b>: what's due today. Medicines can be ticked right here; anything else opens in its own area." : "<b>Today</b>: what's due today. Habits can be ticked right here; anything else opens in its own area.",
       "<b>Money</b>: your main account today and at month-end, what to pay by Tuesday, and what you've spent this month.",
       "<b>Habits</b>: today's habits, ticked here, with their streaks.",
       "<b>To do</b>: your to-do list from Household › Lists. Tick one when it's done.",
@@ -168,10 +169,11 @@ export const ARTICLES: Article[] = [
   ] },
 
   /* ---------- health and habits ---------- */
+  ...(__HEALTH__ ? [
   { id: "health", area: "body", title: "Health", sub: "Readings, lab reports, medicines, check-ups", body: [
     "For each person in the family: readings like weight and blood pressure with their trend, lab reports with each value checked against its normal range, medicines with reminders and stock, check-ups that repeat, and doctor visits.",
     "It's a record to keep things organised, not medical advice. Always go by your doctor.",
-  ] },
+  ] }] : []),
   { id: "habits", area: "body", title: "Habits", sub: "Every day, some days, or towards a target", body: [
     "A habit can be something to do (every day, some days, or a few times a week), an amount towards a daily target (glasses of water), something to avoid, or a practice for a set number of days.",
     "Tick them on the Dashboard or in Habits. Each habit shows its streak and a 6-month calendar.",
@@ -217,7 +219,7 @@ export const FAQS: Faq[] = [
   { id: "offline", q: "Does it work without the internet?", a: "Mostly. Once a device is set up you can look at and add things offline; they're saved to the cloud when you're back online. Setting up a new device needs the internet.", more: "devices" },
   { id: "export", q: "Can I get my data out?", a: "Yes. Settings › Your data › Download my data, or Excel for a spreadsheet. Backups can be downloaded from Settings › Backup.", more: "backups" },
   { id: "delete", q: "How do I delete everything?", a: "Settings › Account › Delete my account and data. It removes your data from the cloud and the files and backups the app made in your Drive. It can't be undone.", more: "backups" },
-  { id: "medical", q: "Is Health medical advice?", a: "No. It keeps your readings, reports and medicines organised. Always go by your doctor.", more: "health" },
+  ...(__HEALTH__ ? [{ id: "medical", q: "Is Health medical advice?", a: "No. It keeps your readings, reports and medicines organised. Always go by your doctor.", more: "health" }] : []),
   { id: "tips", q: "How do I see the page explanations again?", a: "Help › Show page explanations. They're the short notes at the top of each page.", more: "how" },
 ];
 
@@ -251,7 +253,7 @@ export const TIPS: Record<string, Tip> = {
   calendar: { text: "<b>Calendar</b> keeps birthdays, anniversaries and other family days, reminds you before each one, and lists the bills due in the next 30 days.", more: "calendar" },
   household: { text: "<b>Household</b> keeps home jobs that repeat, appliances and warranties, vehicles, and your lists.", more: "household" },
   documents: { text: "<b>Documents</b> keeps every paper with what it belongs to. Tap <b>+</b> and choose what it's for.", more: "documents" },
-  health: { text: "<b>Health</b> keeps readings, lab reports, medicines and check-ups for each person. It's a record, not medical advice.", more: "health" },
+  ...(__HEALTH__ ? { health: { text: "<b>Health</b> keeps readings, lab reports, medicines and check-ups for each person. It's a record, not medical advice.", more: "health" } } : {}),
   habits: { text: "<b>Habits</b> are the things you want to do every day or some days. Tick them here or on the Dashboard.", more: "habits" },
   family: { text: "<b>Family</b> lets you share chosen things with your spouse or family, end-to-end encrypted.", more: "family" },
 };

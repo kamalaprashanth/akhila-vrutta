@@ -19,9 +19,11 @@ import { attention } from "../documents/data.ts";
 import { ownerHash } from "../documents/index.ts";
 import { checkupsOf, dueOn as medDue, medsOf, people, taken, timeLabel, type Med } from "../health/data.ts";
 import { takeMed } from "../health/index.ts";
+import { ICON as HABIT_ICON } from "../habits/index.ts";
 import { doneOn, dueOn as habitDue, HABITS, habitsOf, logsOf, streak, valueOn, type Habit } from "../habits/data.ts";
 import { setValue } from "../habits/index.ts";
 import { famItems } from "../calendar/index.ts";
+import "../../core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
 type Day = string;
 interface Reader { all<T extends Rec = Rec>(c: string): T[]; get<T extends Rec = Rec>(c: string, id: string): T | undefined }
@@ -63,12 +65,14 @@ export function items(r: Reader, t: Day, days = 7): Item[] {
     }
   } catch { /* money not set up yet */ }
   // Health: today's medicines (ticked here), check-ups
+  if (__HEALTH__) {
   const ps = people(r), nameOf = (id: string): string => ps.find((p) => p.id === id)?.name ?? "";
   for (const p of ps) {
     for (const m of medsOf(r, p.id, t)) if (medDue(m, t)) for (const tm of m.times) {
       out.push({ key: `h:${m.id}:${tm}`, area: "Health", date: t, time: tm, title: m.name, sub: `${timeLabel(tm)}${ps.length > 1 ? ` · ${p.name}` : ""}${m.dose ? ` · ${m.dose}` : ""}`, href: "#/health", tick: { kind: "med", id: m.id, time: tm, on: taken(r, m as Med, t, tm) } });
     }
     for (const c of checkupsOf(r, p.id)) if (c.due <= end) out.push({ key: `c:${c.id}`, area: "Health", date: c.due < t ? t : c.due, late: c.due < t, title: c.name, sub: `Check-up${ps.length > 1 ? ` · ${nameOf(c.person)}` : ""} · ${when(c.due)}`, href: "#/health" });
+  }
   }
   // Habits: today's, ticked here (amounts open the habit)
   const L = logsOf(r);
@@ -172,7 +176,7 @@ function onTap(e: Event): void {
   if (el.id === "tdAdd") { addTxn(); return; }
   if (el.dataset.todo) { const i = reader().get<ToDo>("hhItems", el.dataset.todo); if (i) ctx.store?.writeMany([{ c: "hhItems", id: i.id, r: { ...i, doneOn: dayOf(new Date()), updatedAt: Date.now() } }]); return; }
   const t = dayOf(new Date());
-  if (el.dataset.tk === "med") takeMed(el.dataset.id!, el.dataset.time!);
+  if (__HEALTH__ && el.dataset.tk === "med") takeMed(el.dataset.id!, el.dataset.time!);
   if (el.dataset.tk === "habit") { const h = reader().get<Habit>(HABITS, el.dataset.id!); if (h) setValue(h, t, el.getAttribute("aria-pressed") === "true" ? 0 : 1); }
 }
 
@@ -186,7 +190,8 @@ export const today: Module = {
     { id: "today", label: "Dashboard", icon: DASH, href: "#/today" },
     { id: "money", label: "Money", icon: "M3 6h18v14H3zM3 10h18M16 15h2", href: "#/money" },
     { id: "household", label: "Household", icon: "M4 11l8-7 8 7v9H4zM10 20v-5h4v5", href: "#/household" },
-    { id: "health", label: "Health", icon: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z", href: "#/health" },
+    __HEALTH__ ? { id: "health", label: "Health", icon: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z", href: "#/health" }
+      : { id: "habits", label: "Habits", icon: HABIT_ICON, href: "#/habits" },   // the Play Store app has no Health (2 Dec 2026)
     { id: "menu", label: "Menu", icon: "M4 7h16M4 12h16M4 17h10", href: "#menu" },
   ],
   sub: () => "today",
