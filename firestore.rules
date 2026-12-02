@@ -10,6 +10,12 @@ service cloud.firestore {
     // The app's owner (the daily price job looks up only the owner's US tickers).
     function appOwner() { return signedIn() && request.auth.uid in ['Qc1qDKgHAJgWaYnppeUni1hPxXr1']; }
     function homeDoc(home) { return get(/databases/$(database)/documents/homes/$(home)); }
+    // Web + Family (bought in the Android app, checked by the functions): a family space for up to 5 people.
+    function hasFamily() {
+      return request.auth.uid in ['Qc1qDKgHAJgWaYnppeUni1hPxXr1']
+        || (exists(/databases/$(database)/documents/entitlements/$(request.auth.uid))
+            && get(/databases/$(database)/documents/entitlements/$(request.auth.uid)).data.get('family', false) == true);
+    }
     function member(home) { return allowed() && request.auth.uid in homeDoc(home).data.members; }
     function owner(home) { return member(home) && homeDoc(home).data.members[request.auth.uid] == 'owner'; }
 
@@ -52,9 +58,17 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['home', 'by', 'exp', 'box'])
         && request.resource.data.by == request.auth.uid
         && get(/databases/$(database)/documents/homes/$(request.resource.data.home)).data.members[request.auth.uid] == 'owner'
+        // only with Web + Family, and while there's a place left (5 people at most)
+        && hasFamily()
+        && get(/databases/$(database)/documents/homes/$(request.resource.data.home)).data.members.size() < 5
         && request.resource.data.exp is timestamp && request.resource.data.exp < request.time + duration.value(25, 'h')
         && sealed(request.resource.data.box);
       allow delete: if allowed() && request.auth.uid in get(/databases/$(database)/documents/homes/$(resource.data.home)).data.members;
+    }
+
+    // What an account bought (Web, Web + Family): written only by the functions, after Google Play confirms it.
+    match /entitlements/{uid} {
+      allow read: if allowed() && request.auth.uid == uid;
     }
 
     // Which home an account belongs to.
@@ -73,7 +87,10 @@ service cloud.firestore {
       allow update: if owner(home)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'schema'])
         // there is always an owner (the owner may hand over to a member)
-        && request.resource.data.members.values().hasAny(['owner']);
+        && request.resource.data.members.values().hasAny(['owner'])
+        // nobody is added this way (only with an invite), and a family space has 5 people at most
+        && request.resource.data.members.diff(resource.data.members).addedKeys().size() == 0
+        && request.resource.data.members.size() <= 5;
       // Joining a family space: you add only yourself, as a member, with a live invite for this home.
       allow update: if allowed() && !(request.auth.uid in resource.data.members)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'invite'])
@@ -81,6 +98,7 @@ service cloud.firestore {
         && request.resource.data.members.diff(resource.data.members).changedKeys().size() == 0
         && request.resource.data.members.diff(resource.data.members).removedKeys().size() == 0
         && request.resource.data.members[request.auth.uid] == 'member'
+        && request.resource.data.members.size() <= 5
         && request.resource.data.invite is string
         && get(/databases/$(database)/documents/invites/$(request.resource.data.invite)).data.home == home
         && get(/databases/$(database)/documents/invites/$(request.resource.data.invite)).data.exp > request.time;

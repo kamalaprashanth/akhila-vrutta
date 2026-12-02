@@ -2,6 +2,8 @@ import { accountCard, adminCard, wireAccount, wireAdmin } from "./account.ts";
 import { privacyCard } from "./privacy.ts";
 import type { Module } from "./types.ts";
 import { isOwner } from "../core/ai.ts";
+import { plan } from "../core/plan.ts";
+import { isNative } from "../core/native.ts";
 import { dlJson, exportExcel } from "./money/ui/dataio.ts";
 import { startMoney } from "./money/index.ts";
 import { html, raw, toast } from "../core/dom.ts";
@@ -41,6 +43,18 @@ function dataCard(): string {
     <div class="btns">${raw(meta ? html`<button type="button" class="btn" id="dlMine">Download my data</button><button type="button" class="btn" id="dlMineX">Excel</button>` : "")}${raw(isOwner() ? html`<label class="btn ${meta ? "" : "pri"}" for="impFile">Import from KP Money Planner</label>
     <input id="impFile" type="file" accept=".json,application/json" hidden>` : "")}</div>
     <div id="impArea"></div>
+  </section>`;
+}
+
+/** Web & family (2 Dec 2026): what this account has, and the page to get it. */
+function planCard(): string {
+  if (!ctx.session) return "";
+  const p = plan();
+  const now = p.via === "owner" ? "Included for you" : p.via === "family" ? "Web, through your family" : p.family ? "You have Web + Family" : p.web && p.via === "bought" ? "You have Web" : "The app is free; add the web and a family space, once";
+  return html`<section class="card" id="planCard">
+    <h2>Web &amp; family</h2>
+    <p>${now}</p>
+    <div class="btns"><a class="btn ${p.via === "" && isNative() ? "pri" : ""}" href="#/plans">${p.via === "owner" || p.family ? "Details" : "See Web & family"}</a></div>
   </section>`;
 }
 
@@ -182,7 +196,7 @@ export const settings: Module = {
   icon: ICON,
   render(root) {
     const cfg = config();
-    root.innerHTML = html`${raw(privacyCard())}${raw(accountCard())}${raw(adminCard())}${raw(backupCard())}${raw(dataCard())}${raw(securityCard())}${raw(skCard())}
+    root.innerHTML = html`${raw(privacyCard())}${raw(accountCard())}${raw(planCard())}${raw(adminCard())}${raw(backupCard())}${raw(dataCard())}${raw(securityCard())}${raw(skCard())}
       <section class="card" id="aboutCard">
         <h2>About</h2>
         <dl class="kv">

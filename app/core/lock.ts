@@ -13,6 +13,7 @@ import {
 } from "./vault.ts";
 import { config, signOutNow, warmAppCheck, type SignedInUser } from "./firebase.ts";
 import { isNative } from "./native.ts";
+import { cachedPlan, fetchPlan } from "./plan.ts";
 import "./features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
 let el: HTMLElement | null = null;
@@ -144,6 +145,29 @@ async function applyMode(dev: Omit<Device, "mode">, mode: UnlockMode, dekRaw: Ui
   }
 }
 
+/** The website is part of Web & family (2 Dec 2026): an account without it sees only this screen. The phone app
+    is free and never asks. The functions decide; this device keeps the answer, so it asks only the first time
+    (after unlocking it asks again, and a changed answer reloads the app: main.ts). */
+async function webGate(uid: string): Promise<void> {
+  if (isNative() || cachedPlan(uid)?.web) return;
+  for (;;) {
+    lockProgress("Checking your account…");
+    let offline = false;
+    try { if ((await fetchPlan(uid)).web) return; } catch { offline = true; }
+    await new Promise<void>((resolve) => {
+      const e = show(html`<h3 class="lockh">Web access</h3>
+        ${raw(offline ? msg("Couldn't check your account just now. Check your connection and try again.", "err") : msg("Your account is signed in, but the web isn't part of it yet."))}
+        <div class="lockbox"><b>How to get it</b><ol><li>Open the <b>Akhila Vrutta</b> app on your Android phone</li><li>Settings › <b>Web &amp; family</b></li><li>Buy <b>Web</b> or <b>Web + Family</b>, once</li></ol>
+          <p class="note">Then come back here and tap Check again.</p></div>
+        <div class="lockbox"><b>In a family?</b><p class="note">If someone added you to their Web + Family, you're in: tap Check again.</p></div>
+        <div class="lockopts"><button class="btn pri" type="button" id="lk_wa">Check again</button><button class="btn" type="button" id="lk_wo">Use another Google account</button></div>
+        ${raw(msg("Your data is safe and unchanged, and the phone app keeps working.", "small"))}`);
+      e.querySelector("#lk_wa")!.addEventListener("click", () => resolve());
+      e.querySelector("#lk_wo")!.addEventListener("click", async () => { busy(e, true); await forgetDevice().catch(() => {}); await signOutNow(); location.reload(); });
+    });
+  }
+}
+
 /** Runs until the app is unlocked. Never resolves when this account isn't allowed. */
 export async function unlock(): Promise<Session> {
   if (!globalThis.crypto?.subtle || !window.indexedDB) {
@@ -154,6 +178,7 @@ export async function unlock(): Promise<Session> {
   if (dev) {
     const user = await currentUser().catch(() => null);
     if (user && user.uid !== dev.uid) { await forgetDevice(); return setup(); }
+    await webGate(dev.uid);
     return unlockDevice(dev);
   }
   return setup();
@@ -214,6 +239,7 @@ async function setup(): Promise<Session> {
   });
   const user = (await currentUser().catch(() => null)) ?? (await tapped);
   const uid = user.uid;
+  await webGate(uid);
   let home: string | null;
   try {
     lockProgress("Checking your account…");

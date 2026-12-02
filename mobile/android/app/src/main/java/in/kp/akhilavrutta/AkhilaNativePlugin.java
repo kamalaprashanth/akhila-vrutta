@@ -33,6 +33,16 @@ import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
 import androidx.fragment.app.FragmentActivity;
 
+import com.android.billingclient.api.BillingClient;
+import com.android.billingclient.api.BillingClientStateListener;
+import com.android.billingclient.api.BillingFlowParams;
+import com.android.billingclient.api.BillingResult;
+import com.android.billingclient.api.PendingPurchasesParams;
+import com.android.billingclient.api.ProductDetails;
+import com.android.billingclient.api.Purchase;
+import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryPurchasesParams;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -53,7 +63,11 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.security.KeyStore;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.security.SecureRandom;
 import java.util.concurrent.Executor;
 
@@ -72,6 +86,8 @@ import javax.crypto.spec.GCMParameterSpec;
  *                code wraps the data key with this secret; the secret itself never leaves memory unencrypted.
  *  saveFile      a decrypted copy of a vault file into Downloads/Akhila Vrutta (Android 10 and newer).
  *  appCheckToken a Firebase App Check token from Google Play Integrity, for the web code's Firebase calls.
+ *  billing*     Google Play purchases (Settings › Web & family): prices, buying, and what this Google account
+ *                already bought. The functions check every purchase with Google Play and acknowledge it.
  *  shareFile     Android's share sheet for a decrypted copy, kept in the app's cache only until the next share
  *                or the next start.
  */
@@ -343,5 +359,121 @@ public class AkhilaNativePlugin extends Plugin {
         } catch (Exception e) {
             call.reject(e.getMessage() == null ? "App Check failed" : e.getMessage(), "error", e);
         }
+    }
+
+    /* ---------- Google Play purchases ---------- */
+
+    private BillingClient billing;
+    private PluginCall buyCall;
+    private final Map<String, ProductDetails> details = new HashMap<>();
+
+    private static String why(BillingResult r, String fallback) {
+        String m = r.getDebugMessage();
+        return m == null || m.isEmpty() ? fallback + " (" + r.getResponseCode() + ")" : m;
+    }
+
+    /** Connects to Google Play (once), then runs `then`. */
+    private void withBilling(PluginCall call, Runnable then) {
+        if (billing == null) {
+            billing = BillingClient.newBuilder(getContext())
+                .setListener(this::onPurchases)
+                .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+                .build();
+        }
+        if (billing.isReady()) { then.run(); return; }
+        billing.startConnection(new BillingClientStateListener() {
+            @Override public void onBillingSetupFinished(@NonNull BillingResult r) {
+                if (r.getResponseCode() == BillingClient.BillingResponseCode.OK) then.run();
+                else call.reject(why(r, "Google Play isn't available on this phone"), "unavailable");
+            }
+            @Override public void onBillingServiceDisconnected() { }
+        });
+    }
+
+    private void loadDetails(PluginCall call, List<String> ids, Runnable then) {
+        List<QueryProductDetailsParams.Product> ps = new ArrayList<>();
+        for (String id : ids) ps.add(QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType(BillingClient.ProductType.INAPP).build());
+        billing.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(ps).build(), (r, res) -> {
+            if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) { call.reject(why(r, "Couldn't get the prices from Google Play"), "error"); return; }
+            for (ProductDetails d : res.getProductDetailsList()) details.put(d.getProductId(), d);
+            then.run();
+        });
+    }
+
+    private static JSObject purchaseJs(Purchase p) {
+        JSObject o = new JSObject();
+        List<String> ids = p.getProducts();
+        o.put("product", ids.isEmpty() ? "" : ids.get(0));
+        o.put("token", p.getPurchaseToken());
+        o.put("state", p.getPurchaseState() == Purchase.PurchaseState.PURCHASED ? "purchased" : p.getPurchaseState() == Purchase.PurchaseState.PENDING ? "pending" : "other");
+        o.put("acknowledged", p.isAcknowledged());
+        return o;
+    }
+
+    /** Prices in this Google account's currency: { prices: { id: "₹499" } }. */
+    @PluginMethod
+    public void billingProducts(PluginCall call) {
+        List<String> ids;
+        try { ids = call.getArray("ids").toList(); } catch (Exception e) { call.reject("No products asked for", "config"); return; }
+        withBilling(call, () -> loadDetails(call, ids, () -> {
+            JSObject prices = new JSObject();
+            for (String id : ids) {
+                ProductDetails d = details.get(id);
+                ProductDetails.OneTimePurchaseOfferDetails o = d == null ? null : d.getOneTimePurchaseOfferDetails();
+                if (o != null) prices.put(id, o.getFormattedPrice());
+            }
+            JSObject r = new JSObject();
+            r.put("prices", prices);
+            call.resolve(r);
+        }));
+    }
+
+    /** Google Play's purchase sheet for `product`, tied to `account` (a hash of the Akhila Vrutta account id).
+        Resolves with { product, token, state } once paid (or pending); rejects "cancelled" or "owned". */
+    @PluginMethod
+    public void billingBuy(PluginCall call) {
+        String product = call.getString("product"), account = call.getString("account");
+        if (product == null || account == null) { call.reject("Nothing to buy", "config"); return; }
+        if (buyCall != null) { call.reject("A purchase is already open", "busy"); return; }
+        withBilling(call, () -> loadDetails(call, Collections.singletonList(product), () -> {
+            ProductDetails d = details.get(product);
+            if (d == null) { call.reject("Google Play doesn't offer this yet", "unavailable"); return; }
+            BillingFlowParams p = BillingFlowParams.newBuilder()
+                .setProductDetailsParamsList(Collections.singletonList(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).build()))
+                .setObfuscatedAccountId(account)
+                .build();
+            getActivity().runOnUiThread(() -> {
+                buyCall = call;
+                BillingResult r = billing.launchBillingFlow(getActivity(), p);
+                if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                    buyCall = null;
+                    call.reject(why(r, "Couldn't open Google Play"), r.getResponseCode() == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED ? "owned" : "error");
+                }
+            });
+        }));
+    }
+
+    private void onPurchases(@NonNull BillingResult r, List<Purchase> purchases) {
+        PluginCall call = buyCall;
+        buyCall = null;
+        if (call == null) return;   // a pending payment that finished later: the app picks it up next time it opens
+        int code = r.getResponseCode();
+        if (code == BillingClient.BillingResponseCode.OK && purchases != null && !purchases.isEmpty()) { call.resolve(purchaseJs(purchases.get(0))); return; }
+        if (code == BillingClient.BillingResponseCode.USER_CANCELED) { call.reject("Cancelled", "cancelled"); return; }
+        if (code == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) { call.reject("You already have this", "owned"); return; }
+        call.reject(why(r, "The purchase didn't finish"), "error");
+    }
+
+    /** What this Google account has bought in the app: { purchases: [{ product, token, state, acknowledged }] }. */
+    @PluginMethod
+    public void billingOwned(PluginCall call) {
+        withBilling(call, () -> billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(), (r, list) -> {
+            if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) { call.reject(why(r, "Couldn't ask Google Play"), "error"); return; }
+            JSArray a = new JSArray();
+            for (Purchase p : list) a.put(purchaseJs(p));
+            JSObject o = new JSObject();
+            o.put("purchases", a);
+            call.resolve(o);
+        }));
     }
 }

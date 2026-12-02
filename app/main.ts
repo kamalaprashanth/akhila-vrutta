@@ -1,5 +1,6 @@
 /** The shell: unlock, then header, tab bar and routing between modules. */
 import { refreshAi } from "./core/ai.ts";
+import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
 import { MODULES } from "./modules/pages.ts";
 import type { Module, Sub } from "./modules/types.ts";
 import { todayCount } from "./modules/today/index.ts";
@@ -158,6 +159,12 @@ async function boot(): Promise<void> {
   closeLock();
   // Claude (Advisor, Read with Claude): on for this account? Redraw if that changed.
   void refreshAi().then((changed) => { if (changed) render(); });
+  // Web & family: a purchase not yet recorded (phone), then what this account has. On the website, an account
+  // that no longer has the web (refunded, or taken out of the family) goes back to the lock screen, which says why.
+  void syncPurchases().then(() => refreshPlan()).then((changed) => {
+    if (!isNative() && !plan().web) { location.reload(); return; }
+    if (changed) render();
+  });
   // Phone reminders from Money, Household, Habits, Documents and Health, whichever tab is open
   startMoney();
   startHousehold();

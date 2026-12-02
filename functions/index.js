@@ -116,7 +116,7 @@ exports.deleteAccount = onCall({ region: "asia-south1", memory: "512MiB", timeou
     else if (h.data().members[uid] === "owner") await db.recursiveDelete(h.ref);
     else { await h.ref.collection("keys").doc(uid).delete().catch(() => {}); await h.ref.update({ [`members.${uid}`]: FieldValue.delete() }); }
   }
-  for (const c of ["users", "aiAccess", "aiUsage", "priceWatch", "seen"]) await db.doc(`${c}/${uid}`).delete().catch(() => {});
+  for (const c of ["users", "aiAccess", "aiUsage", "priceWatch", "seen", "entitlements"]) await db.doc(`${c}/${uid}`).delete().catch(() => {});
   await getAuth().deleteUser(uid).catch(() => {});
   return { ok: true, homes: homes.size };
 });
@@ -198,3 +198,4 @@ exports._test = { checkMessages, istDay };
 
 /* daily official prices for mutual funds, NPS, Indian and US shares (README › Automatic prices) */
 Object.assign(exports, require("./prices")(OWNER_UID));
+Object.assign(exports, require("./billing")({ OWNER_UID, genuine }));
