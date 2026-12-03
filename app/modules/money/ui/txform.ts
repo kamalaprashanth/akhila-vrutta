@@ -5,8 +5,8 @@
  */
 import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, lastDay, mLabel, todayOf, ymOf } from "../calc/dates.ts";
-import { num, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
-import { monthNet } from "../calc/accounts.ts";
+import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
+import { expMonth, monthNet } from "../calc/accounts.ts";
 import { activeBudgets, budgetSpent, stampDuty, accName, catName, fmtD, type Recurring } from "../calc/plan.ts";
 import { mainAcc, monthEndBalance } from "../calc/forecast.ts";
 import { reserveAcc } from "../calc/properties.ts";
@@ -239,8 +239,10 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
       }
       chgAuto();
       {
-        const ym = ymOf(val("date") || todayOf()), bs0 = activeBudgets(d, ym), bsel = el<HTMLSelectElement>("f_budgetId"), keep = bsel.value || t.budgetId || "";
-        const leftOf = (r: Recurring): number => num(r.amount) - budgetSpent(d, r.id, ym) + (t.budgetId === r.id && ymOf(t.date || "") === ym ? num(t.amount) : 0);
+        // a card spend counts toward the budget of the month its bill is paid (4 Dec 2026)
+        const ym = expMonth(d, { ...t, type, accountId: val("accountId"), date: val("date") || todayOf() } as Txn), bs0 = activeBudgets(d, ym), bsel = el<HTMLSelectElement>("f_budgetId"), keep = bsel.value || t.budgetId || "";
+        const onCard = ym !== ymOf(val("date") || todayOf());
+        const leftOf = (r: Recurring): number => num(r.amount) - budgetSpent(d, r.id, ym) + (t.budgetId === r.id && t.date && expMonth(d, t as Txn) === ym ? num(t.amount) : 0);
         // a used-up budget isn't offered (27 Nov 2026), unless this entry already counts toward it
         const bs = bs0.filter((r) => leftOf(r) > 50 || r.id === keep);
         bsel.innerHTML = [["", "None"], ...bs.map((r: Recurring) => {
@@ -248,6 +250,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
           return [r.id, `${r.name} · ${left >= 0 ? money(left) + " left" : "over by " + money(-left)}`];
         })].map(([v, l]) => `<option value="${esc(v)}" ${v === keep ? "selected" : ""}>${esc(l)}</option>`).join("");
         el("w_budgetId").hidden = !(type === "expense" || type === "transfer") || !bs.length;
+        el("w_budgetId").querySelector("label")!.textContent = onCard ? `Counts toward ${new Date(`${ym}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long" })}'s budget (when the card's bill is paid)` : "Counts toward budget";
       }
       s.querySelector("#w_accountId label")!.textContent = type === "income" ? "Into account" : "From account";
       el("spl").hidden = type !== "expense";
