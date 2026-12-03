@@ -77,7 +77,8 @@ exports.adminStats = onCall({ region: "asia-south1", memory: "256MiB", maxInstan
     db.collection("seen").where("at", ">=", week).count().get(),
     db.collection("aiUsage").where("day", "==", day).get(),
   ]);
-  return { accounts: users.data().count, active: active.data().count, asksToday: usage.docs.reduce((n, d) => n + (d.data().n || 0), 0) };
+  const trash = (await db.doc("jobStatus/trash").get()).data();
+  return { accounts: users.data().count, active: active.data().count, asksToday: usage.docs.reduce((n, d) => n + (d.data().n || 0), 0), trash: trash ? { at: trash.at?.toMillis?.() ?? 0, removed: trash.removed || 0, failed: trash.failed || 0 } : null };
 });
 
 /* Admin: who has Claude (a name only the owner sees, on/off, questions today). */
@@ -174,12 +175,15 @@ async function emptyTrash(ref) {
 }
 exports.capHomes = onSchedule({ schedule: "40 3 * * *", timeZone: "Asia/Kolkata", region: "asia-south1", memory: "512MiB", timeoutSeconds: 540, maxInstances: 1 }, async () => {
   const db = getFirestore();
+  let removed = 0, failed = 0;
   for (const h of (await db.collection("homes").get()).docs) {
-    await emptyTrash(h.ref).catch((e) => console.warn("emptyTrash", h.id, e.message));
+    await emptyTrash(h.ref).then((n) => { removed += n; }, (e) => { failed++; console.warn("emptyTrash", h.id, e.message); });
     if ((h.data().members || {})[OWNER_UID.value()]) continue;
     const full = (await homeSize(h.ref)) > CAP.value() || (await blobCount(h.ref)) > BLOBS_CAP;
     if (!!h.data().full !== full) await h.ref.update({ full });
   }
+  // what last night's emptying did, for Settings › Admin
+  await db.doc("jobStatus/trash").set({ at: FieldValue.serverTimestamp(), removed, failed });
 });
 exports._cap = { homeSize, emptyTrash };
 

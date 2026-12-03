@@ -109,20 +109,23 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   // the habit's page
   await row("Walk").locator(".main").click(); await settle();
   ok(/Days in a row/.test(await text()) && /Last 6 months/.test(await text()), "tapping a habit opens its page: streaks and the calendar");
-  ok((await p.$$(`${V} .hbheat button`)).length === 182 && (await p.$$(`${V} .hbheat .done`)).length === 3, "…26 weeks of days, 3 of them done");
-  await p.click(`${V} .hbheat [data-cell="2026-11-10"]`); await settle();
-  if (name === "phone") { ok(!!(await p.$(`${L} #dYes`)), "on a phone a day's square opens a sheet with big buttons"); await p.click(`${L} #dYes`); await settle(); }
-  ok((await p.$$(`${V} .hbheat .done`)).length === 3, "a day before it started can't be ticked");
+  ok((await p.$$(`${V} .hbheat i`)).length === 182 && (await p.$$(`${V} .hbheat .done`)).length === 3 && !(await p.$(`${V} .hbheat button`)), "…26 weeks of days to look at, 3 of them done");
+  // the days to tap: a month big enough for a finger (approved design Q-HabitA, 3 Dec 2026)
+  const sizes = await p.$$eval(`${V} .hbmonth button`, (b) => b.map((x) => x.getBoundingClientRect().height));
+  ok(sizes.length >= 28 && Math.min(...sizes) >= 40, `…this month's days to tap, each at least 40px (${Math.round(Math.min(...sizes))}px)`);
+  let day = await p.getAttribute(`${V} .hbmonth button.done >> nth=0`, "data-cell", { timeout: 1000 }).catch(() => null);
+  if (!day) { await p.click(`${V} [data-calm]`); await settle(); day = await p.getAttribute(`${V} .hbmonth button.done >> nth=0`, "data-cell"); }
+  ok(!!day && (await p.$$(`${V} .hbmonth button:disabled`)).length > 0, "…days before it started (or still to come) can't be tapped");
+  await p.click(`${V} .hbmonth [data-cell="${day}"]`); await settle();
   if (name === "phone") {
-    const day = await p.getAttribute(`${V} .hbheat .done >> nth=0`, "data-cell");
-    await p.click(`${V} .hbheat [data-cell="${day}"]`); await settle();
-    ok(/Now: Done/.test(await p.innerText(`${L} .sheet`)), "…saying how the day stands");
+    ok(/Now: Done/.test(await p.innerText(`${L} .sheet`)), "on a phone a day opens a sheet with big buttons, saying how the day stands");
     await p.screenshot({ path: "test-results/habit-day-sheet.png" });
     await p.click(`${L} #dNo`); await settle();
-    ok((await p.$$(`${V} .hbheat .done`)).length === 2, "…Not done unticks it");
-    await p.click(`${V} .hbheat [data-cell="${day}"]`); await settle(); await p.click(`${L} #dYes`); await settle();
-    ok((await p.$$(`${V} .hbheat .done`)).length === 3, "…and Done ticks it again");
   }
+  ok((await p.$$(`${V} .hbheat .done`)).length === 2, "…Not done unticks it");
+  await p.click(`${V} .hbmonth [data-cell="${day}"]`); await settle();
+  if (name === "phone") { await p.click(`${L} #dYes`); await settle(); }
+  ok((await p.$$(`${V} .hbheat .done`)).length === 3, "…and Done ticks it again");
   await p.click(`${V} #hbEdit`); await settle();
   await p.fill(`${L} #f_hbname`, "Walk 30 minutes");
   await p.click(`${L} #sv`); await settle();

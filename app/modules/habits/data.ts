@@ -166,13 +166,12 @@ export function dayShare(habits: Habit[], L: Logs, d: Day, today: Day): number |
 /* ---------- the habit's page ---------- */
 export type Cell = "done" | "missed" | "off" | "future";
 /** Day by day for a habit, oldest first, whole weeks (Monday first), the last `weeks` weeks. */
+/** How a day looks for a habit. */
+export const cellOn = (L: Logs, h: Habit, d: Day, today: Day): Cell =>
+  d > today ? "future" : h.kind === "weekly" ? (!active(h, d) ? "off" : valueOn(L, h, d) >= 1 ? "done" : "off") : !dueOn(h, d) ? "off" : doneOn(L, h, d) ? "done" : d === today ? "off" : "missed";
 export function heat(L: Logs, h: Habit, today: Day, weeks = 26): { d: Day; c: Cell }[] {
   const from = addDays(weekStart(today), -7 * (weeks - 1)), out: { d: Day; c: Cell }[] = [];
-  for (let i = 0; i < weeks * 7; i++) {
-    const d = addDays(from, i);
-    const c: Cell = d > today ? "future" : h.kind === "weekly" ? (!active(h, d) ? "off" : valueOn(L, h, d) >= 1 ? "done" : "off") : !dueOn(h, d) ? "off" : doneOn(L, h, d) ? "done" : d === today ? "off" : "missed";
-    out.push({ d, c });
-  }
+  for (let i = 0; i < weeks * 7; i++) { const d = addDays(from, i); out.push({ d, c: cellOn(L, h, d, today) }); }
   return out;
 }
 /** Share of days done over the last 30 (weekly: times done against the target). */

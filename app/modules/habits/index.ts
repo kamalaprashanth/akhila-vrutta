@@ -11,7 +11,7 @@ import { isNative } from "../../core/native.ts";
 import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
 import { ensureLayer, toast } from "../../core/ui.ts";
 import {
-  active, addDays, best, dayLabel, dayOf, dayShare, daysLabel, DN, doneOn, dueOn, goalState, habitNotes, habitsOf, heat, last30, logId, logsOf, monthName,
+  active, addDays, best, cellOn, dayLabel, dayOf, dayShare, daysLabel, DN, doneOn, dueOn, goalState, habitNotes, habitsOf, heat, last30, logId, logsOf, monthName,
   nudgeTime, streak, todayCount, valueOn, weekCount, weekScore, weekStart, LOG, HABITS, type Day, type Habit, type Logs, type Reader,
 } from "./data.ts";
 import { amountSheet, daySheet, goalDoneSheet, habitForm, nudgeSheet, starterSheet } from "./forms.ts";
@@ -23,6 +23,8 @@ export const today = (): Day => dayOf(new Date());
 
 /** The day being ticked (this week or last week), kept while the app is open. */
 let viewDay: Day = today();
+/** The month shown big on a habit's page ("YYYY-MM"; empty: this month). */
+let calMonth = "";
 
 /** Saves habit records and redraws. null moves a record to the trash. */
 export function hbWrite(ops: { c: string; r: Rec | null; id?: string }[]): void {
@@ -119,8 +121,18 @@ function habitPage(r: Reader, h: Habit): string {
   }
   const cells = heat(L, h, t, 26), months: string[] = [];
   for (let w = 0; w < 26; w++) { const d = cells[w * 7]!.d; const m = monthName(d); months.push(w === 0 || monthName(cells[(w - 1) * 7]!.d) !== m ? m : ""); }
-  const heatHtml = html`<div class="card hbcard"><div class="hbct">Last 6 months <span class="note">tap a day to change it</span></div><div class="hbmonths">${raw(months.map((m) => `<span>${m}</span>`).join(""))}</div>
-    <div class="hbheat">${raw(cells.map((c) => `<button type="button" class="${c.c}" ${c.c === "future" ? "disabled" : ""} data-cell="${c.d}" aria-label="${dayLabel(c.d, t)}: ${c.c}"></button>`).join(""))}</div>
+  // a month big enough to tap (approved design Q-HabitA, 3 Dec 2026); the 6 months only to look at
+  const ym = calMonth && calMonth <= t.slice(0, 7) ? calMonth : t.slice(0, 7), first = `${ym}-01` as Day;
+  const lastDay = addDays(addDays(`${ym}-28` as Day, 4).slice(0, 8) + "01" as Day, -1);
+  const lead = (new Date(`${first}T00:00:00`).getDay() + 6) % 7;
+  const mDays: Day[] = []; for (let d = first; d <= lastDay; d = addDays(d, 1)) mDays.push(d);
+  const prevYm = addDays(first, -1).slice(0, 7), nextYm = addDays(lastDay, 1).slice(0, 7);
+  const mName = (x: string): string => new Date(`${x}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long" });
+  const monthHtml = html`<div class="card hbcard"><div class="hbct">${new Date(`${first}T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: ym.slice(0, 4) === t.slice(0, 4) ? undefined : "numeric" })} <span class="note">tap a day to change it</span></div>
+    <div class="hbmonth">${raw(["M", "T", "W", "T", "F", "S", "S"].map((x) => `<b>${x}</b>`).join(""))}${raw("<span></span>".repeat(lead))}${raw(mDays.map((d) => { const c = cellOn(L, h, d, t); return `<button type="button" class="${c}${d === t ? " today" : ""}" ${c === "future" || d < h.start ? "disabled" : ""} data-cell="${d}" aria-label="${dayLabel(d, t)}: ${c}">${+d.slice(8, 10)}</button>`; }).join(""))}</div>
+    <div class="hbmnav">${raw(prevYm >= h.start.slice(0, 7) ? html`<button type="button" class="lnk" data-calm="${prevYm}">‹ ${mName(prevYm)}</button>` : "<span></span>")}${raw(ym < t.slice(0, 7) ? html`<button type="button" class="lnk" data-calm="${nextYm}">${mName(nextYm)} ›</button>` : "")}</div></div>`;
+  const heatHtml = html`${raw(monthHtml)}<div class="card hbcard"><div class="hbct">Last 6 months</div><div class="hbmonths">${raw(months.map((m) => `<span>${m}</span>`).join(""))}</div>
+    <div class="hbheat" aria-hidden="true">${raw(cells.map((c) => `<i class="${c.c}" title="${dayLabel(c.d, t)}"></i>`).join(""))}</div>
     <div class="hblegend">${h.kind === "avoid" ? "Slipped" : "Missed"} <i class="missed"></i><i class="done"></i> ${h.kind === "avoid" ? "Clean" : "Done"}</div></div>`;
   const weeks = Array.from({ length: 6 }, (_, i) => addDays(weekStart(t), -7 * i)).filter((w) => addDays(w, 6) >= h.start).map((w) => [w === weekStart(t) ? "This week" : dayLabel(w, t), weekScore([h], L, w, t)] as const).filter(([, v]) => v != null);
   const goingOn = !h.stopped && !h.completed;
@@ -142,11 +154,12 @@ function draw(root: HTMLElement): void {
 }
 
 function onTap(e: Event): void {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day],[data-tick],[data-plus],[data-minus],[data-slip],[data-habit],[data-cell],[data-goaldone],#addHabit,#hbStarters,#hbNudge,#hbPrev,#hbNext,#hbBack,#hbEdit,#hbStop,#hbRestart");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day],[data-tick],[data-plus],[data-minus],[data-slip],[data-habit],[data-cell],[data-calm],[data-goaldone],#addHabit,#hbStarters,#hbNudge,#hbPrev,#hbNext,#hbBack,#hbEdit,#hbStop,#hbRestart");
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "habits" || (el as HTMLButtonElement).disabled) return;
   const d = el.dataset, r = reader(), t = today();
   const hOf = (x?: string): Habit | undefined => (x ? r.get<Habit>(HABITS, x) : undefined);
   if (d.day) { viewDay = d.day; return redraw(); }
+  if (d.calm) { calMonth = d.calm; return redraw(); }
   if (el.id === "hbPrev") { viewDay = addDays(weekStart(t), -1); return redraw(); }
   if (el.id === "hbNext") { viewDay = t; return redraw(); }
   if (d.habit) { location.hash = `#/habits/${encodeURIComponent(d.habit)}`; return; }

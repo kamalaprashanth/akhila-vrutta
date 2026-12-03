@@ -112,7 +112,7 @@
 .mv .hbgrid i.t{border:2px solid var(--accent);color:var(--accent)}
 .mv .hbmonths{display:grid;grid-template-columns:repeat(26,1fr);gap:3px;color:var(--muted);font:600 12px var(--body);margin-bottom:5px;white-space:nowrap}
 .mv .hbheat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,auto);grid-template-columns:repeat(26,1fr);gap:3px}
-.mv .hbheat button{aspect-ratio:1;border:0;padding:0;border-radius:3px;background:var(--sunk);cursor:pointer;min-width:0}
+.mv .hbheat :is(button,i){aspect-ratio:1;border:0;padding:0;border-radius:3px;background:var(--sunk);cursor:pointer;min-width:0}
 .mv .hbheat .done{background:var(--accent)}
 .mv .hbheat .missed{background:color-mix(in srgb,var(--bad) 30%,var(--sunk))}
 .mv .hbheat .off{background:var(--sunk);opacity:.55}
@@ -358,3 +358,13 @@
 .mv .sawarn{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--bad-soft,var(--sunk));color:var(--bad);font-size:13px;line-height:1.4}
 /* the ▾ on pickers at the same size as their text (review 3 Dec 2026) */
 .mv .cpbtn span[aria-hidden="true"]{font-size:12px}
+/* a habit's month, big enough to tap (approved design Q-HabitA, 3 Dec 2026) */
+.mv .hbmonth{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;margin-top:8px}
+.mv .hbmonth b{font-size:12px;color:var(--muted);font-weight:600}
+.mv .hbmonth button{min-height:42px;border:0;border-radius:12px;background:var(--sunk);color:var(--ink);font:600 14px var(--body);cursor:pointer;padding:0}
+.mv .hbmonth button.done{background:var(--accent);color:var(--accent-ink)}
+.mv .hbmonth button.missed{background:color-mix(in srgb,var(--bad) 18%,var(--sunk));color:var(--bad)}
+.mv .hbmonth button.off{opacity:.6}
+.mv .hbmonth button.future,.mv .hbmonth button:disabled{background:none;color:var(--muted);opacity:.6;cursor:default}
+.mv .hbmonth button.today{outline:2px solid var(--accent);outline-offset:1px}
+.mv .hbmnav{display:flex;justify-content:space-between;margin-top:10px}
