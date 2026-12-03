@@ -51,7 +51,10 @@ const audit = (touch) => {
     if (own && parseFloat(getComputedStyle(e).fontSize) < 12) out.small.push(`${name(e)} ${getComputedStyle(e).fontSize}`);
     // a control's tap area can be bigger than it looks: an invisible ::after laid over it (inset: -10px)
     const grow = (() => { const a = getComputedStyle(e, "::after"); if (a.content === "none" || a.position !== "absolute") return 0; const t = parseFloat(a.top); return t < 0 ? -2 * t : 0; })();
-    if (touch && e.matches("a[href],button,[role=button],input:not([type=hidden]),select,textarea,[data-tick],label.chk") && (r.height + grow < 40 && r.width + grow < 40 || r.height + grow < 32) && !e.closest("p, .note, .hint")) out.tiny.push(`${name(e)} ${Math.round(r.width)}×${Math.round(r.height)}`);
+    // a checkbox, switch or box inside its label is tapped anywhere on the label
+    const lab = e.matches("input") ? e.closest("label") ?? (e.id ? document.querySelector(`label[for="${e.id}"]`) : null) : null;
+    const big = !!lab && (() => { const lr = lab.getBoundingClientRect(); return lr.height >= 32 && (lr.height >= 40 || lr.width >= 40); })();
+    if (touch && !big && e.matches("a[href],button,[role=button],input:not([type=hidden]),select,textarea,[data-tick],label.chk") && (r.height + grow < 40 && r.width + grow < 40 || r.height + grow < 32) && !e.closest("p, .note, .hint")) out.tiny.push(`${name(e)} ${Math.round(r.width)}×${Math.round(r.height)}`);
   }
   // the last thing on the page, scrolled to the bottom, must sit above the tab bar
   const nav = document.querySelector("#nav");
