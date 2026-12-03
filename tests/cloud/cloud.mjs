@@ -607,6 +607,16 @@ try {
   check(((await api(`${FS}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "invites" }] } }) })).body ?? []).filter((x) => x.document).length === 0, "…and the invite is used up");
   // Web & family: invites need Web + Family, and a family space has 5 people at most (the rules)
   await denied("an account with Web only can't invite anyone", inviteDoc("inv-x0", xHome, "intruder-uid", intr));
+  // storage (review 3 Dec 2026): one home per account (more only with Web + Family), and records stay small
+  const commit = (writes, token) => api(`${FS}:commit`, { method: "POST", body: JSON.stringify({ writes }) }, token);
+  const docName = (path) => `projects/${PROJECT}/databases/(default)/documents/${path}`;
+  const newHome = (id) => commit([{ update: { name: docName(`homes/${id}`), fields: { members: { mapValue: { fields: { "intruder-uid": { stringValue: "owner" } } } }, schema: { integerValue: "1" } } }, updateTransforms: [{ fieldPath: "created", setToServerValue: "REQUEST_TIME" }], currentDocument: { exists: false } }], intr);
+  const sizedRec = (id, n) => commit([{ update: { name: docName(`homes/${xHome}/txns/${id}`), fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "A".repeat(n) }, by: { stringValue: "intruder-uid" } } }, updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }] }], intr);
+  await denied("an account can't make a second home without Web + Family", newHome("xSecondHome01"));
+  check((await sizedRec("sizeOk", 150000)).status === 200, "rules: a record of 150,000 characters saves");
+  await denied("a record of 250,000 characters doesn't", sizedRec("sizeBig", 250000));
+  await commit([{ update: { name: docName(`homes/${xHome}/txns/sizeOk`), fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "abc" }, by: { stringValue: "intruder-uid" }, del: { booleanValue: true } } }, updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }] }], intr);
+  await api(`${FS}/homes/${xHome}/txns/sizeOk`, { method: "DELETE" }, intr);
   const mt = {};
   for (const i of [1, 2, 3, 4]) mt[i] = await idToken(`m${i}`);
   check((await fnCall("webAccess", mt[1], {})).body?.result?.web === false, "functions: no Web before joining a family");
@@ -635,6 +645,13 @@ try {
   check(gl.body?.result?.people?.some((x) => x.uid === "m4-uid" && x.name === "Colleague" && x.plan === "web_family"), "…listed in Admin with the name only the owner sees");
   await fnCall("adminGiftSet", owner, { uid: "m4-uid", remove: true });
   check((await fnCall("webAccess", mt[4], {})).body?.result?.web === false, "…and taking it back ends it");
+  // error reports (review 3 Dec 2026): what broke reaches the owner, with numbers and addresses blanked
+  await fnCall("logError", intr, { msg: "x is undefined for kp@example.com at 123456", where: "app.js:1:2", plat: "android", ver: "abc1234", page: "money/home" });
+  await fnCall("logError", intr, { msg: "x is undefined for kp@example.com at 123456", where: "app.js:1:2", plat: "android", ver: "abc1234", page: "money/home" });
+  check((await fnCall("adminErrors", intr, {})).body?.error?.status === "PERMISSION_DENIED", "functions: only the owner sees error reports");
+  const er = (await fnCall("adminErrors", owner, {})).body?.result?.errors?.find((x) => x.where === "app.js:1:2");
+  check(er && er.n === 2 && er.people === 1 && !/@example|123456/.test(er.msg), `functions: an error is counted once per kind, with no address or long number (${JSON.stringify(er)})`);
+  check((await api(`${FS}/errors/anything`, {}, intr)).status === 403, "rules: nobody reads error reports directly");
   await denied("a member can't make itself the owner", api(`${FS}/homes/${famHome}?updateMask.fieldPaths=${encodeURIComponent("members.`intruder-uid`")}`, { method: "PATCH", body: JSON.stringify({ fields: { members: { mapValue: { fields: { "intruder-uid": { stringValue: "owner" } } } } } }) }, intr));
   await A.page.goto(`${BASE}/#/money/activity`);
   await A.page.waitForFunction(() => typeof S === "object" && !!S.data, null, { timeout: 30000 });

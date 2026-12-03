@@ -146,11 +146,15 @@ async function homeSize(ref) {
   for (const c of await ref.listCollections()) n += (await c.count().get()).data().count;
   return n;
 }
+/* Pieces of files on their way between family phones (up to 600,000 characters each) are removed once copied;
+   more than 500 waiting (about 300 MB) means something is wrong, so the home is treated as full too. */
+const BLOBS_CAP = 500;
+const blobCount = async (ref) => (await ref.collection("famBlobs").count().get()).data().count;
 exports.capHomes = onSchedule({ schedule: "40 3 * * *", timeZone: "Asia/Kolkata", region: "asia-south1", memory: "512MiB", timeoutSeconds: 540, maxInstances: 1 }, async () => {
   const db = getFirestore();
   for (const h of (await db.collection("homes").get()).docs) {
     if ((h.data().members || {})[OWNER_UID.value()]) continue;
-    const full = (await homeSize(h.ref)) > CAP.value();
+    const full = (await homeSize(h.ref)) > CAP.value() || (await blobCount(h.ref)) > BLOBS_CAP;
     if (!!h.data().full !== full) await h.ref.update({ full });
   }
 });
@@ -199,3 +203,4 @@ exports._test = { checkMessages, istDay };
 /* daily official prices for mutual funds, NPS, Indian and US shares (README › Automatic prices) */
 Object.assign(exports, require("./prices")(OWNER_UID));
 Object.assign(exports, require("./billing")({ OWNER_UID, genuine }));
+Object.assign(exports, require("./errors")({ OWNER_UID }));

@@ -1,12 +1,13 @@
 /** The shell: unlock, then header, tab bar and routing between modules. */
 import { refreshAi } from "./core/ai.ts";
 import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
+import { installErrorReports } from "./core/errlog.ts";
 import { MODULES } from "./modules/pages.ts";
 import type { Module, Sub } from "./modules/types.ts";
 import { todayCount } from "./modules/today/index.ts";
 import { lotus } from "./core/logo.ts";
 import { html, raw, $, toast } from "./core/dom.ts";
-import { installNative, isNative, onBackClose } from "./core/native.ts";
+import { AWAY_OK_MS, awayExpected, installNative, isNative, onBackClose } from "./core/native.ts";
 import { config } from "./core/firebase.ts";
 import { ctx } from "./core/app.ts";
 import { closeLock, lockProgress, unlock } from "./core/lock.ts";
@@ -124,6 +125,7 @@ function installShell(): void {
 }
 
 async function boot(): Promise<void> {
+  installErrorReports();
   ctx.rerender = render;
   installShell();
   installHelp();
@@ -183,7 +185,7 @@ async function boot(): Promise<void> {
   let hiddenAt = 0;
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
-    if (session.mode !== "remember" && hiddenAt && Date.now() - hiddenAt > AUTO_LOCK_MS) location.reload();
+    if (session.mode !== "remember" && hiddenAt && Date.now() - hiddenAt > AUTO_LOCK_MS && !(awayExpected() && Date.now() - hiddenAt < AWAY_OK_MS)) location.reload();
   });
 }
 

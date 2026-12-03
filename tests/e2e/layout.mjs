@@ -49,7 +49,9 @@ const audit = (touch) => {
     if ((r.right > W + 1 || r.left < -1) && !scroller(e)) out.cut.push(`${name(e)} ${Math.round(r.left)}–${Math.round(r.right)}`);
     const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (own && parseFloat(getComputedStyle(e).fontSize) < 12) out.small.push(`${name(e)} ${getComputedStyle(e).fontSize}`);
-    if (touch && e.matches("a[href],button,[role=button],input:not([type=hidden]),select,textarea,[data-tick],label.chk") && (r.height < 40 && r.width < 40 || r.height < 32) && !e.closest("p, .note, .hint")) out.tiny.push(`${name(e)} ${Math.round(r.width)}×${Math.round(r.height)}`);
+    // a control's tap area can be bigger than it looks: an invisible ::after laid over it (inset: -10px)
+    const grow = (() => { const a = getComputedStyle(e, "::after"); if (a.content === "none" || a.position !== "absolute") return 0; const t = parseFloat(a.top); return t < 0 ? -2 * t : 0; })();
+    if (touch && e.matches("a[href],button,[role=button],input:not([type=hidden]),select,textarea,[data-tick],label.chk") && (r.height + grow < 40 && r.width + grow < 40 || r.height + grow < 32) && !e.closest("p, .note, .hint")) out.tiny.push(`${name(e)} ${Math.round(r.width)}×${Math.round(r.height)}`);
   }
   // the last thing on the page, scrolled to the bottom, must sit above the tab bar
   const nav = document.querySelector("#nav");

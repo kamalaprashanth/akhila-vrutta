@@ -4,6 +4,7 @@
  * details, the retirement summary and the trades behind a share. Saved in paise.
  */
 import { esc } from "../../../core/dom.ts";
+import { isOwner } from "../../../core/ai.ts";
 import { addM, dLabel, mLabel, mShort } from "../calc/dates.ts";
 import { num, type Paise, type Rec } from "../calc/data.ts";
 import { epfCalc, epfInfo, holdingSum, npsLines, ppfInfo, UNIT_TYPES, type Holding, type HoldingSum } from "../calc/invest.ts";
@@ -117,7 +118,7 @@ export function holdingForm(h0: Partial<HH> = {}): void {
         const info = async (): Promise<void> => {
           const t = inp.value.trim().toUpperCase(); px = t ? "us:" + t : ""; const r = t ? await pxPrice("us", t) : null, fx = await pxPrice("us", "USDINR"); const el = g$("pxInfo"); if (!el) return;
           if (r && px !== h.px) { const f = g$<HTMLInputElement>("f_price"); if (f) f.value = String(r.p); if (fx && g$("f_fx")) g$<HTMLInputElement>("f_fx")!.value = String(fx.p); calc(); }
-          el.textContent = !t ? "With a ticker, the price and the dollar rate update every morning (Alpha Vantage)." : r ? `Latest close $${r.p} on ${dLabel(r.d)}${fx ? ` · $1 = ₹${fx.p}` : ""} (Alpha Vantage)` : "Its price arrives with the next morning update. Or, after saving, tap the prices line on the Investments tab › Update prices now.";
+          el.textContent = !t ? "With a ticker, the price and the dollar rate update every morning (Alpha Vantage)." : r ? `Latest close $${r.p} on ${dLabel(r.d)}${fx ? ` · $1 = ₹${fx.p}` : ""} (Alpha Vantage)` : (isOwner() ? "Its price arrives with the next morning update. Or, after saving, tap the prices line on the Investments tab › Update prices now." : "No automatic price for this ticker on your account: type the price and the dollar rate.");
         };
         inp.addEventListener("input", () => { const t = inp.value.trim().toUpperCase(); px = t ? "us:" + t : ""; }); inp.addEventListener("change", () => void info()); void info(); return;
       }
@@ -135,7 +136,7 @@ export function holdingForm(h0: Partial<HH> = {}): void {
       q.addEventListener("input", () => { clearTimeout(tm); tm = window.setTimeout(async () => {
         const list = await pxNames(src);
         if (!list) { res.innerHTML = '<p class="note">Sign in and sync to search.</p>'; return; }
-        if (!list.length) { res.innerHTML = '<p class="note">The price list isn\'t ready yet. Deploy the price job, then on the Investments tab tap the prices line › Update prices now.</p>'; return; }
+        if (!list.length) { res.innerHTML = '<p class="note">The price list isn\'t ready yet. It arrives with the next daily update (about 9:20 am).</p>'; return; }
         const hits = pxSearch(list, q.value);
         res.innerHTML = hits.map((y) => `<button type="button" class="pxhit" data-k="${esc(y.k)}"><b>${esc(y.n || y.s || y.k)}</b><span>${src === "mf" ? "AMFI code " + esc(y.k) : `${esc(y.s || "")} · ${esc(y.x || "")} · ${esc(y.k)}`}</span></button>`).join("") || (q.value.trim().length > 1 ? '<p class="note">No match. Try fewer words.</p>' : "");
         res.querySelectorAll<HTMLElement>(".pxhit").forEach((b) => { b.onclick = () => {
@@ -159,7 +160,7 @@ export function holdingForm(h0: Partial<HH> = {}): void {
     const npsDraw = async (): Promise<void> => {
       npsDrawn = true; const sel = $s<HTMLSelectElement>(s, "f_npsPfm"), rows = $s(s, "npsRows");
       const list = await pxNames("nps"); const t = await pxTable("nps"); npsRows = t?.rows ?? {}; if (!g$("npsRows")) return;
-      if (!list || !list.length) { sel.innerHTML = '<option value="">Not available yet</option>'; rows.innerHTML = '<p class="note">The NPS price list isn\'t ready yet. Deploy the price job, then on the Investments tab tap the prices line › Update prices now.</p>'; return; }
+      if (!list || !list.length) { sel.innerHTML = '<option value="">Not available yet</option>'; rows.innerHTML = '<p class="note">The NPS price list isn\'t ready yet. It arrives with the next daily update (about 9:20 am).</p>'; return; }
       const curL = h.npsLines || [], k0 = curL[0] && pxKey(curL[0].px), curPfm = list.find((y) => y.k === k0)?.f || "";
       const pfms = [...new Set(list.map((y) => y.f).filter(Boolean) as string[])].sort();
       sel.innerHTML = '<option value="">Pick your pension fund</option>' + pfms.map((f) => `<option value="${esc(f)}" ${f === curPfm ? "selected" : ""}>${esc(f)}</option>`).join("");

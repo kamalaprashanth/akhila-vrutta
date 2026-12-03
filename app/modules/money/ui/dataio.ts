@@ -4,6 +4,8 @@
  * replace everything), the calendar file of bills and the "notify me on this device" reminders.
  */
 import { esc } from "../../../core/dom.ts";
+import { saveBlob } from "../../../core/files.ts";
+import { isNative } from "../../../core/native.ts";
 import { MONEY_COLLECTIONS } from "../../../core/store.ts";
 import { mLabel } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Rec, type Txn } from "../calc/data.ts";
@@ -73,6 +75,8 @@ export function excelSheets(d: MoneyData): XlSheet[] {
 /** Hands the viewer a file (the artifact's downloads when there is one, else a normal download). */
 export async function saveFile(filename: string, bytes: BlobPart, mime: string): Promise<void> {
   const blob = new Blob([bytes], { type: mime });
+  // the Android app has no browser downloads: Downloads/Akhila Vrutta instead (review 3 Dec 2026)
+  if (isNative()) { try { toast(await saveBlob(filename, mime, blob)); } catch (e) { toast(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`); } return; }
   const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); toast("Downloaded " + filename);
 }
 export function exportExcel(): void {

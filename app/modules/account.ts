@@ -86,6 +86,9 @@ export function adminCard(): string {
       <div class="seg gfseg" role="radiogroup" aria-label="What to give"><button type="button" class="on" data-gfp="web" aria-pressed="true">Web</button><button type="button" data-gfp="web_family" aria-pressed="false">Web + Family</button></div>
       <button class="btn pri" type="button" id="gfAdd">Give free</button></div>
     <p class="note">They find their user ID in Profile and send it to you. Taking it back: their data stays; only the web, inviting and extra documents stop.</p>
+    <h3>Errors</h3>
+    <div id="erList"><p class="note">Loading…</p></div>
+    <p class="note">When the app breaks for someone, what broke shows here: the message and where in the code, never their data. <button class="lnk" type="button" id="erClear">Clear</button></p>
   </section>`;
 }
 
@@ -119,11 +122,20 @@ export function wireAdmin(root: HTMLElement): void {
     try { await (await callable("adminGiftSet"))(data); toast(msg); await gifts(); return true; } catch (e) { toast(`Couldn't save: ${err(e)}`); return false; }
   };
   void gifts();
+  // error reports (3 Dec 2026)
+  const errs = async (clear = false): Promise<void> => {
+    try {
+      const r = (await (await callable("adminErrors"))(clear ? { clear: true } : {})).data as { errors: { msg: string; where: string; plat: string; ver: string; page: string; n: number; people: number; last: number }[] };
+      card.querySelector("#erList")!.innerHTML = r.errors.length ? r.errors.map((x) => html`<div class="adrow"><span><b>${x.msg}</b><span class="note">${x.plat === "android" ? "Android" : "Web"} · ${x.page || "?"} · ${String(x.n)}× · ${String(x.people)} ${x.people === 1 ? "person" : "people"} · ${x.last ? new Date(x.last).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""} · ${x.ver}<br><code>${x.where}</code></span></span></div>`).join("") : html`<p class="note">No errors reported.</p>`;
+    } catch (e) { card.querySelector("#erList")!.innerHTML = html`<p class="note err">Couldn't load: ${err(e)}</p>`; }
+  };
+  void errs();
   card.addEventListener("change", (e) => { const i = e.target as HTMLInputElement; if (i.dataset.uid) void set({ uid: i.dataset.uid, name: i.dataset.name, on: i.checked }, i.checked ? "Claude switched on" : "Claude switched off"); });
   card.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const rm = t.closest<HTMLElement>("[data-rm]");
     if (rm) { void set({ uid: rm.dataset.rm, remove: true }, "Removed"); return; }
+    if (t.closest("#erClear")) { void errs(true).then(() => toast("Errors cleared")); return; }
     const seg = t.closest<HTMLElement>("[data-gfp]");
     if (seg) { card.querySelectorAll<HTMLElement>("[data-gfp]").forEach((b) => { b.classList.toggle("on", b === seg); b.setAttribute("aria-pressed", String(b === seg)); }); return; }
     const grm = t.closest<HTMLElement>("[data-gfrm]");
