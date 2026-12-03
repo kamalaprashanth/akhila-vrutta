@@ -413,3 +413,9 @@ body.hlppub{padding:0}
 .lnk{border:0;background:none;padding:0;color:var(--accent,#0e5e4c);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
 .fmmeter{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:8px 0 2px}.fmmeter i{display:block;height:100%;background:var(--accent,#0e5e4c)}
 .fmplan{border:1.5px dashed var(--line);border-radius:14px;padding:14px;margin-top:12px;display:grid;gap:8px}
+.dquota{display:grid;gap:6px;margin:0 0 12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:inherit;text-decoration:none}
+.dquota .r{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}.dquota .r span{color:var(--accent);font-weight:700;font-size:13px}
+.mv .dquota .dbar{display:block;max-width:none;margin-top:0;height:8px;border-radius:4px}
+.gfadd{display:grid;gap:8px;margin:10px 0 4px}
+.gfseg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}.gfseg button{flex:1;border:0;background:none;padding:10px 0;font:600 13.5px var(--sans);color:inherit;cursor:pointer}.gfseg button.on{background:var(--accent);color:var(--on-accent)}
+.gfpill{border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:700;background:var(--accent-soft);color:var(--accent);white-space:nowrap}

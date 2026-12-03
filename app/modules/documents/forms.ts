@@ -4,7 +4,8 @@ import type { Rec } from "../../core/store.ts";
 import { addFile, connectDrive, fileSize, filesOf, isPopupBlocked, needsDriveTap, removeFile, type FileRec } from "../../core/files.ts";
 import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
 import { viewFile } from "../household/forms.ts";
-import { cleanNum, fyLabel, fyOf, groups, myTypes, ownerInfo, ownerKind, recentFys, TYPES, TYPES_PREF, typeOf, typesOf, type Doc, type DocOwner, type DocType, type Owner, type TypePref } from "./data.ts";
+import { docLimit } from "../../core/plan.ts";
+import { cleanNum, docCount, fyLabel, fyOf, groups, myTypes, ownerInfo, ownerKind, recentFys, TYPES, TYPES_PREF, typeOf, typesOf, type Doc, type DocOwner, type DocType, type Owner, type TypePref } from "./data.ts";
 import { ctx } from "../../core/app.ts";
 import { FILES } from "../../core/store.ts";
 import { docWrite, reader, today } from "./index.ts";
@@ -24,6 +25,7 @@ export interface DocDraft { doc: Doc; isNew: boolean; added: FileRec[] }
 
 /** Add or change a document. `preset`: who it belongs to, and its type and year, when started from a checklist. */
 export function docForm(id?: string, preset?: Partial<Doc>, again?: DocDraft): void {
+  if (!id && !(again && !again.isNew) && !canAdd()) return;
   const r = reader(), t = today();
   const d0 = again?.doc ?? (id ? r.get<Doc>("docs", id) : undefined), isNew = again ? again.isNew : !d0;
   const first = groups(r).flatMap(([, l]) => l)[0];
@@ -220,7 +222,21 @@ const ico = (d: string): string => html`<svg viewBox="0 0 24 24" aria-hidden="tr
 const WHO: Record<string, string> = { people: "Whose?", insurance: "Which policy?", other: "Which one?" };
 
 /** Step 1: what the document is for. */
+/** The free app keeps 10 documents (approved design Q-DocsFull, 3 Dec 2026): at 10, adding opens this instead. */
+export function canAdd(): boolean {
+  const lim = docLimit();
+  if (lim === null || docCount(reader()) < lim) return true;
+  openSheet(`You've used your ${lim} free documents`, html`<p>Everything you've saved stays: open, edit, share and delete as usual. To add more, get Web or Web + Family, once.</p>
+    <div class="btns"><a class="btn pri" href="#/plans" id="lmGo">See Web &amp; family</a><button class="btn" type="button" id="lmNo">Not now</button></div>
+    <p class="note">Free up a place by deleting a document you don't need.</p>`, (s) => {
+    $(s, "lmNo").onclick = closeModal;
+    $(s, "lmGo").onclick = () => closeModal();
+  });
+  return false;
+}
+
 export function addPicker(): void {
+  if (!canAdd()) return;
   openSheet("Add a document", html`<p class="note">What is it for?</p><div class="dcats">${raw(CATS.map((c) => html`<button type="button" data-cat="${c.k}">${raw(ico(c.icon))}<span>${c.label}</span></button>`).join(""))}</div>
     <div class="btns"><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
     $(s, "cx").onclick = closeModal;

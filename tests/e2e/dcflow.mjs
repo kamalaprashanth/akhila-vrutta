@@ -198,6 +198,35 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(!errors.length, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   // for the layout check: the records this flow made, as a starting point for every page
   if (name === "phone") { const dir = process.env.AV_DUMP ?? "test-results/seed"; await mkdir(dir, { recursive: true }); await writeFile(`${dir}/dcflow.json`, JSON.stringify(await p.evaluate(() => Object.fromEntries([...window.FAKE.data].map(([c, m]) => [c, [...m.values()]]))))); }
+  if (name === "phone") {
+    // the free app keeps 10 documents (3 Dec 2026): a counter at the top, and at 10 adding opens "upgrade" instead
+    const setPlan = (web) => p.evaluate((w) => { localStorage.setItem("av.plan.free-u", JSON.stringify({ web: w, family: false, via: w ? "bought" : "" })); window.CTX.session = { uid: "free-u" }; }, web);
+    const reopen = async () => { await p.evaluate(() => { location.hash = "#/household"; }); await settle(); await p.evaluate(() => { location.hash = "#/docs"; }); await settle(); };
+    await setPlan(false); await reopen();
+    const n0 = await p.evaluate(() => [...(window.FAKE.data.get("docs")?.values() ?? [])].filter((d) => !d.deleted && !d.na).length);
+    ok(new RegExp(`${Math.min(n0, 10)} of 10 free documents`).test(await p.innerText("#dView .dquota")), `free: the counter shows ${n0} of 10`);
+    await p.evaluate((n) => { const ops = []; for (let i = n; i < 10; i++) ops.push({ c: "docs", id: `lim${i}`, r: { id: `lim${i}`, owner: { c: "props", id: "prA" }, type: "other", added: "2026-11-26" } }); ops.push({ c: "docs", id: "limNa", r: { id: "limNa", owner: { c: "props", id: "prA" }, type: "ec", na: true, added: "2026-11-26" } }); window.FAKE.writeMany(ops); }, n0);
+    await reopen();
+    ok(/10 of 10 free documents/.test(await p.innerText("#dView .dquota")), "…10 of 10 ('not needed' doesn't count)");
+    await p.click("#addDoc"); await settle();
+    ok(/used your 10 free documents/.test(await sheet()) && !(await p.$(`${L} #f_downer`)), "at 10, + opens 'You've used your 10 free documents', not the form");
+    await p.screenshot({ path: "test-results/documents-limit.png" });
+    await p.click(`${L} #lmNo`); await settle();
+    await p.click('#dView [data-owner="props/prA"]'); await settle();
+    await p.click('#dView .dchk[data-add]').catch(() => {}); await settle();
+    ok(!(await p.$(`${L} #f_downer`)), "…and so does adding from a property's checklist");
+    await p.click(`${L} #lmNo`).catch(() => {}); await settle();
+    await p.evaluate(() => { location.hash = "#/docs"; }); await settle();
+    await p.click('#dView [data-owner="props/prA"]'); await settle();
+    const anyDoc = await p.$("#dView [data-doc]");
+    if (anyDoc) { await anyDoc.click(); await settle(); ok(!!(await p.$(`${L} #f_downer`)), "…but saved documents still open"); await p.click(`${L} #cx`).catch(() => {}); await settle(); }
+    await setPlan(true); await reopen();
+    ok(!(await p.$("#dView .dquota")), "with Web: no counter");
+    await p.click("#addDoc"); await settle();
+    ok(!/free documents/.test(await sheet()), "…and + adds as usual");
+    await p.click(`${L} #cx`).catch(() => {}); await settle();
+    await p.evaluate(() => { window.CTX.session = null; });
+  }
   await ctx.close();
 }
 await browser.close(); server.close();

@@ -50,7 +50,7 @@ function dataCard(): string {
 function planCard(): string {
   if (!ctx.session) return "";
   const p = plan();
-  const now = p.via === "owner" ? "Included for you" : p.via === "family" ? "Web, through your family" : p.family ? "You have Web + Family" : p.web && p.via === "bought" ? "You have Web" : "The app is free; add the web and a family space, once";
+  const now = p.via === "owner" ? "Included for you" : p.via === "family" ? "Web, through your family" : p.via === "gift" ? (p.family ? "You have Web + Family (a gift)" : "You have Web (a gift)") : p.family ? "You have Web + Family" : p.web && p.via === "bought" ? "You have Web" : "The app is free; add the web and a family space, once";
   return html`<section class="card" id="planCard">
     <h2>Web &amp; family</h2>
     <p>${now}</p>

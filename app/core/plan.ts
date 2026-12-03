@@ -12,10 +12,12 @@ import { ctx } from "./app.ts";
 import { callable } from "./firebase.ts";
 import { isNative, nativeCall } from "./native.ts";
 
-export interface Plan { web: boolean; family: boolean; via: "owner" | "bought" | "family" | "" }
+export interface Plan { web: boolean; family: boolean; via: "owner" | "bought" | "gift" | "family" | "" }
 export type Product = "web" | "web_family" | "family_upgrade";
 export const PRICES: Record<Product, string> = { web: "₹499", web_family: "₹999", family_upgrade: "₹500" };
 export const FAMILY_MAX = 5;
+/** Documents in the free app (approved 3 Dec 2026): one paper = one document; "not needed" items don't count. */
+export const DOC_FREE = 10;
 
 const key = (uid: string): string => `av.plan.${uid}`;
 const ALL: Plan = { web: true, family: true, via: "owner" };
@@ -43,8 +45,17 @@ export function plan(): Plan {
 
 const asPlan = (d: unknown): Plan => {
   const x = (d ?? {}) as Partial<Plan>;
-  return { web: x.web === true, family: x.family === true, via: x.via === "owner" || x.via === "bought" || x.via === "family" ? x.via : x.web ? "bought" : "" };
+  return { web: x.web === true, family: x.family === true, via: x.via === "owner" || x.via === "bought" || x.via === "gift" || x.via === "family" ? x.via : x.web ? "bought" : "" };
 };
+
+/** How many documents this account may keep, or null for no limit: anyone with Web (bought, a gift, the owner,
+    a family member). Until the app has heard from the functions once, there's no limit (never block on a guess). */
+export function docLimit(): number | null {
+  const uid = ctx.session?.uid;
+  if (!uid) return null;
+  const p = cachedPlan(uid);
+  return p && !p.web ? DOC_FREE : null;
+}
 
 /** Asks the functions (throws when they can't be reached). */
 export async function fetchPlan(uid: string, timeout = 20000): Promise<Plan> {

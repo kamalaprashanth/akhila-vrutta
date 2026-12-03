@@ -33,6 +33,7 @@ for (const [c, list] of Object.entries(p.records)) fake.data.set(c, new Map(list
 fake.data.set("props", new Map([["prA", { id: "prA", name: "Test Plot", kind: "plot" }], ["prB", { id: "prB", name: "Test Flat", kind: "flat" }]]));
 const W = window as unknown as Record<string, unknown>;
 W.FAKE = fake;
+W.CTX = ctx;
 (ctx as unknown as { store: FakeStore }).store = fake;
 W.AV_TEST_DEK = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 const drive = new Map<string, Uint8Array>();
