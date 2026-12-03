@@ -368,3 +368,5 @@
 .mv .hbmonth button.future,.mv .hbmonth button:disabled{background:none;color:var(--muted);opacity:.6;cursor:default}
 .mv .hbmonth button.today{outline:2px solid var(--accent);outline-offset:1px}
 .mv .hbmnav{display:flex;justify-content:space-between;margin-top:10px}
+/* the add form's type buttons tall enough to tap (4 Dec 2026) */
+#tseg button{min-height:36px}
