@@ -727,9 +727,10 @@ try {
   for (let i = 0; i < 60 && (notes.length < 2 || relayLeft); i++) {
     await A.page.waitForTimeout(1000);
     notes = ((await api(`${FS}/homes/${famHome}/famCopies?pageSize=20`)).body.documents ?? []).filter((d) => !d.fields.del);
-    relayLeft = ((await api(`${FS}/homes/${famHome}/famBlobs?pageSize=50`)).body.documents ?? []).filter((d) => !d.fields.del).length;
+    relayLeft = ((await api(`${FS}/homes/${famHome}/famBlobs?pageSize=50`)).body.documents ?? []).length;
   }
-  check(notes.length >= 2 && relayLeft === 0, `…both members end up with their own Drive copy and the relay is emptied (${notes.length} copies, ${relayLeft} pieces left)`);
+  // re-review 3 Dec 2026: emptied means removed, not kept full size with a "deleted" mark
+  check(notes.length >= 2 && relayLeft === 0, `…both members end up with their own Drive copy and the relay's pieces are removed (${notes.length} copies, ${relayLeft} pieces left)`);
   await X.page.goto(`${BASE}/#/family`); await X.page.waitForSelector("#fmLeave", { timeout: 20000 });
   await X.page.click("#fmLeave"); await X.page.click("#mvLayer #cy");
   let left = false;
