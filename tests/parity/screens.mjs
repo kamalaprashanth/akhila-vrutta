@@ -33,6 +33,16 @@ await f.waitForFunction(() => typeof S === "object" && !!S.data, null, { timeout
 await f.addScriptTag({ content: screens });
 
 const report = await f.evaluate(() => {
+  // Paise show wherever there are any (owner's decision, 4 Dec 2026); the old planner rounded totals to rupees.
+  // Both sides are compared in whole rupees.
+  const RP = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+  const rnd = (w, f) => RP.format(Math.round(Number(w.replaceAll(",", "")) + Number(f) / 100));
+  // the old planner rounded rupee floats (x.4999… down), so a half rupee can land either way: 1 rupee apart is the same
+  const nums = (h) => (h.match(/\d[\d,]*/g) ?? []).map((v) => Number(v.replaceAll(",", "")));
+  const nearly = (a, b) => a.replace(/\d[\d,]*/g, "#") === b.replace(/\d[\d,]*/g, "#") && nums(a).every((v, k) => Math.abs(v - nums(b)[k]) <= 1);
+  const rp = (h) => typeof h !== "string" ? h : h.replace(/%E2%82%B9((?:\d|%2C)+)\.(\d{2})/g, (m, w, f) => "%E2%82%B9" + encodeURIComponent(rnd(w.replaceAll("%2C", ","), f)))
+    .replace(/₹([\d,]+)\.(\d{2})(?!\d)/g, (m, w, f) => "₹" + rnd(w, f))
+    .replace(/>([−-]?)(\d{1,3}(?:,\d{2,3})*)\.(\d{2})</g, (m, s, w, f) => `>${s}${rnd(w, f)}<`);
   const N = window.SCREENS, out = [];
   ensureSmartGoals();   // the planner creates goals from the profile once; do it before taking the data
   const d = N.dataFrom(S.data, today());
@@ -67,6 +77,7 @@ const report = await f.evaluate(() => {
     // Intended: rupee decimals could leave a net of −0.0000001, shown as a red ₹0; in paise it is exactly 0.
     let a = vActivity().replace(/class="neg">₹0</g, 'class="">₹0<');
     let b = N.txlist.activityHtml(dd, { f: JSON.parse(JSON.stringify(f)), month, selOn: !!extra.selOn, sel: new Set(extra.sel || []), txLimit: extra.txLimit || 0 });
+    a = rp(a); b = rp(b);
     n++;
     // Redesigned on purpose (30 Nov 2026): "Spending by category" has a trail, List | Chart and stays when a subcategory is
     // picked. Its amounts must still match the planner's, in order; where the planner hid the card, the new one is left out.
@@ -74,6 +85,7 @@ const report = await f.evaluate(() => {
     const amts = (h) => `CARD[${[...card(h).matchAll(/<div class="amt">([^<]*)<\/div>/g)].map((x) => x[1]).join(",")}]`;
     const ca = card(a), cb = card(b);
     if (ca || cb) { a = a.replace(ca || "\u0000", ca ? amts(a) : ""); b = b.replace(cb || "\u0000", ca ? amts(b) : ""); }
+    if (a !== b && nearly(a, b)) b = a;
     if (a !== b) {
       let i = 0; while (i < a.length && a[i] === b[i]) i++;
       out.push(`${label}: differs at ${i}\n    old …${a.slice(Math.max(0, i - 80), i + 120)}\n    new …${b.slice(Math.max(0, i - 80), i + 120)}`);
@@ -179,9 +191,9 @@ const report = await f.evaluate(() => {
     const kid = (h) => h.replace(/data-kidid="([^"]+)"/g, (m, v) => (knownIds.has(v) ? m : 'data-kidid="NEW"'));
     // the carry's "Use calculated" is the month-end balance now (owner's decision, 1 Dec 2026): its hint left out
     const calcHint = (h) => h.replace(/<div class="hint">(?:Calculated from your entries|[^<]*?'s balance on [^:<]*): -?₹[\d,.]+\. /, '<div class="hint">');
-    openOld(); const a = calcHint(txnorm(moved(kid(sheetHtml("#modal"))))); closeModal();
+    openOld(); const a = rp(calcHint(txnorm(moved(kid(sheetHtml("#modal")))))); closeModal();
     // (added on purpose, 1 Dec 2026: the due day's "31 = the last day of every month")
-    openNew(); const b = calcHint(txnorm(kid(sheetHtml("#mvLayer #modal")))).replace(/<div class="hint">31 = the last day of every month[^<]*<\/div>/, ""); N.kit.closeModal();
+    openNew(); const b = rp(calcHint(txnorm(kid(sheetHtml("#mvLayer #modal"))))).replace(/<div class="hint">31 = the last day of every month[^<]*<\/div>/, ""); N.kit.closeModal();
     if (a !== b) {
       let i = 0; while (i < a.length && a[i] === b[i]) i++;
       out.push(`sheet ${label}: differs at ${i}\n    old …${a.slice(Math.max(0, i - 100), i + 120)}\n    new …${b.slice(Math.max(0, i - 100), i + 120)}`);
@@ -216,7 +228,8 @@ const report = await f.evaluate(() => {
     let a, b;
     try { a = shortOld(moved(oldFn())); } catch (e) { a = "old threw: " + e.message; }
     try { b = shortNew(unterm(newFn())); } catch (e) { b = "new threw: " + e.message; }
-    if (a !== b && sameButEstimates(a, b)) { estRounding++; return; }
+    a = rp(a); b = rp(b);
+    if (a !== b && (sameButEstimates(a, b) || nearly(a, b))) { estRounding++; return; }
     if (a.startsWith("old threw") && !b.includes("threw")) { fixedCrash.push(label); return; }
     if (a !== b) { let i = 0; while (i < a.length && a[i] === b[i]) i++; out.push(`${label}: differs at ${i} ${JSON.stringify([a.slice(i - 5, i + 30), b.slice(i - 5, i + 30)])}\n    old …${a.slice(Math.max(0, i - 100), i + 140)}\n    new …${b.slice(Math.max(0, i - 100), i + 140)}`); }
   };
@@ -316,7 +329,7 @@ const report = await f.evaluate(() => {
     n++;
     // (the shortfalls line names the first day's and the lowest point's amounts now, 1 Dec 2026: compared without them)
     const sf = (t) => t.replace(/^SHORTFALLS NEXT 45 DAYS: .*$/m, (l) => l.replace(/ short \d+ on ([\d-]+)(?:, \d+ by [\d-]+)?/g, " short on $1"));
-    const a = sf(moved(ADV_RULES(advContext())) + "\n\nQUESTION: " + ADV_CHECK), b = sf(N.advisor.ADV_RULES(N.advisor.advContext(dx, undefined, true)) + "\n\nQUESTION: " + ADV_CHECK);
+    const a = rp(sf(moved(ADV_RULES(advContext())) + "\n\nQUESTION: " + ADV_CHECK)), b = rp(sf(N.advisor.ADV_RULES(N.advisor.advContext(dx, undefined, true)) + "\n\nQUESTION: " + ADV_CHECK));
     const la = a.split("\n"), lb = b.split("\n");
     const near = la.length === lb.length && la.every((x, k) => { const y = lb[k]; if (x === y) return true; const nx = x.match(/\d+/g) || [], ny = y.match(/\d+/g) || []; return x.replace(/\d+/g, "#") === y.replace(/\d+/g, "#") && nx.every((v, j) => Math.abs(+v - +ny[j]) <= 1); });
     if (a !== b && near) estRounding++;
@@ -650,7 +663,7 @@ const report = await f.evaluate(() => {
       let bad = 0; try { N.trades.kiteTrades([["x"]]); } catch { bad = 1; } if (!bad) out.push("Kite tradebook: a sheet without the header wasn't refused");
       const keep = S.data.trades; S.data.trades = [...(keep || []), ...a]; MEMO = new Map(); const dT = N.dataFrom(S.data, today());
       for (const h of [{ id: "th1", type: "Stock", name: "INFY", platform: "Kite" }, { id: "th2", type: "Stock", name: "Tata Consultancy", px: "stk:INE467B01029" }, { id: "th3", type: "Stock", name: "INFY", platform: "Groww" }, { id: "th4", type: "Mutual Fund", name: "INFY" }, ...live("holdings").filter((h) => ["Stock", "US Stocks", "Gold"].includes(h.type))]) {
-        n++; const x = tradesBlock(h), y = N.trades.tradesBlock(dT, dT.byId("holdings", h.id) || h); if (x !== y) out.push(`trades on ${h.name} (${h.id}) drawn differently\n    old ${x.slice(0, 600)}\n    new ${y.slice(0, 600)}`);
+        n++; const x = rp(tradesBlock(h)), y0 = rp(N.trades.tradesBlock(dT, dT.byId("holdings", h.id) || h)), y = nearly(x, y0) ? x : y0; if (x !== y) out.push(`trades on ${h.name} (${h.id}) drawn differently\n    old ${x.slice(0, 600)}\n    new ${y.slice(0, 600)}`);
       }
       S.data.trades = keep; MEMO = new Map(); }
     // Goals made once from the profile (nothing seeded yet, and a child added later).
@@ -669,7 +682,7 @@ const report = await f.evaluate(() => {
       n++; const sk = (o) => JSON.stringify(Object.keys(o).sort().reduce((x, c) => ((x[c] = Array.isArray(o[c]) ? o[c].map(sortK).sort((p, q) => String(p.id).localeCompare(String(q.id))) : o[c]), x), {}));
       if (sk(S.data) !== sk(N.backup.plannerData(dx))) out.push("Download data: the file differs from the planner's data");
       let got = null; const keepSave = window.saveFile; window.saveFile = (name, bytes) => { got = String(bytes); }; icsAll(); window.saveFile = keepSave;
-      n++; const strip = (t) => String(t).replace(/DTSTAMP:[^\r\n]*/g, "").replace("PRODID:-//KP Money Planner//EN", "PRODID:-//Akhila Vrutta//EN"); if (strip(got) !== strip(N.backup.icsText(dx))) out.push(`calendar file differs\n    old ${strip(got).slice(0, 400)}\n    new ${strip(N.backup.icsText(dx)).slice(0, 400)}`);
+      n++; const strip = (t) => String(t).replace(/DTSTAMP:[^\r\n]*/g, "").replace("PRODID:-//KP Money Planner//EN", "PRODID:-//Akhila Vrutta//EN").replace(/₹([\d ]+)\.(\d{2})/g, (m, w, f) => "₹" + rnd(w.replaceAll(" ", ","), f).replaceAll(",", " ")); if (strip(got) !== strip(N.backup.icsText(dx))) out.push(`calendar file differs\n    old ${strip(got).slice(0, 400)}\n    new ${strip(N.backup.icsText(dx)).slice(0, 400)}`);
       // a backup: some records newer, some older, one new, one missing
       const B0 = JSON.parse(JSON.stringify(S.data)), T0 = Date.now() + 60000;
       (B0.txns || []).slice(0, 3).forEach((t, i) => { t.note = "from backup " + i; t.updatedAt = T0; }); (B0.txns || []).slice(3, 5).forEach((t) => { t.note = "older"; t.updatedAt = 1; });
@@ -763,7 +776,9 @@ const report = await f.evaluate(() => {
   // Also the money formats, on awkward amounts.
   for (const r of [0, 0.004, 0.005, -0.5, 0.5, 1.5, 2.5, -2.5, 999.995, 1234.56, -1234.56, 12345678.9, 1e9]) {
     const p = Math.round(r * 100); n++;
-    if (money(p / 100) !== N.txlist.money(p)) out.push(`money(${r}): old ${money(p / 100)} new ${N.txlist.money(p)}`);
+    // paise show when there are any (4 Dec 2026): then it reads like moneyP
+    const want = p % 100 ? moneyP(p / 100) : money(p / 100);
+    if (want !== N.txlist.money(p)) out.push(`money(${r}): want ${want} new ${N.txlist.money(p)}`);
     if (moneyP(p / 100) !== N.txlist.moneyP(p)) out.push(`moneyP(${r}): old ${moneyP(p / 100)} new ${N.txlist.moneyP(p)}`);
   }
   // a tap the planner answered with nothing must open nothing here either (checked by the sheet comparison); taps

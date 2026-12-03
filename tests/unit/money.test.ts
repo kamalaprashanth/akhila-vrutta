@@ -22,7 +22,10 @@ test("Indian digit grouping", () => {
 });
 
 test("formatINR", () => {
-  assert.equal(formatINR(123456750), "₹12,34,568");
+  // paise show when there are any (owner's decision, 4 Dec 2026)
+  assert.equal(formatINR(123456750), "₹12,34,567.50");
+  assert.equal(formatINR(123456700), "₹12,34,567");
+  assert.equal(formatINR(123456750, { paise: false }), "₹12,34,568");
   assert.equal(formatINR(123456750, { paise: true }), "₹12,34,567.50");
   assert.equal(formatINR(-250000), "−₹2,500");
   assert.equal(formatINR(500, { bare: true }), "5");
