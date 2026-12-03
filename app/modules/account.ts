@@ -74,6 +74,7 @@ export function adminCard(): string {
   return html`<section class="card" id="adCard">
     <h2>Admin <span class="chip">Only you</span></h2>
     <div class="adstats" id="adStats"><span><span class="note">Accounts</span><b>…</b></span><span><span class="note">Active this week</span><b>…</b></span><span><span class="note">Claude today</span><b>…</b></span></div>
+    <p class="note" id="adTrash">Trash emptied: …</p>
     <p class="note" id="adAc">${appCheckSeen === null ? "App Check on this device: not checked yet (reopen the app)" : appCheckSeen ? "App Check on this device: verified ✓ (this device would keep working when it's enforced)" : "App Check on this device: NOT verified ✗ (this device would be blocked if it were enforced)"}${appCheckSeen === false ? appCheckError ? ` · ${isNative() ? "Play" : "reCAPTCHA"} said: ${appCheckError}` : " · this device got no error (its token didn't reach the server)" : ""}</p>
     <h3>Claude access</h3>
     <div id="adList"><p class="note">Loading…</p></div>
@@ -106,8 +107,11 @@ export function wireAdmin(root: HTMLElement): void {
   };
   void (async () => {
     try {
-      const r = (await (await callable("adminStats"))({})).data as { accounts: number; active: number; asksToday: number };
+      const r = (await (await callable("adminStats"))({})).data as { accounts: number; active: number; asksToday: number; trash: { at: number; removed: number; failed: number } | null };
       card.querySelector("#adStats")!.innerHTML = html`<span><span class="note">Accounts</span><b>${String(r.accounts)}</b></span><span><span class="note">Active this week</span><b>${String(r.active)}</b></span><span><span class="note">Claude today</span><b>${String(r.asksToday)}</b></span>`;
+      // the nightly trash emptying (3 Dec 2026)
+      const tr = r.trash, when = tr?.at ? new Date(tr.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+      card.querySelector("#adTrash")!.textContent = tr ? `Trash emptied: ${tr.removed} item${tr.removed === 1 ? "" : "s"}, ${when}${tr.failed ? ` · ${tr.failed} home${tr.failed === 1 ? "" : "s"} failed (see the function's log)` : ""}` : "Trash emptied: not yet (it runs at 3:40 am every night)";
     } catch { /* offline */ }
   })();
   void list();
