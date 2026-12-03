@@ -29,7 +29,7 @@ export function groupIndian(whole: number): string {
 }
 
 export interface FormatOptions {
-  /** Show paise ("₹1,234.50"); off by default ("₹1,235"). */
+  /** Paise: true always ("₹1,234.00"); false never ("₹1,235"); by default only when there are any (4 Dec 2026). */
   paise?: boolean;
   /** Leave out the ₹ sign. */
   bare?: boolean;
@@ -41,9 +41,9 @@ export function formatINR(p: Paise, opts: FormatOptions = {}): string {
   const abs = Math.abs(p);
   const sign = negative ? "−" : "";
   const sym = opts.bare ? "" : "₹";
-  if (opts.paise) {
-    const whole = Math.floor(abs / 100);
-    const frac = String(abs % 100).padStart(2, "0");
+  if (opts.paise ?? Math.round(abs) % 100 !== 0) {
+    const whole = Math.floor(Math.round(abs) / 100);
+    const frac = String(Math.round(abs) % 100).padStart(2, "0");
     return `${sign}${sym}${groupIndian(whole)}.${frac}`;
   }
   return `${sign}${sym}${groupIndian(Math.round(abs / 100))}`;
