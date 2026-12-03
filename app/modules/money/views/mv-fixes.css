@@ -130,7 +130,7 @@
 .mv .hbkinds button{border-radius:12px;padding:9px 4px;font:600 12.5px var(--body)}
 .mv .hbkinds button:disabled{opacity:.35;cursor:default}
 .mv .hbdows{display:flex;gap:6px;flex-wrap:wrap}
-.mv .hbdows button{width:38px;height:38px;border-radius:50%;font:700 12px var(--body);padding:0}
+.mv .hbdows button{width:40px;height:40px;border-radius:50%;font:700 12px var(--body);padding:0}
 .mv .hbicons{display:flex;gap:8px;flex-wrap:wrap}
 .mv .hbicons button{width:40px;height:40px;border-radius:12px;font-size:19px;padding:0}
 .mv :is(.hbkinds,.hbdows) button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -260,7 +260,7 @@
 .mv .swrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
 .mv .swrow:first-child{border-top:0}
 .mv .swrow[hidden]{display:none}
-.mv .swt{flex:0 1 auto;min-width:0;font-weight:600;font-size:14.5px;cursor:pointer;margin:0;color:var(--ink);text-transform:none;letter-spacing:0}
+.mv .swt{flex:0 1 auto;min-width:0;font-weight:600;font-size:14.5px;cursor:pointer;margin:-10px 0;padding:10px 0;color:var(--ink);text-transform:none;letter-spacing:0}
 .mv .swi{width:28px;height:28px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--accent);cursor:pointer;padding:0;position:relative}
 .mv .swi::after{content:"";position:absolute;inset:-9px}
 .mv .swi[aria-expanded="true"]{background:var(--accent-soft)}
@@ -356,3 +356,5 @@
 .mv .catrange .seg button{white-space:nowrap;padding-left:12px;padding-right:12px}
 /* the set-aside when the main account can't spare it all (1 Dec 2026) */
 .mv .sawarn{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--bad-soft,var(--sunk));color:var(--bad);font-size:13px;line-height:1.4}
+/* the ▾ on pickers at the same size as their text (review 3 Dec 2026) */
+.mv .cpbtn span[aria-hidden="true"]{font-size:12px}

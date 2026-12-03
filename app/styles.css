@@ -422,7 +422,5 @@ body.hlppub{padding:0}
 
 /* Bigger taps on phones without changing how things look (review 3 Dec 2026): an invisible area laid over
    small links and buttons, about 44px in all. */
-@media (pointer:coarse){
-  .hlpback,.hlpmore,.dbh2 a,.btn.sm,.lnk,.mv .hbtick,.hbstep button,.mv .dbmore{position:relative}
-  .hlpback::after,.hlpmore::after,.dbh2 a::after,.btn.sm::after,.lnk::after,.mv .hbtick::after,.hbstep button::after{content:"";position:absolute;inset:-8px}
-}
+.hlpback,.hlpmore,.dbh2 a,.btn.sm,.lnk,.mv .hbtick,.hbstep button,.mv .dbmore,dd a{position:relative}
+.hlpback::after,.hlpmore::after,.dbh2 a::after,.btn.sm::after,.lnk::after,.mv .hbtick::after,.hbstep button::after,dd a::after{content:"";position:absolute;inset:-12px -4px}

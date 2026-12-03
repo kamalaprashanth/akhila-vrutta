@@ -14,7 +14,7 @@ module.exports = ({ OWNER_UID }) => {
     const d = req.data || {};
     const msg = scrub(d.msg, 300), where = scrub(d.where, 200), stack = scrub(d.stack, 1500);
     if (!msg) return { ok: false };
-    const plat = d.plat === "android" ? "android" : "web", ver = scrub(d.ver, 20), page = scrub(d.page, 40);
+    const plat = d.plat === "android" ? "android" : "web", ver = String(d.ver ?? "").replace(/[^\w.-]/g, "").slice(0, 20), page = scrub(d.page, 40);
     const db = getFirestore();
     // a few hundred kinds at most: past that, new kinds wait until the owner clears the list
     const known = await db.doc(`errors/${crypto.createHash("sha256").update(`${plat}|${msg}|${where}`).digest("hex").slice(0, 32)}`).get();

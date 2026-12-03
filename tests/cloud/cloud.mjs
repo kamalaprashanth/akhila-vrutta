@@ -650,7 +650,7 @@ try {
   await fnCall("logError", intr, { msg: "x is undefined for kp@example.com at 123456", where: "app.js:1:2", plat: "android", ver: "abc1234", page: "money/home" });
   check((await fnCall("adminErrors", intr, {})).body?.error?.status === "PERMISSION_DENIED", "functions: only the owner sees error reports");
   const er = (await fnCall("adminErrors", owner, {})).body?.result?.errors?.find((x) => x.where === "app.js:1:2");
-  check(er && er.n === 2 && er.people === 1 && !/@example|123456/.test(er.msg), `functions: an error is counted once per kind, with no address or long number (${JSON.stringify(er)})`);
+  check(er && er.n === 2 && er.people === 1 && !/@example|123456/.test(er.msg) && er.ver === "abc1234", `functions: an error is counted once per kind, with no address or long number (${JSON.stringify(er)})`);
   check((await api(`${FS}/errors/anything`, {}, intr)).status === 403, "rules: nobody reads error reports directly");
   await denied("a member can't make itself the owner", api(`${FS}/homes/${famHome}?updateMask.fieldPaths=${encodeURIComponent("members.`intruder-uid`")}`, { method: "PATCH", body: JSON.stringify({ fields: { members: { mapValue: { fields: { "intruder-uid": { stringValue: "owner" } } } } } }) }, intr));
   await A.page.goto(`${BASE}/#/money/activity`);
