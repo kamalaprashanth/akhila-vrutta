@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 
 const B = createRequire(import.meta.url)("../../functions/billing-core.js") as {
   PRODUCTS: Record<string, unknown>; FAMILY_MAX: number;
+  withGift(e: { web: boolean; family: boolean; products: string[] }, g: unknown): { web: boolean; family: boolean; gift: string | null; via: string };
   entitlementFrom(l: { product: string; voided?: boolean }[]): { web: boolean; family: boolean; products: string[] };
   checkPurchase(pp: unknown, acct: string): string | null;
   accessFor(uid: string, owner: string, own: { web?: boolean; family?: boolean } | undefined, homes: Record<string, string>[], famOf: (u: string) => Promise<boolean>): Promise<{ web: boolean; family: boolean; via: string }>;
@@ -53,4 +54,14 @@ test("the rules allow at most 5 people in a family space, and invites only with 
   assert.match(r, /members\.size\(\) < 5/);
   assert.match(r, /hasFamily\(\)/);
   assert.match(r, /match \/entitlements\/\{uid\} \{\s*allow read: if allowed\(\) && request\.auth\.uid == uid;\s*\}/);
+});
+
+test("a free gift from the owner: Web or Web + Family, on top of any purchase", async () => {
+  const none = B.entitlementFrom([]);
+  assert.deepEqual(B.withGift(none, "web"), { web: true, family: false, products: [], gift: "web", via: "gift" });
+  assert.equal(B.withGift(none, "web_family").family, true);
+  assert.equal(B.withGift(none, "everything").web, false, "only the two gifts exist");
+  assert.equal(B.withGift(B.entitlementFrom([{ product: "web" }]), "web_family").via, "bought");
+  assert.equal(B.withGift(B.entitlementFrom([{ product: "web" }]), "web_family").family, true);
+  assert.equal((await B.accessFor("g", "kp", B.withGift(none, "web"), [], async () => false)).via, "gift");
 });

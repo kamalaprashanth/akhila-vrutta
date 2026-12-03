@@ -173,6 +173,8 @@ export interface DocPref extends Rec { taxRemind?: boolean; deleted?: boolean }
 export const prefId = (o: Owner): string => `${o.c}:${o.id}`;
 export const taxRemind = (r: Reader, o: Owner): boolean => !!r.get<DocPref>("docPrefs", prefId(o))?.taxRemind && !r.get<DocPref>("docPrefs", prefId(o))?.deleted;
 
+/** Documents that count toward the free 10: every paper except "not needed" checklist items. */
+export const docCount = (r: Reader): number => live<Doc>(r, "docs").filter((d) => !d.na).length;
 export const docsOf = (r: Reader, o: Owner): Doc[] => live<Doc>(r, "docs").filter((d) => sameOwner(d.owner, o));
 
 /* ---------- years ---------- */

@@ -626,6 +626,15 @@ try {
   check(pu.body?.result?.family === true, `functions: Web plus Add Family gives Web + Family (${JSON.stringify(pu.body?.result)})`);
   check((await inviteDoc("inv-x1", xHome, "intruder-uid", intr)).status === 200, "rules: …and then it can invite");
   await api(`${FS}/invites/inv-x1`, { method: "DELETE" }, intr);
+  // free Web & family from Settings › Admin (3 Dec 2026): only the app's owner can give it, and can take it back
+  check((await fnCall("adminGiftSet", intr, { uid: "m4-uid", plan: "web_family" })).body?.error?.status === "PERMISSION_DENIED", "functions: only the app's owner can give Web & family free");
+  const gg = await fnCall("adminGiftSet", owner, { uid: "m4-uid", name: "Colleague", plan: "web_family" });
+  const ga4 = await fnCall("webAccess", mt[4], {});
+  check(gg.body?.result?.ok === true && ga4.body?.result?.web === true && ga4.body?.result?.family === true && ga4.body?.result?.via === "gift", `functions: a gift of Web + Family gives the web and a family (${JSON.stringify(ga4.body?.result ?? gg.body)})`);
+  const gl = await fnCall("adminGiftList", owner, {});
+  check(gl.body?.result?.people?.some((x) => x.uid === "m4-uid" && x.name === "Colleague" && x.plan === "web_family"), "…listed in Admin with the name only the owner sees");
+  await fnCall("adminGiftSet", owner, { uid: "m4-uid", remove: true });
+  check((await fnCall("webAccess", mt[4], {})).body?.result?.web === false, "…and taking it back ends it");
   await denied("a member can't make itself the owner", api(`${FS}/homes/${famHome}?updateMask.fieldPaths=${encodeURIComponent("members.`intruder-uid`")}`, { method: "PATCH", body: JSON.stringify({ fields: { members: { mapValue: { fields: { "intruder-uid": { stringValue: "owner" } } } } } }) }, intr));
   await A.page.goto(`${BASE}/#/money/activity`);
   await A.page.waitForFunction(() => typeof S === "object" && !!S.data, null, { timeout: 30000 });

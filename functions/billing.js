@@ -30,6 +30,15 @@ async function play(path, method = "GET") {
 }
 
 const mine = (db, uid) => db.collection("purchases").where("uid", "==", uid);
+const UID_RE = /^[A-Za-z0-9_-]{6,128}$/;
+/** An account's entitlement from its purchases and any gift, written for the rules and webAccess. */
+async function recompute(db, uid) {
+  const list = (await mine(db, uid).get()).docs.map((d) => d.data());
+  const g = (await db.doc(`gifts/${uid}`).get()).data()?.plan;
+  const e = B.withGift(B.entitlementFrom(list), g);
+  await db.doc(`entitlements/${uid}`).set({ ...e, at: FieldValue.serverTimestamp() });
+  return e;
+}
 async function hasFamily(db, uid) {
   const s = await db.doc(`entitlements/${uid}`).get();
   return s.exists && s.data().family === true;
@@ -61,11 +70,12 @@ module.exports = ({ OWNER_UID, genuine }) => {
     const ent = await db.runTransaction(async (tx) => {
       const s = await tx.get(ref);
       if (s.exists && s.data().uid !== uid) throw new HttpsError("permission-denied", "This purchase belongs to another account.");
+      const gift = (await tx.get(db.doc(`gifts/${uid}`))).data()?.plan;
       const others = (await tx.get(mine(db, uid))).docs.filter((d) => d.id !== ref.id).map((d) => d.data());
       if (B.PRODUCTS[product].needsWeb && !B.entitlementFrom(others).web) throw new HttpsError("failed-precondition", "Add Family is for accounts that already have Web. Google Play refunds this payment within 3 days.");
       const rec = { uid, product, order: String(pp.orderId || ""), voided: s.exists ? s.data().voided === true : false, at: s.exists ? s.data().at : FieldValue.serverTimestamp() };
       tx.set(ref, rec);
-      const e = B.entitlementFrom([...others, rec]);
+      const e = B.withGift(B.entitlementFrom([...others, rec]), gift);
       tx.set(entRef, { ...e, at: FieldValue.serverTimestamp() });
       return e;
     });
@@ -88,8 +98,7 @@ module.exports = ({ OWNER_UID, genuine }) => {
     const ref = db.doc(`purchases/${id}`), s = await ref.get();
     if (!s.exists || s.data().voided === true) return false;
     await ref.update({ voided: true, voidedAt: FieldValue.serverTimestamp() });
-    const uid = s.data().uid, list = (await mine(db, uid).get()).docs.map((d) => d.data());
-    await db.doc(`entitlements/${uid}`).set({ ...B.entitlementFrom(list), at: FieldValue.serverTimestamp() });
+    await recompute(db, s.data().uid);
     return true;
   }
 
@@ -106,5 +115,28 @@ module.exports = ({ OWNER_UID, genuine }) => {
     await st.set({ since: now - 864e5, at: FieldValue.serverTimestamp(), seen, revoked });
   });
 
-  return { verifyPurchase, webAccess, checkRefunds };
+  /* Settings › Admin (only the app's owner): Web or Web + Family free, for family, friends and colleagues. */
+  const ownerOnly = (req) => {
+    if (!req.auth || req.auth.uid !== OWNER()) throw new HttpsError("permission-denied", "Only the app's owner can do this.");
+    genuine(req);
+  };
+  const adminGiftList = onCall({ region: REGION, memory: "256MiB", maxInstances: 1 }, async (req) => {
+    ownerOnly(req);
+    const snap = await getFirestore().collection("gifts").get();
+    return { people: snap.docs.map((d) => ({ uid: d.id, name: d.data().name || "", plan: d.data().plan, since: d.data().since?.toMillis?.() ?? 0 })).sort((a, b) => a.name.localeCompare(b.name)) };
+  });
+  const adminGiftSet = onCall({ region: REGION, memory: "256MiB", maxInstances: 1 }, async (req) => {
+    ownerOnly(req);
+    const { uid, name, plan, remove } = req.data || {};
+    if (typeof uid !== "string" || !UID_RE.test(uid)) throw new HttpsError("invalid-argument", "That isn't a user ID.");
+    if (uid === OWNER()) throw new HttpsError("invalid-argument", "You already have everything.");
+    const db = getFirestore(), ref = db.doc(`gifts/${uid}`);
+    if (remove) { await ref.delete(); await recompute(db, uid); return { ok: true }; }
+    if (!B.GIFTS.includes(plan)) throw new HttpsError("invalid-argument", "Choose Web or Web + Family.");
+    const old = await ref.get();
+    await ref.set({ plan, name: typeof name === "string" ? name.trim().slice(0, 40) : "", since: old.exists ? old.data().since : FieldValue.serverTimestamp() });
+    return { ok: true, ...(await recompute(db, uid)) };
+  });
+
+  return { verifyPurchase, webAccess, checkRefunds, adminGiftList, adminGiftSet };
 };

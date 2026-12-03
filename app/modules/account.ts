@@ -12,7 +12,7 @@ import { connectDrive, driveBackups, famDrive, removeFile, type FileRec } from "
 import { FILES } from "../core/store.ts";
 import { appCheckSeen, isOwner } from "../core/ai.ts";
 import { members, space } from "../core/family.ts";
-import { toast } from "../core/ui.ts";
+import { askConfirm, toast } from "../core/ui.ts";
 
 const short = (uid: string): string => (uid.length > 10 ? `${uid.slice(0, 4)}…${uid.slice(-4)}` : uid);
 const err = (e: unknown): string => String((e as { message?: string })?.message ?? e).replace(/^.*?:\s*/, "");
@@ -79,6 +79,13 @@ export function adminCard(): string {
     <div id="adList"><p class="note">Loading…</p></div>
     <div class="adadd"><input class="skin" id="adUid" placeholder="Paste a user ID" aria-label="User ID" autocomplete="off"><input class="skin" id="adName" placeholder="Name" aria-label="A name only you see" autocomplete="off"><button class="btn pri" type="button" id="adAdd">Add</button></div>
     <p class="note">People find their user ID in Profile. Claude costs you per question, so it's off for everyone you don't add. You see counts only, never anyone's data.</p>
+    <h3>Free Web &amp; family</h3>
+    <p class="note">For family, friends and colleagues. No payment; you can take it back any time. Your wife needs nothing here: your family space covers her.</p>
+    <div id="gfList"><p class="note">Loading…</p></div>
+    <div class="gfadd"><input class="skin" id="gfUid" placeholder="Paste their user ID" aria-label="Their user ID" autocomplete="off"><input class="skin" id="gfName" placeholder="Name (only you see it)" aria-label="A name only you see" autocomplete="off">
+      <div class="seg gfseg" role="radiogroup" aria-label="What to give"><button type="button" class="on" data-gfp="web" aria-pressed="true">Web</button><button type="button" data-gfp="web_family" aria-pressed="false">Web + Family</button></div>
+      <button class="btn pri" type="button" id="gfAdd">Give free</button></div>
+    <p class="note">They find their user ID in Profile and send it to you. Taking it back: their data stays; only the web, inviting and extra documents stop.</p>
   </section>`;
 }
 
@@ -101,11 +108,37 @@ export function wireAdmin(root: HTMLElement): void {
     } catch { /* offline */ }
   })();
   void list();
+  // free Web & family (3 Dec 2026)
+  const gifts = async (): Promise<void> => {
+    try {
+      const r = (await (await callable("adminGiftList"))({})).data as { people: { uid: string; name: string; plan: string; since: number }[] };
+      card.querySelector("#gfList")!.innerHTML = r.people.length ? r.people.map((p) => html`<div class="adrow"><span><b>${p.name || "No name"}</b><span class="note"><code>${short(p.uid)}</code>${p.since ? ` · since ${new Date(p.since).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : ""}</span></span><span class="gfpill">${p.plan === "web_family" ? "Web + Family" : "Web"}</span><button class="btn ghost" type="button" data-gfrm="${p.uid}" data-gfname="${p.name}" aria-label="Take back from ${p.name || p.uid}">✕</button></div>`).join("") : html`<p class="note">Nobody yet.</p>`;
+    } catch (e) { card.querySelector("#gfList")!.innerHTML = html`<p class="note err">Couldn't load: ${err(e)}</p>`; }
+  };
+  const give = async (data: Record<string, unknown>, msg: string): Promise<boolean> => {
+    try { await (await callable("adminGiftSet"))(data); toast(msg); await gifts(); return true; } catch (e) { toast(`Couldn't save: ${err(e)}`); return false; }
+  };
+  void gifts();
   card.addEventListener("change", (e) => { const i = e.target as HTMLInputElement; if (i.dataset.uid) void set({ uid: i.dataset.uid, name: i.dataset.name, on: i.checked }, i.checked ? "Claude switched on" : "Claude switched off"); });
   card.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const rm = t.closest<HTMLElement>("[data-rm]");
     if (rm) { void set({ uid: rm.dataset.rm, remove: true }, "Removed"); return; }
+    const seg = t.closest<HTMLElement>("[data-gfp]");
+    if (seg) { card.querySelectorAll<HTMLElement>("[data-gfp]").forEach((b) => { b.classList.toggle("on", b === seg); b.setAttribute("aria-pressed", String(b === seg)); }); return; }
+    const grm = t.closest<HTMLElement>("[data-gfrm]");
+    if (grm) {
+      const who = grm.dataset.gfname || "them";
+      askConfirm(`Take back Web & family from ${who}? Their data stays; the web, inviting and adding documents over 10 stop until they buy.`, "Take back", () => { void give({ uid: grm.dataset.gfrm, remove: true }, `Taken back from ${who}`); });
+      return;
+    }
+    if (t.closest("#gfAdd")) {
+      const uid = card.querySelector<HTMLInputElement>("#gfUid")!.value.trim(), name = card.querySelector<HTMLInputElement>("#gfName")!.value.trim();
+      const plan = card.querySelector<HTMLElement>("[data-gfp].on")?.dataset.gfp ?? "web";
+      if (!uid) { toast("Paste their user ID"); return; }
+      void give({ uid, name, plan }, `${plan === "web_family" ? "Web + Family" : "Web"} given to ${name || "them"}`).then((done) => { if (done) { card.querySelector<HTMLInputElement>("#gfUid")!.value = ""; card.querySelector<HTMLInputElement>("#gfName")!.value = ""; } });
+      return;
+    }
     if (t.closest("#adAdd")) {
       const uid = card.querySelector<HTMLInputElement>("#adUid")!.value.trim(), name = card.querySelector<HTMLInputElement>("#adName")!.value.trim();
       if (!uid) { toast("Paste their user ID"); return; }
