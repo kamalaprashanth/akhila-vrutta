@@ -83,7 +83,12 @@ service cloud.firestore {
       allow create: if allowed()
         && request.resource.data.keys().hasOnly(['members', 'schema', 'created'])
         && request.resource.data.members == { (request.auth.uid): 'owner' }
-        && request.resource.data.created == request.time;
+        && request.resource.data.created == request.time
+        // one home per account: its own, made together with users/{uid}; more (family spaces) only with
+        // Web + Family (review 3 Dec 2026: nobody can make homes without end)
+        && ((!exists(/databases/$(database)/documents/users/$(request.auth.uid))
+             && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.home == home)
+            || hasFamily());
       allow update: if owner(home)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'schema'])
         // there is always an owner (the owner may hand over to a member)
@@ -134,6 +139,9 @@ service cloud.firestore {
                       'hlProfiles', 'hlReadings', 'hlLabs', 'hlMeds', 'hlMedLog', 'hlVisits', 'hlCheckups']
           && request.resource.data.keys().hasOnly(['iv', 'ct', 'z', 'at', 'by', 'del'])
           && sealed(request.resource.data)
+          // a record is small (the biggest real one is under 25,000 characters); pieces of a file on its way to
+          // another family phone are up to 600,000; the app's owner is never limited (review 3 Dec 2026)
+          && (request.resource.data.ct.size() < 200000 || coll == 'famBlobs' || appOwner())
           && request.resource.data.at == request.time
           && request.resource.data.by == request.auth.uid
           && (!('del' in request.resource.data) || request.resource.data.del == true);

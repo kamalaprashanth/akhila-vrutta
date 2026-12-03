@@ -18,25 +18,29 @@
 <body>
 <main>
   <h1>Akhila Vrutta: privacy</h1>
-  <p class="muted">Last updated 26 November 2026. Applies to the website kp-akhila-vrutta.web.app and the Android app (in.kp.akhilavrutta).</p>
+  <p class="muted">Last updated 3 December 2026. Applies to the website kp-akhila-vrutta.web.app and the Android app (in.kp.akhilavrutta).</p>
   <section>
     <h2>What the app is</h2>
-    <p>A private place for your money, home, health records, documents and habits. Anyone can use it with a Google account; each account's data is kept apart and encrypted.</p>
+    <p>A private place for your money, home, documents and habits (and, on the website, health records). Anyone can use it with a Google account; each account's data is kept apart and encrypted.</p>
     <h2>Your data is encrypted before it leaves your device</h2>
     <p>Everything you enter is encrypted on your device (AES-256-GCM) with a key made from your passphrase (Argon2id) and, if you turn it on, a Secret Key. Google Cloud (Firebase), where it is stored, holds only the encrypted form. Nobody else, including the developer, Google or Anthropic, can read it, and nobody can reset your passphrase for you.</p>
-    <p>What the encrypted form still shows: how many records of each kind an account has (for example, how many medicine records), when they were changed, and their size. Never what they say.</p>
+    <p>What the encrypted form still shows: how many records of each kind an account has (for example, how many transactions), when they were changed, and their size. Never what they say.</p>
     <h2>Files</h2>
     <p>Bills, reports, warranty cards and photos you add are encrypted on your device and kept in a folder named "Akhila Vrutta" in your own Google Drive, with your encrypted backups. The app asks Google Drive only for access to the files it created itself; it cannot see anything else in your Drive.</p>
     <p>If you share with a family space, what you share is encrypted with the family's own key. Each member keeps their own encrypted copy of shared files in their own Drive (a folder named "Family"), and the family space carries a file across, encrypted, until every member has a copy.</p>
     <h2>Sign-in</h2>
     <p>You sign in with your Google account through Google. The app uses it only to recognise you; it shows your first name and never your email address. To keep the service working, the app notes when an account was last used (a date, nothing else).</p>
+    <h2>Purchases (Web &amp; family)</h2>
+    <p>The Android app is free. The website and a family space are one-time purchases made in the Android app through Google Play; Google handles the payment, and the app never sees your card or UPI details. To unlock what you bought, the app's server keeps: which product, Google Play's order number, that it belongs to your account, and whether Google Play later refunded it. The app's owner may also give Web or Web + Family free to an account; then the account and a name the owner chose are kept.</p>
+    <h2>Error reports</h2>
+    <p>When the app breaks, it sends the error's message and where in the app's code it happened, the app's version, which page was open, and whether it was the website or the phone. Never your data: no amounts, names or records, and long numbers and email addresses are blanked. Only the app's owner sees these, to fix the app.</p>
     <h2>Claude (the Advisor and "Read with Claude")</h2>
     <p>These are switched off unless the app's owner switches them on for your account. When they are on and you use them, the question and the figures or report text they need are sent to Anthropic's Claude through the app's own server to write the answer. They are not used to train models and are not kept by the app; only a count of questions per day is kept.</p>
     <h2>On your phone</h2>
-    <p>Fingerprint unlock uses a key kept in your phone's secure hardware; your fingerprint never leaves the phone. Reminders are scheduled on the phone itself and never show amounts, medicine or test names. Search runs on the device. The camera is used only when you choose to photograph a document. Google Play Integrity and reCAPTCHA (Firebase App Check) check that requests come from the genuine app.</p>
+    <p>Fingerprint unlock uses a key kept in your phone's secure hardware; your fingerprint never leaves the phone. Reminders are scheduled on the phone itself and never show amounts or other details. Search runs on the device. The camera is used only when you choose to photograph a document. Google Play Integrity and reCAPTCHA (Firebase App Check) check that requests come from the genuine app.</p>
     <h2>What isn't done</h2>
     <ul>
-      <li>No advertising, analytics or tracking.</li>
+      <li>No advertising, analytics or tracking (error reports above say only what broke).</li>
       <li>No data is sold or shared with anyone.</li>
       <li>No full bank account or folio numbers are kept. ID numbers you choose to save in Documents (Aadhaar, PAN, passport, PRAN and the like) are encrypted on your device like everything else, so only you can read them.</li>
     </ul>

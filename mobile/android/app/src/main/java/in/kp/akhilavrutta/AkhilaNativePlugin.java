@@ -203,11 +203,15 @@ public class AkhilaNativePlugin extends Plugin {
     private interface OnCipher { void run(Cipher c) throws Exception; }
 
     private void prompt(PluginCall call, Cipher cipher, String subtitle, OnCipher done) {
-        getActivity().runOnUiThread(() -> {
+        getActivity().runOnUiThread(() -> { try {
             Executor ex = ContextCompat.getMainExecutor(getContext());
             BiometricPrompt bp = new BiometricPrompt((FragmentActivity) getActivity(), ex, new BiometricPrompt.AuthenticationCallback() {
                 @Override public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult r) {
-                    try { done.run(r.getCryptoObject().getCipher()); } catch (Exception e) { call.reject("Fingerprint unlock failed", "error", e); }
+                    try {
+                        BiometricPrompt.CryptoObject co = r.getCryptoObject();
+                        if (co == null || co.getCipher() == null) throw new Exception("no cipher");
+                        done.run(co.getCipher());
+                    } catch (Exception e) { call.reject("Fingerprint unlock failed", "error", e); }
                 }
                 @Override public void onAuthenticationError(int code, @NonNull CharSequence msg) {
                     boolean cancel = code == BiometricPrompt.ERROR_NEGATIVE_BUTTON || code == BiometricPrompt.ERROR_USER_CANCELED || code == BiometricPrompt.ERROR_CANCELED;
@@ -218,7 +222,10 @@ public class AkhilaNativePlugin extends Plugin {
                 .setTitle("Unlock Akhila Vrutta").setSubtitle(subtitle)
                 .setNegativeButtonText("Use passphrase").setAllowedAuthenticators(STRONG).build();
             bp.authenticate(info, new BiometricPrompt.CryptoObject(cipher));
-        });
+        } catch (Exception e) {
+            // e.g. the app was still coming back from the background: the page offers the passphrase instead
+            call.reject("Fingerprint unlock couldn't start. Try again, or use your passphrase.", "error", e);
+        } });
     }
 
     /** Makes the key and the secret (after a fingerprint) and returns the secret. */
@@ -282,10 +289,32 @@ public class AkhilaNativePlugin extends Plugin {
     }
     @Override public void load() { clearShared(); }
 
+    private File pieceFile() { return new File(shareDir(), ".incoming"); }
+
+    /** A file arrives in pieces (base64), so a big one never sits in memory whole: first: true starts it. */
+    @PluginMethod
+    public void filePiece(PluginCall call) {
+        String data = call.getString("data");
+        if (data == null) { call.reject("No data", "error"); return; }
+        try {
+            File dir = shareDir();
+            dir.mkdirs();
+            try (FileOutputStream o = new FileOutputStream(pieceFile(), !call.getBoolean("first", false))) { o.write(Base64.decode(data, Base64.DEFAULT)); }
+            call.resolve();
+        } catch (Exception e) { call.reject(e.getMessage() == null ? "Couldn't write the file" : e.getMessage(), "error", e); }
+    }
+
+    private static void copy(java.io.InputStream in, OutputStream out) throws java.io.IOException {
+        byte[] buf = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+    }
+
     @PluginMethod
     public void saveFile(PluginCall call) {
         String name = safeName(call.getString("name")), mime = call.getString("mime", "application/octet-stream"), data = call.getString("data");
-        if (data == null) { call.reject("No file", "error"); return; }
+        boolean pieces = call.getBoolean("pieces", false);
+        if (data == null && !pieces) { call.reject("No file", "error"); return; }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { call.reject("Saving to Downloads needs Android 10 or newer. Use Share instead.", "old"); return; }
         ContentResolver cr = getContext().getContentResolver();
         ContentValues v = new ContentValues();
@@ -297,7 +326,10 @@ public class AkhilaNativePlugin extends Plugin {
         try {
             uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
             if (uri == null) throw new Exception("Android didn't make the file");
-            try (OutputStream o = cr.openOutputStream(uri)) { o.write(Base64.decode(data, Base64.DEFAULT)); }
+            try (OutputStream o = cr.openOutputStream(uri)) {
+                if (pieces) { try (java.io.FileInputStream in = new java.io.FileInputStream(pieceFile())) { copy(in, o); } pieceFile().delete(); }
+                else o.write(Base64.decode(data, Base64.DEFAULT));
+            }
             ContentValues done = new ContentValues();
             done.put(MediaStore.MediaColumns.IS_PENDING, 0);
             cr.update(uri, done, null, null);
@@ -313,13 +345,16 @@ public class AkhilaNativePlugin extends Plugin {
     @PluginMethod
     public void shareFile(PluginCall call) {
         String name = safeName(call.getString("name")), mime = call.getString("mime", "application/octet-stream"), data = call.getString("data");
-        if (data == null) { call.reject("No file", "error"); return; }
+        boolean pieces = call.getBoolean("pieces", false);
+        if (data == null && !pieces) { call.reject("No file", "error"); return; }
         try {
-            clearShared();
             File dir = shareDir();
             dir.mkdirs();
+            File[] old = dir.listFiles();
+            if (old != null) for (File x : old) if (!x.getName().equals(".incoming")) x.delete();
             File f = new File(dir, name);
-            try (FileOutputStream o = new FileOutputStream(f)) { o.write(Base64.decode(data, Base64.DEFAULT)); }
+            if (pieces) { if (!pieceFile().renameTo(f)) throw new Exception("Couldn't get the file ready"); }
+            else try (FileOutputStream o = new FileOutputStream(f)) { o.write(Base64.decode(data, Base64.DEFAULT)); }
             Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType(mime);
@@ -365,6 +400,8 @@ public class AkhilaNativePlugin extends Plugin {
 
     private BillingClient billing;
     private PluginCall buyCall;
+    private final List<PluginCall> connecting = new ArrayList<>();
+    private final List<Runnable> afterConnect = new ArrayList<>();
     private final Map<String, ProductDetails> details = new HashMap<>();
 
     private static String why(BillingResult r, String fallback) {
@@ -381,12 +418,28 @@ public class AkhilaNativePlugin extends Plugin {
                 .build();
         }
         if (billing.isReady()) { then.run(); return; }
+        // one connection at a time; calls that arrive meanwhile wait for it (review 3 Dec 2026)
+        connecting.add(call);
+        afterConnect.add(then);
+        if (connecting.size() > 1) return;
         billing.startConnection(new BillingClientStateListener() {
             @Override public void onBillingSetupFinished(@NonNull BillingResult r) {
-                if (r.getResponseCode() == BillingClient.BillingResponseCode.OK) then.run();
-                else call.reject(why(r, "Google Play isn't available on this phone"), "unavailable");
+                List<PluginCall> calls = new ArrayList<>(connecting);
+                List<Runnable> runs = new ArrayList<>(afterConnect);
+                connecting.clear(); afterConnect.clear();
+                for (int i = 0; i < calls.size(); i++) {
+                    if (r.getResponseCode() == BillingClient.BillingResponseCode.OK) runs.get(i).run();
+                    else calls.get(i).reject(why(r, "Google Play isn't available on this phone"), "unavailable");
+                }
             }
-            @Override public void onBillingServiceDisconnected() { }
+            @Override public void onBillingServiceDisconnected() {
+                List<PluginCall> calls = new ArrayList<>(connecting);
+                connecting.clear(); afterConnect.clear();
+                for (PluginCall c : calls) c.reject("Lost the connection to Google Play. Try again.", "unavailable");
+                PluginCall b = buyCall;
+                buyCall = null;
+                if (b != null) b.reject("Lost the connection to Google Play. If you paid, it shows up when you open the app again.", "error");
+            }
         });
     }
 

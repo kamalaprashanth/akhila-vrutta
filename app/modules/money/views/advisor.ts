@@ -210,7 +210,7 @@ async function advRunCheck(d: MoneyData, redraw: () => void, ctxText: () => stri
 function advCheckCard(d: MoneyData, on: boolean): string {
   const c = advCheck(d), now = ymOf(d.today);
   if (c.ym !== now) return `<div class="card advm"><div class="advmh"><span class="chip">Monthly check-up · ${mLabel(now)}</span></div>
-    <p class="note" style="margin:6px 0">${checkRunning ? "Writing this month's check-up…" : on ? "Not written yet for this month." : "Needs the Claude version, or Ask Claude set up in the hosted app."}</p>
+    <p class="note" style="margin:6px 0">${checkRunning ? "Writing this month's check-up…" : on ? "Not written yet for this month." : "The Advisor isn't switched on for this account."}</p>
     ${on && !checkRunning ? '<button class="btn sm pri" type="button" id="advCk">Write it now</button>' : ""}</div>`;
   return `<div class="card advm"><div class="advmh"><span class="chip">Monthly check-up · ${mLabel(c.ym!)}</span><span class="note" style="margin:0">written ${dLabel(c.at!)}</span></div>
     <div class="advq"><b>${esc(c.quick!.verdict)}</b></div>
@@ -230,7 +230,7 @@ export function advisorHtml(d: MoneyData, st: AdvState, on: boolean): string {
     ${busy ? '<div class="btns" style="margin-top:8px"><button class="btn sm" type="button" id="advStop">Stop</button></div>' : ""}</div>` : ""}
   ${on ? `<div class="txsearch" style="margin-top:12px"><input type="text" id="advIn" placeholder="${chat.length ? "Ask a follow-up" : "Or ask anything about your money"}" autocomplete="off" aria-label="Ask your advisor"><button class="btn sm pri" type="button" id="advGo" ${busy ? "disabled" : ""}>Ask</button></div>
     ${chat.length && !busy ? '<div class="btns" style="margin-top:6px"><button class="btn sm" type="button" id="advNew">New chat</button></div>' : ""}`
-    : `<p class="cnote">The advisor needs the Claude version of the planner, or Ask Claude set up in the hosted app (README › Ask Claude).</p>`}
+    : `<p class="cnote">The Advisor isn't switched on for this account. Everything else in Money works as usual.</p>`}
   <p class="note">${P.updated ? `Profile updated ${dFull(P.updated)} · ` : ""}<a href="#/profile">Edit profile</a>. This chat is cleared when you close the app.</p>`;
 }
 

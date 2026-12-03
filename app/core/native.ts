@@ -17,11 +17,32 @@ declare global { interface Window { Capacitor?: Cap } }
 
 export const isNative = (): boolean => !!window.Capacitor?.isNativePlatform?.();
 
+/* ---------- leaving the app on purpose ---------- */
+/** Paying with UPI, the camera, choosing a file, Google's sign-in or access screen, the share sheet: the app
+    sends you away on purpose, and coming back shouldn't lock it (review 3 Dec 2026: a UPI payment or a photo can
+    take more than the minute). Up to 15 minutes; after that it locks as usual. */
+export const AWAY_OK_MS = 15 * 60 * 1000;
+let awayOkUntil = 0, awayOkCount = 0;
+export function expectAway(): () => void {
+  awayOkCount++; awayOkUntil = Date.now() + AWAY_OK_MS;
+  let done = false;
+  return () => { if (done) return; done = true; awayOkCount = Math.max(0, awayOkCount - 1); if (!awayOkCount) awayOkUntil = Date.now() + 5000; };
+}
+/** True while a trip out of the app (above) is under way, or just ended. */
+export const awayExpected = (): boolean => Date.now() < awayOkUntil;
+// choosing a file or taking a photo: any file input, clicked by a person or by the page
+if (typeof document !== "undefined") document.addEventListener("click", (e) => {
+  const t = e.target as HTMLInputElement | null;
+  if (t?.tagName === "INPUT" && t.type === "file") { const end = expectAway(); const off = (): void => { setTimeout(end, 1500); window.removeEventListener("focus", off); }; t.addEventListener("change", () => setTimeout(end, 1500), { once: true }); t.addEventListener("cancel", () => setTimeout(end, 1500), { once: true }); window.addEventListener("focus", off); }
+}, true);
+const AWAY_METHODS = new Set(["billingBuy", "googleSignIn", "googleAccess", "shareFile"]);
+
 /** Calls a native plugin method. Rejects with { code, message } as the plugin does. */
 export async function nativeCall<T = unknown>(plugin: string, method: string, opts: object = {}): Promise<T> {
   const p = window.Capacitor?.Plugins[plugin], fn = p?.[method];
   if (!fn) throw Object.assign(new Error(`${plugin}.${method} isn't available`), { code: "unavailable" });
-  return (await fn.call(p, opts)) as T;
+  const end = AWAY_METHODS.has(method) ? expectAway() : null;
+  try { return (await fn.call(p, opts)) as T; } finally { end?.(); }
 }
 /** Listens to a native plugin event. */
 export async function nativeOn(plugin: string, event: string, cb: (data: unknown) => void): Promise<void> {
@@ -68,7 +89,7 @@ export function installNative(o: { home: string; hint: (t: string) => void; lock
   void nativeOn("App", "appStateChange", (d) => {
     const active = (d as { isActive?: boolean }).isActive;
     if (!active) { away = Date.now(); return; }
-    if (away && o.locks() && Date.now() - away > o.lockAfterMs) o.lock();
+    if (away && o.locks() && Date.now() - away > o.lockAfterMs && !(awayExpected() && Date.now() - away < AWAY_OK_MS)) o.lock();
     away = 0;
   });
 }

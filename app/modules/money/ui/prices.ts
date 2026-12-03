@@ -5,6 +5,7 @@
  * list of US tickers (names only), which the job needs.
  */
 import { esc } from "../../../core/dom.ts";
+import { isOwner } from "../../../core/ai.ts";
 import { ctx } from "../../../core/app.ts";
 import { callable, initFirebase } from "../../../core/firebase.ts";
 import { dLabel } from "../calc/dates.ts";
@@ -198,10 +199,11 @@ export function pxStatusSheet(): void {
     <p class="note" style="margin-top:0">Official prices are fetched every day at about 9:20 am and 11:20 pm. Mutual funds: AMFI. NPS: NPS Trust. Indian shares: NSE, with BSE as backup. US shares and the dollar rate: Alpha Vantage (morning only). If a source fails or looks wrong, the last good price is kept.</p>
     <div class="list">${["mf", "nps", "stk", "us"].map(row).join("")}</div>
     <p class="note">To link a holding, open it and use <b>Automatic price</b>. A price you type is kept until a newer official price arrives.</p>
-    <div class="btns"><button class="btn pri" type="button" id="pxNow" data-lbl="Update prices now">Update prices now</button><button class="btn" type="button" id="cx">Close</button></div>`, (s) => {
+    <div class="btns">${isOwner() ? `<button class="btn pri" type="button" id="pxNow" data-lbl="Update prices now">Update prices now</button>` : ""}<button class="btn" type="button" id="cx">Close</button></div>`, (s) => {
     s.querySelector<HTMLElement>("#cx")!.onclick = closeModal;
-    const b = s.querySelector<HTMLButtonElement>("#pxNow")!;
-    b.onclick = async () => {
+    // only the app's owner can run the price job by hand (review 3 Dec 2026); everyone gets the daily update
+    const b = s.querySelector<HTMLButtonElement>("#pxNow");
+    if (b) b.onclick = async () => {
       if (!pxOn()) { toast("Sign in and sync first."); return; }
       b.disabled = true; b.textContent = "Updating… (up to a few minutes)";
       try { const fn = await callable("refreshPricesNow", 560000); await fn({}); P.tables = {}; await pxRefresh(true); closeModal(); pxStatusSheet(); toast("Prices updated"); }

@@ -263,7 +263,7 @@ function insightCards(d: MoneyData, st: HomeState, h: PageHost): string {
   const I = smartInsights(d, h);
   if (!I.length) return "";
   if (!st.insOpen) return `<button type="button" class="insfold" data-insopen="1"><span><b>Insights</b> · ${I.length}</span><span class="mut">${esc(I.map((x) => x.tag).slice(0, 3).join(" · "))} ›</span></button>`;
-  return `<div class="sh"><h3>Insights</h3><button class="lnk" type="button" data-insopen="1">Hide</button><button class="lnk" type="button" data-go="advisor">Ask your advisor ›</button></div><div class="icards">${I.map((x) => `<button class="icard ${x.cls}" type="button" ${x.at}><span class="ii">${IC[x.ic]}</span><span><span class="itag">${x.tag}</span><div class="it">${x.t}</div><div class="is">${x.s}</div></span></button>`).join("")}</div>`;
+  return `<div class="sh"><h3>Insights</h3><button class="lnk" type="button" data-insopen="1">Hide</button>${aiOn() ? `<button class="lnk" type="button" data-go="advisor">Ask your advisor ›</button>` : ""}</div><div class="icards">${I.map((x) => `<button class="icard ${x.cls}" type="button" ${x.at}><span class="ii">${IC[x.ic]}</span><span><span class="itag">${x.tag}</span><div class="it">${x.t}</div><div class="is">${x.s}</div></span></button>`).join("")}</div>`;
 }
 
 /** The main account today and at month-end: what's still coming in and going out this month. */

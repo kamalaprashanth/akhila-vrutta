@@ -60,7 +60,7 @@ main{max-width:760px;margin:0 auto;padding:var(--gap) 16px;display:grid;gap:var(
   background:var(--surface);border-top:1px solid var(--line);padding:6px 0 env(safe-area-inset-bottom)}
 body.hassubs .nav{display:grid}
 .tab{border:0;background:transparent;cursor:pointer;font-family:var(--sans);display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 2px 8px;color:var(--muted);
-  text-decoration:none;font-size:11.5px;font-weight:700;min-width:0;min-height:52px;justify-content:center}
+  text-decoration:none;font-size:12px;font-weight:700;min-width:0;min-height:52px;justify-content:center}
 .tab>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tab .ti{display:grid;place-items:center;width:56px;height:30px;border-radius:15px}
 .tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -296,7 +296,7 @@ body[data-mod="money"] main{padding:0}
 .adsw input{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:14px;background:var(--line);position:relative;cursor:pointer;margin:0}
 .adsw input::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:11px;background:#fff;transition:left .2s}
 .adsw input:checked{background:var(--accent)}.adsw input:checked::after{left:21px}
-.chip{font:800 11px var(--sans);color:var(--accent);background:var(--accent-soft);border-radius:8px;padding:3px 8px;vertical-align:middle;margin-left:6px}
+.chip{font:800 12px var(--sans);color:var(--accent);background:var(--accent-soft);border-radius:8px;padding:3px 8px;vertical-align:middle;margin-left:6px}
 
 /* lock screen: first-time welcome */
 .lockpts{display:grid;gap:12px;text-align:left}
@@ -385,7 +385,7 @@ body.hlppub{padding:0}
 .dbnext .tdt{flex:1}
 .dbday{width:48px;flex:none;display:flex;flex-direction:column;align-items:center;background:var(--accent-soft);border-radius:12px;padding:4px 0;color:var(--accent);line-height:1.1}
 .dbday b{font:600 20px/1.1 var(--serif)}
-.dbday small{font:700 10.5px var(--sans);text-transform:uppercase;letter-spacing:.04em}
+.dbday small{font:700 12px var(--sans);text-transform:uppercase;letter-spacing:.04em}
 /* Documents: a number's 👁 and copy, named files (27 Nov 2026) */
 .mv .dnumb{display:flex;gap:6px;flex:none;align-items:center}
 .mv .dnb{width:36px;height:36px;flex:none;display:grid;place-items:center;border:0;border-radius:10px;background:var(--accent-soft);color:var(--accent);cursor:pointer;padding:0}
@@ -402,7 +402,7 @@ body.hlppub{padding:0}
 .pnv h2{margin:4px 0 0}
 .pnpk{position:relative;display:grid;gap:8px;padding:16px;border-radius:18px;border:1.5px solid var(--line);background:var(--surface)}
 .pnpk.best{border:2px solid var(--accent,#0e5e4c);margin-top:6px}
-.pntag{position:absolute;top:-11px;left:14px;background:var(--accent);color:var(--on-accent);font-size:11.5px;font-weight:700;border-radius:8px;padding:3px 9px}
+.pntag{position:absolute;top:-11px;left:14px;background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:700;border-radius:8px;padding:3px 9px}
 .pnpk h3{margin:0;font-size:16.5px}
 .pnpr{display:flex;align-items:baseline;gap:8px}.pnpr b{font:600 26px/1.1 var(--serif)}.pnpr span{color:var(--muted);font-size:12.5px}
 .pnpk ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.6;color:var(--muted)}
@@ -419,3 +419,10 @@ body.hlppub{padding:0}
 .gfadd{display:grid;gap:8px;margin:10px 0 4px}
 .gfseg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}.gfseg button{flex:1;border:0;background:none;padding:10px 0;font:600 13.5px var(--sans);color:inherit;cursor:pointer}.gfseg button.on{background:var(--accent);color:var(--on-accent)}
 .gfpill{border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:700;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+
+/* Bigger taps on phones without changing how things look (review 3 Dec 2026): an invisible area laid over
+   small links and buttons, about 44px in all. */
+@media (pointer:coarse){
+  .hlpback,.hlpmore,.dbh2 a,.btn.sm,.lnk,.mv .hbtick,.hbstep button,.mv .dbmore{position:relative}
+  .hlpback::after,.hlpmore::after,.dbh2 a::after,.btn.sm::after,.lnk::after,.mv .hbtick::after,.hbstep button::after{content:"";position:absolute;inset:-8px}
+}

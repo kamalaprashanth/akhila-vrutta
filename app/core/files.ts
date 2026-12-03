@@ -218,6 +218,18 @@ const asB64 = (b: Blob): Promise<string> => new Promise((ok, no) => {
   r.onerror = () => no(r.error ?? new Error("Couldn't read the file"));
   r.readAsDataURL(b);
 });
+/** Hands a file to the Android side in pieces, so a big one never crosses as one huge string (review 3 Dec
+    2026: a 25 MB file could run a small phone out of memory). Pieces are a multiple of 3 bytes, so each one's
+    base64 stands alone. */
+const PIECE_BYTES = 768 * 1024;
+async function sendPieces(b: Blob): Promise<void> {
+  let first = true;
+  for (let i = 0; first || i < b.size; i += PIECE_BYTES) {
+    await nativeCall("AkhilaNative", "filePiece", { data: await asB64(b.slice(i, i + PIECE_BYTES)), first });
+    first = false;
+  }
+}
+
 /** Share works in the Android app, and in browsers that can share files (most phone browsers). */
 export const canShareFile = (r: FileRec): boolean => {
   if (isNative()) return true;
@@ -229,7 +241,8 @@ export const saveCopy = (r: FileRec, b: Blob): Promise<string> => saveBlob(r.nam
 export async function saveBlob(name: string, mime: string, b: Blob): Promise<string> {
   const r = { name, mime };
   if (isNative()) {
-    const o = await nativeCall<{ folder?: string }>("AkhilaNative", "saveFile", { name: r.name, mime: r.mime, data: await asB64(b) });
+    await sendPieces(b);
+    const o = await nativeCall<{ folder?: string }>("AkhilaNative", "saveFile", { name: r.name, mime: r.mime, pieces: true });
     return `Saved to ${(o?.folder ?? "Download/Akhila Vrutta").replace(/^Download\b/, "Downloads")}`;
   }
   const url = URL.createObjectURL(b), a = document.createElement("a");
@@ -239,7 +252,7 @@ export async function saveBlob(name: string, mime: string, b: Blob): Promise<str
 }
 /** Opens the share sheet with a decrypted copy. Resolves false when the person closed it without sharing. */
 export async function shareCopy(r: FileRec, b: Blob): Promise<boolean> {
-  if (isNative()) { await nativeCall("AkhilaNative", "shareFile", { name: r.name, mime: r.mime, data: await asB64(b) }); return true; }
+  if (isNative()) { await sendPieces(b); await nativeCall("AkhilaNative", "shareFile", { name: r.name, mime: r.mime, pieces: true }); return true; }
   try { await navigator.share({ files: [new File([b], r.name, { type: r.mime })], title: r.name }); return true; }
   catch (e) { if ((e as Error)?.name === "AbortError") return false; throw e; }
 }
