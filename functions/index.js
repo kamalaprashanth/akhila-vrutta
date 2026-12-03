@@ -149,16 +149,39 @@ async function homeSize(ref) {
 /* Pieces of files on their way between family phones (up to 600,000 characters each) are removed once copied;
    more than 500 waiting (about 300 MB) means something is wrong, so the home is treated as full too. */
 const BLOBS_CAP = 500;
-const blobCount = async (ref) => (await ref.collection("famBlobs").count().get()).data().count;
+const blobCount = async (ref) => {
+  const c = ref.collection("famBlobs");
+  return (await c.count().get()).data().count - (await c.where("del", "==", true).count().get()).data().count;
+};
+/* Emptying the trash (re-review 3 Dec 2026): records trashed more than 90 days ago are removed for good, and file
+   pieces already copied to every phone straight away. A device away longer than 60 days fetches again (store.ts). */
+const TRASH_DAYS = 90;
+async function emptyTrash(ref) {
+  const cutoff = Date.now() - TRASH_DAYS * 864e5;
+  let n = 0;
+  for (const c of await ref.listCollections()) {
+    if (c.id === "keys") continue;
+    const snap = await c.where("del", "==", true).get();
+    const old = snap.docs.filter((d) => c.id === "famBlobs" || (d.data().at?.toMillis?.() ?? 0) < cutoff);
+    for (let i = 0; i < old.length; i += 400) {
+      const b = ref.firestore.batch();
+      old.slice(i, i + 400).forEach((d) => b.delete(d.ref));
+      await b.commit();
+    }
+    n += old.length;
+  }
+  return n;
+}
 exports.capHomes = onSchedule({ schedule: "40 3 * * *", timeZone: "Asia/Kolkata", region: "asia-south1", memory: "512MiB", timeoutSeconds: 540, maxInstances: 1 }, async () => {
   const db = getFirestore();
   for (const h of (await db.collection("homes").get()).docs) {
+    await emptyTrash(h.ref).catch((e) => console.warn("emptyTrash", h.id, e.message));
     if ((h.data().members || {})[OWNER_UID.value()]) continue;
     const full = (await homeSize(h.ref)) > CAP.value() || (await blobCount(h.ref)) > BLOBS_CAP;
     if (!!h.data().full !== full) await h.ref.update({ full });
   }
 });
-exports._cap = { homeSize };
+exports._cap = { homeSize, emptyTrash };
 
 exports.askClaude = onCall(
   { region: "asia-south1", secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 300, memory: "256MiB", maxInstances: 2, concurrency: 4 },

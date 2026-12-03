@@ -87,7 +87,9 @@ export function initFirebase(): Promise<Fb | null> {
     if (emu) authMod.connectAuthEmulator!(auth, emu.auth, { disableWarnings: true });
     // The cache on this device holds only ciphertext, the same as the cloud.
     const db = fs.initializeFirestore!(app, {
-      localCache: fs.persistentLocalCache!({ tabManager: fs.persistentMultipleTabManager!() }),
+      // no size limit (re-review 3 Dec 2026): over the default 40 MB, Firestore would quietly drop older records
+      // from this cache, and sync starts from what the cache holds
+      localCache: fs.persistentLocalCache!({ tabManager: fs.persistentMultipleTabManager!(), cacheSizeBytes: (fs as unknown as { CACHE_SIZE_UNLIMITED: number }).CACHE_SIZE_UNLIMITED }),
     });
     if (emu) fs.connectFirestoreEmulator!(db, emu.firestoreHost, emu.firestorePort);
     try { await authMod.getRedirectResult!(auth); } catch { /* no redirect pending */ }

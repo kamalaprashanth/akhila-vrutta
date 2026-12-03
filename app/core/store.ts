@@ -70,6 +70,9 @@ export interface WriteOp {
   r: Rec | null;
 }
 
+/** A device that hasn't synced a collection for this long fetches it whole (the trash is emptied at 90 days). */
+const STALE_MS = 60 * 86400000;
+
 export class Store {
   private data = new Map<string, Map<string, Rec>>();
   private listeners = new Set<Listener>();
@@ -129,6 +132,18 @@ export class Store {
         const docs: { id: string; data(): Doc }[] = snap.docs;
         await Promise.all(docs.map((d) => { const x = d.data(); max = Math.max(max, x.at?.toMillis() ?? 0); return this.apply(c, d.id, x); }));
       }
+      // A device away for a long time (re-review 3 Dec 2026): records trashed meanwhile may already be gone from
+      // the cloud (the trash is emptied after 90 days), so it starts this collection again from the cloud.
+      const synced = this.syncedAt(c);
+      if (max && synced && synced < Date.now() - STALE_MS) {
+        const all = await fs.getDocsFromServer!(this.col(c)).catch(() => null);
+        if (all) {
+          this.data.get(c)!.clear();
+          max = 0;
+          const docs: { id: string; data(): Doc }[] = all.docs;
+          await Promise.all(docs.map((d) => { const x = d.data(); max = Math.max(max, x.at?.toMillis() ?? 0); return this.apply(c, d.id, x); }));
+        }
+      }
       cursors.set(c, max);
       onProgress?.(`Opening… ${this.count()} items`);
     }
@@ -139,7 +154,7 @@ export class Store {
       const q = fs.query!(this.col(c), fs.where!("at", ">", since));
       first.push(new Promise((res) => {
         let done = false;
-        this.unsubs.push(fs.onSnapshot!(q, async (snap: { docChanges(): { type: string; doc: { id: string; data(): Doc; metadata?: { hasPendingWrites: boolean } } }[] }) => {
+        this.unsubs.push(fs.onSnapshot!(q, async (snap: { metadata?: { fromCache: boolean }; docChanges(): { type: string; doc: { id: string; data(): Doc; metadata?: { hasPendingWrites: boolean } } }[] }) => {
           const keys: { c: string; id: string }[] = [];
           for (const ch of snap.docChanges()) {
             if (ch.doc.metadata?.hasPendingWrites) continue; // our own write, already applied in memory
@@ -147,12 +162,17 @@ export class Store {
           }
           if (keys.length && done) this.emit({ keys, local: false });
           if (!done) { done = true; res(); }
+          if (!snap.metadata?.fromCache) this.markSynced(c);
         }, () => { if (!done) { done = true; res(); } }));
       }));
     }
     // Wait for the first answer, but don't hang forever when offline.
     await Promise.race([Promise.all(first), new Promise((r) => setTimeout(r, navigator.onLine ? 15000 : 1500))]);
   }
+
+  /** When this device last heard from the cloud about a collection (kept per home on the device). */
+  private syncedAt(c: string): number { try { return Number(localStorage.getItem(`av.sync.${this.home}.${c}`)) || 0; } catch { return 0; } }
+  private markSynced(c: string): void { try { localStorage.setItem(`av.sync.${this.home}.${c}`, String(Date.now())); } catch { /* private mode */ } }
 
   close(): void {
     this.unsubs.forEach((u) => u());
@@ -225,7 +245,7 @@ export class Store {
     this.track(fs.setDoc!(fs.doc!(db, "homes", this.home, c, r.id), d));
   }
 
-  /** Moves a record to the trash (kept 30 days, then removed). */
+  /** Moves a record to the trash (emptied after 90 days by the daily job). */
   async remove(c: string, id: string): Promise<void> {
     if (this.overlay?.colls.has(c)) { this.writeMany([{ c, id, r: null }]); return; }
     const { fs, db } = this.fb;
@@ -273,7 +293,11 @@ export class Store {
   /** Raw pieces in a collection the store doesn't keep in memory (famBlobs: files in the family space). */
   async putPiece(c: string, id: string, s: Sealed): Promise<void> { const { fs, db } = this.fb; await fs.setDoc!(fs.doc!(db, "homes", this.home, c, id), { ...s, at: fs.serverTimestamp!(), by: this.uid }); }
   async getPiece(c: string, id: string): Promise<Sealed | null> { const { fs, db } = this.fb; const d = await fs.getDoc!(fs.doc!(db, "homes", this.home, c, id)); return d.exists() ? (d.data() as Sealed) : null; }
-  async dropPiece(c: string, id: string): Promise<void> { const { fs, db } = this.fb; await fs.updateDoc!(fs.doc!(db, "homes", this.home, c, id), { del: true, at: fs.serverTimestamp!(), by: this.uid }).catch(() => {}); }
+  /** A piece every phone has copied: emptied, then removed (re-review 3 Dec 2026: it used to stay, full size). */
+  async dropPiece(c: string, id: string): Promise<void> {
+    const { fs, db } = this.fb, ref = fs.doc!(db, "homes", this.home, c, id);
+    await fs.setDoc!(ref, { iv: "AAAAAAAAAAAAAAAA", ct: "-", del: true, at: fs.serverTimestamp!(), by: this.uid }).then(() => fs.deleteDoc!(ref)).catch(() => {});
+  }
 
   /** Writes here and waits until the cloud has it (when something else must come after it). */
   async writeNow(ops: WriteOp[]): Promise<void> { await this.commit(ops.filter((op) => op.r || this.data.get(op.c)!.has(op.id))); }
