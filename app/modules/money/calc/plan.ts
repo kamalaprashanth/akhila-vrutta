@@ -5,7 +5,7 @@
 import { addM, dayIn, dLabel, diffM, pad, ymOf, type Day, type YM } from "./dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { bankOf, kindOf, ownTotals, schedule, isEmiLike } from "./loans.ts";
-import { balances, cardEff, cardInfo, cardTx, countsAcc, dueOf, stmtFor, type Account } from "./accounts.ts";
+import { balances, cardEff, cardInfo, cardTx, countsAcc, dueOf, expMonth, stmtFor, type Account } from "./accounts.ts";
 
 /* ---------- names ---------- */
 
@@ -102,10 +102,11 @@ export function recDay(d: MoneyData, r: Recurring, ym: YM): number | null {
 
 interface BudgetTxn extends Txn { budgetId?: string; link?: string }
 
-/** Spending tagged to a budget in month ym. */
+/** Spending tagged to a budget in month ym. A card spend counts in the month its bill is paid (4 Dec 2026): the
+    bill is where the money leaves the bank, so the budget and the bill don't both count it. */
 export const budgetSpent = (d: MoneyData, id: string, ym: YM): Paise =>
   d.memo(`b:${id}|${ym}`, () => d.live<BudgetTxn>("txns")
-    .filter((t) => t.budgetId === id && ymOf(t.date ?? "") === ym && (t.type === "expense" || t.type === "transfer"))
+    .filter((t) => t.budgetId === id && expMonth(d, t) === ym && (t.type === "expense" || t.type === "transfer"))
     .reduce((s, t) => s + num(t.amount), 0));
 
 export const activeBudgets = (d: MoneyData, ym: YM): Recurring[] =>
