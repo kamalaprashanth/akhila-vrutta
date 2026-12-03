@@ -153,6 +153,9 @@ const report = await f.evaluate(() => {
     .replaceAll('<a href="#" data-go="more">', '<a href="#/profile">').replaceAll("Settings › My profile › About me", "Profile › About you").replaceAll("(Settings › My profile)", "(Profile)").replaceAll("Retirement age comes from Settings › My profile (now", "Retirement age comes from your Profile (now")
     // ready for the public (26 Nov 2026): no personal names or assumptions in what everyone sees
     .replaceAll("(for example Slice)", "(for example a separate savings account)").replaceAll("(e.g. Slice)", "(e.g. a separate savings account)")
+    // review 3 Dec 2026: the Advisor, when it's off, says so plainly
+    .replaceAll("The advisor needs the Claude version of the planner, or Ask Claude set up in the hosted app (README › Ask Claude).", "The Advisor isn't switched on for this account. Everything else in Money works as usual.")
+    .replaceAll("Needs the Claude version, or Ask Claude set up in the hosted app.", "The Advisor isn't switched on for this account.")
     .replaceAll("KP's wife", "the user's spouse or partner").replaceAll("KP's", "the user's").replaceAll("KP pays", "the user pays").replaceAll("by KP", "by the user")
     .replaceAll("the funds KP already holds", "the funds the user already holds").replaceAll("Money from the wife's category is occasional", "Money in the spouse or partner's category is occasional")
     .replaceAll("Bangalore CBSE/ICSE", "CBSE/ICSE in a big city").replaceAll("Private engineering in Bangalore", "Private engineering in a big city")
