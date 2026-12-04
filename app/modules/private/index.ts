@@ -45,7 +45,7 @@ function draw(): void {
       <button type="button" class="lnk" id="pvSet">Settings</button><button type="button" class="lnk" id="pvClose">Close 🔒</button></div>
     ${raw(items.length ? html`<div class="pvgrid">${raw(items.map((r) => html`<button type="button" class="pvtile" data-item="${r.id}" aria-label="${isVideo(r) ? "Video" : "Photo"} from ${pvName(r.by)}, ${when(r.added)}">${raw(r.thumb ? html`<img src="${r.thumb}" alt="">` : html`<span class="pvfile">${r.name}</span>`)}${raw(isVideo(r) ? html`<span class="pvdur">▶ ${dur(r.dur)}</span>` : "")}</button>`).join(""))}</div>`
       : html`<div class="card"><p class="note">Nothing here yet. Tap + to add a photo or video.</p></div>`)}
-    <p class="note">Leaving the app, or a minute without a tap, closes it. It never appears in the menu, Search results, Today or backups.</p>
+    <p class="note">Leaving this page or the app, or a minute without a tap, closes it. It never appears in the menu, Search results, Today or backups.</p>
     <label class="fab pvadd" aria-label="Add photos or videos">+<input type="file" id="pvFile" accept="image/*,video/*" multiple hidden></label>
   </div>`;
 }
@@ -98,7 +98,12 @@ function settings(): void {
   });
 }
 let changingPin = false, here = false;
-if (typeof window !== "undefined") window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/private")) here = false; });
+// going to any other page closes it, like leaving the app (only Search's word and the PIN open it again)
+if (typeof window !== "undefined") window.addEventListener("hashchange", (e) => {
+  if (location.hash.startsWith("#/private")) return;
+  here = false;
+  if (pvOpen() && new URL(e.oldURL).hash.startsWith("#/private")) { if (viewing) closeViewer(); closeSpace("left the page"); }
+});
 /** Choosing a new PIN while open: the same pad, then back to the grid. */
 function draw2(): void {
   if (!root) return;
