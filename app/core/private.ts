@@ -21,7 +21,10 @@ import { awayExpected, isNative, nativeCall } from "./native.ts";
 import { PRIVATE, PRIVATE_COLLECTIONS, Store, type Rec } from "./store.ts";
 
 export interface PvSpace extends Rec { home: string; key: string; role: "owner" | "member"; word: string; pinSalt?: string; pinHash?: string; bio?: string }
-export interface PvItem extends Rec { name: string; mime: string; size: number; by: string; added: number; iv: string; z?: 0 | 1; fam: number; thumb?: string; dur?: number; w?: number; h?: number }
+export interface PvItem extends Rec { name: string; mime: string; size: number; by: string; added: number; iv: string; z?: 0 | 1; fam: number; thumb?: string; dur?: number; w?: number; h?: number; chat?: 1 }
+/** A chat message: text, or a photo or video (an item, also in Photos); "gone" once that item was deleted. */
+export interface PvMsg extends Rec { by: string; at: number; text?: string; item?: string; gone?: 1; edited?: number }
+type Seen = Rec & { upTo: number };
 type Copy = Rec & { file: string; uid: string; drive: string; made: number };
 type Need = Rec & { file: string; uid: string };
 
@@ -239,8 +242,8 @@ async function preview(f: File): Promise<{ thumb?: string; dur?: number; w?: num
   return {};
 }
 
-/** Adds a photo, video or file (sealed on this phone; at most 100 MB). */
-export async function addItem(f: File, onStep?: (msg: string) => void): Promise<void> {
+/** Adds a photo, video or file (sealed on this phone; at most 100 MB); returns its id. */
+export async function addItem(f: File, onStep?: (msg: string) => void, fromChat = false): Promise<string> {
   if (!pv || !open_) throw new Error("It's closed.");
   if (f.size > PV_MAX) throw new Error(`${f.name} is over 100 MB.`);
   onStep?.("Sealing…");
@@ -249,9 +252,10 @@ export async function addItem(f: File, onStep?: (msg: string) => void): Promise<
   plain.fill(0);
   onStep?.("Sending…");
   const n = await relayPut(id, s);
-  const r: PvItem = { id, name: f.name.slice(0, 120), mime: f.type || "application/octet-stream", size: f.size, by: me, added: Date.now(), iv: s.iv, ...(s.z ? { z: s.z } : {}), fam: n, ...meta };
+  const r: PvItem = { id, name: f.name.slice(0, 120), mime: f.type || "application/octet-stream", size: f.size, by: me, added: Date.now(), iv: s.iv, ...(s.z ? { z: s.z } : {}), fam: n, ...meta, ...(fromChat ? { chat: 1 as const } : {}) };
   pv.writeMany([{ c: "pvItems", id, r }]);
   await keepCopy(id, s.ct).catch((e) => console.warn("private copy", e));
+  return id;
 }
 
 const urls = new Set<string>();
@@ -282,8 +286,56 @@ export async function deleteItem(r: PvItem): Promise<void> {
   await relayDrop(r);
   const mine = copyOf(r.id);
   if (mine) { await pvDrive.remove(mine.drive).catch(() => {}); pv.writeMany([{ c: "pvCopies", id: mine.id, r: null }]); }
-  pv.writeMany([{ c: "pvItems", id: r.id, r: null }]);
+  // its chat messages say "Photo deleted"
+  const said = own<PvMsg>("pvMsgs").filter((m) => m.item === r.id).map((m) => { const { item: _i, ...rest } = m; return { c: "pvMsgs", id: m.id, r: { ...rest, gone: 1 as const } }; });
+  pv.writeMany([{ c: "pvItems", id: r.id, r: null }, ...said]);
 }
+
+/* ---------- chat (approved 4 Dec 2026: no alerts, kept until deleted, seen ticks, edit for 15 minutes) ---------- */
+export const EDIT_MS = 15 * 60_000;
+export const MSG_MAX = 4000;
+export const pvMsgs = (): PvMsg[] => own<PvMsg>("pvMsgs").sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+const seenUpTo = (uid: string): number => own<Seen>("pvSeen").find((x) => x.id === uid)?.upTo ?? 0;
+/** Sends text, or a photo or video already added (its id). */
+export function sendMsg(text: string, item?: string): void {
+  if (!pv || !open_) throw new Error("It's closed.");
+  const t = text.trim().slice(0, MSG_MAX);
+  if (!t && !item) return;
+  const id = newId();
+  pv.writeMany([{ c: "pvMsgs", id, r: { id, by: me, at: Date.now(), ...(t ? { text: t } : {}), ...(item ? { item } : {}) } }]);
+  poke();
+}
+/** Only your own text, within 15 minutes of sending. */
+export const canEdit = (m: PvMsg): boolean => m.by === me && !!m.text && Date.now() - m.at < EDIT_MS;
+export function editMsg(m: PvMsg, text: string): void {
+  if (!pv) throw new Error("It's closed.");
+  if (!canEdit(m)) throw new Error("A message can be changed for 15 minutes after sending.");
+  const t = text.trim().slice(0, MSG_MAX);
+  if (!t || t === m.text) return;
+  pv.writeMany([{ c: "pvMsgs", id: m.id, r: { ...m, text: t, edited: Date.now() } }]);
+}
+/** Your own message, for everyone (a photo or video goes from Photos too). */
+export async function deleteMsg(m: PvMsg): Promise<void> {
+  if (!pv || m.by !== me) return;
+  pv.writeMany([{ c: "pvMsgs", id: m.id, r: null }]);
+  const it = m.item ? pvItems().find((x) => x.id === m.item) : undefined;
+  if (it) await deleteItem(it);
+}
+/** You've seen everything up to the latest message (written only when it moves on). */
+export function markSeen(): void {
+  if (!pv || !open_) return;
+  const ms = pvMsgs(), last = ms.length ? ms[ms.length - 1]!.at : 0;
+  if (last > seenUpTo(me)) pv.writeMany([{ c: "pvSeen", id: me, r: { id: me, upTo: last } }]);
+}
+/** Messages from the others you haven't seen. */
+export const unread = (): number => { const s = seenUpTo(me); return pvMsgs().filter((m) => m.by !== me && m.at > s).length; };
+/** Who (besides its sender) has seen a message, and who hasn't yet. */
+export function seenBy(m: PvMsg): { seen: string[]; not: string[] } {
+  const others = pvMembers().filter((x) => x.id !== m.by);
+  return { seen: others.filter((x) => seenUpTo(x.id) >= m.at).map((x) => pvName(x.id)), not: others.filter((x) => seenUpTo(x.id) < m.at).map((x) => pvName(x.id)) };
+}
+/** Two ticks: everyone else has seen it. */
+export const allSeen = (m: PvMsg): boolean => { const s = seenBy(m); return s.seen.length > 0 && s.not.length === 0; };
 
 /* ---------- the copier (as family files) ---------- */
 let running = false, again = false, timer = 0;
