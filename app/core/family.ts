@@ -238,17 +238,36 @@ export async function createFamily(): Promise<void> {
 
 /* ---------- invites: 6 words, once, for 24 hours ---------- */
 const WORDS = ("acorn amber anchor apple arrow aster autumn bamboo banana basil beach bell berry birch bison blossom bridge brook bubble cabin cactus camel candle canyon carrot castle cedar cherry chess cider cloud clover cobalt comet copper coral cotton crane cricket crystal daisy delta desert dolphin dove dragon dune eagle ember falcon fern fig firefly flute forest fossil fox galaxy garden garlic gecko ginger glacier globe grape guava harbor hazel heron hill honey horizon island ivory jade jasmine jungle kayak kettle kiwi koala lagoon lantern lava lemon lily lime lion lotus lunar mango maple marble meadow melon mint monsoon moss mountain mustard nectar needle nest nutmeg oasis ocean olive onyx orange orchid otter owl palm panda papaya parrot peach pearl pebble pepper petal piano pine planet plum pond poppy prism pumpkin quartz quill rabbit radish rain raven reef ribbon river robin rocket rose ruby saffron sage salmon sand sapphire saturn scarf seed shell silver sky sloth snow spark spice spruce squash star stone storm sugar summit sun swan tamarind tea teak thunder tiger timber tomato topaz tulip turtle valley velvet violet volcano walnut water wave whale willow wind winter wolf yak zebra zinnia anise apricot badger beacon blaze bloom bramble breeze brick butter cashew cello chalk cliff cocoa compass cove crimson cumin cypress dawn dew drum elm emerald falls feather flame flint fog frost gale gem gold granite gull hawk heath hive ink iris jet juniper kite lark lattice leaf linen lynx mallow mesa mist moon nova oak pansy pigeon quince rattan sequoia sienna thistle tundra umber wren").split(" ");
-const normCode = (code: string): string => code.toLowerCase().split(/[^a-z]+/).filter(Boolean).join(" ");
+export const normCode = (code: string): string => code.toLowerCase().split(/[^a-z]+/).filter(Boolean).join(" ");
 /**
  * The invite's id and key both come from one slow Argon2id run over the 6 words (review #7): an id seen
  * somewhere gives no shortcut to the words. id = first 16 bytes of SHA-256("id" ‖ k), key = SHA-256("key" ‖ k).
  */
-async function fromCode(code: string): Promise<{ id: string; key: CryptoKey }> {
+export async function fromCode(code: string): Promise<{ id: string; key: CryptoKey }> {
   const k = await argon2Raw(normCode(code), toB64(TE.encode("akhila-vrutta invite v2")), 65536, 3, 1);
   const part = async (tag: string): Promise<Uint8Array<ArrayBuffer>> => { const m = new Uint8Array(tag.length + k.length); m.set(TE.encode(tag)); m.set(k, tag.length); return new Uint8Array(await crypto.subtle.digest("SHA-256", m)); };
   const idb = await part("id"), key = await aesKey(await part("key"));
   k.fill(0);
   return { id: [...idb.slice(0, 16)].map((x) => x.toString(16).padStart(2, "0")).join(""), key };
+}
+
+/** A one-time 6-word code for any space you own: the words seal { home, key, ...extra } (the private space uses it). */
+export async function inviteFor(by: string, home: string, key: string, extra: Record<string, string> = {}): Promise<{ code: string; id: string }> {
+  const pick = rnd(6), code = [...pick].map((b) => WORDS[b % WORDS.length]!).join(" ");
+  const { id, key: k } = await fromCode(code), box = await seal(k, TE.encode(JSON.stringify({ home, key, ...extra })), `invite/${id}`);
+  const { fs, db } = await fb();
+  await fs.setDoc!(fs.doc!(db, "invites", id), { home, by, exp: (fs.Timestamp as unknown as { fromMillis(n: number): unknown }).fromMillis(Date.now() + 24 * 3600e3), box });
+  return { code, id };
+}
+/** Reads an invite's box from its 6 words (null: no such live invite, or the words are wrong). */
+export async function readInvite(code: string): Promise<{ id: string; got: { home: string; key: string; kind?: string; word?: string } } | null> {
+  if (normCode(code).split(" ").length !== 6 || !normCode(code).split(" ").every((w) => WORDS.includes(w))) return null;
+  const { id, key } = await fromCode(code), { fs, db } = await fb();
+  const snap = await fs.getDoc!(fs.doc!(db, "invites", id)).catch(() => null);
+  if (!snap || !snap.exists()) return null;
+  const inv = snap.data() as { exp: { toMillis(): number }; box: { iv: string; ct: string } };
+  if (inv.exp.toMillis() < Date.now()) return null;
+  try { return { id, got: JSON.parse(TD.decode(await open(key, inv.box, `invite/${id}`))) }; } catch { return null; }
 }
 
 /** Makes a one-time code that lets someone join (owner only). */

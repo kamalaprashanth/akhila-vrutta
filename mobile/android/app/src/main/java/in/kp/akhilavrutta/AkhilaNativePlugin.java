@@ -176,14 +176,18 @@ public class AkhilaNativePlugin extends Plugin {
         call.resolve(o);
     }
 
-    private SharedPreferences prefs() { return getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    /* slot "": the app's unlock; "pv": the private space (4 Dec 2026), a key and secret of its own */
+    private String slot = "";
+    private String alias() { return slot.isEmpty() ? KEY : KEY + "_" + slot; }
+    private SharedPreferences prefs() { return getContext().getSharedPreferences(slot.isEmpty() ? PREFS : PREFS + "_" + slot, Context.MODE_PRIVATE); }
+    private void useSlot(PluginCall call) { String s = call.getString("slot", ""); slot = "pv".equals(s) ? "pv" : ""; }
 
     private static KeyStore keystore() throws Exception { KeyStore ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null); return ks; }
 
-    private static SecretKey newKey() throws Exception {
+    private SecretKey newKey() throws Exception {
         KeyStore ks = keystore();
-        if (ks.containsAlias(KEY)) ks.deleteEntry(KEY);
-        KeyGenParameterSpec.Builder b = new KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+        if (ks.containsAlias(alias())) ks.deleteEntry(alias());
+        KeyGenParameterSpec.Builder b = new KeyGenParameterSpec.Builder(alias(), KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
@@ -196,7 +200,7 @@ public class AkhilaNativePlugin extends Plugin {
     }
 
     private void forget() {
-        try { keystore().deleteEntry(KEY); } catch (Exception ignored) { }
+        try { keystore().deleteEntry(alias()); } catch (Exception ignored) { }
         prefs().edit().clear().apply();
     }
 
@@ -219,8 +223,8 @@ public class AkhilaNativePlugin extends Plugin {
                 }
             });
             BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Unlock Akhila Vrutta").setSubtitle(subtitle)
-                .setNegativeButtonText("Use passphrase").setAllowedAuthenticators(STRONG).build();
+                .setTitle(slot.isEmpty() ? "Unlock Akhila Vrutta" : "Open").setSubtitle(subtitle)
+                .setNegativeButtonText(slot.isEmpty() ? "Use passphrase" : "Use PIN").setAllowedAuthenticators(STRONG).build();
             bp.authenticate(info, new BiometricPrompt.CryptoObject(cipher));
         } catch (Exception e) {
             // e.g. the app was still coming back from the background: the page offers the passphrase instead
@@ -231,6 +235,8 @@ public class AkhilaNativePlugin extends Plugin {
     /** Makes the key and the secret (after a fingerprint) and returns the secret. */
     @PluginMethod
     public void bioEnroll(PluginCall call) {
+        useSlot(call);
+        final SharedPreferences sp = prefs();
         try {
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.ENCRYPT_MODE, newKey());
@@ -238,7 +244,7 @@ public class AkhilaNativePlugin extends Plugin {
                 byte[] secret = new byte[32];
                 new SecureRandom().nextBytes(secret);
                 byte[] ct = ci.doFinal(secret);
-                prefs().edit().putString("iv", b64(ci.getIV())).putString("ct", b64(ct)).apply();
+                sp.edit().putString("iv", b64(ci.getIV())).putString("ct", b64(ct)).apply();
                 JSObject o = new JSObject();
                 o.put("secret", b64(secret));
                 java.util.Arrays.fill(secret, (byte) 0);
@@ -250,9 +256,10 @@ public class AkhilaNativePlugin extends Plugin {
     /** Asks for a fingerprint and returns the secret. "changed": a fingerprint was added, the key is gone. */
     @PluginMethod
     public void bioSecret(PluginCall call) {
+        useSlot(call);
         String iv = prefs().getString("iv", null), ct = prefs().getString("ct", null);
         try {
-            SecretKey k = (SecretKey) keystore().getKey(KEY, null);
+            SecretKey k = (SecretKey) keystore().getKey(alias(), null);
             if (k == null || iv == null || ct == null) { forget(); call.reject("Fingerprint isn't set up on this phone", "missing"); return; }
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.DECRYPT_MODE, k, new GCMParameterSpec(128, unb64(iv)));
@@ -268,7 +275,7 @@ public class AkhilaNativePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void bioForget(PluginCall call) { forget(); call.resolve(); }
+    public void bioForget(PluginCall call) { useSlot(call); forget(); call.resolve(); }
 
     private static String b64(byte[] b) { return Base64.encodeToString(b, Base64.NO_WRAP); }
     private static byte[] unb64(String s) { return Base64.decode(s, Base64.NO_WRAP); }

@@ -424,3 +424,29 @@ body.hlppub{padding:0}
    small links and buttons, about 44px in all. */
 .hlpback,.hlpmore,.dbh2 a,.btn.sm,.lnk,.mv .hbtick,.hbstep button,.mv .dbmore,dd a{position:relative}
 .hlpback::after,.hlpmore::after,.dbh2 a::after,.btn.sm::after,.lnk::after,.mv .hbtick::after,.hbstep button::after,dd a::after{content:"";position:absolute;inset:-12px -4px}
+
+/* the private space (approved design V-Pin, V-Grid, V-View, 4 Dec 2026) */
+.pvlock{max-width:360px;margin:0 auto;padding:24px 16px;text-align:center;display:grid;gap:10px}
+.pvlock h2{margin:0;font:600 22px/1.2 var(--serif)}.pvic{font-size:30px}
+.pvdots{display:flex;gap:14px;justify-content:center;margin:6px 0}.pvdots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--accent)}.pvdots i.f{background:var(--accent)}
+.pvkeys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:280px;margin:0 auto;width:100%}
+.pvk{height:56px;border-radius:28px;border:0;background:var(--surface-2,var(--line));color:inherit;font:500 22px var(--sans);cursor:pointer}
+.pvk[data-k="bio"],.pvk[data-k="del"]{font-size:14px}
+.pvc{max-width:300px;margin:0 auto}
+.pvwrap{max-width:720px;margin:0 auto;padding:8px 12px 96px;display:grid;gap:12px}
+.pvtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pvtop .lnk:first-of-type{margin-left:auto}
+.pvavs{display:flex}.pvavs i{width:32px;height:32px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font:700 14px var(--sans);font-style:normal;margin-left:-8px;border:2px solid var(--bg)}.pvavs i:first-child{margin-left:0}
+.pvgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+@media (min-width:700px){.pvgrid{grid-template-columns:repeat(5,1fr)}}
+.pvtile{position:relative;aspect-ratio:1;border:0;padding:0;border-radius:6px;overflow:hidden;background:var(--line);cursor:pointer}
+.pvtile img{width:100%;height:100%;object-fit:cover;display:block}
+.pvfile{display:flex;align-items:center;justify-content:center;height:100%;padding:6px;font-size:12px;word-break:break-all}
+.pvdur{position:absolute;right:5px;bottom:4px;font-size:12px;color:#fff;background:rgba(0,0,0,.5);border-radius:6px;padding:1px 6px}
+.pvadd{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;font-size:30px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+.pvsheet{max-width:760px}
+.pvview{display:flex;justify-content:center;background:#000;border-radius:12px;min-height:200px;align-items:center;overflow:hidden}
+.pvview img,.pvview video{max-width:100%;max-height:70vh;display:block}
+.pvview .note{color:#ddd;padding:20px}
+.pvmeta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:13.5px}
+.pvdel{color:var(--bad,#a33)}
+.pvcode{font:600 20px/1.5 var(--sans);text-align:center;padding:14px;border-radius:12px;background:var(--accent-soft);word-spacing:6px}

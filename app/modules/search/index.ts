@@ -1,4 +1,5 @@
 /** Search everything (approved design, 26 Nov 2026): the 🔍 on every page opens it. */
+import { fromSearch } from "../../core/private.ts";
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
@@ -73,7 +74,12 @@ function draw(root: HTMLElement): void {
     <div id="srRes" aria-live="polite">${raw(results())}</div></div>`;
   const inp = root.querySelector<HTMLInputElement>("#srIn")!;
   let tm = 0;
-  inp.addEventListener("input", () => { q = inp.value; clearTimeout(tm); tm = window.setTimeout(drawResults, 150); });
+  inp.addEventListener("input", () => {
+    q = inp.value; clearTimeout(tm); tm = window.setTimeout(drawResults, 150);
+    // the private space's secret word, or 6 words to join it: nothing shows for anyone else
+    const typed = q;
+    void fromSearch(typed).then((r) => { if (r && inp.value === typed) { q = ""; inp.value = ""; location.hash = "#/private"; } }, () => {});
+  });
   inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { remember(); inp.blur(); } });
   setTimeout(() => { inp.focus(); inp.setSelectionRange(q.length, q.length); }, 50);
 }
