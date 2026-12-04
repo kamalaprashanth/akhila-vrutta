@@ -31,7 +31,7 @@ function draw(): void {
   if (!root) return;
   const sp = pvSpace();
   if (!pvAvailable()) { root.innerHTML = html`<div class="pvlock"><p class="note">Only in the phone app.</p></div>`; return; }
-  if (!sp || (!pvGate() && !pvOpen())) { if (config().emulators) console.info(`private space: away (${sp ? "shut" : "none"})`); location.hash = "#/today"; return; }
+  if (!sp || (!pvGate() && !pvOpen())) { if (config().emulators) console.info(`private space: away (${sp ? "shut" : "none"})`); if (location.hash.startsWith("#/private")) location.hash = "#/today"; return; }
   if (!sp.pinHash) {
     root.innerHTML = pinPad(first ? "Once more" : "Choose a PIN", first ? "The same 6 digits again" : "6 digits, only for this. Not your phone's PIN.", false);
     return;
@@ -176,7 +176,7 @@ export const privateSpace: Module = {
       root = r;
       r.addEventListener("click", onTap);
       r.addEventListener("change", (e) => void onFiles(e));
-      onPrivate(() => { if (document.body.dataset.mod === "private") { if (!pvOpen() && viewing) closeViewer(); if (!changingPin) draw(); } });
+      onPrivate(() => { if (document.body.dataset.mod === "private" && location.hash.startsWith("#/private")) { if (!pvOpen() && viewing) closeViewer(); if (!changingPin) draw(); } });
     }
     // the app redraws pages when anything changes: a PIN half typed stays (only arriving afresh starts again)
     if (!here) { pin = ""; first = ""; changingPin = false; here = true; }
