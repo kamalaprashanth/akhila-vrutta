@@ -482,3 +482,4 @@ body.hlppub{padding:0}
 .pvq{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 11px;margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
 .pvq.me{background:var(--accent);border-color:var(--accent);color:var(--on-accent);margin-left:auto;width:fit-content;max-width:85%}
 .pvacts .row{width:100%;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:none;border:0;border-top:1px solid var(--line);padding:12px 4px;font:600 15px var(--sans);color:var(--ink);cursor:pointer;min-height:44px}
+.pvediting[hidden]{display:none}
