@@ -96,7 +96,8 @@ function settings(): void {
     });
   });
 }
-let changingPin = false;
+let changingPin = false, here = false;
+if (typeof window !== "undefined") window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/private")) here = false; });
 /** Choosing a new PIN while open: the same pad, then back to the grid. */
 function draw2(): void {
   if (!root) return;
@@ -171,7 +172,8 @@ export const privateSpace: Module = {
       r.addEventListener("change", (e) => void onFiles(e));
       onPrivate(() => { if (document.body.dataset.mod === "private") { if (!pvOpen() && viewing) closeViewer(); if (!changingPin) draw(); } });
     }
-    pin = ""; first = ""; changingPin = false;
-    draw();
+    // the app redraws pages when anything changes: a PIN half typed stays (only arriving afresh starts again)
+    if (!here) { pin = ""; first = ""; changingPin = false; here = true; }
+    if (changingPin) draw2(); else draw();
   },
 };
