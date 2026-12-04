@@ -47,7 +47,7 @@ function draw(): void {
   const tabs = html`<button type="button" role="tab" class="${tab === "photos" ? "on" : ""}" aria-selected="${String(tab === "photos")}" data-tab="photos">Photos · ${String(items.length)}</button><button type="button" role="tab" class="${tab === "chat" ? "on" : ""}" aria-selected="${String(tab === "chat")}" data-tab="chat">Chat${raw(n && tab !== "chat" ? html`<span class="pvdot" aria-label="${String(n)} unread">${String(n)}</span>` : "")}</button>`;
   // while chatting, only the messages are redrawn: what's being typed stays
   const shown = root.querySelector<HTMLElement>(".pvwrap");
-  if (shown && shown.dataset.tab === tab && tab === "chat") {
+  if (shown && shown.dataset.view === tab && tab === "chat") {
     root.querySelector("#pvTabs")!.innerHTML = tabs;
     root.querySelector(".pvwho")!.textContent = who;
     drawMsgs();
@@ -58,7 +58,7 @@ function draw(): void {
       <button type="button" class="lnk" id="pvSet">Settings</button><button type="button" class="lnk" id="pvClose">Close 🔒</button></div>
     <div class="pvtabs" id="pvTabs" role="tablist">${raw(tabs)}</div>`;
   if (tab === "chat") {
-    root.innerHTML = html`<div class="pvwrap pvchatwrap" data-tab="chat">${raw(top)}
+    root.innerHTML = html`<div class="pvwrap pvchatwrap" data-view="chat">${raw(top)}
       <div class="pvmsgs" id="pvMsgs" aria-live="polite"></div>
       <div class="pvediting" id="pvEditing" hidden><span>Editing message</span><button type="button" class="lnk" id="pvEdX">Cancel</button></div>
       <form class="pvcomp" id="pvComp" autocomplete="off">
@@ -70,7 +70,7 @@ function draw(): void {
     drawMsgs(true);
     return;
   }
-  root.innerHTML = html`<div class="pvwrap" data-tab="photos">${raw(top)}
+  root.innerHTML = html`<div class="pvwrap" data-view="photos">${raw(top)}
     ${raw(items.length ? html`<div class="pvgrid">${raw(items.map((r) => html`<button type="button" class="pvtile" data-item="${r.id}" aria-label="${isVideo(r) ? "Video" : "Photo"} from ${pvName(r.by)}, ${when(r.added)}">${raw(r.thumb ? html`<img src="${r.thumb}" alt="">` : html`<span class="pvfile">${r.name}</span>`)}${raw(isVideo(r) ? html`<span class="pvdur">▶ ${dur(r.dur)}</span>` : "")}${raw(r.chat ? `<span class="pvfrom">from chat</span>` : "")}</button>`).join(""))}</div>`
       : html`<div class="card"><p class="note">Nothing here yet. Tap + to add a photo or video.</p></div>`)}
     <p class="note">Leaving this page or the app, or a minute without a tap, closes it. It never appears in the menu, Search results, Today or backups.</p>
@@ -249,7 +249,7 @@ function onTap(e: Event): void {
   poke();
   if (t.closest("#pvClose")) { closeSpace("Close tapped"); location.hash = "#/today"; return; }
   if (t.closest("#pvSet")) { settings(); return; }
-  const tb = t.closest<HTMLElement>("[data-tab]");
+  const tb = t.closest<HTMLElement>("button[data-tab]");
   if (tb) { const next = tb.dataset.tab as "photos" | "chat"; if (next !== tab) { tab = next; stopEditing(); draw(); if (tab === "chat") root.querySelector<HTMLInputElement>("#pvText")?.focus({ preventScroll: true }); } return; }
   if (t.closest("#pvEdX")) { stopEditing(); const i = root.querySelector<HTMLInputElement>("#pvText"); if (i) i.value = ""; return; }
   const it = t.closest<HTMLElement>("[data-item]");
