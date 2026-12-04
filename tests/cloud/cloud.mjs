@@ -821,6 +821,8 @@ try {
   for (const [name, page] of openPages) {
     const t = await page.locator("#lock").innerText({ timeout: 1000 }).catch(() => "(no lock screen)");
     console.error(`  ${name} screen: ${t.replace(/\s+/g, " ").slice(0, 300)}`);
+    const m = await page.evaluate(() => `${location.hash} ${document.querySelector("#main")?.textContent ?? ""} ${[...document.querySelectorAll(".toast")].map((x) => x.textContent).join(" | ")}`).catch(() => "");
+    console.error(`  ${name} page: ${m.replace(/\s+/g, " ").slice(0, 300)}`);
     await page.screenshot({ path: `${SHOTS}/failed-${name.replace(/\W/g, "")}.png` }).catch(() => {});
   }
   console.error("  console:\n    " + consoleLines.slice(-25).join("\n    "));
