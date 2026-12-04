@@ -783,6 +783,7 @@ try {
   await X.page.click(".pvtile");
   const shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 60000 }).then(() => true, () => false);
   check(shown && !(await X.page.$("#pvView a[download]")), "…and open it in the app's own viewer (unsealed with the space's key; no download link)");
+  if (!shown) console.error(`  viewer: ${(await X.page.locator("#mvLayer").innerText().catch(() => "(none)")).replace(/\s+/g, " ").slice(0, 300)}`);
   await X.page.click("#pvDel"); await X.page.click("#mvLayer #cy");
   await X.page.waitForFunction(() => !document.querySelector(".pvtile"), null, { timeout: 30000 }).then(() => ok("…Delete for both removes it"), () => bad("Delete for both didn't remove the photo"));
   // chat: the member says hello (the owner isn't in, so no alert, no seen tick yet)
