@@ -162,7 +162,10 @@ export class Store {
           const keys: { c: string; id: string }[] = [];
           for (const ch of snap.docChanges()) {
             if (ch.doc.metadata?.hasPendingWrites) continue; // our own write, already applied in memory
-            if (await this.apply(c, ch.doc.id, ch.type === "removed" ? null : ch.doc.data())) keys.push({ c, id: ch.doc.id });
+            // "removed" only means it left this query: a record saved here has no server time yet, so it drops out
+            // of "newer than" until the cloud stamps it (4 Dec 2026). Trashing is a 'del' record, never a removal.
+            if (ch.type === "removed") continue;
+            if (await this.apply(c, ch.doc.id, ch.doc.data())) keys.push({ c, id: ch.doc.id });
           }
           if (keys.length && done) this.emit({ keys, local: false });
           if (!done) { done = true; res(); }
