@@ -16,7 +16,7 @@ import {
 
 const ICON = "M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5z";
 let root: HTMLElement | null = null, pin = "", first = "", busy = false, viewing: PvItem | null = null, viewUrl = "";
-let tab: "photos" | "chat" = "photos", editing: PvMsg | null = null, menuAt = 0;
+let tab: "photos" | "chat" = "photos", editing: PvMsg | null = null, menuAt = 0, pressed = false;
 
 const when = (t: number): string => new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const dur = (s?: number): string => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "");
@@ -243,7 +243,7 @@ async function digit(k: string): Promise<void> {
 function onTap(e: Event): void {
   if (document.body.dataset.mod !== "private" || !root) return;
   const t = e.target as HTMLElement;
-  if (Date.now() - menuAt < 700) return;   // the end of a long-press isn't a tap
+  if (pressed) { pressed = false; return; }   // the end of a long-press isn't a tap
   const k = t.closest<HTMLElement>("[data-k]");
   if (k && root.contains(k)) { void digit(k.dataset.k!); return; }
   poke();
@@ -283,7 +283,7 @@ export const privateSpace: Module = {
       let press = 0, px = 0, py = 0;
       const msgAt = (ev: Event): string | undefined => (ev.target as HTMLElement).closest<HTMLElement>("[data-msg]")?.dataset.msg;
       r.addEventListener("contextmenu", (ev) => { const id = msgAt(ev); if (id) { ev.preventDefault(); msgMenu(id); } });
-      r.addEventListener("pointerdown", (ev) => { const id = msgAt(ev); clearTimeout(press); px = ev.clientX; py = ev.clientY; if (id) press = window.setTimeout(() => msgMenu(id), 550); });
+      r.addEventListener("pointerdown", (ev) => { const id = msgAt(ev); clearTimeout(press); px = ev.clientX; py = ev.clientY; pressed = false; if (id) press = window.setTimeout(() => { pressed = true; msgMenu(id); }, 550); });
       r.addEventListener("pointermove", (ev) => { if (Math.abs(ev.clientX - px) + Math.abs(ev.clientY - py) > 12) clearTimeout(press); }, { passive: true });
       for (const k of ["pointerup", "pointercancel"]) r.addEventListener(k, () => clearTimeout(press), { passive: true });
       window.addEventListener("scroll", () => clearTimeout(press), { passive: true });
