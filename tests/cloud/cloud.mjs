@@ -745,6 +745,53 @@ try {
   let gone = false;
   for (let i = 0; i < 30 && !gone; i++) { await A.page.waitForTimeout(1000); gone = (await api(`${FS}/homes/${famHome}`)).status === 404; }
   check(gone, "the owner, alone in the family space, leaves and the space is deleted");
+  /* The private space (4 Dec 2026): only the owner starts it, from Settings › Admin; someone joins by typing the 6
+     words in Search; it opens with its secret word in Search and a PIN; photos travel sealed; deleting is for both */
+  progress("private space");
+  const pinIn = async (pg, digits) => { for (const d of digits) await pg.click(`.pvkeys [data-k="${d}"]`); await pg.waitForTimeout(300); };
+  await A.page.goto(`${BASE}/#/settings`);
+  await A.page.waitForSelector("#pvStart", { timeout: 30000 });
+  await A.page.fill("#pvNewWord", "mango rain");
+  await A.page.click("#pvStart");
+  await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
+  await pinIn(A.page, "123456"); await pinIn(A.page, "123456");
+  await A.page.waitForSelector("#pvClose", { timeout: 30000 }).then(() => ok("the owner starts the private space and chooses a PIN"), () => bad("the private space didn't open after choosing a PIN"));
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGP8z8DwnwEJMDEgAYQAABcSAQOv0oZ/AAAAAElFTkSuQmCC", "base64");
+  await A.page.setInputFiles("#pvFile", { name: "beach.png", mimeType: "image/png", buffer: png });
+  await A.page.waitForSelector(".pvtile", { timeout: 30000 }).then(() => ok("…adds a photo"), () => bad("the photo didn't appear in the private space"));
+  await A.page.click("#pvSet"); await A.page.click("#mvLayer #pvInv");
+  const pvCode = (await (await A.page.waitForSelector("#mvLayer .pvcode", { timeout: 30000 })).innerText()).trim();
+  check(pvCode.split(/\s+/).length === 6, "…and makes 6 words for someone to join");
+  await A.page.click("#mvLayer #cx");
+  // the other account: the word means nothing to it yet; the 6 words in Search let it in
+  await X.page.goto(`${BASE}/#/search`);
+  await X.page.waitForSelector("#srIn");
+  await X.page.fill("#srIn", "mango rain"); await X.page.waitForTimeout(1500);
+  check(/#\/search/.test(X.page.url()), "the secret word does nothing for someone who isn't in it");
+  await X.page.fill("#srIn", pvCode);
+  await X.page.waitForSelector(".pvkeys", { timeout: 60000 }).then(() => ok("…the 6 words in Search let them join"), () => bad("joining with the 6 words didn't open the private space"));
+  await pinIn(X.page, "654321"); await pinIn(X.page, "654321");
+  await X.page.waitForSelector(".pvtile img", { timeout: 60000 }).then(() => ok("…they choose their own PIN and see the photo (its preview)"), () => bad("the other member doesn't see the photo"));
+  await X.page.click(".pvtile");
+  const shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 60000 }).then(() => true, () => false);
+  check(shown && !(await X.page.$("#pvView a[download]")), "…and open it in the app's own viewer (unsealed with the space's key; no download link)");
+  await X.page.click("#pvDel"); await X.page.click("#mvLayer #cy");
+  await X.page.waitForFunction(() => !document.querySelector(".pvtile"), null, { timeout: 30000 }).then(() => ok("…Delete for both removes it"), () => bad("Delete for both didn't remove the photo"));
+  await X.page.click("#pvClose");
+  await X.page.goto(`${BASE}/#/private`); await X.page.waitForTimeout(1500);
+  check(!(await X.page.$(".pvkeys, .pvgrid, #pvClose")), "typing the page's address doesn't open it (only Search does)");
+  // the owner opens it again with the word and the PIN: the photo is gone there too
+  await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
+  await A.page.fill("#srIn", "Mango Rain");
+  await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
+  await pinIn(A.page, "000000");
+  check(!(await A.page.$("#pvClose")), "a wrong PIN doesn't open it");
+  await pinIn(A.page, "123456");
+  await A.page.waitForSelector("#pvClose", { timeout: 30000 });
+  check((await A.page.$$(".pvtile")).length === 0, "…the right PIN does, and what was deleted is gone for the owner too");
+  const pvHome = (await api(`${FS}/homes?pageSize=100`)).body?.documents?.find((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome));
+  check(!!pvHome, "rules: the private space is a space of its own with both members");
+  await A.page.click("#pvClose");
   // Storage cap: a home marked full by the daily job can't add records, only remove them
   await api(`${FS}/homes/${xHome}?updateMask.fieldPaths=full`, { method: "PATCH", body: JSON.stringify({ fields: { full: { booleanValue: true } } }) });
   const rec = { fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "abc" }, by: { stringValue: "intruder-uid" }, at: { timestampValue: new Date().toISOString() } } };

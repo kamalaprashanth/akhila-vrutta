@@ -26,11 +26,15 @@ export const FAMILY = "family";
 /** Health: profiles (height), readings, lab reports, medicines and doses taken, doctor visits, check-ups. */
 export const HEALTH_COLLECTIONS = ["hlProfiles", "hlReadings", "hlLabs", "hlMeds", "hlMedLog", "hlVisits", "hlCheckups"] as const;
 export const FILES = "files";
+/** The private space (4 Dec 2026): where it is, its key and this person's PIN, in your own home. Never backed up. */
+export const PRIVATE = "pvSpace";
+/** What the private space holds: its items, members' names, its secret word, and the Drive copies. */
+export const PRIVATE_COLLECTIONS: readonly string[] = ["pvItems", "pvMembers", "pvRules", "pvCopies", "pvNeeds"];
 /** When backups were made, and the weekly setting (not itself backed up). */
 export const BACKUP_LOG = "backupLog";
 /** Housekeeping: schema versions and where the data came from. */
 export const META = "meta";
-export const COLLECTIONS: readonly string[] = [...MONEY_COLLECTIONS, ...HOUSEHOLD_COLLECTIONS, ...HABIT_COLLECTIONS, ...DOC_COLLECTIONS, ...CAL_COLLECTIONS, ...HEALTH_COLLECTIONS, FILES, BACKUP_LOG, META, FAMILY];
+export const COLLECTIONS: readonly string[] = [...MONEY_COLLECTIONS, ...HOUSEHOLD_COLLECTIONS, ...HABIT_COLLECTIONS, ...DOC_COLLECTIONS, ...CAL_COLLECTIONS, ...HEALTH_COLLECTIONS, FILES, BACKUP_LOG, META, FAMILY, PRIVATE];
 /** What a family space holds: shared transactions, its members' names and what is shared. */
 export const FAMILY_COLLECTIONS: readonly string[] = ["txns", "famMembers", "famRules", "famDays", "hhItems", "docs", "docOwners", "hhVehicles", "hhAppliances", "files", "famOwners", "famCopies", "famNeeds"];
 /** What a KP Money Planner import replaces (never Household or files). */

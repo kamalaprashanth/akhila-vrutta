@@ -32,8 +32,8 @@ export const isFamFile = (r: FileRec): boolean => !r.drive;
 
 /** Where the ciphertext is kept. Google Drive normally; tests swap in a stand-in. */
 export interface Backend {
-  upload(name: string, bytes: Uint8Array<ArrayBuffer>, sub?: "Family"): Promise<string>;
-  list?(sub: "Family"): Promise<string[]>;
+  upload(name: string, bytes: Uint8Array<ArrayBuffer>, sub?: "Family" | "Library"): Promise<string>;
+  list?(sub?: "Family" | "Library"): Promise<string[]>;
   download(id: string): Promise<Uint8Array<ArrayBuffer>>;
   remove(id: string): Promise<void>;
 }
@@ -82,18 +82,26 @@ async function uploadTo(parent: string, name: string, bytes: Uint8Array<ArrayBuf
   const r = (await (await call(`${UP}?uploadType=multipart&fields=id`, { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${b}` }, body })).json()) as { id: string };
   return r.id;
 }
-let ffolder: Promise<string> | null = null;
-const familyFolder = (): Promise<string> => (ffolder ??= (async () => {
-  const parent = await folderId();
-  const q = encodeURIComponent(`name='Family' and '${parent}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-  const found = (await (await call(`${API}?q=${q}&fields=files(id)&spaces=drive`)).json()) as { files: { id: string }[] };
-  if (found.files[0]) return found.files[0].id;
-  return ((await (await call(`${API}?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Family", parents: [parent], mimeType: "application/vnd.google-apps.folder" }) })).json()) as { id: string }).id;
-})().catch((e) => { ffolder = null; throw e; }));
+const subs = new Map<string, Promise<string>>();
+/** A folder inside Akhila Vrutta: "Family" (family copies) or "Library" (the private space's copies). */
+const subFolder = (name: string): Promise<string> => {
+  let p = subs.get(name);
+  if (!p) {
+    p = (async () => {
+      const parent = await folderId();
+      const q = encodeURIComponent(`name='${name}' and '${parent}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+      const found = (await (await call(`${API}?q=${q}&fields=files(id)&spaces=drive`)).json()) as { files: { id: string }[] };
+      if (found.files[0]) return found.files[0].id;
+      return ((await (await call(`${API}?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, parents: [parent], mimeType: "application/vnd.google-apps.folder" }) })).json()) as { id: string }).id;
+    })().catch((e) => { subs.delete(name); throw e; });
+    subs.set(name, p);
+  }
+  return p;
+};
 const drive: Backend = {
-  async upload(name, bytes, sub) { return uploadTo(sub ? await familyFolder() : await folderId(), name, bytes); },
-  async list() {
-    const q = encodeURIComponent(`'${await familyFolder()}' in parents and trashed=false`);
+  async upload(name, bytes, sub) { return uploadTo(sub ? await subFolder(sub) : await folderId(), name, bytes); },
+  async list(sub = "Family") {
+    const q = encodeURIComponent(`'${await subFolder(sub)}' in parents and trashed=false`);
     return ((await (await call(`${API}?q=${q}&fields=files(id)&pageSize=1000&spaces=drive`)).json()) as { files: { id: string }[] }).files.map((f) => f.id);
   },
   async download(id) { return new Uint8Array(await (await call(`${API}/${encodeURIComponent(id)}?alt=media`)).arrayBuffer()); },
@@ -102,12 +110,12 @@ const drive: Backend = {
 };
 /** The local test servers (emulators): a stand-in Drive kept in this tab's memory (each tab = one person's Drive). */
 const testDrive = (): Backend => {
-  const m = new Map<string, Uint8Array<ArrayBuffer>>(), fam = new Set<string>();
+  const m = new Map<string, Uint8Array<ArrayBuffer>>(), in_ = new Map<string, string>();
   return {
-    async upload(_n, b, sub) { const id = `t${m.size}-${Math.random().toString(36).slice(2, 8)}`; m.set(id, b.slice()); if (sub) fam.add(id); return id; },
+    async upload(_n, b, sub) { const id = `t${m.size}-${Math.random().toString(36).slice(2, 8)}`; m.set(id, b.slice()); if (sub) in_.set(id, sub); return id; },
     async download(id) { const b = m.get(id); if (!b) throw new Error("Google Drive said 404"); return b.slice(); },
-    async remove(id) { m.delete(id); fam.delete(id); },
-    async list() { return [...fam]; },
+    async remove(id) { m.delete(id); in_.delete(id); },
+    async list(sub = "Family") { return [...in_].filter(([, s]) => s === sub).map(([id]) => id); },
   };
 };
 let backend: Backend = drive;
@@ -121,6 +129,14 @@ export const famDrive = {
   download: (id: string): Promise<Uint8Array<ArrayBuffer>> => famBackend().download(id),
   remove: (id: string): Promise<void> => famBackend().remove(id),
   list: (): Promise<string[]> => famBackend().list?.("Family") ?? Promise.resolve([]),
+};
+/** The private space's copies, in Akhila Vrutta/Library in each member's Drive (sealed bytes, named by id). */
+export const pvDrive = {
+  ready: (): boolean => famDrive.ready(),
+  upload: (name: string, bytes: Uint8Array<ArrayBuffer>): Promise<string> => famBackend().upload(name, bytes, "Library"),
+  download: (id: string): Promise<Uint8Array<ArrayBuffer>> => famBackend().download(id),
+  remove: (id: string): Promise<void> => famBackend().remove(id),
+  list: (): Promise<string[]> => famBackend().list?.("Library") ?? Promise.resolve([]),
 };
 
 /* ---------- weekly backups: "Akhila Vrutta/Backups" ---------- */

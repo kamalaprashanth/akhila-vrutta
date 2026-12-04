@@ -11,7 +11,7 @@
  */
 import { ctx } from "./app.ts";
 import { aesKey, open, openJSON, sealJSON, TD, TE, unwrapWithPass, type PassWrap, type Sealed } from "./crypto.ts";
-import { BACKUP_LOG, COLLECTIONS, type Rec } from "./store.ts";
+import { BACKUP_LOG, COLLECTIONS, PRIVATE, type Rec } from "./store.ts";
 import "./features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
 export const KIND = "akhila-vrutta-backup";
@@ -37,7 +37,7 @@ const pad = (n: number): string => String(n).padStart(2, "0");
 export const fileName = (d = new Date()): string => `akhila-vrutta-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.avb`;
 
 /** Collections in a backup: everything the app keeps, except the backup log itself. */
-export const BACKED_UP = (): string[] => COLLECTIONS.filter((c) => c !== BACKUP_LOG);
+export const BACKED_UP = (): string[] => COLLECTIONS.filter((c) => c !== BACKUP_LOG && c !== PRIVATE);
 
 /** Makes the backup file from what's in the store now. */
 export async function makeBackup(wrap: PassWrap, dek: CryptoKey, all: (c: string) => Rec[], build = ""): Promise<Uint8Array<ArrayBuffer>> {
