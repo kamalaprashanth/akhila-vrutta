@@ -89,7 +89,7 @@ export function adminCard(): string {
       <button class="btn pri" type="button" id="gfAdd">Give free</button></div>
     <p class="note">They find their user ID in Profile and send it to you. Taking it back: their data stays; only the web, inviting and extra documents stop.</p>
     ${raw(pvAvailable() ? html`<h3>Private space</h3>${raw(pvSpace() ? html`<p class="note">Open it by typing its secret word in Search. Add people, change the word and your PIN in its Settings.</p>` : html`<p class="note">Hidden from everyone: a place for photos and videos only you and the people you add can see. It opens by typing a secret word in Search.</p>
-      <div class="gfadd"><input class="skin" id="pvNewWord" type="text" placeholder="Secret word (at least 6 letters)" aria-label="Secret word" autocomplete="off"><button class="btn pri" type="button" id="pvStart">Start the private space</button></div>`)}` : "")}
+      <form class="gfadd" id="pvNew"><input class="skin" id="pvNewWord" type="text" placeholder="Secret word (at least 6 letters)" aria-label="Secret word" autocomplete="off"><button class="btn pri" type="submit" id="pvStart">Start the private space</button></form>`)}` : "")}
     <h3>Errors</h3>
     <div id="erList"><p class="note">Loading…</p></div>
     <p class="note">When the app breaks for someone, what broke shows here: the message and where in the code, never their data. <button class="lnk" type="button" id="erClear">Clear</button></p>
@@ -138,15 +138,20 @@ export function wireAdmin(root: HTMLElement): void {
   };
   void errs();
   card.addEventListener("change", (e) => { const i = e.target as HTMLInputElement; if (i.dataset.uid) void set({ uid: i.dataset.uid, name: i.dataset.name, on: i.checked }, i.checked ? "Claude switched on" : "Claude switched off"); });
+  // a form, so a redraw while syncing never wipes the word being typed
+  let starting = false;
+  card.addEventListener("submit", (e) => {
+    if ((e.target as HTMLElement).id !== "pvNew") return;
+    e.preventDefault();
+    if (starting) return;
+    starting = true;
+    const w = card.querySelector<HTMLInputElement>("#pvNewWord")!.value;
+    void createSpace(w).then(() => { location.hash = "#/private"; }, (x) => toast(err(x))).finally(() => { starting = false; });
+  });
   card.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const rm = t.closest<HTMLElement>("[data-rm]");
     if (rm) { void set({ uid: rm.dataset.rm, remove: true }, "Removed"); return; }
-    if (t.closest("#pvStart")) {
-      const w = card.querySelector<HTMLInputElement>("#pvNewWord")!.value;
-      void createSpace(w).then(() => { location.hash = "#/private"; }, (e) => toast(err(e)));
-      return;
-    }
     if (t.closest("#erClear")) { void errs(true).then(() => toast("Errors cleared")); return; }
     const seg = t.closest<HTMLElement>("[data-gfp]");
     if (seg) { card.querySelectorAll<HTMLElement>("[data-gfp]").forEach((b) => { b.classList.toggle("on", b === seg); b.setAttribute("aria-pressed", String(b === seg)); }); return; }
