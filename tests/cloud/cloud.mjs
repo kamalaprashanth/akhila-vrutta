@@ -755,7 +755,7 @@ try {
   await A.page.click("#pvStart");
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
   await pinIn(A.page, "123456"); await pinIn(A.page, "123456");
-  await A.page.waitForSelector("#pvClose", { timeout: 30000 }).then(() => ok("the owner starts the private space and chooses a PIN"), async () => { bad("the private space didn't open after choosing a PIN"); console.error(`  at ${await A.page.evaluate(() => location.hash)}: ${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1")).slice(-15).join("\n    ")); console.error("  page errors: " + pageErrors.join(" | ")); });
+  await A.page.waitForSelector("#pvClose", { timeout: 30000 }).then(() => ok("the owner starts the private space and chooses a PIN"), async () => { bad("the private space didn't open after choosing a PIN"); console.error(`  at ${await A.page.evaluate(() => location.hash)}: ${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1")).slice(-15).join("\n    ")); console.error("  page errors: " + pageErrors.join(" | ") + " · hidden: " + await A.page.evaluate(() => document.hidden)); });
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGP8z8DwnwEJMDEgAYQAABcSAQOv0oZ/AAAAAElFTkSuQmCC", "base64");
   await A.page.setInputFiles("#pvFile", { name: "beach.png", mimeType: "image/png", buffer: png });
   await A.page.waitForSelector(".pvtile", { timeout: 30000 }).then(() => ok("…adds a photo"), () => bad("the photo didn't appear in the private space"));

@@ -3,6 +3,7 @@
  * Search (core/private.ts); a typed address shows Today instead. PIN pad → grid of photos and videos → viewer.
  */
 import type { Module } from "../types.ts";
+import { config } from "../../core/firebase.ts";
 import { html, raw, toast } from "../../core/dom.ts";
 import { askConfirm, closeModal, openSheet } from "../../core/ui.ts";
 import {
@@ -30,7 +31,7 @@ function draw(): void {
   if (!root) return;
   const sp = pvSpace();
   if (!pvAvailable()) { root.innerHTML = html`<div class="pvlock"><p class="note">Only in the phone app.</p></div>`; return; }
-  if (!sp || (!pvGate() && !pvOpen())) { location.hash = "#/today"; return; }
+  if (!sp || (!pvGate() && !pvOpen())) { if (config().emulators) console.info(`private space: away (${sp ? "shut" : "none"})`); location.hash = "#/today"; return; }
   if (!sp.pinHash) {
     root.innerHTML = pinPad(first ? "Once more" : "Choose a PIN", first ? "The same 6 digits again" : "6 digits, only for this. Not your phone's PIN.", false);
     return;
@@ -143,7 +144,7 @@ function onTap(e: Event): void {
   const k = t.closest<HTMLElement>("[data-k]");
   if (k && root.contains(k)) { void digit(k.dataset.k!); return; }
   poke();
-  if (t.closest("#pvClose")) { closeSpace(); location.hash = "#/today"; return; }
+  if (t.closest("#pvClose")) { closeSpace("Close tapped"); location.hash = "#/today"; return; }
   if (t.closest("#pvSet")) { settings(); return; }
   const it = t.closest<HTMLElement>("[data-item]");
   if (it) { const r = pvItems().find((x) => x.id === it.dataset.item); if (r) showViewer(r); }

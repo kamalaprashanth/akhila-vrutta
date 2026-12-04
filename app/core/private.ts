@@ -100,7 +100,7 @@ export async function checkPin(pin: string): Promise<boolean> {
   if ((await pinHash(pin, sp.pinSalt)) === sp.pinHash) { setN(triesKey, 0); return true; }
   const n = getN(triesKey) + 1;
   setN(triesKey, n >= TRIES ? 0 : n);
-  if (n >= TRIES) { setN(untilKey, Date.now() + WAIT_MS); gate = false; }
+  if (n >= TRIES) { setN(untilKey, Date.now() + WAIT_MS); gate = false; if (config().emulators) console.info("private space: 5 wrong tries"); }
   return false;
 }
 const bioHash = async (secret: string): Promise<string> => toB64(new Uint8Array(await crypto.subtle.digest("SHA-256", TE.encode(`pv-bio:${secret}`))));
@@ -142,7 +142,8 @@ export async function openSpace(): Promise<void> {
   void syncPrivate();
 }
 /** Closes it: nothing of it stays on screen or in memory. */
-export function closeSpace(): void {
+export function closeSpace(why = "closed"): void {
+  if (config().emulators) console.info(`private space: ${why}`);
   open_ = false; gate = false;
   clearTimeout(idle);
   pv?.close(); pv = null;
@@ -153,10 +154,10 @@ export function closeSpace(): void {
 /** A tap (or a video playing): the minute without a tap starts again. */
 export function poke(): void {
   clearTimeout(idle);
-  if (open_) idle = window.setTimeout(closeSpace, IDLE_MS);
+  if (open_) idle = window.setTimeout(() => closeSpace("a minute without a tap"), IDLE_MS);
 }
 // leaving the app closes it, except a trip it sent you on (choosing a photo or video to add)
-if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden && open_ && !awayExpected()) closeSpace(); });
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden && open_ && !awayExpected()) closeSpace("the app was left"); });
 
 /* ---------- the owner: start, invite, remove, the word ---------- */
 export async function createSpace(word: string): Promise<void> {
