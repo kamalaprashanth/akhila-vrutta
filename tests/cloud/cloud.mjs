@@ -785,6 +785,12 @@ try {
   check(shown && !(await X.page.$("#pvView a[download]")), "…and open it in the app's own viewer (unsealed with the space's key; no download link)");
   await X.page.click("#pvDel"); await X.page.click("#mvLayer #cy");
   await X.page.waitForFunction(() => !document.querySelector(".pvtile"), null, { timeout: 30000 }).then(() => ok("…Delete for both removes it"), () => bad("Delete for both didn't remove the photo"));
+  // chat: the member says hello (the owner isn't in, so no alert, no seen tick yet)
+  await X.page.click('[data-tab="chat"]');
+  await X.page.fill("#pvText", "hello from the member");
+  await X.page.press("#pvText", "Enter");
+  await X.page.waitForSelector(".pvm.me .pvtxt", { timeout: 10000 }).then(() => ok("chat: the member sends a message"), () => bad("chat: the member's message didn't appear"));
+  check(!(await X.page.$(".pvm.me .pvtk.seen")), "…one tick (sent): the owner hasn't seen it yet");
   await X.page.click("#pvClose");
   await X.page.goto(`${BASE}/#/private`); await X.page.waitForTimeout(1500);
   check(!(await X.page.$(".pvkeys, .pvgrid, #pvClose")), "typing the page's address doesn't open it (only Search does)");
@@ -799,6 +805,45 @@ try {
   check((await A.page.$$(".pvtile")).length === 0, "…the right PIN does, and what was deleted is gone for the owner too");
   const pvHome = (await api(`${FS}/homes?pageSize=100`)).body?.documents?.find((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome));
   check(!!pvHome, "rules: the private space is a space of its own with both members");
+  // chat, on the owner's side
+  await A.page.waitForSelector('[data-tab="chat"] .pvdot', { timeout: 15000 }).then(() => ok("chat: the owner sees 1 unread on the Chat tab (only inside the space)"), () => bad("chat: no unread count on the Chat tab"));
+  await A.page.click('[data-tab="chat"]');
+  await A.page.waitForSelector(".pvm.them .pvtxt", { timeout: 15000 });
+  check((await A.page.innerText(".pvm.them .pvtxt")) === "hello from the member", "…and reads the member's message");
+  await A.page.fill("#pvText", "hi back");
+  await A.page.click("#pvSend");
+  await A.page.waitForSelector(".pvm.me .pvtxt", { timeout: 10000 });
+  const pvH = pvHome?.name.split("/").pop();
+  let seenOk = false;
+  for (let i = 0; i < 20 && !seenOk; i++) { await A.page.waitForTimeout(500); seenOk = ((await api(`${FS}/homes/${pvH}/pvSeen`)).body?.documents ?? []).length >= 1; }
+  check(seenOk, "…reading it records the owner's seen mark (for the member's ticks)");
+  let msgDocs = [];
+  for (let i = 0; i < 20 && msgDocs.length < 2; i++) { await A.page.waitForTimeout(500); msgDocs = (await api(`${FS}/homes/${pvH}/pvMsgs`)).body?.documents ?? []; }
+  check(msgDocs.length === 2 && !JSON.stringify(msgDocs).includes("hi back") && !JSON.stringify(msgDocs).includes("hello from"), `chat messages are in the private space as ciphertext only (${msgDocs.length})`);
+  // edit within 15 minutes (long-press, here a right-click)
+  await A.page.click(".pvm.me", { button: "right" });
+  await A.page.click("#mvLayer #pvMEdit");
+  await A.page.fill("#pvText", "hi back, edited");
+  await A.page.press("#pvText", "Enter");
+  await A.page.waitForFunction(() => [...document.querySelectorAll(".pvm.me")].some((m) => /hi back, edited/.test(m.textContent) && /edited ·/.test(m.textContent)), null, { timeout: 10000 }).then(() => ok("…the owner edits their message: it says edited"), () => bad("chat: editing didn't change the message"));
+  // a photo sent in the chat is in Photos too; deleting it there leaves "Photo deleted" in the chat
+  await A.page.setInputFiles("#pvChatFile", { name: "chat.png", mimeType: "image/png", buffer: png });
+  await A.page.waitForSelector(".pvm.me .pvpic img", { timeout: 30000 }).then(() => ok("…sends a photo in the chat"), () => bad("chat: the photo didn't appear in the chat"));
+  await A.page.click('[data-tab="photos"]');
+  await A.page.waitForSelector(".pvtile .pvfrom", { timeout: 10000 }).then(() => ok("…and it's in Photos, marked from chat"), () => bad("chat: the chat's photo isn't in Photos"));
+  await A.page.click(".pvtile"); await A.page.click("#mvLayer #pvDel"); await A.page.click("#mvLayer #cy");
+  await A.page.waitForFunction(() => !document.querySelector(".pvtile"), null, { timeout: 15000 });
+  await A.page.click('[data-tab="chat"]');
+  await A.page.waitForSelector(".pvm .pvgone", { timeout: 10000 }).then(() => ok("…deleted from Photos, the chat says Photo deleted"), () => bad("chat: the deleted photo's message didn't change"));
+  // delete for both
+  await A.page.click(".pvm.me:has(.pvtxt)", { button: "right" });
+  await A.page.click("#mvLayer #pvMDel"); await A.page.click("#mvLayer #cy");
+  await A.page.waitForFunction(() => ![...document.querySelectorAll(".pvm .pvtxt")].some((m) => /hi back/.test(m.textContent)), null, { timeout: 10000 }).then(() => ok("…and deletes a message for both"), () => bad("chat: Delete for both didn't remove the message"));
+  await A.page.waitForTimeout(900);
+  await A.page.click(".pvm.them", { button: "right" });
+  await A.page.waitForSelector("#mvLayer #pvMCopy", { timeout: 5000 });
+  check(!(await A.page.$("#mvLayer #pvMEdit")) && !(await A.page.$("#mvLayer #pvMDel")), "…someone else's message can only be copied, not edited or deleted");
+  await A.page.click("#mvLayer #cx");
   await A.page.click("#pvClose");
   // Storage cap: a home marked full by the daily job can't add records, only remove them
   await api(`${FS}/homes/${xHome}?updateMask.fieldPaths=full`, { method: "PATCH", body: JSON.stringify({ fields: { full: { booleanValue: true } } }) });
