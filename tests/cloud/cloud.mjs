@@ -771,7 +771,7 @@ try {
   await X.page.fill("#srIn", pvCode);
   await X.page.waitForSelector(".pvkeys", { timeout: 60000 }).then(() => ok("…the 6 words in Search let them join"), () => bad("joining with the 6 words didn't open the private space"));
   await pinIn(X.page, "654321"); await pinIn(X.page, "654321");
-  await X.page.waitForSelector(".pvtile img", { timeout: 60000 }).then(() => ok("…they choose their own PIN and see the photo (its preview)"), () => bad("the other member doesn't see the photo"));
+  await X.page.waitForSelector(".pvtile img", { timeout: 60000 }).then(() => ok("…they choose their own PIN and see the photo (its preview)"), async () => { bad("the other member doesn't see the photo"); console.error(`  at ${await X.page.evaluate(() => location.hash)}: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`); console.error("  console:\n    " + consoleLines.filter((l) => /^(intruder|device 1) /.test(l)).slice(-20).join("\n    ")); });
   await X.page.click(".pvtile");
   const shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 60000 }).then(() => true, () => false);
   check(shown && !(await X.page.$("#pvView a[download]")), "…and open it in the app's own viewer (unsealed with the space's key; no download link)");

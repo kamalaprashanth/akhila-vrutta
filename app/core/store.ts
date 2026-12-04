@@ -170,7 +170,7 @@ export class Store {
           if (keys.length && done) this.emit({ keys, local: false });
           if (!done) { done = true; res(); }
           if (!snap.metadata?.fromCache) this.markSynced(c);
-        }, () => { if (!done) { done = true; res(); } }));
+        }, (e: unknown) => { console.warn(`listen ${c}`, (e as { code?: string })?.code ?? e); if (!done) { done = true; res(); } }));
       }));
     }
     // Wait for the first answer, but don't hang forever when offline.
