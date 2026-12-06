@@ -1,0 +1,32 @@
+name: Health report
+# How the live app did over the last days: app errors, Firestore reads and writes, function calls and errors,
+# App Check and Hosting. Counts and scrubbed messages only (this repo is public). Run from the Actions tab:
+# "Health report" › Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "How many days back (1–30)"
+        required: true
+        default: "7"
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Health report
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_AKHILA_VRUTTA }}
+          DAYS: ${{ inputs.days }}
+        run: |
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" node scripts/health.mjs "$DAYS" | tee "$RUNNER_TEMP/health.txt"
+          rm "$RUNNER_TEMP/sa.json"
+          { echo '```'; cat "$RUNNER_TEMP/health.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
