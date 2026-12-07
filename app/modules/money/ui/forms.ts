@@ -27,6 +27,7 @@ export function accForm(a0: Partial<Acc> = {}): void {
       split = `<div class="card" style="padding:12px 14px;margin:0 0 14px;box-shadow:none;background:var(--bg)"><div class="kv" style="margin-top:0"><span>Balance today</span><b>${money(st.bal)}</b>
       <span>Big-bills reserve</span><b>${money(st.held)} <span class="mut" style="font-weight:400">of ${money(st.target)}</span></b>
       ${st.funds.filter((f) => f.have > 50 || f.need > 50).map((f) => `<span>${esc(f.p.name)} fund</span><b>${money(f.have)}</b>`).join("")}
+      ${st.parked > 50 ? `<span>Parked for bills</span><b>${money(st.parked)}</b>` : ""}
       <span class="tot">Emergency fund</span><b class="tot ${st.emergency < 0 ? "neg" : ""}">${money(st.emergency)} <span class="mut" style="font-weight:400">of ${money(st.emTarget)}</span></b></div>
       <button class="lnk" type="button" id="toCash" style="margin-top:8px">See details in Plan › Cash flow ›</button></div>`;
     }
@@ -40,7 +41,9 @@ export function accForm(a0: Partial<Acc> = {}): void {
     <label class="opt"><input type="checkbox" id="f_noTotal" ${a.noTotal ? "checked" : ""}><div><b>Leave out of totals</b><span>Still shown with its balance, but not added to bank totals, card dues, forecast or net worth.</span></div></label>
     <div id="g_bank">${field(["minBal", "Keep at least (₹, optional)", "number", { value: mv("minBal"), step: "100", hint: "The readiness check warns you before this account drops below it" }])}
       <label class="opt"><input type="checkbox" id="f_reserve" ${a.reserve ? "checked" : ""}><div><b>Holds my big-bills reserve and emergency fund</b><span>The app splits this account's balance into the two pots. Only one account can hold them.</span></div></label>
-      <div id="g_res" class="grid2">${field(["reserveStart", "Already set aside for big bills (₹)", "number", { value: mv("reserveStart"), step: "1" }])}${field(["emTarget", "Emergency fund target (₹)", "number", { value: mv("emTarget"), step: "1000", hint: "Leave empty to use the app's suggestion" }])}</div></div>
+      <div id="g_res" class="grid2">${field(["reserveStart", "Already set aside for big bills (₹)", "number", { value: mv("reserveStart"), step: "1" }])}${field(["emTarget", "Emergency fund target (₹)", "number", { value: mv("emTarget"), step: "1000", hint: "Leave empty to use the app's suggestion" }])}
+        <label class="opt" style="grid-column:1/-1"><input type="checkbox" id="f_park" ${(a as { park?: boolean }).park ? "checked" : ""}><div><b>Park this month's bills here on the 1st</b><span>Card bills and the budgets you mark move in with the set-aside, earning this account's interest until paid. You pay each bill from here or bring it back first.</span></div></label>
+        ${field(["rate", "Interest rate (% a year, optional)", "number", { value: (a as { rate?: number }).rate ?? "", step: "0.01", hint: "Only to show roughly what parking earns" }])}</div></div>
     <div id="g_card"><div class="grid2">${field(["stmtDay", "Statement day", "number", { value: a.stmtDay || "", ph: "1–31" }])}${field(["dueDay", "Payment due day", "number", { value: a.dueDay || "", ph: "1–31" }])}</div>
     ${field(["payFrom", "Bill usually paid from", "select", { value: a.payFrom || "", options: [["", "Not set"], ...d.live<Acc>("accounts").filter((x) => x.type !== "card").map((x) => [x.id, x.name] as [string, string])] }])}
     <p class="note" style="margin-top:-4px">The bill is what you owed on the statement day, less payments since. A due day on or before the statement day falls in the next month.</p>
@@ -74,7 +77,9 @@ export function accForm(a0: Partial<Acc> = {}): void {
           o.reserve = true;
           for (const x of d.live<Acc>("accounts")) if (x.reserve && x.id !== o.id) ops.push(stampW("accounts", { ...x, reserve: false }));
           for (const k of ["reserveStart", "emTarget"]) setPos(k);
-        } else delete o.reserve;
+          if ($s<HTMLInputElement>(s, "f_park").checked) o.park = true; else delete o.park;
+          { const rt = parseFloat(val("rate")); if (rt > 0 && rt < 30) o.rate = rt; else delete o.rate; }
+        } else { delete o.reserve; delete o.park; delete o.rate; }
       }
       closeModal(); ops.push(stampW("accounts", o as Rec)); E().write(ops);
     };

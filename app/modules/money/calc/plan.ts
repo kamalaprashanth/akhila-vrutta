@@ -256,14 +256,14 @@ export function cardBills(d: MoneyData, ym: YM): PlanItem[] {
         for (const x of cardTx(d, a, st, td)) { const e = cardEff(a, x); if (e > 0) paid += e; }
         const left = Math.max(0, billed - paid);
         if (overdue && left < 50) continue;
-        out.push({ key, src: "c", id: a.id, name: `${a.name} bill`, type: "expense", amount: left > 50 ? left : billed, accountId: a.payFrom || null,
+        out.push({ key, src: "c", id: a.id, name: `${a.name} bill`, type: "expense", amount: left > 50 ? left : billed, accountId: (a as Account & { pfx?: Record<string, string> }).pfx?.[st] || a.payFrom || null,
           day: overdue ? 1 : num(a.dueDay) || null, ends: false, paidC: left < 50,
           sub: `Statement ${fmtD(d, st)} · ${overdue ? "overdue since" : "due"} ${fmtD(d, due)}` });
       } else {
         const sofar = c && st === c.next ? c.unbilled : 0;
         const emis = cemiFuture(d, a.id, st);
         const amt = sofar + emis;
-        if (amt > 50) out.push({ key, src: "c", id: a.id, name: `${a.name} bill`, type: "expense", amount: amt, accountId: a.payFrom || null,
+        if (amt > 50) out.push({ key, src: "c", id: a.id, name: `${a.name} bill`, type: "expense", amount: amt, accountId: (a as Account & { pfx?: Record<string, string> }).pfx?.[st] || a.payFrom || null,
           day: num(a.dueDay) || null, ends: false,
           sub: `Statement ${fmtD(d, st)} · ${sofar > 50 ? "spent so far" : ""}${sofar > 50 && emis > 50 ? " + " : ""}${emis > 50 ? "card EMIs" : ""} · due ${fmtD(d, due)}` });
       }

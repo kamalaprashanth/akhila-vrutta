@@ -11,7 +11,7 @@ import { balances, cardInfo, type Account } from "../calc/accounts.ts";
 import { accName, catName, fmtD, FREQ, NSE_HOL, paidMap, planned, type PlanItem, type Recurring } from "../calc/plan.ts";
 import { forecast, mainAcc } from "../calc/forecast.ts";
 import { isAutoItem, isBigItem, monthSetAside, obligations, payTue, reserveBack, reserveState } from "../calc/reserve.ts";
-import { reserveAcc } from "../calc/properties.ts";
+import { parkAcc, parkHeld, reserveAcc } from "../calc/properties.ts";
 import { holdingSum, type Holding } from "../calc/invest.ts";
 import { loanSum } from "../calc/loans.ts";
 import { emExcluded, emMonths, retireBase } from "../calc/insights.ts";
@@ -50,6 +50,7 @@ export function recForm(r0: Partial<R> = {}): void {
     <label class="opt" id="w_auto"><input type="checkbox" id="f_auto" ${r.auto ? "checked" : ""}><div><b>Auto-debit / auto-renews</b><span>Paid for you (bank auto-debit, standing instruction or auto-renewal), so it isn't on Pay by Tuesday. It's still in the readiness check, so the money is there. Items charged to a card count as auto too: you pay the card bill instead.</span></div></label>
     <label class="opt" id="w_shift"><input type="checkbox" id="f_shift" ${r.shift === "trading" ? "checked" : ""}><div><b>Move to the next trading day</b><span>If the due day falls on a Saturday, Sunday or stock-market holiday, plan it for the next trading day (e.g. investments on the 3rd).</span></div></label>
     <div class="grid2" id="w_rmd">${field(["remind", "Remind me (days before)", "number", { value: r.remind ?? "", ph: "e.g. 30" }])}${field(["provider", "Provider (optional)", "text", { value: r.provider || "", ph: "e.g. HDFC Life, ACT" }])}</div>
+    <label class="opt" id="w_park" ${parkAcc(E().data()) ? "" : "hidden"}><input type="checkbox" id="f_park" ${(r as { park?: boolean }).park ? "checked" : ""}><div><b>Park its money in ${esc(parkAcc(E().data())?.name ?? "the reserve's account")} until paid</b><span>From the 1st, with the card bills. Each month you choose the day you pay it, where from, or not this month.</span></div></label>
     <label class="opt" id="w_budget"><input type="checkbox" id="f_budget" ${r.budget ? "checked" : ""}><div><b>This is a budget (placeholder)</b><span>Spends you tag to it each month reduce what's left; the forecast counts only the remainder. Unused amount is dropped at month end. For cash, tag your ATM withdrawals.</span></div></label>
     <div class="btns"><button class="btn pri" id="sv" type="button">${isNew ? "Add" : "Save"}</button>${isNew ? "" : '<button class="btn danger" id="dl" type="button">Delete</button>'}<button class="btn" id="cx" type="button">Cancel</button></div>`;
   openSheet(isNew ? "Add planned item" : "Edit planned item", body, (s) => {
@@ -58,7 +59,7 @@ export function recForm(r0: Partial<R> = {}): void {
       s.querySelectorAll<HTMLElement>("#rseg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === type)));
       $s(s, "w_categoryId").hidden = type === "investment" || type === "transfer"; $s(s, "w_toAccountId").hidden = type !== "transfer";
       s.querySelector<HTMLElement>("#w_accountId label")!.textContent = type === "transfer" ? "From account" : "Paid from / into";
-      $s(s, "w_instrument").hidden = type !== "investment"; $s(s, "w_invType").hidden = type !== "investment"; $s(s, "w_charges").hidden = type !== "investment"; $s(s, "w_budget").hidden = type !== "expense";
+      $s(s, "w_instrument").hidden = type !== "investment"; $s(s, "w_invType").hidden = type !== "investment"; $s(s, "w_charges").hidden = type !== "investment"; $s(s, "w_budget").hidden = type !== "expense"; $s(s, "w_park").hidden = !parkAcc(E().data()) || type !== "expense";
       $s(s, "w_end").hidden = val("freq") === "once";
       s.querySelector<HTMLElement>("#w_start label")!.textContent = val("freq") === "once" ? "Month" : "Starts (month)";
       const sel = $s<HTMLSelectElement>(s, "f_categoryId"), kind = type === "income" ? "income" : "expense";
@@ -81,6 +82,7 @@ export function recForm(r0: Partial<R> = {}): void {
       const day = parseInt(val("day"), 10);
       const o: Record<string, unknown> = { ...r, id: r.id || uid(), type, name, amount: Math.round(amount * 100), freq: val("freq"), start, end: end || null, day: (day >= 1 && day <= 31) ? day : null, accountId: val("accountId") || null };
       if (type === "expense" && $s<HTMLInputElement>(s, "f_budget").checked) o.budget = true; else delete o.budget;
+      if (o.budget && $s<HTMLInputElement>(s, "f_park").checked) o.park = true; else delete o.park;
       if ($s<HTMLInputElement>(s, "f_auto").checked) o.auto = true; else delete o.auto;
       if ($s<HTMLInputElement>(s, "f_shift").checked) o.shift = "trading"; else delete o.shift;
       { const rm = parseInt(val("remind"), 10); if (rm > 0) o.remind = rm; else delete o.remind; } if (val("provider")) o.provider = val("provider"); else delete o.provider;
@@ -97,9 +99,61 @@ export function recForm(r0: Partial<R> = {}): void {
   });
 }
 
+/**
+ * A budget parked in the reserve's account (approved 7 Dec 2026): this month's day to pay it (any day; the last one
+ * chosen is the default), where from, or not this month: carry the parked money to next month, or keep it as savings.
+ */
+function parkBudgetSheet(r: R, ym: YM): void {
+  const d = E().data(), a = parkAcc(d)!, m = mainAcc(d), M = MN[+ym.slice(5) - 1], mon = mLabel(ym);
+  const y = +ym.slice(0, 4), mo = +ym.slice(5), last = new Date(y, mo, 0).getDate(), day = Math.min(num(r.day) || last, last);
+  const ov = r.ov && r.ov[ym] !== undefined ? num(r.ov[ym]) : null, skip = ov === 0, amt = ov !== null && ov !== 0 ? ov : num(r.amount);
+  const kept = num((a as { parkKept?: Record<string, Paise> }).parkKept?.[ym]), held = parkHeld(d);
+  const iso = (n: number): string => `${ym}-${String(n).padStart(2, "0")}`;
+  const from = [a, ...(m && m.id !== a.id ? [m] : [])].map((x) => [x.id, x.id === a.id ? `${x.name} (where it's parked)` : `${x.name} (bring it back first)`] as [string, string]);
+  openSheet(`${r.name} · ${mon}`, `
+    <p class="note" style="margin-top:0">${held > 50 ? `${money(Math.min(held, amt))} is parked in ${esc(a.name)}.` : `Parks in ${esc(a.name)} on the 1st.`} ${money(amt)} this month.</p>
+    <div id="pk_on" ${skip ? "hidden" : ""}>
+      ${field(["pkDay", "Pay on", "date", { value: iso(day), hint: "Any day this month. Next month starts from this day too." }])}
+      ${field(["pkFrom", "Pay from", "select", { value: r.accountId && from.some(([x]) => x === r.accountId) ? r.accountId : a.id, options: from }])}
+    </div>
+    <label class="opt"><input type="checkbox" id="pk_skip" ${skip ? "checked" : ""}><div><b>Not paying this month</b><span>Its parked money stays in ${esc(a.name)}.</span></div></label>
+    <div id="pk_what" ${skip ? "" : "hidden"}>
+      <label class="opt"><input type="radio" name="pkw" value="carry" ${kept ? "" : "checked"}><div><b>Carry to next month</b><span>It stays parked for ${esc(String(r.name))}; next month's 1st parks only what's missing.</span></div></label>
+      <label class="opt"><input type="radio" name="pkw" value="keep" ${kept ? "checked" : ""}><div><b>Keep as savings</b><span>It becomes ordinary money in ${esc(a.name)} and counts toward the emergency fund.</span></div></label>
+    </div>
+    <div class="btns"><button class="btn pri" id="pkSv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button></div>
+    <div class="btns" style="margin-top:10px"><button class="btn" id="pkAmt" type="button">Change the amount for ${M}</button><button class="btn" id="all" type="button">Edit for all months</button></div>`, (s) => {
+    const sk = $s<HTMLInputElement>(s, "pk_skip");
+    sk.onchange = () => { $s(s, "pk_on").hidden = sk.checked; $s(s, "pk_what").hidden = !sk.checked; };
+    $s(s, "cx").onclick = closeModal;
+    $s(s, "all").onclick = () => { closeModal(); recForm({ ...r }); };
+    $s(s, "pkAmt").onclick = () => { closeModal(); monthItemSheet(String(r.id), ym, true); };
+    $s(s, "pkSv").onclick = () => {
+      const o = { ...r, ov: { ...(r.ov || {}) } } as R & { ov: Record<string, Paise> }, acc = { ...a, parkKept: { ...((a as { parkKept?: Record<string, Paise> }).parkKept || {}) } };
+      if (sk.checked) {
+        o.ov[ym] = 0;
+        const keep = (s.querySelector<HTMLInputElement>('input[name="pkw"]:checked')?.value ?? "carry") === "keep";
+        if (keep) acc.parkKept[ym] = Math.min(Math.max(held, kept), amt); else delete acc.parkKept[ym];
+      } else {
+        const dd = val("pkDay");
+        if (!dd.startsWith(ym)) { toast(`Choose a day in ${mon}.`); return; }
+        o.day = +dd.slice(8, 10); o.accountId = val("pkFrom") || a.id;
+        if (o.ov[ym] === 0) delete o.ov[ym];
+        delete acc.parkKept[ym];
+      }
+      if (!Object.keys(o.ov).length) delete (o as { ov?: unknown }).ov;
+      if (!Object.keys(acc.parkKept).length) delete (acc as { parkKept?: unknown }).parkKept;
+      closeModal();
+      E().write([W("recurring", o as Rec), W("accounts", acc as Rec)]);
+      toast(sk.checked ? `${r.name}: not this month` : `${r.name}: ${+o.day!} ${M}, from ${accName(d, o.accountId)}`);
+    };
+  });
+}
+
 /** One month's amount for a regular item (or skip it that month). */
-export function monthItemSheet(id: string, ym: YM): void {
+export function monthItemSheet(id: string, ym: YM, plain = false): void {
   const d = E().data(), r = d.byId<R>("recurring", id); if (!r) return;
+  if (!plain && r.budget && (r as { park?: boolean }).park && parkAcc(d) && ym >= ymOf(d.today)) { parkBudgetSheet(r, ym); return; }
   const ov = r.ov && r.ov[ym] !== undefined ? num(r.ov[ym]) : null, mon = mLabel(ym), M = MN[+ym.slice(5) - 1];
   openSheet(`${r.name} · ${mon}`, `
     <p class="note" style="margin-top:0">Usually ${money(num(r.amount))} ${FREQ_LBL[String(r.freq)]!.toLowerCase()}. ${ov === 0 ? `Skipped for ${M}.` : ov !== null ? `Changed to ${money(ov)} for ${M}.` : ""}</p>
@@ -174,10 +228,10 @@ export function holidaySheet(): void {
 }
 
 /** A card's bill: the transfer to pay it, filled in. */
-export function payCard(id: string): void {
+export function payCard(id: string, from?: string): void {
   const d = E().data(), a = d.byId<Account & { payFrom?: string }>("accounts", id); if (!a) return;
   const c = cardInfo(d, a), amt = c ? (c.dueLeft > 50 ? c.dueLeft : c.owed) : Math.max(0, -(balances(d).get(a.id) || 0));
-  txnForm({}, { type: "transfer", amount: Math.round(amt) || undefined, accountId: a.payFrom || mainAcc(d)?.id, toAccountId: a.id, note: `${a.name} bill` } as never);
+  txnForm({}, { type: "transfer", amount: Math.round(amt) || undefined, accountId: from || a.payFrom || mainAcc(d)?.id, toAccountId: a.id, note: `${a.name} bill` } as never);
 }
 
 /** What tapping a Pay row offers. false: a property payment (the planner's, for now). */
@@ -189,7 +243,7 @@ export function ptPaySheet(key: string): boolean {
     <button class="btn" id="pp_link" type="button">It's already in Transactions</button>${o.src === "r" ? '<button class="btn" id="pp_skip" type="button">No bill this month (skip)</button>' : ""}<button class="btn" id="cx" type="button">Cancel</button></div>
     <p class="note">Record the payment opens the entry filled in for you: check the amount and account, then save.</p>`, (s) => {
     $s(s, "cx").onclick = closeModal;
-    $s(s, "pp_rec").onclick = () => { closeModal(); if (o.src === "c") { payCard(o.id!); return; } markPaid(o as unknown as PlanItem); };
+    $s(s, "pp_rec").onclick = () => { closeModal(); if (o.src === "c") { payCard(o.id!, o.acc); return; } markPaid(o as unknown as PlanItem); };
     $s(s, "pp_link").onclick = () => { closeModal(); ptLinkSheet(o); };
     const sk = opt(s, "pp_skip"); if (sk) sk.onclick = () => { closeModal(); const r = d.byId<R>("recurring", o.id!)!; write1("recurring", { ...r, ov: { ...(r.ov || {}), [o.ym]: 0 } }); toast(`${o.name} skipped for ${mLabel(o.ym)}`); };
   });
@@ -207,7 +261,11 @@ function ptLinkSheet(o: { key: string; name: string; date: Day; amount: Paise })
   });
 }
 /** Move money in for something due (from Pay by Tuesday's readiness check). */
-export function ptMove(acc: string, from: string, amt: string, why: string): void { txnForm({}, { type: "transfer", amount: Math.round(+amt * 100), accountId: from, toAccountId: acc, note: `For ${why}` } as never); }
+export function ptMove(acc: string, from: string, amt: string, why: string): void {
+  // out of the money parked for bills (7 Dec 2026): marked, so it comes off what's parked and not the emergency fund
+  const pk = parkAcc(E().data())?.id === from;
+  txnForm({}, { type: "transfer", amount: Math.round(+amt * 100), accountId: from, toAccountId: acc, note: pk ? `Back from parking for ${why}` : `For ${why}`, ...(pk ? { back: "park" } : {}) } as never);
+}
 /** Put money aside into the reserve or a property's fund. */
 /** ⓘ on Pay by Tuesday's move back from the reserve: which bills, on which card bill, and why (approved 27 Nov 2026). */
 export function backSheet(toId: string): void {
@@ -234,7 +292,11 @@ export function saSheet(): void {
       ${m.back && m.netted ? m.back.groups.map((g) => `<div class="bkh" style="margin-top:8px"><span>Comes back: ${esc(g.acc)}${g.acc !== m.from.name ? ` bill · due ${dt(g.due)}` : ""}</span><b>− ${money(g.amt)}</b></div>${g.items.map((it) => row(`${esc(it.name)} · ${dt(it.date)}`, money(it.amt))).join("")}`).join("") : ""}
       ${m.netted ? `<div class="bkh" style="margin-top:8px"><span>Reserve this month</span><b>${money(m.reserve)}</b></div>${m.rest > 50 ? `<p class="note" style="margin:2px 0 0">The other ${money(m.rest)} comes back on Pay by Tuesday, with the card bill.</p>` : ""}` : ""}</div>` : "";
   const funds = m.funds.map((f) => `<div class="bkg"><div class="bkh"><span>${esc(f.p.name)} fund · ${money(f.need)} by ${MN[+f.by.slice(5) - 1]} ${f.by.slice(0, 4)}</span><b>${money(f.monthly)}</b></div></div>`).join("");
-  openSheet(`Set aside for ${MN[+m.ym.slice(5) - 1]}`, `${res}${funds}
+  // the bills parked with it (7 Dec 2026): each card bill and budget, and where each is paid from
+  const pk = m.park ? `<div class="bkg"><div class="bkh"><span>For bills · goes out this month</span><b>${money(m.bills)}</b></div>
+      ${[...m.park.cards, ...m.park.budgets].map((c) => row(`${esc(c.name)} · ${dt(c.due)} · from ${esc(accName(d, c.acc))}`, money(c.amt))).join("")}
+      ${m.park.carry > 50 ? row("Already parked (carried over)", `− ${money(Math.min(m.park.carry, [...m.park.cards, ...m.park.budgets].reduce((x, c) => x + c.amt, 0)))}`) : ""}</div>` : "";
+  openSheet(m.park ? `Park in ${m.to.name} · ${MN[+m.ym.slice(5) - 1]}` : `Set aside for ${MN[+m.ym.slice(5) - 1]}`, `${pk}${res}${funds}
     <div class="bktot"><b>${m.total > 50 ? `${esc(m.from.name)} → ${esc(m.to.name)}` : "Nothing to move"}</b><b>${money(m.total)}</b></div>
     ${saWarn(m)}
     ${m.netted ? `<p class="note" style="margin:8px 0 12px;font-size:13.5px;color:var(--ink)">These were paid by card from the reserve, so their money is already in ${esc(m.to.name)}: ${esc(m.from.name)} keeps ${money(m.netted)} for the card bill instead of moving it out and back.</p>` : ""}
@@ -247,10 +309,12 @@ export function saSheet(): void {
 export function saMove(): void {
   const d = E().data(), m = monthSetAside(d);
   if (!m) return;
-  const parts = [...(m.share ? [{ pot: "reserve", amt: m.share }] : []), ...(m.netted ? [{ back: "reserve", amt: m.netted }] : []), ...m.funds.map((f) => ({ pot: `prop:${f.p.id}`, amt: f.monthly }))];
+  const parts = [...(m.share ? [{ pot: "reserve", amt: m.share }] : []), ...(m.netted ? [{ back: "reserve", amt: m.netted }] : []), ...m.funds.map((f) => ({ pot: `prop:${f.p.id}`, amt: f.monthly })),
+    ...(m.park ? [{ park: "bills", amt: m.bills }] : [])];
   const mon = MN[+m.ym.slice(5) - 1];
+  const what = m.park ? `Parked for ${mon}'s bills${m.share || m.funds.length ? " and set aside" : ""}` : `Set aside for ${mon}`;
   E().write([{ c: "txns", r: { id: uid(), type: "transfer", date: d.today, accountId: m.from.id, toAccountId: m.to.id, amount: Math.max(0, m.total), parts,
-    note: m.netted ? `Set aside for ${mon} (less ${money(m.netted)} for reserve bills paid by card)` : `Set aside for ${mon}`, updatedAt: Date.now() } as Rec }]);
+    note: m.netted ? `${what} (less ${money(m.netted)} for reserve bills paid by card)` : what, updatedAt: Date.now() } as Rec }]);
   toast(m.total > 50 ? `Recorded: ${m.from.name} → ${m.to.name} ${money(m.total)}` : `${mon}'s set-aside is done`);
 }
 /** Move part of the month's set-aside: the reserve transfer to fill in, with what the main account can spare. */
@@ -341,6 +405,14 @@ export function planAct(d: MoneyData, x: DOMStringMap, id: string): boolean {
   if (x.samove !== undefined) { saMove(); return true; }
   if (x.sapart !== undefined) { saPart(); return true; }
   if (x.ptback !== undefined) { const [to, from, n] = x.ptback.split("|") as [string, string, string]; txnForm({}, { type: "transfer", amount: Math.round(+n * 100), accountId: from, toAccountId: to, note: "Back from the reserve: big bills paid by card", back: "reserve" } as never); return true; }
+  if (x.ptsrc !== undefined) {
+    // pay this one card bill from another account (7 Dec 2026); the card's usual choice changes only in Accounts
+    const [cid, st, acc] = x.ptsrc.split("|") as [string, string, string], c = d.byId<Account & { pfx?: Record<string, string>; payFrom?: string }>("accounts", cid);
+    if (c) { const pfx = { ...(c.pfx || {}) }; if (acc === (c.payFrom || mainAcc(d)?.id)) delete pfx[st]; else pfx[st] = acc;
+      for (const k of Object.keys(pfx)) if (k < addM(ymOf(d.today), -2)) delete pfx[k];
+      const o: Record<string, unknown> = { ...c, pfx }; if (!Object.keys(pfx).length) delete o.pfx; write1("accounts", o as Rec); toast(`${c.name} bill: paid from ${accName(d, acc)}`); }
+    return true;
+  }
   if (x.ptmove !== undefined) { const [a, f, n, w] = x.ptmove.split("|") as [string, string, string, string]; ptMove(a, f, n, w); return true; }
   if (x.ptaside !== undefined) { const [k, n] = x.ptaside.split("|") as [string, string]; ptAside(k, n); return true; }
   if (x.goal !== undefined) { const g = d.byId<G>("goals", x.goal); goalForm(g ? { ...g } : {}); return true; }

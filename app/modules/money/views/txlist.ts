@@ -19,7 +19,7 @@ export interface TxFilter {
   min?: string; max?: string; hist?: string; uncat?: boolean;
 }
 /** What the page shows: the filter, the month, how many rows, and selection mode. */
-export interface TxState { f: TxFilter; month: YM; txLimit?: number; selOn?: boolean; sel?: Set<string>; cv?: CatView }
+export interface TxState { f: TxFilter; month: YM; txLimit?: number; selOn?: boolean; sel?: Set<string>; cv?: CatView; pkOpen?: boolean }
 
 export const TX_TYPES: [string, string][] = [["all", "All"], ["expense", "Expense"], ["income", "Income"], ["transfer", "Transfer"], ["investment", "Investment"], ["loan", "Loan"], ["epf", "EPF & PPF"], ["trade", "Trades"]];
 export const PERIODS: [string, string][] = [["month", "Month"], ["3m", "Last 3 months"], ["year", "This year"], ["all", "All time"], ["custom", "Custom range"]];
@@ -306,7 +306,13 @@ export function activityHtml(d: MoneyData, st: TxState): string {
   if (acc) for (const t of tx) { const e = accEff(acc.id, t); if (e > 0) ain += e; else aout -= e; }
   const shown = all.slice(0, st.txLimit || 300), more = all.length - shown.length;
   const g2 = new Map<string, Item[]>();
-  for (const t of shown) { const k = t.date ?? ""; if (!g2.has(k)) g2.set(k, []); g2.get(k)!.push(t); }
+  // moves of money parked for bills (approved 7 Dec 2026) fold into one line, unless you're selecting or searching
+  type PkT = Tx & { parts?: { park?: string }[]; back?: string };
+  const isPk = (t: Item): boolean => (t as PkT).type === "transfer" && (!!(t as PkT).parts?.some((p) => p.park) || (t as PkT).back === "park");
+  const pk = st.selOn || f.q ? [] : shown.filter(isPk);
+  for (const t of shown) { if (pk.length && isPk(t)) continue; const k = t.date ?? ""; if (!g2.has(k)) g2.set(k, []); g2.get(k)!.push(t); }
+  const pkIn = pk.filter((t) => (t as PkT).back !== "park").reduce((x, t) => x + num((t as Tx).amount), 0), pkBack = pk.reduce((x, t) => x + ((t as PkT).back === "park" ? num((t as Tx).amount) : 0), 0);
+  const pkFold = pk.length ? `<div class="list pkfold"><button type="button" class="row tap" id="pkFold" aria-expanded="${!!st.pkOpen}"><div class="main"><div class="t">${st.pkOpen ? "▾" : "▸"} Parked money · ${pk.length} move${pk.length === 1 ? "" : "s"}</div><div class="s">in ${money(pkIn)}${pkBack ? ` · back ${money(pkBack)}` : ""}</div></div></button>${st.pkOpen ? pk.map((t) => txLine(d, t as Tx, st)).join("") : ""}</div>` : "";
   const chip = (k: string, label: string): string => `<button type="button" class="chip fchip" data-fclear="${k}" aria-label="Remove filter ${esc(label)}">${esc(label)} ✕</button>`;
   const pyF = f.acc && f.acc.startsWith("@") ? payersAll(d).find((p) => "@" + p.id === f.acc) : null;
   const actChips = [
@@ -358,7 +364,7 @@ export function activityHtml(d: MoneyData, st: TxState): string {
   ${carryRow}
   ${catCard(d, f, st.month, st.cv ?? {}, (t) => homeF || !offBook(t), (t) => othersPaid(d, t), othersName(d))}
   </div><div>
-  ${days}
+  ${pkFold}${g2.size || !pkFold ? days : ""}
   ${more > 0 ? `<div class="btns" style="margin-top:12px;justify-content:center"><button class="btn" type="button" id="txMore">Show ${Math.min(more, 300)} more</button></div>` : ""}
   ${st.selOn ? '<div style="height:72px"></div>' : ""}</div></div>${bulkBar(st)}`;
 }

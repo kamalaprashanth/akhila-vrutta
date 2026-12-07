@@ -184,7 +184,7 @@ function accOverview(d: MoneyData, bal: Map<string, Paise>, nw: ReturnType<typeo
 function resvSplit(d: MoneyData): string {
   const st = reserveState(d);
   if (!st.a) return "";
-  const parts = [`Big bills ${money(st.held)}`, ...st.funds.filter((f) => f.have > 50).map((f) => `${esc(f.p.name)} fund ${money(f.have)}`), `Emergency ${money(st.emergency)}`];
+  const parts = [`Big bills ${money(st.held)}`, ...st.funds.filter((f) => f.have > 50).map((f) => `${esc(f.p.name)} fund ${money(f.have)}`), ...(st.parked > 50 ? [`Parked for bills ${money(st.parked)}`] : []), `Emergency ${money(st.emergency)}`];
   return `<div class="s">${parts.join(" · ")}</div>`;
 }
 const ACC_LBL: Record<string, string> = { bank: "Bank", card: "Credit card", cash: "Cash", wallet: "Wallet", invest: "Investment account", loan: "Loan / person" };
