@@ -12,6 +12,7 @@ import { accName, catName, fmtD, FREQ, NSE_HOL, paidMap, planned, type PlanItem,
 import { forecast, mainAcc } from "../calc/forecast.ts";
 import { isAutoItem, isBigItem, monthSetAside, obligations, payTue, reserveBack, reserveState } from "../calc/reserve.ts";
 import { parkAcc, parkHeld, reserveAcc } from "../calc/properties.ts";
+import { parkOff, parkPick } from "./parksel.ts";
 import { holdingSum, type Holding } from "../calc/invest.ts";
 import { loanSum } from "../calc/loans.ts";
 import { emExcluded, emMonths, retireBase } from "../calc/insights.ts";
@@ -307,12 +308,16 @@ export function saSheet(): void {
 }
 /** Records the month's set-aside as one transfer, with its parts: the reserve's share and each fund in, what's netted off back. */
 export function saMove(): void {
-  const d = E().data(), m = monthSetAside(d);
+  const d = E().data(); let m = monthSetAside(d);
   if (!m) return;
-  const parts = [...(m.share ? [{ pot: "reserve", amt: m.share }] : []), ...(m.netted ? [{ back: "reserve", amt: m.netted }] : []), ...m.funds.map((f) => ({ pot: `prop:${f.p.id}`, amt: f.monthly })),
-    ...(m.park ? [{ park: "bills", amt: m.bills }] : [])];
+  // with parking, only what's ticked (8 Dec 2026); the bills it covers are listed so the rest shows as "Park ₹X more"
+  const pick = m.park ? parkPick(m) : null, resOn = !pick || pick.reserveOn;
+  const parts = [...(resOn && m.share ? [{ pot: "reserve", amt: m.share }] : []), ...(resOn && m.netted ? [{ back: "reserve", amt: m.netted }] : []), ...(resOn ? m.funds.map((f) => ({ pot: `prop:${f.p.id}`, amt: f.monthly })) : []),
+    ...(pick && pick.lines.length ? [{ park: "bills", amt: pick.bills, keys: pick.lines.map((l) => l.key) }] : [])];
+  if (pick) m = { ...m, total: pick.total };
+  if (m.park) parkOff(m.ym).clear();   // what was left out shows again, ticked, as "Park ₹X more"
   const mon = MN[+m.ym.slice(5) - 1];
-  const what = m.park ? `Parked for ${mon}'s bills${m.share || m.funds.length ? " and set aside" : ""}` : `Set aside for ${mon}`;
+  const what = pick ? (pick.lines.length ? `Parked for ${mon}'s bills${resOn && (m.share || m.funds.length) ? " and set aside" : ""}` : `Set aside for ${mon}`) : `Set aside for ${mon}`;
   E().write([{ c: "txns", r: { id: uid(), type: "transfer", date: d.today, accountId: m.from.id, toAccountId: m.to.id, amount: Math.max(0, m.total), parts,
     note: m.netted ? `${what} (less ${money(m.netted)} for reserve bills paid by card)` : what, updatedAt: Date.now() } as Rec }]);
   toast(m.total > 50 ? `Recorded: ${m.from.name} → ${m.to.name} ${money(m.total)}` : `${mon}'s set-aside is done`);
@@ -405,6 +410,17 @@ export function planAct(d: MoneyData, x: DOMStringMap, id: string): boolean {
   if (x.samove !== undefined) { saMove(); return true; }
   if (x.sapart !== undefined) { saPart(); return true; }
   if (x.ptback !== undefined) { const [to, from, n] = x.ptback.split("|") as [string, string, string]; txnForm({}, { type: "transfer", amount: Math.round(+n * 100), accountId: from, toAccountId: to, note: "Back from the reserve: big bills paid by card", back: "reserve" } as never); return true; }
+  if (x.pksel !== undefined) {
+    // tick or untick one line on the Park card (8 Dec 2026)
+    const m = monthSetAside(d); if (!m) return true;
+    const o = parkOff(m.ym); if (o.has(x.pksel)) o.delete(x.pksel); else o.add(x.pksel);
+    E().refresh(); return true;
+  }
+  if (x.pkskip !== undefined) {
+    // "Not this month" for what's left to park; it shows again on the 1st
+    const a = parkAcc(d); if (a) { write1("accounts", { ...a, parkSkip: ymOf(d.today) } as Rec); toast("Left for this month"); }
+    return true;
+  }
   if (x.ptsrc !== undefined) {
     // pay this one card bill from another account (7 Dec 2026); the card's usual choice changes only in Accounts
     const [cid, st, acc] = x.ptsrc.split("|") as [string, string, string], c = d.byId<Account & { pfx?: Record<string, string>; payFrom?: string }>("accounts", cid);

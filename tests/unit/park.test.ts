@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
-import { itemAcc, monthSetAside, parkHeld, parkPlan, readiness, reserveBack, reserveState } from "../../app/modules/money/calc/reserve.ts";
+import { itemAcc, monthSetAside, parkComingBack, parkHeld, parkPlan, readiness, reserveBack, reserveState } from "../../app/modules/money/calc/reserve.ts";
 import { potMoves } from "../../app/modules/money/calc/properties.ts";
 
 const acc = (park = true) => [
@@ -41,7 +41,7 @@ const parkMove = (amt: number, date = "2026-12-01") => ({ id: "pk" + date, type:
 
 test("parked: once a month; held money isn't the emergency fund", () => {
   const d = D([parkMove(135000)]);
-  assert.equal(parkPlan(d), null, "done for December");
+  assert.equal(parkPlan(d), null, "done for December (an older park without a list covered the card bills, here all of it was there)");
   assert.equal(potMoves(d).filter((m) => m.park).length, 1);
   assert.equal(parkHeld(d), 13500000);
   const st = reserveState(d);
@@ -93,4 +93,34 @@ test("readiness can bring parked money back to the main account when it runs sho
   const s = readiness(d, 30).find((x) => x.acc.id === "hdfc");
   assert.ok(s, "HDFC is short for the CRED bill");
   assert.equal(s!.from?.id, "slice", "the parked money is offered");
+});
+
+const parkKeys = (amt: number, keys: string[], date = "2026-12-01") => ({ id: "pk" + keys.join(), type: "transfer", date, accountId: "hdfc", toAccountId: "slice", amount: amt * 100, parts: [{ park: "bills", amt: amt * 100, keys }] });
+
+test("8 Dec: what wasn't parked (unticked, or marked later) shows as Park ₹X more", () => {
+  const d0 = D(), keys = parkPlan(d0)!.cards.map((c) => c.key);
+  // only the card bills were parked; the loan was left out
+  const d = D([parkKeys(35000, keys, "2026-12-02")], [loan], "2026-12-08");
+  const p = parkPlan(d)!;
+  assert.deepEqual(p.budgets.map((b) => b.name), ["Loan Repayment"]);
+  assert.equal(p.cards.length, 0);
+  assert.equal(p.bills, 10000000);
+  assert.deepEqual(p.more, { on: "2026-12-02", amt: 3500000 });
+  // "Not this month" hides it
+  const skip = new MoneyData({ accounts: acc().map((a) => (a.id === "slice" ? { ...a, parkSkip: "2026-12" } : a)), txns: [...swipes, parkKeys(35000, keys, "2026-12-02")], recurring: [loan], categories: [] } as never, "2026-12-08");
+  assert.equal(parkPlan(skip), null);
+  // an older park without a list counts as the card bills
+  const old = D([parkMove(35000, "2026-12-02")], [loan], "2026-12-08");
+  assert.equal(parkPlan(old)!.bills, 10000000);
+});
+
+test("8 Dec: the main account's month-end gets back what's parked for the bills it pays", () => {
+  const d0 = D(), keys = parkPlan(d0)!.cards.map((c) => c.key);
+  const d = D([parkKeys(35000, keys)], [loan], "2026-12-08");
+  // CRED (₹10,000) is paid from HDFC: its parked money comes back; SBI is paid from Slice
+  assert.equal(parkComingBack(d), 1000000);
+  // brought back already: only what's still parked comes back
+  const back = { id: "b1", type: "transfer", date: "2026-12-09", accountId: "slice", toAccountId: "hdfc", amount: 1000000, back: "park" };
+  const pay = { id: "p1", type: "transfer", date: "2026-12-10", accountId: "hdfc", toAccountId: "cred", amount: 1000000 };
+  assert.equal(parkComingBack(D([parkKeys(35000, keys), back, pay], [loan], "2026-12-10")), 0);
 });
