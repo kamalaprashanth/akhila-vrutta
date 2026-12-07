@@ -193,7 +193,10 @@ const report = await f.evaluate(() => {
     const calcHint = (h) => h.replace(/<div class="hint">(?:Calculated from your entries|[^<]*?'s balance on [^:<]*): -?₹[\d,.]+\. /, '<div class="hint">');
     openOld(); const a = rp(calcHint(txnorm(moved(kid(sheetHtml("#modal")))))); closeModal();
     // (added on purpose, 1 Dec 2026: the due day's "31 = the last day of every month")
-    openNew(); const b = rp(calcHint(txnorm(kid(sheetHtml("#mvLayer #modal"))))).replace(/<div class="hint">31 = the last day of every month[^<]*<\/div>/, ""); N.kit.closeModal();
+    openNew(); const b = rp(calcHint(txnorm(kid(sheetHtml("#mvLayer #modal"))))).replace(/<div class="hint">31 = the last day of every month[^<]*<\/div>/, "")
+      // (added on purpose, 7 Dec 2026: parking bills in the reserve's account; the account's switch and rate, the plan item's switch)
+      .replace(/<label class="opt" style="grid-column:1\/-1"><input type="checkbox" id="f_park"[\s\S]*?<\/label><div class="f" id="w_rate">[\s\S]*?<\/div><\/div>/, "")
+      .replace(/<label class="opt" id="w_park"[^>]*><input type="checkbox" id="f_park"[\s\S]*?<\/label>/, ""); N.kit.closeModal();
     if (a !== b) {
       let i = 0; while (i < a.length && a[i] === b[i]) i++;
       out.push(`sheet ${label}: differs at ${i}\n    old …${a.slice(Math.max(0, i - 100), i + 120)}\n    new …${b.slice(Math.max(0, i - 100), i + 120)}`);

@@ -38,7 +38,7 @@ export function upgradeWrites(meta: Rec & { amounts?: unknown }, all: (c: string
 
 export const MONEY_FIELDS: Record<string, string[]> = {
   // A card's credit limit, annual fee and the spend that waives it are money too.
-  accounts: ["opening", "minBal", "reserveStart", "emTarget", "limit", "fee", "feeWaive"],
+  accounts: ["opening", "minBal", "reserveStart", "emTarget", "limit", "fee", "feeWaive", "parkKept.*"],
   categories: ["limit"],
   txns: ["amount", "carry", "fundAmt", "funds[].amt", "charges"],
   recurring: ["amount", "ov.*", "charges"],
@@ -64,7 +64,7 @@ export const MONEY_FIELDS: Record<string, string[]> = {
  */
 export const NOT_MONEY: Record<string, string[]> = {
   "*": ["updatedAt"],
-  accounts: ["dueDay", "stmtDay", "apr", "reward"],
+  accounts: ["dueDay", "stmtDay", "apr", "reward", "rate"],
   goals: ["pri", "kid", "inf", "ret", "life", "pre", "post"],
   recurring: ["day", "remind"],
   loans: ["day", "rate", "tenure", "gstRate", "rates[].rate", "bank.day", "bank.rate", "bank.tenure", "bank.rates[].rate", "plans[].day"],

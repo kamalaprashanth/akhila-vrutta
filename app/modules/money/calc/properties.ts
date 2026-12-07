@@ -265,8 +265,8 @@ export const reserveAcc = (d: MoneyData): (Account & { reserveStart?: Paise; emT
  * one transfer (approved 27 Nov 2026) carries its parts: { pot: "reserve" | "prop:<id>", amt } went into the reserve's
  * account and { back: "reserve", amt } came back out of it; the transfer's amount is what actually moved.
  */
-export interface PotMove { pot?: string; back?: string; from: string; to: string; amt: Paise; date: Day }
-export interface MovePart { pot?: string; back?: string; amt: Paise }
+export interface PotMove { pot?: string; back?: string; park?: string; from: string; to: string; amt: Paise; date: Day }
+export interface MovePart { pot?: string; back?: string; park?: string; amt: Paise }
 export function potMoves(d: MoneyData): PotMove[] {
   return d.memo("potmoves", () => {
     const out: PotMove[] = [];
@@ -276,12 +276,42 @@ export function potMoves(d: MoneyData): PotMove[] {
       if (t.parts?.length) {
         for (const x of t.parts) {
           if (x.pot) out.push({ pot: x.pot, from: t.accountId, to: t.toAccountId, amt: num(x.amt), date });
+          else if (x.park) out.push({ park: x.park, from: t.accountId, to: t.toAccountId, amt: num(x.amt), date });
           else if (x.back) out.push({ back: x.back, from: t.toAccountId, to: t.accountId, amt: num(x.amt), date });
         }
       } else if (t.pot) out.push({ pot: t.pot, from: t.accountId, to: t.toAccountId, amt: num(t.amount), date });
       else if (t.back) out.push({ back: t.back, from: t.accountId, to: t.toAccountId, amt: num(t.amount), date });
     }
     return out;
+  });
+}
+
+/**
+ * Parking bill money (approved 7 Dec 2026): on the 1st, this month's card bills and the budgets marked "park" move into
+ * the reserve's account with the set-aside, earning its interest until paid. The account opts in (park: true).
+ */
+export type ParkAcc = Account & { park?: boolean; parkKept?: Record<string, Paise>; rate?: number };
+export const parkAcc = (d: MoneyData): ParkAcc | null => { const a = reserveAcc(d) as ParkAcc | null; return a && a.park ? a : null; };
+/** Money parked for bills now: what was parked, less what came back, less bills paid from it since (not big bills paid
+ *  from the reserve), less what you chose to keep as savings. Never below zero. */
+export function parkHeld(d: MoneyData): Paise {
+  return d.memo("parkheld", () => {
+    const a = parkAcc(d);
+    if (!a) return 0;
+    let h = 0, first = "";
+    for (const m of potMoves(d)) {
+      if (m.park === "bills" && m.to === a.id) { h += m.amt; if (!first || m.date < first) first = m.date; }
+      if (m.back === "park" && m.from === a.id) h -= m.amt;
+    }
+    if (!first) return 0;
+    const cards = new Set(d.live<Account>("accounts").filter((x) => x.type === "card").map((x) => x.id));
+    for (const t of d.live<Txn & { pot?: string; back?: string; parts?: MovePart[]; toAccountId?: string }>("txns")) {
+      if (t.accountId !== a.id || String(t.date ?? "") < first) continue;
+      if (t.type === "expense" && t.pot !== "reserve") h -= num(t.amount);
+      else if (t.type === "transfer" && t.toAccountId && cards.has(t.toAccountId) && !t.pot && !t.back && !t.parts?.length) h -= num(t.amount);
+    }
+    for (const v of Object.values(a.parkKept ?? {})) h -= num(v);
+    return Math.max(0, h);
   });
 }
 

@@ -11,7 +11,7 @@ import { balances, cardInfo, countsAcc, dueOf, expMonth, histCovered, openDateOf
 import { accName, catName, catTop, cemiDue, paidMap, planFor } from "../calc/plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
 import { bigBills, isAutoItem, itemDate, monthSetAside, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
-import { reserveAcc } from "../calc/properties.ts";
+import { parkAcc, reserveAcc } from "../calc/properties.ts";
 import { catLbl, feeCat, invChg, monthFigures, offBook, type MonthFigures } from "../calc/insights.ts";
 import { kindOf, schedule } from "../calc/loans.ts";
 import { money, txLine, type Tx } from "./txlist.ts";
@@ -62,9 +62,37 @@ export function saWarn(m: MonthSetAside): string {
   if (m.after) return `<div class="sawarn">⚠ Moving all of it leaves ${esc(m.from.name)} ${money(m.after.need)} short on ${dShort(m.after.date)}. It can spare ${money(m.spare)} this month.</div>`;
   return "";
 }
+/** Today's park, for "✓ Parked … today" on the dashboard. */
+export function parkedToday(d: MoneyData): { amt: Paise; to: string } | null {
+  const a = parkAcc(d);
+  if (!a) return null;
+  const t = d.live<Rec & { type?: string; date?: string; toAccountId?: string; amount?: Paise; parts?: { park?: string }[] }>("txns").find((x) => x.type === "transfer" && x.date === d.today && x.toAccountId === a.id && x.parts?.some((p) => p.park));
+  return t ? { amt: num(t.amount), to: String(a.name) } : null;
+}
+/** The 1st's park (approved 7 Dec 2026): one move, its two parts shown apart, bills (goes out this month) and the reserve (stays). */
+function parkCard(d: MoneyData, m: MonthSetAside): string {
+  const p = m.park!, mon = MN[+m.ym.slice(5) - 1]!, res = m.total - m.bills;
+  const line = (a: string, b: string, cls = ""): string => `<div class="pkl ${cls}"><span>${a}</span><b>${b}</b></div>`;
+  const nC = p.cards.length, due = nC ? `${nC} card${nC === 1 ? "" : "s"}, due ${[...new Set(p.cards.map((c) => +c.due.slice(8)))].sort((x, y) => x - y).join(", ")} ${mon}` : "";
+  const bills = `<div class="pksec"><div class="pksh"><i class="pkb"></i>For bills · goes out this month</div>
+      ${nC ? line(`Card bills <span class="mut">· ${due}</span>`, rs0(p.cards.reduce((x, c) => x + c.amt, 0))) : ""}
+      ${p.budgets.map((b) => line(`${esc(b.name)} <span class="mut">· on ${+b.due.slice(8)} ${mon}</span>`, rs0(b.amt))).join("")}
+      ${p.carry > 50 ? line("Already parked (carried over)", `−${rs0(Math.min(p.carry, p.cards.reduce((x, c) => x + c.amt, 0) + p.budgets.reduce((x, c) => x + c.amt, 0)))}`) : ""}
+      ${line("Parked for bills", rs0(m.bills), "st")}</div>`;
+  const reserve = res > 50 || m.share ? `<div class="pksec"><div class="pksh"><i class="pkr"></i>Into the big-bills reserve · stays</div>
+      ${m.share ? line("This month's set-aside", rs0(m.share)) : ""}
+      ${m.netted ? line(`Less: big bills paid by card from the reserve <span class="mut">(${esc(m.back!.groups.flatMap((g) => g.items.map((it) => it.name)).slice(0, 3).join(", "))})</span>`, `−${rs0(m.netted)}`) : ""}
+      ${m.funds.map((f) => line(`${esc(f.p.name)} fund`, rs0(f.monthly))).join("")}
+      ${line("Net into the reserve", rs0(res), "st")}</div>` : "";
+  return `<div class="sacard pkcard" id="setAside"><div class="sah"><b>Park in ${esc(m.to.name)}</b>${p.earns > 50 ? `<span class="pktag">earns ≈ ${rs0(p.earns)} this month</span>` : ""}<button type="button" class="ii" data-sainfo="1" aria-label="What's in it">${INFO_ICON}</button></div>
+    ${bills}${reserve}
+    ${saWarn(m) || (m.total > 50 ? `<p class="note pkkeep">${esc(m.from.name)} keeps ${rs0((balances(d).get(m.from.id) ?? 0) - m.total)} after the move, for its EMIs, SIPs, autopays and UPI.</p>` : "")}
+    <div class="satot"><b>${m.total > 50 ? `One move ${esc(m.from.name)} → ${esc(m.to.name)} · ${rs0(m.total)}` : "Nothing to move"}</b><span class="btns" style="flex-wrap:nowrap;gap:6px"><button class="btn sm pri" type="button" data-samove="1">${m.total > 50 ? "Park" : "Done"}</button></span></div></div>`;
+}
 function setAsideCard(d: MoneyData): string {
   const m = monthSetAside(d);
   if (!m) return "";
+  if (m.park) return parkCard(d, m);
   const mon = MN[+m.ym.slice(5) - 1]!, what = [m.share ? "reserve" : "", ...m.funds.map((f) => f.p.name + " fund")].filter(Boolean);
   const note = m.share && m.reserve < 50 && m.netted ? (m.funds.length ? `${m.funds.map((f) => esc(f.p.name) + " fund").join(", ")} only: the reserve is covered this month` : "nothing to move: the reserve is covered this month")
     : `${esc(what.join(" and ").replace(/^reserve/, "reserve"))}${m.netted ? " · less than usual this month" : ""}`;
@@ -94,7 +122,15 @@ function payTueCard(d: MoneyData, st: HomeState): string {
   const split = (o: typeof O[number]): [string, string] => { const i = o.name.indexOf(" · "); return (o.src as string) === "pp" && i > 0 ? [o.name.slice(i + 3), o.name.slice(0, i)] : [o.name, ""]; };
   const when = (o: typeof O[number]): string => { if (o.date < td) return `<span class="ccbad">was due ${dShort(o.date)}</span>`; if (o.anyDay) return `any day in ${MN[+o.ym.slice(5) - 1]}`; if (!isTue && o.date < T) return `<span class="ccbad">due ${dShort(o.date)} · before Tue</span>`; return `due ${dLabel(o.date)}`; };
   const row = (main: string, sub: string, amt: string, btn: string): string => `<div class="ptrow"><div class="main"><div class="t">${main}</div><div class="s">${sub}</div></div><div class="amt">${amt}</div>${btn}</div>`;
-  const payRows = pay.map((o) => { const [m, pre] = split(o); return row(`${o.date < td ? "⚠ " : ""}${esc(m)}`, `${pre ? esc(pre) + " · " : ""}${when(o)}`, rs0(o.amount), `<button class="btn sm pri" type="button" data-ptpay="${esc(o.key)}">Pay</button>`); }).join("");
+  // with parking (7 Dec 2026), each card bill says which account pays it: where it's parked, or the main account
+  const pa = parkAcc(d), mn = mainAcc(d);
+  const src = (o: typeof O[number]): string => {
+    if (!pa || !mn || o.src !== "c") return "";
+    const st = o.key.split("|")[1] ?? "", b = (id: string, n: string): string => `<button type="button" class="${o.acc === id ? "on" : ""}" aria-pressed="${o.acc === id}" data-ptsrc="${esc(o.id!)}|${esc(st)}|${esc(id)}">${esc(n)}</button>`;
+    return `<span class="pksw" role="group" aria-label="Pay from">${b(pa.id, String(pa.name))}${b(mn.id, String(mn.name))}</span>`;
+  };
+  const payRows = pay.map((o) => { const [m, pre] = split(o), sw = src(o), r = row(`${o.date < td ? "⚠ " : ""}${esc(m)}`, `${pre ? esc(pre) + " · " : ""}${when(o)}`, rs0(o.amount), `<button class="btn sm pri" type="button" data-ptpay="${esc(o.key)}">Pay</button>`);
+    return sw ? r.replace('</div></div><div class="amt">', `</div><div class="pkfrom">Pay from ${sw}</div></div><div class="amt">`) : r; }).join("");
   const moveRows = moves.map((s) => row(`${esc(s.from!.name)} → ${esc(s.acc.name)}`, `for ${esc(s.item.name)} · ${dShort(s.date)}`, rs0(s.first), `<button class="btn sm pri" type="button" data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(s.item.name)}">Move</button>`)).join("");
   // reserve bills paid by card or another account: the money goes back out of the reserve's account (27 Nov 2026)
   const backRows = backs.map((b) => { const n = b.groups.reduce((x, g) => x + g.items.length, 0), on = [...new Set(b.groups.map((g) => g.acc))].join(", ");
@@ -274,7 +310,10 @@ export function mainFigures(d: MoneyData): { name: string; cb: Paise; inS: Paise
   const on = (id?: string | null): boolean => !id || id === m.id, isIn = (r: Row): boolean => r.type === "income" || (r.type === "transfer" && r.toAccountId === m.id);
   const pend = (cur.rows as Row[]).filter((r) => !r.paid && (r.type === "transfer" ? (r.accountId === m.id) !== (r.toAccountId === m.id) && (r.accountId === m.id || r.toAccountId === m.id) : on(r.accountId))), cb = bal.get(m.id) || 0;
   // the reserve's set-aside this month, less what it nets off (that money stays in the main account for the card bills)
-  const ra = reserveAcc(d), msa = monthSetAside(d), sa = ra ? (msa && msa.from.id === m.id ? msa.reserve : reserveState(d).setAside) : 0, saOut = ra && ra.id !== m.id ? sa : 0, saIn = ra && ra.id === m.id ? sa : 0;
+  const ra = reserveAcc(d), msa = monthSetAside(d), sa = ra ? (msa && msa.from.id === m.id ? msa.reserve : reserveState(d).setAside) : 0;
+  // parked bills paid from the reserve's account leave the main account for good (7 Dec 2026); those it pays itself come back
+  const pk = msa?.park ? Math.min(msa.bills, [...msa.park.cards, ...msa.park.budgets].filter((c) => c.acc !== m.id).reduce((x, c) => x + c.amt, 0)) : 0;
+  const saOut = ra && ra.id !== m.id ? sa + pk : 0, saIn = ra && ra.id === m.id ? sa : 0;
   const inS = pend.filter(isIn).reduce((x, r) => x + num(r.amount), 0) + saIn, outS = pend.filter((r) => !isIn(r)).reduce((x, r) => x + num(r.amount), 0) + saOut;
   return { name: String(m.name), cb, inS, outS, end: cb + inS - outS };
 }
@@ -284,7 +323,10 @@ export function moneySummary(d: MoneyData): { name: string; cb: Paise; end: Pais
   if (!f) return null;
   const td = d.today, T = payTue(d), end = addDays(T, 6);
   const pay = obligations(d, 21).filter((o) => !o.auto && o.type !== "income" && o.type !== "investment" && !o.budget && o.date <= end);
-  const m = monthSetAside(d), sa = m ? (m.total > 50 ? `Set aside for ${MN[+m.ym.slice(5) - 1]} · ${m.from.name} → ${m.to.name} ${rs0(m.total)}` : `Set aside for ${MN[+m.ym.slice(5) - 1]} · nothing to move, mark it done`) : "";
+  const m = monthSetAside(d), pk = parkedToday(d);
+  const sa = m?.park ? `Park in ${m.to.name} ${rs0(m.total)} · Bills ${rs0(m.bills)} · Reserve ${rs0(m.total - m.bills)}`
+    : m ? (m.total > 50 ? `Set aside for ${MN[+m.ym.slice(5) - 1]} · ${m.from.name} → ${m.to.name} ${rs0(m.total)}` : `Set aside for ${MN[+m.ym.slice(5) - 1]} · nothing to move, mark it done`)
+    : pk ? `✓ Parked ${rs0(pk.amt)} in ${pk.to} · today` : "";
   return { sa, name: f.name, cb: f.cb, end: f.end, tue: T, isTue: T === td, n: pay.length, tot: pay.reduce((x, o) => x + o.amount, 0), spent: d.live<Tx & { hist?: boolean }>("txns").filter((t) => t.type === "expense" && !t.hist && ymOf(t.date ?? "") === ymOf(td)).reduce((x, t) => x + num(t.amount), 0) };
 }
 

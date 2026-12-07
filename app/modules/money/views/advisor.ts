@@ -66,7 +66,7 @@ export function advContext(d: MoneyData, nextLbl: (r: Recurring) => string = (r)
     else L.push(`${a.name} (${a.type || "bank"}): ${r0(bal.get(a.id))}${a.main ? " · main account" : ""}${a.reserve ? " · holds big-bills reserve + emergency fund" : ""}${num(a.minBal) ? ` · keeps ${r0(a.minBal)}` : ""}`);
   }
   const st = reserveState(d);
-  if (st.a) L.push(`Reserve in ${st.a.name}: big bills ${r0(st.held)} of ${r0(st.target)} needed · put aside ${r0(st.monthly)} this month (still to do ${r0(st.setAside)}) · emergency fund ${r0(st.emergency)}${st.emTarget ? ` (target ${r0(st.emTarget)})` : ""}`);
+  if (st.a) L.push(`Reserve in ${st.a.name}: big bills ${r0(st.held)} of ${r0(st.target)} needed · put aside ${r0(st.monthly)} this month (still to do ${r0(st.setAside)}) · emergency fund ${r0(st.emergency)}${st.parked > 50 ? ` · also holds ${r0(st.parked)} parked for this month's bills (not savings)` : ""}${st.emTarget ? ` (target ${r0(st.emTarget)})` : ""}`);
   L.push("", "INVESTMENTS (type · name · platform: value, invested, gain %):");
   for (const h of d.live<Holding & { platform?: string; nps?: { choice?: string } }>("holdings").filter((h) => !h.closed)) {
     const x = holdingSum(d, h);

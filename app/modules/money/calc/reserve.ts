@@ -6,10 +6,10 @@ import { addDays, addM, dayDiff, dayIn, diffM, lastDay, ymOf, type Day, type YM 
 import { num, type Loan, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { balances, countsAcc, dueOf, stmtFor, type Account } from "./accounts.ts";
 import { kindOf } from "./loans.ts";
-import { FREQ, paidMap, type PlanItem, type Recurring } from "./plan.ts";
+import { cardBills, FREQ, paidMap, planned, type PlanItem, type Recurring } from "./plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "./forecast.ts";
-import { potMoves, propFundHeld, propFundNeed, propList, propPlanDue, reserveAcc, type Property } from "./properties.ts";
-export { potMoves, type PotMove, type MovePart } from "./properties.ts";
+import { parkAcc, parkHeld, potMoves, propFundHeld, propFundNeed, propList, propPlanDue, reserveAcc, type Property } from "./properties.ts";
+export { parkAcc, parkHeld, potMoves, type PotMove, type MovePart } from "./properties.ts";
 import { emBase, emMonths } from "./insights.ts";
 
 interface PotTxn extends Txn { pot?: string; toAccountId?: string }
@@ -38,7 +38,7 @@ export const isBigItem = (d: MoneyData, it: { src: string; id: string }): boolea
 export const itemDate = (it: { day?: number | null }, ym: YM): Day | null => (it.day ? dayIn(Number(ym.slice(0, 4)), Number(ym.slice(5)), it.day) : null);
 /** The account a planned item takes money from (or puts it into). */
 export function itemAcc(d: MoneyData, it: PlanItem): string {
-  if (it.src === "c") { const c = d.byId<Account>("accounts", it.id); return c?.payFrom || mainAcc(d)?.id || ""; }
+  if (it.src === "c") { const c = d.byId<Account & { pfx?: Record<string, string> }>("accounts", it.id); return c?.pfx?.[it.key.split("|")[1] ?? ""] || c?.payFrom || mainAcc(d)?.id || ""; }
   return it.accountId || "";
 }
 
@@ -104,6 +104,8 @@ export interface ReserveState {
   B: BigBill[]; a: ReturnType<typeof reserveAcc>; held: Paise; target: Paise; monthly: Paise; thisIn: Paise; behind: number;
   setAside: Paise; setAsideFull: Paise; capped: boolean; spareFrom: Account | null; doneThis: boolean;
   avg: number; emSuggest: Paise; emTarget: Paise; emergency: Paise; bal: Paise; funds: PropFund[];
+  /** money parked in the account for this month's bills (approved 7 Dec 2026): not reserve, not emergency */
+  parked: Paise;
 }
 
 /** Where the reserve stands: this month's set-aside, the emergency fund, property funds. */
@@ -150,8 +152,8 @@ export function reserveState(d: MoneyData): ReserveState {
       const done = potMoves(d).some((m) => m.pot === `prop:${p.id}` && ymOf(m.date) === now);
       return { p, need, have, by: p.fund!.by!, monthly: monthlyP, done };
     });
-    const emergency = bal - held - funds.reduce((s, f) => s + f.have, 0);
-    return { B, a, held, target, monthly, thisIn, behind, setAside, setAsideFull, capped, spareFrom: src, doneThis, avg, emSuggest, emTarget, emergency, bal, funds };
+    const parked = parkHeld(d), emergency = bal - held - funds.reduce((s, f) => s + f.have, 0) - parked;
+    return { B, a, held, target, monthly, thisIn, behind, setAside, setAsideFull, capped, spareFrom: src, doneThis, avg, emSuggest, emTarget, emergency, bal, funds, parked };
   });
 }
 
@@ -233,7 +235,8 @@ export function readiness(d: MoneyData, days = 45): Shortfall[] & { lows: Low[] 
       }
       close();
       const protect = a.id === res?.id ? Math.max(0, (bal.get(a.id) ?? 0) - held) : 0;
-      spare.set(a.id, a.id === res?.id ? 0 : Math.max(0, low - min - protect));
+      // the reserve's account is never a source, except for money parked there for bills (7 Dec 2026)
+      spare.set(a.id, a.id === res?.id ? (parkAcc(d) ? Math.max(0, Math.min(parkHeld(d), low - held)) : 0) : Math.max(0, low - min - protect));
       lows.push({ acc: a, low, lowD, min });
       for (const e of eps) {
         const outs = ev.filter(([day, v]) => day === e.date && v < 0), big = outs.reduce((x, y) => (y[1] < x[1] ? y : x), outs[0] ?? [e.date, 0, e.item]);
@@ -278,6 +281,8 @@ export function reserveBack(d: MoneyData, until: Day, held: Paise = 0): ReserveB
       if (!a) continue;
       const card = a.type === "card", to = card ? (main && main.id !== from.id ? main : null) : a;
       if (!to) continue;
+      // a card whose bill is paid from the reserve's account (parking, 7 Dec 2026): the money is already where it's needed
+      if (card && (a as Account & { payFrom?: string }).payFrom === from.id) continue;
       const day = String(t.date ?? d.today), due = card && num(a.stmtDay) ? dueOf(a, stmtFor(a, day)) : day;
       const L = owed.get(to.id) ?? [];
       L.push({ id: t.id, name: String(t.note || (t.categoryId && cats.get(t.categoryId)) || "A big bill"), date: day, amt: num(t.amount), acc: String(a.name ?? ""), due, left: num(t.amount) });
@@ -311,6 +316,29 @@ export function reserveBack(d: MoneyData, until: Day, held: Paise = 0): ReserveB
  * this month (bills paid by card from the reserve) is netted off the reserve's share; what's left over comes back on its
  * card bill's Tuesday.
  */
+/**
+ * This month's parking (approved 7 Dec 2026): from the 1st, the card bills due this month and the budgets marked
+ * "park" go into the reserve's account with the set-aside, in the same transfer, until each is paid. What's already
+ * parked (carried from last month) is taken off.
+ */
+export interface ParkLine { id: string; key: string; name: string; amt: Paise; due: Day; acc: string }
+export interface ParkPlan { cards: ParkLine[]; budgets: ParkLine[]; carry: Paise; bills: Paise; earns: Paise }
+export function parkPlan(d: MoneyData): ParkPlan | null {
+  return d.memo("parkplan", () => {
+    const a = parkAcc(d), m = mainAcc(d), now = ymOf(d.today);
+    if (!a || !m || m.id === a.id) return null;
+    if (potMoves(d).some((x) => x.park === "bills" && x.to === a.id && ymOf(x.date) === now)) return null;   // parked this month
+    const end = lastDay(now), on = (day: number | null | undefined): Day => (day ? dayIn(+now.slice(0, 4), +now.slice(5), day) : end);
+    const cards = cardBills(d, now).filter((c) => !c.paidC && num(c.amount) > 50).map((c) => ({ id: c.id, key: c.key, name: c.name, amt: num(c.amount), due: on(c.day), acc: itemAcc(d, c) }));
+    const budgets = planned(d, now).filter((it) => it.src === "b" && num(it.amount) > 50 && d.byId<Recurring & { park?: boolean }>("recurring", it.id)?.park && (it.day ?? 0) !== 1)
+      .map((it) => ({ id: it.id, key: it.key, name: it.name, amt: num(it.amount), due: on(it.day), acc: it.accountId || m.id }));
+    const want = [...cards, ...budgets].reduce((x, c) => x + c.amt, 0), carry = parkHeld(d), bills = Math.max(0, want - carry);
+    // roughly what it earns at the account's rate until each is paid (only shown when the rate is set)
+    const rate = num(a.rate), earns = rate > 0 ? Math.round([...cards, ...budgets].reduce((x, c) => x + c.amt * Math.max(0, dayDiff(d.today, c.due)), 0) * rate / 100 / 365) : 0;
+    return { cards, budgets, carry, bills, earns };
+  });
+}
+
 export interface MonthSetAside {
   ym: YM; from: Account; to: Account;
   share: Paise; capped: boolean; full: Paise; back: ReserveBack | null; netted: Paise; reserve: Paise;
@@ -318,6 +346,8 @@ export interface MonthSetAside {
   /** What the main account can spare this month (its lowest point to month-end, above its minimum), and, when the
    *  set-aside is more than that, how short it would be: already short (`short`), or only after moving it all. */
   spare: Paise; short: Shortfall | null; after: { need: Paise; date: Day } | null;
+  /** this month's parking, when the reserve's account takes it (7 Dec 2026); `bills` is in `total` */
+  park: ParkPlan | null; bills: Paise;
 }
 export function monthSetAside(d: MoneyData): MonthSetAside | null {
   return d.memo("msa", () => {
@@ -327,18 +357,21 @@ export function monthSetAside(d: MoneyData): MonthSetAside | null {
     // instead of asking for less or hiding
     const share = rst.B.length && !rst.doneThis && rst.setAsideFull > 50 ? rst.setAsideFull : 0;
     const funds = rst.funds.filter((f) => !f.done && f.monthly > 50);
-    if (!share && !funds.length) return null;
+    const park = parkPlan(d), bills = park ? park.bills : 0;
+    if (!share && !funds.length && !park) return null;
     const back = share ? reserveBack(d, lastDay(ymOf(d.today))).find((b) => b.to.id === m.id) ?? null : null;
     const due = back?.amt ?? 0, netted = Math.min(share, due), reserve = share - netted;
-    const total = reserve + funds.reduce((x, f) => x + f.monthly, 0), end = lastDay(ymOf(d.today));
+    const total = reserve + funds.reduce((x, f) => x + f.monthly, 0) + bills, end = lastDay(ymOf(d.today));
+    // bills paid from the main account come back to it before they're due, so only the rest leaves it for good
+    const back2 = park ? Math.min(bills, [...park.cards, ...park.budgets].filter((c) => c.acc === m.id).reduce((x, c) => x + c.amt, 0)) : 0, gone = total - back2;
     const Rd = readiness(d, Math.max(1, dayDiff(d.today, end))), lo = Rd.lows.find((x) => x.acc.id === m.id);
     // readiness already takes the set-aside it can afford (rst.setAside) out of the main account: added back here, or it
     // would count twice (1 Dec 2026: "leaves HDFC ₹2,465 short" when HDFC could afford it all)
     const incl = a.id !== m.id && rst.setAside > 50 ? rst.setAside : 0, low = lo ? lo.low + incl : 0;
     const spare = lo ? Math.max(0, Math.floor((low - lo.min) / 100) * 100) : total;
     const short = Rd.find((x) => x.acc.id === m.id && x.date <= end) ?? null;
-    const after = !short && lo && total > spare + 50 ? { need: Math.ceil((lo.min - (low - total)) / 100) * 100, date: lo.lowD } : null;
+    const after = !short && lo && gone > spare + 50 ? { need: Math.ceil((lo.min - (low - gone)) / 100) * 100, date: lo.lowD } : null;
     return { ym: ymOf(d.today), from: m, to: a as Account, share, capped: false, full: rst.setAsideFull, back, netted, reserve,
-      funds, total, rest: due - netted, spare, short, after };
+      funds, total, rest: due - netted, spare, short, after, park, bills };
   });
 }

@@ -370,3 +370,20 @@
 .mv .hbmnav{display:flex;justify-content:space-between;margin-top:10px}
 /* the add form's type buttons tall enough to tap (4 Dec 2026) */
 #tseg button{min-height:36px}
+/* parking bill money in the reserve's account (approved 7 Dec 2026) */
+.mv .pkcard .sah{flex-wrap:wrap;gap:6px}
+.mv .pktag{font-size:12px;font-weight:600;padding:2px 9px;border-radius:9px;background:var(--accent-soft);color:var(--accent)}
+.mv .pksec{border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:8px 0}
+.mv .pksh{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;margin-bottom:2px}
+.mv .pksh i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.mv .pksh .pkb{background:#d99a2b}.mv .pksh .pkr{background:var(--accent)}
+.mv .pkl{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line);font-size:14px}
+.mv .pkl:first-of-type{border-top:0}.mv .pkl b{white-space:nowrap;font-weight:600}
+.mv .pkl.st{font-weight:700;border-top:1px dashed var(--line)}.mv .pkl.st b{font-weight:700}
+.mv .pkkeep{margin:4px 0 0}
+.mv .pksw{display:inline-flex;margin-left:8px;border:1px solid var(--line);border-radius:999px;overflow:hidden;vertical-align:middle}
+.mv .pksw button{border:0;background:var(--surface);color:var(--ink);font:600 12px var(--sans,inherit);padding:4px 12px;min-height:32px;cursor:pointer}
+.mv .pksw button.on{background:var(--accent);color:var(--on-accent,#fff)}
+.mv .pkfold{margin-bottom:8px}.mv .pkfold > button.row{width:100%;text-align:left;background:var(--accent-soft);border:0;font:inherit;color:inherit}
+.mv .pkfrom{font-size:12.5px;color:var(--muted);margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mv .pkfrom .pksw{margin-left:0}
