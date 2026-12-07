@@ -387,3 +387,9 @@
 .mv .pkfold{margin-bottom:8px}.mv .pkfold > button.row{width:100%;text-align:left;background:var(--accent-soft);border:0;font:inherit;color:inherit}
 .mv .pkfrom{font-size:12.5px;color:var(--muted);margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .mv .pkfrom .pksw{margin-left:0}
+.mv .pkt{cursor:pointer;align-items:flex-start;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;font:inherit;color:inherit;text-align:left;min-height:36px}
+.mv .pkt > span{display:flex;gap:8px;align-items:flex-start}
+.mv .pkbox{width:20px;height:20px;border-radius:5px;border:2px solid var(--accent);background:var(--accent);color:var(--on-accent,#fff);font:700 13px/16px var(--sans,inherit);text-align:center;font-style:normal;flex:none;margin-top:1px}
+.mv .pkt.off .pkbox{background:var(--surface);border-color:var(--muted)}
+.mv .pkt.off > span > span,.mv .pkt.off b{color:var(--muted);text-decoration:line-through}
+.mv .pkcard .satot{flex-wrap:wrap;gap:8px}.mv .pkcard .satot .btns{margin-left:auto}

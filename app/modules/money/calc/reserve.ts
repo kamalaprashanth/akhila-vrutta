@@ -8,7 +8,7 @@ import { balances, countsAcc, dueOf, stmtFor, type Account } from "./accounts.ts
 import { kindOf } from "./loans.ts";
 import { cardBills, FREQ, paidMap, planned, type PlanItem, type Recurring } from "./plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "./forecast.ts";
-import { parkAcc, parkHeld, potMoves, propFundHeld, propFundNeed, propList, propPlanDue, reserveAcc, type Property } from "./properties.ts";
+import { parkAcc, parkHeld, potMoves, propFundHeld, propFundNeed, propList, propPlanDue, reserveAcc, type PotMove, type Property } from "./properties.ts";
 export { parkAcc, parkHeld, potMoves, type PotMove, type MovePart } from "./properties.ts";
 import { emBase, emMonths } from "./insights.ts";
 
@@ -321,22 +321,59 @@ export function reserveBack(d: MoneyData, until: Day, held: Paise = 0): ReserveB
  * "park" go into the reserve's account with the set-aside, in the same transfer, until each is paid. What's already
  * parked (carried from last month) is taken off.
  */
-export interface ParkLine { id: string; key: string; name: string; amt: Paise; due: Day; acc: string }
-export interface ParkPlan { cards: ParkLine[]; budgets: ParkLine[]; carry: Paise; bills: Paise; earns: Paise }
+export interface ParkLine { id: string; key: string; name: string; amt: Paise; due: Day; acc: string; src: "c" | "b" }
+export interface ParkPlan {
+  /** what's not parked yet this month (all of it before the month's first park) */
+  cards: ParkLine[]; budgets: ParkLine[];
+  /** parked money already there that isn't tied to a bill (carried over), taken off */
+  carry: Paise; bills: Paise; earns: Paise;
+  /** "Park ₹X more" (8 Dec 2026): this month was parked before, these were left out or marked later */
+  more: { on: Day; amt: Paise } | null;
+}
+/** This month's bills that can be parked: unpaid card bills and the budgets marked "park" (not skipped, not paid on the 1st). */
+function parkLines(d: MoneyData): ParkLine[] {
+  const m = mainAcc(d), now = ymOf(d.today), end = lastDay(now);
+  const on = (day: number | null | undefined): Day => (day ? dayIn(+now.slice(0, 4), +now.slice(5), day) : end);
+  const cards = cardBills(d, now).filter((c) => !c.paidC && num(c.amount) > 50).map((c) => ({ id: c.id, key: c.key, name: c.name, amt: num(c.amount), due: on(c.day), acc: itemAcc(d, c), src: "c" as const }));
+  const budgets = planned(d, now).filter((it) => it.src === "b" && num(it.amount) > 50 && d.byId<Recurring & { park?: boolean }>("recurring", it.id)?.park && (it.day ?? 0) !== 1)
+    .map((it) => ({ id: it.id, key: it.key, name: it.name, amt: num(it.amount), due: on(it.day), acc: it.accountId || m?.id || "", src: "b" as const }));
+  return [...cards, ...budgets];
+}
+/** This month's parks into the account, and the bills they covered (a park recorded before 8 Dec 2026 has no list: it was the card bills). */
+function parkedThisMonth(d: MoneyData, lines: ParkLine[]): { moves: PotMove[]; keys: Set<string> } {
+  const a = parkAcc(d), now = ymOf(d.today);
+  const moves = a ? potMoves(d).filter((x) => x.park === "bills" && x.to === a.id && ymOf(x.date) === now) : [];
+  const keys = new Set<string>();
+  for (const x of moves) for (const k of x.keys ?? lines.filter((l) => l.src === "c").map((l) => l.key)) keys.add(k);
+  return { moves, keys };
+}
+/**
+ * Parking (approved 7 Dec 2026; "Park more" and unticking 8 Dec): from the 1st, this month's card bills and the budgets
+ * marked "park" go into the reserve's account with the set-aside, in one transfer, until each is paid. Anything left
+ * out, or marked later, shows again as "Park ₹X more". Parked money not tied to a bill (carried over) is taken off.
+ */
 export function parkPlan(d: MoneyData): ParkPlan | null {
   return d.memo("parkplan", () => {
     const a = parkAcc(d), m = mainAcc(d), now = ymOf(d.today);
     if (!a || !m || m.id === a.id) return null;
-    if (potMoves(d).some((x) => x.park === "bills" && x.to === a.id && ymOf(x.date) === now)) return null;   // parked this month
-    const end = lastDay(now), on = (day: number | null | undefined): Day => (day ? dayIn(+now.slice(0, 4), +now.slice(5), day) : end);
-    const cards = cardBills(d, now).filter((c) => !c.paidC && num(c.amount) > 50).map((c) => ({ id: c.id, key: c.key, name: c.name, amt: num(c.amount), due: on(c.day), acc: itemAcc(d, c) }));
-    const budgets = planned(d, now).filter((it) => it.src === "b" && num(it.amount) > 50 && d.byId<Recurring & { park?: boolean }>("recurring", it.id)?.park && (it.day ?? 0) !== 1)
-      .map((it) => ({ id: it.id, key: it.key, name: it.name, amt: num(it.amount), due: on(it.day), acc: it.accountId || m.id }));
-    const want = [...cards, ...budgets].reduce((x, c) => x + c.amt, 0), carry = parkHeld(d), bills = Math.max(0, want - carry);
-    // roughly what it earns at the account's rate until each is paid (only shown when the rate is set)
-    const rate = num(a.rate), earns = rate > 0 ? Math.round([...cards, ...budgets].reduce((x, c) => x + c.amt * Math.max(0, dayDiff(d.today, c.due)), 0) * rate / 100 / 365) : 0;
-    return { cards, budgets, carry, bills, earns };
+    const lines = parkLines(d), { moves, keys } = parkedThisMonth(d, lines);
+    if (moves.length && a.parkSkip === now) return null;   // "Not this month" for what's left
+    const missing = lines.filter((l) => !keys.has(l.key));
+    if (moves.length && !missing.length) return null;
+    const covered = lines.filter((l) => keys.has(l.key)).reduce((x, l) => x + l.amt, 0);
+    const want = missing.reduce((x, l) => x + l.amt, 0), spare = Math.max(0, parkHeld(d) - covered), carry = Math.min(spare, want), bills = want - carry;
+    if (moves.length && bills <= 50) return null;
+    const rate = num(a.rate), earns = rate > 0 ? Math.round(missing.reduce((x, c) => x + c.amt * Math.max(0, dayDiff(d.today, c.due)), 0) * rate / 100 / 365) : 0;
+    return { cards: missing.filter((l) => l.src === "c"), budgets: missing.filter((l) => l.src === "b"), carry, bills, earns,
+      more: moves.length ? { on: moves[moves.length - 1]!.date, amt: moves.reduce((x, y) => x + y.amt, 0) } : null };
   });
+}
+/** Parked money that comes back to the main account for the bills it pays, this month (for its month-end). */
+export function parkComingBack(d: MoneyData): Paise {
+  const a = parkAcc(d), m = mainAcc(d);
+  if (!a || !m || m.id === a.id) return 0;
+  const lines = parkLines(d), { keys } = parkedThisMonth(d, lines);
+  return Math.min(parkHeld(d), lines.filter((l) => keys.has(l.key) && l.acc === m.id).reduce((x, l) => x + l.amt, 0));
 }
 
 export interface MonthSetAside {

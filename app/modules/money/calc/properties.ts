@@ -265,8 +265,8 @@ export const reserveAcc = (d: MoneyData): (Account & { reserveStart?: Paise; emT
  * one transfer (approved 27 Nov 2026) carries its parts: { pot: "reserve" | "prop:<id>", amt } went into the reserve's
  * account and { back: "reserve", amt } came back out of it; the transfer's amount is what actually moved.
  */
-export interface PotMove { pot?: string; back?: string; park?: string; from: string; to: string; amt: Paise; date: Day }
-export interface MovePart { pot?: string; back?: string; park?: string; amt: Paise }
+export interface PotMove { pot?: string; back?: string; park?: string; keys?: string[]; from: string; to: string; amt: Paise; date: Day }
+export interface MovePart { pot?: string; back?: string; park?: string; keys?: string[]; amt: Paise }
 export function potMoves(d: MoneyData): PotMove[] {
   return d.memo("potmoves", () => {
     const out: PotMove[] = [];
@@ -276,7 +276,7 @@ export function potMoves(d: MoneyData): PotMove[] {
       if (t.parts?.length) {
         for (const x of t.parts) {
           if (x.pot) out.push({ pot: x.pot, from: t.accountId, to: t.toAccountId, amt: num(x.amt), date });
-          else if (x.park) out.push({ park: x.park, from: t.accountId, to: t.toAccountId, amt: num(x.amt), date });
+          else if (x.park) out.push({ park: x.park, ...(x.keys ? { keys: x.keys } : {}), from: t.accountId, to: t.toAccountId, amt: num(x.amt), date });
           else if (x.back) out.push({ back: x.back, from: t.toAccountId, to: t.accountId, amt: num(x.amt), date });
         }
       } else if (t.pot) out.push({ pot: t.pot, from: t.accountId, to: t.toAccountId, amt: num(t.amount), date });
@@ -290,7 +290,7 @@ export function potMoves(d: MoneyData): PotMove[] {
  * Parking bill money (approved 7 Dec 2026): on the 1st, this month's card bills and the budgets marked "park" move into
  * the reserve's account with the set-aside, earning its interest until paid. The account opts in (park: true).
  */
-export type ParkAcc = Account & { park?: boolean; parkKept?: Record<string, Paise>; rate?: number };
+export type ParkAcc = Account & { park?: boolean; parkKept?: Record<string, Paise>; rate?: number; parkSkip?: string };
 export const parkAcc = (d: MoneyData): ParkAcc | null => { const a = reserveAcc(d) as ParkAcc | null; return a && a.park ? a : null; };
 /** Money parked for bills now: what was parked, less what came back, less bills paid from it since (not big bills paid
  *  from the reserve), less what you chose to keep as savings. Never below zero. */

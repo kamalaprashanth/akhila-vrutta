@@ -47,12 +47,20 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.waitForSelector(`${V} .pkcard`, { timeout: 8000 }).catch(() => {});
   const card = await p.$eval(`${V} .pkcard`, (e) => e.textContent).catch(() => "");
   ok(/Park in Saver/.test(card) && /For bills · goes out this month/.test(card) && /Loan Repayment/.test(card), "the park card shows its bills part");
-  ok(!withCard || /Card bills/.test(card), "…with this month's card bill");
+  ok(!withCard || /Test Card/.test(card), "…with this month's card bill");
+  // untick the loan: Park records only the rest, then the loan shows as "Park ₹X more"
+  const before = await p.$eval(`${V} .pkcard .satot b`, (e) => e.textContent);
+  await p.click(`${V} .pkcard [data-pksel^="r:lr"]`); await settle();
+  const after = await p.$eval(`${V} .pkcard .satot b`, (e) => e.textContent);
+  ok(before !== after && /One move/.test(after), `unticking a line changes what Park records (${before.trim()} → ${after.trim()})`);
   await p.click(`${V} .pkcard [data-samove]`); await settle();
-  // the planner's txn form opens for some moves; the park is recorded straight away
   const parked = await p.evaluate(() => live("txns").find((t) => t.type === "transfer" && (t.parts || []).some((x) => x.park)));
-  ok(!!parked && parked.toAccountId === "sv", "Park records one move into the reserve's account, marked as parked");
-  ok(!(await p.$(`${V} .pkcard`)), "…and the card goes away for the month");
+  ok(!!parked && parked.toAccountId === "sv" && !(parked.parts.find((x) => x.park).keys || []).some((k) => k.startsWith("r:lr")), "Park records one move into the reserve's account, without the unticked loan");
+  await p.waitForSelector(`${V} .pkcard`, { timeout: 5000 }).catch(() => {});
+  const more = await p.$eval(`${V} .pkcard`, (e) => e.textContent).catch(() => "");
+  ok(/Park ₹20,000 more in Saver/.test(more) && /Loan Repayment/.test(more), "the left-out loan shows as Park ₹20,000 more");
+  await p.click(`${V} .pkcard [data-samove]`); await settle();
+  ok(!(await p.$(`${V} .pkcard`)), "…and once parked, the card goes away for the month");
   if (withCard && day + 3 <= 28) {
     const sw = await p.$(`${V} .pksw [data-ptsrc$="|sv"]`);
     ok(!!sw, "a card bill on Pay by Tuesday has the Saver / main-account switch");
