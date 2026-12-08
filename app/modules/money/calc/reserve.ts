@@ -372,8 +372,14 @@ export function parkPlan(d: MoneyData): ParkPlan | null {
 export function parkComingBack(d: MoneyData): Paise {
   const a = parkAcc(d), m = mainAcc(d);
   if (!a || !m || m.id === a.id) return 0;
-  const lines = parkLines(d), { keys } = parkedThisMonth(d, lines);
-  return Math.min(parkHeld(d), lines.filter((l) => keys.has(l.key) && l.acc === m.id).reduce((x, l) => x + l.amt, 0));
+  // whatever is parked beyond the bills paid from the account itself goes back for the main account's bills, whichever
+  // park it came in with (8 Dec 2026: an edited park, or carried money, has no list of bills)
+  const lines = parkLines(d), { keys } = parkedThisMonth(d, lines), held = parkHeld(d), sum = (ls: ParkLine[]): Paise => ls.reduce((x, l) => x + l.amt, 0);
+  // the account's own bills: those parked, and the rest only as far as spare parked money reaches
+  const spare = Math.max(0, held - sum(lines.filter((l) => keys.has(l.key))));
+  const own = sum(lines.filter((l) => l.acc === a.id && keys.has(l.key))) + Math.min(spare, sum(lines.filter((l) => l.acc === a.id && !keys.has(l.key))));
+  const free = Math.max(0, held - own), forMain = sum(lines.filter((l) => l.acc === m.id));
+  return Math.min(free, forMain);
 }
 
 export interface MonthSetAside {
