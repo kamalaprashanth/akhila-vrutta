@@ -49,7 +49,9 @@ export const lockProgress = (t: string) => { show(msg(html`${t}`)); };
 function busy(e: HTMLElement, on: boolean, txt?: string): void {
   e.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button,input").forEach((b) => (b.disabled = on));
   const b = e.querySelector<HTMLButtonElement>(".btn.pri");
-  if (b && txt) b.textContent = on ? txt : (b.dataset.lbl ?? b.textContent);
+  // back to its own label when done (8 Dec 2026: it stayed on "Unlocking…" when the Secret Key was asked for)
+  if (b && on && txt) b.textContent = txt;
+  else if (b && !on && b.dataset.lbl) b.textContent = b.dataset.lbl;
 }
 
 interface AskOpts<T> {

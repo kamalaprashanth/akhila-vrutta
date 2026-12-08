@@ -7,7 +7,7 @@ import { esc } from "../../../core/dom.ts";
 import { addM, dayIn, dLabel, lastDay, mShort, ymOf, type Day } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { cardInfo, countsAcc, dueOf, type Account } from "../calc/accounts.ts";
-import { cardBills, catName, fmtD, FREQ, NSE_HOL, type Recurring } from "../calc/plan.ts";
+import { cardBills, catName, fmtD, FREQ, NSE_HOL, recurs, type Recurring } from "../calc/plan.ts";
 import { bigBills } from "../calc/reserve.ts";
 import { propList, reserveAcc, type Property } from "../calc/properties.ts";
 import { bankOf, kindOf, loanSum, schedule } from "../calc/loans.ts";
@@ -59,7 +59,18 @@ const gcalUrl = (title: string, date: Day, details: string, rrule?: string): str
 const gcalLink = (title: string, date: Day, details: string, rrule?: string, lbl = "Add to Google Calendar"): string => `<a class="gcal" href="${esc(gcalUrl(title, date, details, rrule))}" target="_blank" rel="noopener">${lbl}</a>`;
 export function reminderItems(d: MoneyData): { t: string; d: Day; rr: string; s: string }[] {
   const now = ymOf(d.today), out: { t: string; d: Day; rr: string; s: string }[] = [];
-  for (const r of d.live<Recurring>("recurring")) if ((!r.end || r.end >= now) && r.day && r.freq !== "once") { const st = FREQ[String(r.freq)] || 1; out.push({ t: `${r.name}${r.type === "income" ? "" : " due"}`, d: nextDate(d, +r.day), rr: `FREQ=MONTHLY;INTERVAL=${st};BYMONTHDAY=${+r.day}${r.end ? `;UNTIL=${lastDay(r.end).replace(/-/g, "")}` : ""}`, s: `${money(num(r.amount))} · ${FREQ_LBL[String(r.freq)]}` }); }
+  // each item's next real due day: from its start month, every so many months (8 Dec 2026: a yearly bill starting
+  // next July was reminded this month, on its day of the month)
+  const firstDue = (r: Recurring): Day | null => {
+    for (let ym = now < r.start ? r.start : now, i = 0; i < 61; i++, ym = addM(ym, 1)) {
+      if (r.end && ym > r.end) return null;
+      if (!recurs(r, ym)) continue;
+      const x = dayIn(+ym.slice(0, 4), +ym.slice(5), +r.day!);
+      if (x >= d.today) return x;
+    }
+    return null;
+  };
+  for (const r of d.live<Recurring>("recurring")) if ((!r.end || r.end >= now) && r.day && r.freq !== "once") { const st = FREQ[String(r.freq)] || 1, fd = firstDue(r); if (!fd) continue; out.push({ t: `${r.name}${r.type === "income" ? "" : " due"}`, d: fd, rr: `FREQ=MONTHLY;INTERVAL=${st};BYMONTHDAY=${+r.day}${r.end ? `;UNTIL=${lastDay(r.end).replace(/-/g, "")}` : ""}`, s: `${money(num(r.amount))} · ${FREQ_LBL[String(r.freq)]}` }); }
   for (const a of d.live<Account & { dueDay?: number }>("accounts")) if (a.type === "card" && countsAcc(a) && num(a.dueDay)) out.push({ t: `${a.name} bill due`, d: nextDate(d, num(a.dueDay)), rr: `FREQ=MONTHLY;BYMONTHDAY=${num(a.dueDay)}`, s: "Credit card · every month" });
   for (const l of d.live<Loan & { name?: string }>("loans")) {
     const b = bankOf(l) as { day?: number } | null, s = schedule(d, l);
