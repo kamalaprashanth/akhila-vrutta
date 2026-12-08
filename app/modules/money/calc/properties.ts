@@ -294,8 +294,10 @@ export type ParkAcc = Account & { park?: boolean; parkKept?: Record<string, Pais
 export const parkAcc = (d: MoneyData): ParkAcc | null => { const a = reserveAcc(d) as ParkAcc | null; return a && a.park ? a : null; };
 /** Money parked for bills now: what was parked, less what came back, less bills paid from it since (not big bills paid
  *  from the reserve), less what you chose to keep as savings. Never below zero. */
-export function parkHeld(d: MoneyData): Paise {
-  return d.memo("parkheld", () => {
+export function parkHeld(d: MoneyData): Paise { return Math.max(0, parkHeldRaw(d)); }
+/** The same, below zero when more was paid from it than was parked (paid from the account's own savings). */
+export function parkHeldRaw(d: MoneyData): Paise {
+  return d.memo("parkheldraw", () => {
     const a = parkAcc(d);
     if (!a) return 0;
     let h = 0, first = "";
@@ -303,7 +305,8 @@ export function parkHeld(d: MoneyData): Paise {
       if (m.park === "bills" && m.to === a.id) { h += m.amt; if (!first || m.date < first) first = m.date; }
       if (m.back === "park" && m.from === a.id) h -= m.amt;
     }
-    if (!first) return 0;
+    // no park left (deleted): money brought back or kept still moved (it came out of the account's own savings)
+    if (!first) return h - Object.values(a.parkKept ?? {}).reduce((x, v) => x + num(v), 0);
     const cards = new Set(d.live<Account>("accounts").filter((x) => x.type === "card").map((x) => x.id));
     for (const t of d.live<Txn & { pot?: string; back?: string; parts?: MovePart[]; toAccountId?: string }>("txns")) {
       if (t.accountId !== a.id || String(t.date ?? "") < first) continue;
@@ -311,7 +314,7 @@ export function parkHeld(d: MoneyData): Paise {
       else if (t.type === "transfer" && t.toAccountId && cards.has(t.toAccountId) && !t.pot && !t.back && !t.parts?.length) h -= num(t.amount);
     }
     for (const v of Object.values(a.parkKept ?? {})) h -= num(v);
-    return Math.max(0, h);
+    return h;
   });
 }
 

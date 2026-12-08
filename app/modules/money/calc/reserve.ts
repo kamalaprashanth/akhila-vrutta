@@ -368,6 +368,10 @@ export function parkPlan(d: MoneyData): ParkPlan | null {
       more: moves.length ? { on: moves[moves.length - 1]!.date, amt: moves.reduce((x, y) => x + y.amt, 0) } : null };
   });
 }
+/** What this month's unpaid parkable bills come to (for the self-check). */
+export const parkNeed = (d: MoneyData): Paise => parkLines(d).reduce((x, l) => x + l.amt, 0);
+/** …and those paid from the parking account itself. */
+export const parkOwnNeed = (d: MoneyData): Paise => { const a = parkAcc(d); return parkLines(d).filter((l) => l.acc === a?.id).reduce((x, l) => x + l.amt, 0); };
 /** Parked money that comes back to the main account for the bills it pays, this month (for its month-end). */
 export function parkComingBack(d: MoneyData): Paise {
   const a = parkAcc(d), m = mainAcc(d);
