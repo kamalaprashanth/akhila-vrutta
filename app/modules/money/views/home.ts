@@ -374,7 +374,8 @@ export function homeHtml(d: MoneyData, st: HomeState, h: PageHost): string {
 
 export const homePage: Page = {
   html(d, h) { return homeHtml(d, h.state() as unknown as HomeState, h); },
-  after(_root, h) { advAuto(h); },
+  // the Money self-check (8 Dec 2026), once a day on this device: reports to Admin › Errors, changes nothing here
+  after(_root, h) { advAuto(h); void import("./parkcheck.ts").then(async (c) => c.parkSelfCheck(h.data(), (await import("../../../core/errlog.ts")).report)).catch(() => {}); },
   act(el, h, redraw) {
     const S = h.state() as unknown as HomeState & { planTab?: string }, x = el.dataset;
     if (x.ptnext !== undefined) { S.ptNext = !S.ptNext; return redraw(); }

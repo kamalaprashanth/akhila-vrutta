@@ -483,3 +483,6 @@ body.hlppub{padding:0}
 .pvq.me{background:var(--accent);border-color:var(--accent);color:var(--on-accent);margin-left:auto;width:fit-content;max-width:85%}
 .pvacts .row{width:100%;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:none;border:0;border-top:1px solid var(--line);padding:12px 4px;font:600 15px var(--sans);color:var(--ink);cursor:pointer;min-height:44px}
 .pvediting[hidden]{display:none}
+/* Admin › Errors: the Money self-check (8 Dec 2026) */
+.adrow.selfchk{border-left:3px solid var(--warn, #b3261e);padding-left:8px}
+.selftag{font-size:11px;font-weight:700;color:var(--warn, #b3261e);text-transform:uppercase;letter-spacing:.03em}

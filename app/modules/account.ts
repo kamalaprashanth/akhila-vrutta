@@ -133,7 +133,7 @@ export function wireAdmin(root: HTMLElement): void {
   const errs = async (clear = false): Promise<void> => {
     try {
       const r = (await (await callable("adminErrors"))(clear ? { clear: true } : {})).data as { errors: { msg: string; where: string; plat: string; ver: string; page: string; n: number; people: number; last: number }[] };
-      card.querySelector("#erList")!.innerHTML = r.errors.length ? r.errors.map((x) => html`<div class="adrow"><span><b>${x.msg}</b><span class="note">${x.plat === "android" ? "Android" : "Web"} · ${x.page || "?"} · ${String(x.n)}× · ${String(x.people)} ${x.people === 1 ? "person" : "people"} · ${x.last ? new Date(x.last).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""} · ${x.ver}<br><code>${x.where}</code></span></span></div>`).join("") : html`<p class="note">No errors reported.</p>`;
+      card.querySelector("#erList")!.innerHTML = r.errors.length ? r.errors.map((x) => html`<div class="adrow${/^Month-end self-check/.test(x.msg) ? " selfchk" : ""}"><span>${raw(/^Month-end self-check/.test(x.msg) ? `<span class="selftag">Money self-check</span><br>` : "")}<b>${x.msg}</b><span class="note">${x.plat === "android" ? "Android" : "Web"} · ${x.page || "?"} · ${String(x.n)}× · ${String(x.people)} ${x.people === 1 ? "person" : "people"} · ${x.last ? new Date(x.last).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""} · ${x.ver}<br><code>${x.where}</code></span></span></div>`).join("") : html`<p class="note">No errors reported.</p>`;
     } catch (e) { card.querySelector("#erList")!.innerHTML = html`<p class="note err">Couldn't load: ${err(e)}</p>`; }
   };
   void errs();
