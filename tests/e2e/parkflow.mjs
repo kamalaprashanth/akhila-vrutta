@@ -82,6 +82,16 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
     ok(r.lr.ov && r.lr.ov[r.ym] === 0, "not this month: skipped for this month");
     ok(r.sv.parkKept && r.sv.parkKept[r.ym] > 0, "…and kept as savings");
   }
+  // parked money the main account needs back reads "Bring back", not "short" (8 Dec 2026)
+  await p.evaluate(() => { const m = live("accounts").find((a) => a.main) ?? live("accounts").find((a) => a.type === "bank" && a.id !== "sv");
+    upsert("recurring", { ...byId("recurring", "lr"), ov: {}, accountId: m.id });
+    upsert("accounts", { ...byId("accounts", "sv"), parkKept: {} });
+    upsert("accounts", { id: "x2", name: "Other Bank", type: "bank", opening: 100000, openDate: "2026-01-01" });
+    upsert("txns", { id: "pkx", type: "transfer", date: today(), accountId: "x2", toAccountId: "sv", amount: 30000, parts: [{ park: "bills", amt: 30000 }] });
+    upsert("txns", { id: "pkspend", type: "expense", date: today(), accountId: m.id, amount: 150000, note: "Big spend" }); });
+  await p.evaluate(() => { location.hash = "#/money/home"; }); await p.waitForTimeout(900);
+  const bb = await p.$eval(`${V} .rdyal`, (e) => `${e.className} ${e.textContent}`).catch(() => "");
+  ok(/\bbb\b/.test(bb) && /Bring back/.test(bb) && /Parked for Loan Repayment/.test(bb) && !/short by/.test(bb), `parked money coming back says Bring back (${bb.replace(/\s+/g, " ").slice(0, 120)})`);
   ok(errors.length === 0, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await ctx.close();
 }

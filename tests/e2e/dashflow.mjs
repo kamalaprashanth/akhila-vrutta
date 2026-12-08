@@ -1,5 +1,5 @@
 // The Dashboard and the Money changes (approved design, 27 Nov 2026), used the way a person would: the Dashboard's cards,
-// the Calendar's bills, Add transaction's (i), calculator, borrowed money folded and used-up budgets left out, a reserve bill paid by
+// the Calendar's bills, Add transaction's (i), calculator, borrowed money folded and used-up budgets listed last, a reserve bill paid by
 // card brought back from the reserve's account on Pay by Tuesday, and Regular's filter. Phone.
 import { chromium } from "playwright";
 import { build } from "esbuild";
@@ -83,7 +83,8 @@ ok(/= ₹690/.test(await p.innerText("#mvLayer #calcEq")), "450 + 120 × 2 = ₹
 await p.click("#mvLayer #calcUse"); await settle();
 ok((await p.inputValue("#mvLayer #f_amount")) === "690" && await p.$eval("#mvLayer #calcPad", (e) => e.hidden), "Use it puts ₹690 in the amount and closes it");
 const opts = await p.$$eval("#mvLayer #f_budgetId option", (l) => l.map((o) => o.textContent));
-ok(opts.some((o) => /Groceries/.test(o)) && !opts.some((o) => /Vaastu/.test(o)), `a used-up budget isn't offered (${opts.join(" | ")})`);
+const used = await p.$$eval("#mvLayer #f_budgetId optgroup[label='Used up'] option", (l) => l.map((o) => o.textContent));
+ok(opts.some((o) => /Groceries/.test(o)) && used.some((o) => /Vaastu · (used up|over by)/.test(o)) && opts.indexOf(used[0]) > opts.findIndex((o) => /Groceries/.test(o)), `a used-up budget is offered below the rest, under Used up, marked over (${opts.join(" | ")})`);
 // a big bill paid by card from the reserve
 const setSel = (id, pick) => p.evaluate(([id, pick]) => { const s = document.querySelector(`#mvLayer #${id}`); const o = [...s.options].find((x) => x.value === pick || new RegExp(pick).test(x.textContent)); s.value = o.value; s.dispatchEvent(new Event("change", { bubbles: true })); }, [id, pick]);
 await setSel("f_accountId", "Test Card");

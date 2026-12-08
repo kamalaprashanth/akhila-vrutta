@@ -393,3 +393,4 @@
 .mv .pkt.off .pkbox{background:var(--surface);border-color:var(--muted)}
 .mv .pkt.off > span > span,.mv .pkt.off b{color:var(--muted);text-decoration:line-through}
 .mv .pkcard .satot{flex-wrap:wrap;gap:8px}.mv .pkcard .satot .btns{margin-left:auto}
+.mv .rdyal.bb{background:var(--accent-soft)}.mv .rdyal.bb .ra1,.mv .rdyal.bb .raa{color:var(--accent)}
