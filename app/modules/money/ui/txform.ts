@@ -243,12 +243,11 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
         const ym = expMonth(d, { ...t, type, accountId: val("accountId"), date: val("date") || todayOf() } as Txn), bs0 = activeBudgets(d, ym), bsel = el<HTMLSelectElement>("f_budgetId"), keep = bsel.value || t.budgetId || "";
         const onCard = ym !== ymOf(val("date") || todayOf());
         const leftOf = (r: Recurring): number => num(r.amount) - budgetSpent(d, r.id, ym) + (t.budgetId === r.id && t.date && expMonth(d, t as Txn) === ym ? num(t.amount) : 0);
-        // a used-up budget isn't offered (27 Nov 2026), unless this entry already counts toward it
-        const bs = bs0.filter((r) => leftOf(r) > 50 || r.id === keep);
-        bsel.innerHTML = [["", "None"], ...bs.map((r: Recurring) => {
-          const left = leftOf(r);
-          return [r.id, `${r.name} · ${left >= 0 ? money(left) + " left" : "over by " + money(-left)}`];
-        })].map(([v, l]) => `<option value="${esc(v)}" ${v === keep ? "selected" : ""}>${esc(l)}</option>`).join("");
+        // a used-up budget is still offered (8 Dec 2026; hidden from 27 Nov), below the others and marked over, so
+        // what's spent beyond it is still counted against it
+        const bs = bs0, open = bs.filter((r) => leftOf(r) > 50), used = bs.filter((r) => leftOf(r) <= 50);
+        const opt = (r: Recurring): string => { const left = leftOf(r); return `<option value="${esc(r.id)}" ${r.id === keep ? "selected" : ""}>${esc(`${r.name} · ${left > 50 ? money(left) + " left" : left >= -50 ? "used up" : "over by " + money(-left)}`)}</option>`; };
+        bsel.innerHTML = `<option value="" ${keep ? "" : "selected"}>None</option>${open.map(opt).join("")}${used.length ? `<optgroup label="Used up">${used.map(opt).join("")}</optgroup>` : ""}`;
         el("w_budgetId").hidden = !(type === "expense" || type === "transfer") || !bs.length;
         el("w_budgetId").querySelector("label")!.textContent = onCard ? `Counts toward ${new Date(`${ym}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long" })}'s budget (when the card's bill is paid)` : "Counts toward budget";
       }

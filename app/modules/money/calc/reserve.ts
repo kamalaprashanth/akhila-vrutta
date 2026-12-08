@@ -245,7 +245,9 @@ export function readiness(d: MoneyData, days = 45): Shortfall[] & { lows: Low[] 
       }
     }
     for (const s of short) {
-      const src = [...spare.entries()].filter(([id, v]) => id !== s.acc.id && v >= s.need).sort((x, y) => y[1] - x[1])[0];
+      // money parked for bills comes back first, before any other account's spare (8 Dec 2026)
+      const pk = parkAcc(d)?.id;
+      const src = [...spare.entries()].filter(([id, v]) => id !== s.acc.id && v >= s.need).sort((x, y) => (y[0] === pk ? 1 : 0) - (x[0] === pk ? 1 : 0) || y[1] - x[1])[0];
       s.from = src ? d.byId<Account>("accounts", src[0]) ?? null : null;
       if (src) spare.set(src[0], src[1] - s.need);
       const back = (new Date(`${s.date}T00:00`).getDay() - 2 + 7) % 7, tue = addDays(s.date, -back);
