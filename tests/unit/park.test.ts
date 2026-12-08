@@ -124,3 +124,12 @@ test("8 Dec: the main account's month-end gets back what's parked for the bills 
   const pay = { id: "p1", type: "transfer", date: "2026-12-10", accountId: "hdfc", toAccountId: "cred", amount: 1000000 };
   assert.equal(parkComingBack(D([parkKeys(35000, keys), back, pay], [loan], "2026-12-10")), 0);
 });
+
+test("8 Dec: a park edited to include a budget paid from the main account still comes back for it", () => {
+  const hloan = { ...loan, accountId: "hdfc" };
+  // ₹35,000 card bills + ₹1,00,000 loan parked in one entry with no list of bills (edited by hand)
+  const d = D([parkMove(135000, "2026-12-08")], [hloan], "2026-12-08");
+  // SBI (₹25,000) is paid from Slice; CRED (₹10,000) and the loan (₹1,00,000) from HDFC: both come back
+  assert.equal(parkComingBack(d), 11000000);
+  assert.equal(parkPlan(d), null, "nothing left to park");
+});
