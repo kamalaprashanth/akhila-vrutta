@@ -65,6 +65,14 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.click("#mvLayer #sv"); await settle();
   const ri = await p.evaluate((id) => byId("recurring", id), inc.id);
   ok(ri.amount === inc.amount && ri.steps && ri.steps[nx] === 12000000, `…a new salary from next month keeps this month's (${JSON.stringify({ a: ri.amount, s: ri.steps })})`);
+  // a correction: All months changes every month, past ones too
+  await p.locator(`${V} [data-rec="${inc.id}"]`).first().click(); await settle();
+  await p.fill("#mvLayer #f_amount", "110000"); await settle();
+  await p.selectOption("#mvLayer #f_from", "all"); await settle();
+  ok(/Every month gets the new amount/.test(await p.textContent("#mvLayer #fromNote")), "…All months (correcting it) says every month gets it");
+  await p.click("#mvLayer #sv"); await settle();
+  const rc = await p.evaluate((id) => byId("recurring", id), inc.id);
+  ok(rc.amount === 110000 && !rc.steps, `…and saves it for every month (${JSON.stringify({ a: rc.amount, s: rc.steps })})`);
   ok(errors.length === 0, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await ctx.close();
 }

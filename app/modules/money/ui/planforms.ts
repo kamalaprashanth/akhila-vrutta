@@ -44,7 +44,7 @@ export function recForm(r0: Partial<R> = {}): void {
     <div class="seg" role="group" aria-label="Type" id="rseg">${["expense", "income", "investment", "transfer"].map((k) => `<button type="button" data-k="${k}" aria-pressed="${r.type === k}">${TYPE_LBL[k]}</button>`).join("")}</div><div style="height:12px"></div>
     ${field(["name", "Name", "text", { value: r.name, ph: "e.g. Netflix, Car insurance, Salary" }])}
     ${field(["amount", "Amount (₹)", "number", { value: rs(isNew ? r.amount : cur), step: "0.01", ph: "0.00" }])}
-    <div id="g_from" class="gfrom" hidden><div class="f"><label for="f_from">New amount from</label><select id="f_from">${[now, addM(now, 1)].map((m, i) => `<option value="${m}" ${i === 1 ? "selected" : ""}>${mLabel(m)}${i === 0 ? " (this month)" : ""}</option>`).join("")}<option value="other">Another month…</option></select></div>
+    <div id="g_from" class="gfrom" hidden><div class="f"><label for="f_from">New amount from</label><select id="f_from">${!isNew && r.start && r.start < now ? `<option value="all">All months (correcting it)</option>` : ""}${[now, addM(now, 1)].map((m, i) => `<option value="${m}" ${i === 1 ? "selected" : ""}>${mLabel(m)}${i === 0 ? " (this month)" : ""}</option>`).join("")}<option value="other">Another month…</option></select></div>
       <div class="f" id="w_fromM" hidden><label for="f_fromM">Month</label><input id="f_fromM" type="month" value="${addM(now, 1)}"></div><div class="hint" id="fromNote"></div></div><!--/gfrom-->
     ${field(["freq", "How often", "select", { value: r.freq, options: Object.entries(FREQ_LBL) }])}
     <div class="grid2">${field(["start", "Starts (month)", "month", { value: r.start }])}${field(["end", "Ends (month)", "month", { value: r.end || "", hint: "Leave empty if it doesn't end" }])}</div>
@@ -78,7 +78,7 @@ export function recForm(r0: Partial<R> = {}): void {
     attachInstPicker(s, $s<HTMLInputElement>(s, "f_instrument"), () => instOptions(d), (o) => {
       if (o?.type && INV_TYPES.includes(o.type)) { const ts = $s<HTMLSelectElement>(s, "f_invType"); ts.value = o.type; ts.dispatchEvent(new Event("change", { bubbles: true })); }
     });
-    const fromM = (): YM => (val("from") === "other" ? (val("fromM") || addM(now, 1)) : val("from")) as YM;
+    const fromM = (): YM => (val("from") === "all" ? (val("start") || String(r.start)) : val("from") === "other" ? (val("fromM") || addM(now, 1)) : val("from")) as YM;
     const changed = (): boolean => { const v = parseFloat(val("amount")); return !isNew && v > 0 && Math.abs(Math.round(v * 100) - cur) >= 1; };
     const syncFrom = (): void => {
       // shown on every regular item being edited (owner, 10 Dec 2026; was: budgets, once the amount was changed)

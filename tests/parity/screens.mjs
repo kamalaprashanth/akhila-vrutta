@@ -429,6 +429,7 @@ const report = await f.evaluate(() => {
   const fillIn = (root, vals) => {
     for (const [k, v] of Object.entries(vals)) {
       if (k.startsWith("click:")) { const b = root.querySelector(k.slice(6)); if (b) b.click(); else out.push(`form fill: nothing to click at ${k}`); continue; }
+      if (k.startsWith("?")) { const e = root.querySelector("#f_" + k.slice(1)); if (e) { e.value = v; e.dispatchEvent(new Event("change", { bubbles: true })); } continue; }   // only in the new form
       const e = k.startsWith("#") || k.startsWith("input") ? root.querySelector(k) : root.querySelector("#f_" + k);
       if (!e) { out.push(`form fill: no field ${k}`); continue; }
       if (e.type === "checkbox" || e.type === "radio") e.checked = !!v; else e.value = v;
@@ -535,7 +536,7 @@ const report = await f.evaluate(() => {
     const recs = live("recurring");
     for (const r of recs.slice(0, 30)) cmpTap(`regular item ${r.name}`, { "data-rec": r.id });
     cmpTap("add regular item", { id: "addRec" });
-    for (const r of recs.slice(0, 6)) tapSave(`regular item ${r.name} changed`, { "data-rec": r.id }, {}, { amount: "1,234.5", day: "7", end: addM(nowM, 6), remind: "15", provider: "Test", auto: true });
+    for (const r of recs.slice(0, 6)) tapSave(`regular item ${r.name} changed`, { "data-rec": r.id }, {}, { amount: "1,234.5", "?from": "all", day: "7", end: addM(nowM, 6), remind: "15", provider: "Test", auto: true });
     for (const r of recs.filter((r) => r.type === "investment").slice(0, 2)) tapSave(`SIP ${r.name} with charges`, { "data-rec": r.id }, {}, { charges: "12.5" });
     const ecat = live("categories").find((c) => c.kind === "expense" && !c.parentId)?.id, icat = live("categories").find((c) => c.kind === "income" && !c.parentId)?.id;
     tapSave("new expense item", { id: "addRec" }, {}, { name: "Gym", amount: "2,000", freq: "monthly", start: nowM, day: "3", accountId: b0, categoryId: ecat, budget: true, shift: true });
