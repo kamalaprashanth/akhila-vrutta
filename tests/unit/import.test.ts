@@ -25,3 +25,12 @@ test("reads the owner's real export", { skip: !real || !existsSync(real) }, () =
   const p = parseOldExport(j);
   for (const [c, list] of Object.entries(j.data)) if (Array.isArray(list)) assert.equal(p.counts[c], list.length, c);
 });
+
+test("parked parts: in rupees in files marked partsRupees, in paise in older files (9 Dec 2026)", () => {
+  const tx = (amt: number) => ({ id: "p1", type: "transfer", amount: 1200.50, parts: [{ park: "bills", amt }] });
+  const nu = parseOldExport({ app: "KP Money Planner", partsRupees: true, data: { schema: 1, txns: [tx(1200.50)] } });
+  const old = parseOldExport({ app: "KP Money Planner", data: { schema: 1, txns: [tx(120050)] } });
+  assert.deepEqual((nu.records.txns![0] as unknown as { parts: unknown }).parts, [{ park: "bills", amt: 120050 }]);
+  assert.deepEqual((old.records.txns![0] as unknown as { parts: unknown }).parts, [{ park: "bills", amt: 120050 }]);
+  assert.equal((nu.records.txns![0] as unknown as { amount: number }).amount, 120050);
+});

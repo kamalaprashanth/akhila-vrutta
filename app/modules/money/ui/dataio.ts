@@ -83,7 +83,13 @@ export function exportExcel(): void {
   try { const bytes = XL.book(excelSheets(E().data())); void saveFile(`Akhila Vrutta Money ${E().data().today}.xlsx`, bytes as BlobPart, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); }
   catch (e) { toast("Couldn't build the Excel file (" + ((e as Error).message || "error") + ")."); }
 }
-export const dlJson = (): void => { const d = E().data(); void saveFile(`Akhila_Vrutta_Money_${d.today}.json`, JSON.stringify({ app: "KP Money Planner", exported: new Date().toISOString(), data: plannerData(d) }), "application/json"); };
+export const dlJson = (): void => { const d = E().data(); void saveFile(`Akhila_Vrutta_Money_${d.today}.json`, JSON.stringify({ app: "KP Money Planner", exported: new Date().toISOString(), partsRupees: true, data: partsToRupees(plannerData(d)) }), "application/json"); };
+/** Parked and set-aside parts of a move are stored in paise and were exported so; from 9 Dec 2026 the file shows them
+ *  in rupees like every other amount, marked `partsRupees` so an import knows which (older files stay as they were). */
+function partsToRupees(data: Record<string, unknown>): Record<string, unknown> {
+  const tx = (data.txns as Array<Record<string, unknown>> | undefined) ?? [];
+  return { ...data, txns: tx.map((t) => (Array.isArray(t.parts) ? { ...t, parts: (t.parts as Array<Record<string, unknown>>).map((p) => (typeof p.amt === "number" ? { ...p, amt: p.amt / 100 } : p)) } : t)) };
+}
 export function copyJson(): void {
   const j = JSON.stringify(plannerData(E().data()), null, 1);
   (navigator.clipboard ? navigator.clipboard.writeText(j) : Promise.reject()).then(() => toast("Copied. Paste it into a note to keep a backup."), () => openSheet("Your data", `<div class="f"><label for="f_dump">Select all and copy</label><textarea id="f_dump" readonly>${esc(j)}</textarea></div><button class="btn" id="cx" type="button">Close</button>`, (s) => { s.querySelector<HTMLElement>("#cx")!.onclick = closeModal; }));

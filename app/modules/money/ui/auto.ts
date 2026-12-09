@@ -6,7 +6,7 @@
  */
 import { kindOf } from "../calc/loans.ts";
 import type { MoneyData, Rec } from "../calc/data.ts";
-import { carriesToMake } from "../calc/forecast.ts";
+import { carriesToMake, carriesToRefresh } from "../calc/forecast.ts";
 import { catByName, cemiParts } from "../calc/plan.ts";
 import { netWorth } from "../calc/invest.ts";
 import { ymOf } from "../calc/dates.ts";
@@ -19,7 +19,7 @@ export function autoEntries(d: MoneyData, now = Date.now(), carries = true): { c
   const ops: { c: string; r: Rec }[] = [], st = (r: Rec): Rec => ({ ...r, updatedAt: now });
   if (!d.all("payers").length) for (const p of PAYER_DEFAULTS) ops.push({ c: "payers", r: { ...p, updatedAt: 1 } });
   const ids = new Set(d.all("txns").map((t) => t.id));
-  if (carries) for (const t of carriesToMake(d, ids)) ops.push({ c: "txns", r: st(t as Rec) });
+  if (carries) for (const t of [...carriesToMake(d, ids), ...carriesToRefresh(d)]) ops.push({ c: "txns", r: st(t as Rec) });
   const intCat = catByName(d, "Interest Charges", "Fees & Charges", "Fees, legal & tax"), feeCat = catByName(d, "Service Charges", "Fees & Charges", "Fees, legal & tax");
   type CL = Rec & { kind?: string; accountId?: string; categoryId?: string; postFrom?: string; name?: string };
   for (const l of d.live<CL>("loans")) if (kindOf(l as never) === "cardemi" && l.accountId) for (const p of cemiParts(d, l as never)) {

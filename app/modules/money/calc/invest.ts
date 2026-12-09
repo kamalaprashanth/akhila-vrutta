@@ -352,7 +352,10 @@ export function netWorth(d: MoneyData) {
   const cardsNow = d.live<Account>("accounts").filter((a) => a.type === "card" && countsAcc(a)).reduce((x, a) => x + Math.max(0, -(bal.get(a.id) ?? 0)), 0);
   const counted = (r: (typeof rows0)[number]): boolean => !r.accountId || (!!m && r.accountId === m.id) || other(r.accountId);
   const sumAll = (f: (r: (typeof rows0)[number]) => boolean): Paise => rows0.filter((r) => f(r) && counted(r)).reduce((x, r) => x + r.amount, 0);
-  const cards = Math.max(0, cardsNow - sumAll((r) => r.src === "c"));
+  // …plus what's planned on a card before month-end (Hotstar on the 12th): owed by then, as bank bills are counted out (9 Dec 2026)
+  const onCard = (r: (typeof rows0)[number]): boolean => { const a = r.accountId ? d.byId<Account>("accounts", r.accountId) : undefined; return !!a && a.type === "card" && countsAcc(a); };
+  const cardAdds = rows0.filter((r) => r.src !== "c" && r.type !== "income" && r.type !== "transfer" && onCard(r)).reduce((x, r) => x + r.amount, 0);
+  const cards = Math.max(0, cardsNow - sumAll((r) => r.src === "c") + cardAdds);
   let loans = 0;
   for (const l of d.live<Loan>("loans")) {
     const x = loanSum(d, l);
