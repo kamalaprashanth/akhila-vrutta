@@ -66,7 +66,9 @@ export const NOT_MONEY: Record<string, string[]> = {
   "*": ["updatedAt"],
   accounts: ["dueDay", "stmtDay", "apr", "reward", "rate"],
   goals: ["pri", "kid", "inf", "ret", "life", "pre", "post"],
-  recurring: ["day", "remind"],
+  // steps.* (a budget's amount from a month on) and txns parts[].amt are money but made in paise by the app itself,
+  // never by the planner, so they aren't converted at its boundary; files show them in rupees (dataio partsRupees).
+  recurring: ["day", "remind", "steps.*"],
   loans: ["day", "rate", "tenure", "gstRate", "rates[].rate", "bank.day", "bank.rate", "bank.tenure", "bank.rates[].rate", "plans[].day"],
   holdings: ["rate", "fx", "price", "openUnits", "usdCost", "navHist[][]", "priceJump.from", "priceJump.to",
     "epf.raise", "epf.rate", "epf.retireAge", "epf.manual[].fy", "nps.retireAge", "nps.alloc.*", "nps.xirr", "npsLines[].hist[][]", "npsLines[].price", "npsLines[].units"],

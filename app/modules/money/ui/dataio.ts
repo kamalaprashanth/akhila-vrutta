@@ -88,7 +88,10 @@ export const dlJson = (): void => { const d = E().data(); void saveFile(`Akhila_
  *  in rupees like every other amount, marked `partsRupees` so an import knows which (older files stay as they were). */
 function partsToRupees(data: Record<string, unknown>): Record<string, unknown> {
   const tx = (data.txns as Array<Record<string, unknown>> | undefined) ?? [];
-  return { ...data, txns: tx.map((t) => (Array.isArray(t.parts) ? { ...t, parts: (t.parts as Array<Record<string, unknown>>).map((p) => (typeof p.amt === "number" ? { ...p, amt: p.amt / 100 } : p)) } : t)) };
+  const rec = (data.recurring as Array<Record<string, unknown>> | undefined) ?? [];
+  return { ...data, txns: tx.map((t) => (Array.isArray(t.parts) ? { ...t, parts: (t.parts as Array<Record<string, unknown>>).map((p) => (typeof p.amt === "number" ? { ...p, amt: p.amt / 100 } : p)) } : t)),
+    // a budget's amount from a month on (9 Dec 2026), the same way
+    recurring: rec.map((r) => (r.steps && typeof r.steps === "object" ? { ...r, steps: Object.fromEntries(Object.entries(r.steps as Record<string, number>).map(([k, v]) => [k, v / 100])) } : r)) };
 }
 export function copyJson(): void {
   const j = JSON.stringify(plannerData(E().data()), null, 1);
