@@ -182,6 +182,7 @@ async function openRooms(): Promise<void> {
       st.subscribe(() => { changed(); later(); if (ownIn<Grant>(st, "pvGrants").some((g) => g.to === me)) void takeGrants(); });   // a new chat can arrive while it's open
       const word = ownIn<Rec & { word: string; gone?: 1 }>(st, "pvRules").find((x) => x.id === "rules");
       if (word?.gone) { st.close(); stores.delete(r.home); saveRoom(null, r.home); continue; }   // the owner deleted it
+      if (wanted === r.home) { wanted = ""; pv = st; active = r.home; changed(); }
       const sp = pvSpace();
       if (sp && word && word.word && word.word !== sp.word) saveSpace({ ...sp, word: word.word });   // the owner changed the word
       if (!ownIn<Rec & { name: string }>(st, "pvMembers").some((m) => m.id === me && m.name === name)) st.writeMany([{ c: "pvMembers", id: me, r: { id: me, name } }]);
@@ -228,8 +229,10 @@ async function startFresh(sp: PvSpace): Promise<void> {
   saveSpace({ ...(rest as PvSpace), shots: sp.shots ?? 1 });
 }
 /** Opens one chat (its messages and photos on screen); "" goes back to the list. */
+let wanted = "";   // a chat tapped a moment before it finished opening: it opens when ready
 export function enterRoom(home: string): void {
   pv = home ? stores.get(home) ?? null : null;
+  wanted = home && !pv ? home : "";
   if (config().emulators) console.info(`private space: enter ${home ? `a chat (${pv ? "open" : "not open"}; ${String(stores.size)} open)` : "the list"}`);
   active = pv ? home : "";
   changed();
@@ -244,7 +247,7 @@ export function roomInfo(home: string): { name: string; last?: PvMsg; unread: nu
 /** Closes it: nothing of it stays on screen or in memory. */
 export function closeSpace(why = "closed"): void {
   if (config().emulators) console.info(`private space: ${why}`);
-  open_ = false; gate = false;
+  open_ = false; gate = false; wanted = "";
   clearTimeout(idle);
   for (const st of stores.values()) st.close();
   stores.clear(); pv = null; active = "";
