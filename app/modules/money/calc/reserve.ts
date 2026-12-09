@@ -2,6 +2,7 @@
  * The big-bills reserve, the emergency fund, and "ready for every payment" (each account's balance day by day).
  * Same rules as KP Money Planner, in paise.
  */
+import { atomBals, atomsTotal, emergencyAtom, type AtomAcc } from "./atoms.ts";
 import { addDays, addM, dayDiff, dayIn, diffM, lastDay, ymOf, type Day, type YM } from "./dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { balances, countsAcc, dueOf, stmtFor, type Account } from "./accounts.ts";
@@ -104,6 +105,8 @@ export interface ReserveState {
   B: BigBill[]; a: ReturnType<typeof reserveAcc>; held: Paise; target: Paise; monthly: Paise; thisIn: Paise; behind: number;
   setAside: Paise; setAsideFull: Paise; capped: boolean; spareFrom: Account | null; doneThis: boolean;
   avg: number; emSuggest: Paise; emTarget: Paise; emergency: Paise; bal: Paise; funds: PropFund[];
+  /** savings' free money (not reserve, funds, parked or atoms) and what's in atoms (9 Dec 2026) */
+  free?: Paise; inAtoms?: Paise;
   /** money parked in the account for this month's bills (approved 7 Dec 2026): not reserve, not emergency */
   parked: Paise;
 }
@@ -152,8 +155,11 @@ export function reserveState(d: MoneyData): ReserveState {
       const done = potMoves(d).some((m) => m.pot === `prop:${p.id}` && ymOf(m.date) === now);
       return { p, need, have, by: p.fund!.by!, monthly: monthlyP, done };
     });
-    const parked = parkHeld(d), emergency = bal - held - funds.reduce((s, f) => s + f.have, 0) - parked;
-    return { B, a, held, target, monthly, thisIn, behind, setAside, setAsideFull, capped, spareFrom: src, doneThis, avg, emSuggest, emTarget, emergency, bal, funds, parked };
+    // atoms (approved 9 Dec 2026): savings' free money is what isn't reserve, a property fund, parked or in an atom;
+    // with an atom called Emergency, that atom is the emergency fund
+    const parked = parkHeld(d), inAtoms = atomsTotal(d, a as AtomAcc), free = bal - held - funds.reduce((s, f) => s + f.have, 0) - parked - inAtoms;
+    const ea = emergencyAtom(a as AtomAcc), emergency = ea ? atomBals(d, a as AtomAcc).get(ea.id) ?? 0 : free;
+    return { B, a, held, target, monthly, thisIn, behind, setAside, setAsideFull, capped, spareFrom: src, doneThis, avg, emSuggest, emTarget, emergency, bal, funds, parked, free, inAtoms };
   });
 }
 

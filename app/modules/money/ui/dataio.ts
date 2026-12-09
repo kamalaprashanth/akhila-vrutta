@@ -89,7 +89,15 @@ export const dlJson = (): void => { const d = E().data(); void saveFile(`Akhila_
 function partsToRupees(data: Record<string, unknown>): Record<string, unknown> {
   const tx = (data.txns as Array<Record<string, unknown>> | undefined) ?? [];
   const rec = (data.recurring as Array<Record<string, unknown>> | undefined) ?? [];
-  return { ...data, txns: tx.map((t) => (Array.isArray(t.parts) ? { ...t, parts: (t.parts as Array<Record<string, unknown>>).map((p) => (typeof p.amt === "number" ? { ...p, amt: p.amt / 100 } : p)) } : t)),
+  const R = (v: unknown): unknown => (typeof v === "number" ? v / 100 : v), acc = (data.accounts as Array<Record<string, unknown>> | undefined) ?? [];
+  return { ...data, txns: tx.map((t) => { let x = t;
+      if (Array.isArray(x.parts)) x = { ...x, parts: (x.parts as Array<Record<string, unknown>>).map((p) => (typeof p.amt === "number" ? { ...p, amt: p.amt / 100 } : p)) };
+      if (x.split && typeof x.split === "object") x = { ...x, split: Object.fromEntries(Object.entries(x.split as Record<string, number>).map(([k, v]) => [k, R(v)])) };
+      return x; }),
+    // atoms' goals and moves (9 Dec 2026), the same way
+    accounts: acc.map((a) => (Array.isArray(a.atoms) || Array.isArray(a.atomMoves) ? { ...a,
+      ...(Array.isArray(a.atoms) ? { atoms: (a.atoms as Array<Record<string, unknown>>).map((x) => ("goal" in x ? { ...x, goal: R(x.goal) } : x)) } : {}),
+      ...(Array.isArray(a.atomMoves) ? { atomMoves: (a.atomMoves as Array<Record<string, unknown>>).map((x) => ({ ...x, amt: R(x.amt) })) } : {}) } : a)),
     // a budget's amount from a month on (9 Dec 2026), the same way
     recurring: rec.map((r) => (r.steps && typeof r.steps === "object" ? { ...r, steps: Object.fromEntries(Object.entries(r.steps as Record<string, number>).map(([k, v]) => [k, v / 100])) } : r)) };
 }

@@ -13,6 +13,7 @@
 import { addDays, addM, lastDay, ymOf, type Day, type YM } from "./dates.ts";
 import type { MoneyData, Paise } from "./data.ts";
 import { accEff, openDateOf, type Account, type BalTxn } from "./accounts.ts";
+import { interestSplit, type AtomAcc } from "./atoms.ts";
 
 export type Credit = "daily" | "monthly" | "quarterly";
 export interface IntAccount extends Account { rate?: number; credit?: Credit; intAuto?: boolean; intFrom?: Day }
@@ -66,13 +67,17 @@ export function interestToMake(d: MoneyData, ids: Set<string>): IntTxn[] {
       const from = a.intFrom < addDays(today, -400) ? addDays(today, -400) : a.intFrom;
       const cl = closing(d, a.id, from, yest);
       let added = 0; // interest made in this pass earns too
+      const extra = new Map<string, Paise>(); // …and so does an atom's share of it
       for (let day = from; day <= yest; day = addDays(day, 1)) {
         const id = `int-${a.id}-${day}`;
         if (ids.has(id)) continue;
         const amt = Math.round(perDay((cl.get(day) ?? 0) + added, rate));
         if (amt < 1) continue;
         added += amt;
-        out.push({ id, type: "income", accountId: a.id, amount: amt, date: day, categoryId: cat, note: "Interest", auto: "int" } as IntTxn);
+        // shared out by what each atom held that day (approved 9 Dec 2026); the rest is savings'
+        const split = interestSplit(d, a as AtomAcc, day, amt, extra);
+        for (const [k, v] of Object.entries(split)) extra.set(k, (extra.get(k) ?? 0) + v);
+        out.push({ id, type: "income", accountId: a.id, amount: amt, date: day, categoryId: cat, note: "Interest", auto: "int", ...(Object.keys(split).length ? { split } : {}) } as IntTxn);
       }
       continue;
     }

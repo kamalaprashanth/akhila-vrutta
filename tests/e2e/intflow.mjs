@@ -64,7 +64,8 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.locator("#moneyView button").filter({ hasText: /^Banks/ }).first().click(); await settle();
   const row = await p.$eval(`${V} [data-acc="${sv}"]`, (e) => e.textContent.replace(/\s+/g, " "));
   ok(/6% a year · interest daily/.test(row) && /Interest this month/.test(row) && /a day/.test(row), `Banks shows the interest (${row.slice(0, 120)})`);
-  ok(/Inside .* keep these as atoms/.test(row) && /Big bills atom/.test(row) && /Emergency atom/.test(row), "…and the atoms inside it");
+  const ins = await p.$eval(`${V} [data-atacc="${sv}"]`, (e) => e.textContent.replace(/\s+/g, " ")).catch(() => "");
+  ok(/Savings balance/.test(ins) && /Big bills/.test(ins) && /Free \(interest and the rest\)/.test(ins) && /Add atom/.test(ins), `…and what's inside it, with + Add atom (${ins.slice(0, 100)})`);
   // the main account quarterly: an estimate on the Overview's month-end when this month ends a quarter
   const qm = await p.evaluate(() => ["03", "06", "09", "12"].includes(today().slice(5, 7)));
   await p.evaluate(() => { const m = live("accounts").find((a) => a.main) ?? live("accounts").find((a) => a.type === "bank" && !a.reserve); upsert("accounts", { ...m, rate: 3.5, credit: "quarterly", intAuto: true, intFrom: today() }); });

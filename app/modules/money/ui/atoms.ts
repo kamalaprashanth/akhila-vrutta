@@ -1,0 +1,92 @@
+/**
+ * Atoms inside a savings account (approved 9 Dec 2026): add one, move money between savings and atoms, rename,
+ * change the goal or remove one. Moves are kept on the account (`atomMoves`), not as transactions: the account's
+ * balance doesn't change. What can be moved out of savings is only its free money, so the reserve and the parked bill
+ * money can't be moved by mistake.
+ */
+import { esc } from "../../../core/dom.ts";
+import { num, type Paise, type Rec } from "../calc/data.ts";
+import { atomBals, atomsOf, type Atom, type AtomAcc, type AtomMove } from "../calc/atoms.ts";
+import { balances } from "../calc/accounts.ts";
+import { reserveState } from "../calc/reserve.ts";
+import { money } from "../views/txlist.ts";
+import { askConfirm, closeModal, field, openSheet, toast, val } from "./kit.ts";
+import { E, uid } from "./env.ts";
+
+const $s = <T extends HTMLElement = HTMLElement>(s: HTMLElement, id: string): T => s.querySelector<T>("#" + id)!;
+const save = (a: AtomAcc): void => { E().write([{ c: "accounts", r: { ...(a as unknown as Rec), updatedAt: Date.now() } }]); };
+
+/** What each place inside the account can give: savings' free money, or an atom's balance. */
+function room(a: AtomAcc): Map<string, Paise> {
+  const d = E().data(), ab = atomBals(d, a), inA = [...ab.values()].reduce((x, v) => x + v, 0);
+  const st = a.reserve ? reserveState(d) : null;
+  const free = st?.a && st.a.id === a.id ? num(st.free) : (balances(d).get(a.id) ?? 0) - inA;
+  return new Map<string, Paise>([["", free], ...ab]);
+}
+const placeOpts = (a: AtomAcc): [string, string][] => [["", "Savings"], ...atomsOf(a).map((x) => [x.id, x.name] as [string, string])];
+
+export function addAtomSheet(accId: string): void {
+  const a = E().data().byId<AtomAcc>("accounts", accId); if (!a) return;
+  const rm = room(a);
+  openSheet(`New atom in ${esc(a.name)}`, `
+    ${field(["an", "Name", "text", { ph: "e.g. Emergency, Travel" }])}
+    ${field(["ag", "Goal (₹, optional)", "number", { step: "0.01" }])}
+    <div class="grid2">${field(["aa", "Put in now (₹, optional)", "number", { step: "0.01" }])}${field(["af", "From", "select", { value: "", options: placeOpts(a).map(([k, l]) => [k, `${l} · ${money(rm.get(k) ?? 0)}`] as [string, string]) }])}</div>
+    <p class="note">Moving money between atoms changes nothing in Transactions: it's all inside ${esc(a.name)}. Make the same atom and move in the ${esc(a.name)} app.</p>
+    <div class="btns"><button class="btn pri" id="sv" type="button">Add atom</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
+    $s(s, "cx").onclick = closeModal;
+    $s(s, "sv").onclick = () => {
+      const name = val("an").trim(); if (!name) { toast("Give the atom a name."); return; }
+      if (atomsOf(a).some((x) => x.name.toLowerCase() === name.toLowerCase())) { toast(`There's already an atom called ${name}.`); return; }
+      const goal = Math.round((parseFloat(val("ag")) || 0) * 100), amt = Math.round((parseFloat(val("aa")) || 0) * 100), from = val("af");
+      if (amt > 0 && amt > (rm.get(from) ?? 0) + 0.5) { toast(`${from ? "That atom" : "Savings' free money"} has only ${money(rm.get(from) ?? 0)}.`); return; }
+      const at: Atom = { id: uid(), name, ...(goal > 0 ? { goal } : {}) };
+      const mv: AtomMove[] = amt > 0 ? [{ id: uid(), date: E().data().today, from, to: at.id, amt }] : [];
+      closeModal(); save({ ...a, atoms: [...atomsOf(a), at], atomMoves: [...(a.atomMoves ?? []), ...mv] });
+      toast(`${name} added${amt > 0 ? ` with ${money(amt)}` : ""}`);
+    };
+  });
+}
+
+export function moveAtomSheet(accId: string, to0 = ""): void {
+  const a = E().data().byId<AtomAcc>("accounts", accId); if (!a) return;
+  const rm = room(a), opts = placeOpts(a).map(([k, l]) => [k, `${l} · ${money(rm.get(k) ?? 0)}`] as [string, string]);
+  openSheet(`Move money in ${esc(a.name)}`, `
+    <div class="grid2">${field(["mf", "From", "select", { value: "", options: opts }])}${field(["mt", "To", "select", { value: to0 || atomsOf(a)[0]?.id || "", options: opts }])}</div>
+    ${field(["ma", "Amount (₹)", "number", { step: "0.01" }])}
+    <p class="note">From savings, only its free money can move: the big-bills reserve and the money parked for bills stay put. Not added to Transactions, as it's all inside ${esc(a.name)}.</p>
+    <div class="btns"><button class="btn pri" id="sv" type="button">Move</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
+    $s(s, "cx").onclick = closeModal;
+    $s(s, "sv").onclick = () => {
+      const from = val("mf"), to = val("mt"), amt = Math.round((parseFloat(val("ma")) || 0) * 100);
+      if (from === to) { toast("Pick two different places."); return; }
+      if (!(amt > 0)) { toast("Enter an amount above zero."); return; }
+      if (amt > (rm.get(from) ?? 0) + 0.5) { toast(`${from ? "That atom" : "Savings' free money"} has only ${money(rm.get(from) ?? 0)}.`); return; }
+      closeModal(); save({ ...a, atomMoves: [...(a.atomMoves ?? []), { id: uid(), date: E().data().today, from, to, amt }] });
+      const nm = (k: string): string => placeOpts(a).find(([x]) => x === k)?.[1] ?? "Savings";
+      toast(`Moved ${money(amt)} from ${nm(from)} to ${nm(to)}`);
+    };
+  });
+}
+
+export function atomSheet(accId: string, atomId: string): void {
+  const d = E().data(), a = d.byId<AtomAcc>("accounts", accId), at = atomsOf(a).find((x) => x.id === atomId); if (!a || !at) return;
+  const v = atomBals(d, a).get(at.id) ?? 0;
+  openSheet(`${esc(at.name)} · ${money(v)}`, `
+    ${field(["an", "Name", "text", { value: at.name }])}
+    ${field(["ag", "Goal (₹, optional)", "number", { value: at.goal ? num(at.goal) / 100 : "", step: "0.01" }])}
+    <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="mv" type="button">Move money</button><button class="btn" id="cx" type="button">Close</button></div>
+    <div class="btns" style="margin-top:12px"><button class="btn danger" id="dl" type="button">Remove atom</button></div>`, (s) => {
+    $s(s, "cx").onclick = closeModal;
+    $s(s, "mv").onclick = () => { closeModal(); moveAtomSheet(accId, at.id); };
+    $s(s, "sv").onclick = () => {
+      const name = val("an").trim(); if (!name) { toast("Give the atom a name."); return; }
+      const goal = Math.round((parseFloat(val("ag")) || 0) * 100);
+      closeModal(); save({ ...a, atoms: atomsOf(a).map((x) => (x.id === at.id ? { id: x.id, name, ...(goal > 0 ? { goal } : {}) } : x)) }); toast("Saved");
+    };
+    // what it held goes back to savings by itself: savings is whatever isn't in an atom
+    $s(s, "dl").onclick = () => askConfirm(`Remove ${at.name}?${Math.abs(v) >= 1 ? ` Its ${money(v)} goes back to savings.` : ""} Entries tagged to it count as savings from then on.`, "Remove", () => {
+      closeModal(); save({ ...a, atoms: atomsOf(a).filter((x) => x.id !== at.id) }); toast(`${at.name} removed`);
+    });
+  });
+}

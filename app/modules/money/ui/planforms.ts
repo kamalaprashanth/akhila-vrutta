@@ -222,6 +222,16 @@ export function undoMark(key: string): void {
   const l = t.loanId ? d.byId<Rec & { name?: string }>("loans", t.loanId) : undefined;
   if (t.act === "missed" && l) { missedSheet(l as never, t as never); return; }
   const ym = key.split("|")[1]!, what = t.type === "income" ? "received" : "paid";
+  // a buy added with + that settled the planned one by itself (auto-link, 9 Dec 2026): it's the owner's own entry
+  if ((t as { link?: string }).link !== key) {
+    openSheet("Bought", `<p>Your buy of ${esc(String((t as { instrument?: string }).instrument || t.note || "this"))} on ${fmtD(d, t.date!)}${t.accountId ? ` from ${esc(accName(d, t.accountId))}` : ""} (${money(num(t.amount))}) settled this month's planned buy.</p>
+      <p class="note">To change it, edit that entry. Deleting it shows the planned buy as due again.</p>
+      <div class="btns"><button class="btn" id="ed" type="button">Edit the entry</button><button class="btn" id="cx" type="button">Close</button></div>`, (s) => {
+      $s(s, "cx").onclick = closeModal;
+      $s(s, "ed").onclick = () => { closeModal(); txnForm({ ...t } as never); };
+    });
+    return;
+  }
   openSheet(`Marked ${what}`, `<p>${esc(t.note || "This item")} was marked ${what}: ${money(num(t.amount))} on ${fmtD(d, t.date!)}${t.accountId ? ` from ${esc(accName(d, t.accountId))}` : ""}.</p>
     <p class="note">Undo deletes the transaction that was recorded, puts the amount back in the account balance, and shows the item as due again for ${mLabel(ym)}.</p>
     <div class="btns"><button class="btn danger" id="un" type="button">Undo, mark as not ${what}</button><button class="btn" id="ed" type="button">Edit amount or date</button><button class="btn" id="cx" type="button">Close</button></div>`, (s) => {

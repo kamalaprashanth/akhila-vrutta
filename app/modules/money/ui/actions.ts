@@ -53,12 +53,17 @@ export function openTxItem(d: MoneyData, id: string): void {
   txnForm({ ...(t ?? {}) } as never);
 }
 import { pxStatusSheet } from "./prices.ts";
+import { addAtomSheet, atomSheet, moveAtomSheet } from "./atoms.ts";
 
 /** Handles a tap; false: not one of ours yet. */
 export function appAct(el: HTMLElement, d: MoneyData): boolean {
   const x = el.dataset, id = el.id;
   const rec = (c: string, k: string | undefined): object | undefined => (k ? d.byId(c, k) : undefined);
   if (x.acc !== undefined) { const a = rec("accounts", x.acc); accForm(a ? { ...a } : {}); return true; }
+  // atoms inside a savings account (9 Dec 2026)
+  if (x.atadd !== undefined) { addAtomSheet(x.atadd); return true; }
+  if (x.atmove !== undefined) { moveAtomSheet(x.atmove); return true; }
+  if (x.atom !== undefined) { const acc = el.closest<HTMLElement>("[data-atacc]")?.dataset.atacc; if (acc) atomSheet(acc, x.atom); return true; }
   if (x.payer !== undefined) { const p = rec("payers", x.payer); if (p) payerForm({ ...p }); return true; }
   if (x.cat !== undefined) { const c = rec("categories", x.cat); catForm(c ? { ...c } : {}); return true; }
   if (x.tagedit !== undefined) { tagSheet(x.tagedit); return true; }
