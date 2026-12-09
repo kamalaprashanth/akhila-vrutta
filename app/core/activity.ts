@@ -53,6 +53,7 @@ export async function startActivity(): Promise<void> {
 /** One line in the log; private.ts adds the private space's actions (never their content). */
 export function note(k: ActEvent["k"], s: string): void {
   if (!log || !s) return;
+  if (config().emulators && k === "private") console.info(`activity: ${s}`);
   const t = Date.now(), last = log.ev[log.ev.length - 1];
   if (k === "page" && last?.k === "page" && last.s === s) return;
   if (log.ev.length >= MAX_EV) log.ev.splice(1, 1);
@@ -73,7 +74,8 @@ async function save(): Promise<void> {
       const s: Sealed = await st.sealWith(new Uint8Array(plain), aad(log!.id));
       const bytes = TE.encode(JSON.stringify({ av: "activity", v: 1, id: log!.id, start: log!.start, ...s }));
       fileId = await actDrive.put(`Activity ${stamp(log!.start)}.avlog`, new Uint8Array(bytes), fileId || undefined);
-    } catch (e) { console.warn("activity log", e); }
+      if (config().emulators) console.info(`activity: saved ${String(log!.ev.length)} lines`);
+    } catch (e) { console.warn("activity: couldn't save", e); }
   })().finally(() => { saving = null; if (again) { again = false; void save(); } });
   return saving;
 }
