@@ -769,7 +769,10 @@ try {
   check(pvCode.split(/\s+/).length === 6, "…a new chat makes 6 words for the person to join it");
   await A.page.click("#mvLayer #cx");
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGM4EaABRwzEcQASUhQBFGG4BQAAAABJRU5ErkJggg==", "base64");
+  const dumpA = async (why) => { console.error(`  ${why} · owner at ${await A.page.evaluate(() => location.hash)}: ${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 400)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1")).slice(-20).join("\n    ")); };
+  await A.page.waitForSelector('.pvwrap[data-view="chat"]', { timeout: 20000 }).catch(() => dumpA("the new chat didn't open"));
   await A.page.click('[data-tab="photos"]');
+  await A.page.waitForSelector('.pvwrap[data-view="photos"] #pvFile', { state: "attached", timeout: 20000 }).catch(() => dumpA("the chat's photos didn't open"));
   await A.page.setInputFiles("#pvFile", { name: "beach.png", mimeType: "image/png", buffer: png });
   await A.page.waitForSelector(".pvtile", { timeout: 30000 }).then(() => ok("…the owner adds a photo to that chat"), () => bad("the photo didn't appear in the chat's photos"));
   // the other account: the word means nothing to it yet; the 6 words in Search let it in

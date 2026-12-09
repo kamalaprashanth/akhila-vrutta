@@ -306,7 +306,7 @@ function onTap(e: Event): void {
   if (t.closest("#pvNewChat")) { newChatSheet(); return; }
   if (t.closest("#pvRoomSet")) { roomSheet(); return; }
   if (t.closest("#pvBack")) { stopEditing(); enterRoom(""); return; }
-  const rm = t.closest<HTMLElement>("[data-room]");
+  const rm = t.closest<HTMLElement>(".pvroomrow[data-room]");   // a row in the list (the open chat carries data-room too)
   if (rm) { tab = "chat"; editing = null; enterRoom(rm.dataset.room!); return; }
   const tb = t.closest<HTMLElement>("button[data-tab]");
   if (tb) { const next = tb.dataset.tab as "photos" | "chat"; if (next !== tab) { tab = next; stopEditing(); draw(); if (tab === "chat") root.querySelector<HTMLInputElement>("#pvText")?.focus({ preventScroll: true }); } return; }
