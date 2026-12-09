@@ -970,7 +970,7 @@ try {
   await A.page.click("#pvClose");
   // the owner's activity log (9 Dec 2026): a photo at the open and what was done, read back from "Drive"
   progress("activity log");
-  await A.page.goto(`${BASE}/#/settings`);
+  await A.page.evaluate(() => { location.hash = "#/settings"; });   // the same open (a reload would be a new one)
   await A.page.waitForSelector("#acOpen", { timeout: 30000 }).then(() => ok("activity log: Admin links to it (the owner)"), () => bad("activity log: no link in Admin"));
   await A.page.click("#acOpen");
   await A.page.waitForSelector(".acrow", { timeout: 30000 }).then(async () => ok(`activity log: the opens are listed (${(await A.page.$$(".acrow")).length})`), async () => bad(`activity log: nothing listed (${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)})`));
@@ -978,14 +978,14 @@ try {
   await A.page.waitForSelector("#acView .acev", { timeout: 30000 }).catch(() => {});
   const actText = await A.page.innerText("#acView").catch(() => "");
   check(!!(await A.page.$("#acView img.acphoto")), "…this open has its front-camera photo");
-  check(/Private space: opened/.test(actText) && /Private space: sent a message/.test(actText) && /Private space: sent a view-once photo/.test(actText) && /Opened Settings/.test(actText), "…and what was done, private space included as actions");
+  check(/Private space: opened/.test(actText) && /Private space: opened the chat "Plans"/.test(actText) && /Private space: sent a view-once photo/.test(actText) && /Opened Settings/.test(actText), "…and what was done, private space included as actions");
+  if (!/Private space: sent a view-once photo/.test(actText)) console.error(`  log: ${actText.replace(/\s+/g, " ").slice(0, 900)}`);
   check(!/hi back|second chat|typing something|hello doc/.test(actText), "…never what was said in the private space");
   check(!(await A.page.$("#acView #acDel")), "…the open going on now can't be deleted from under itself");
   await A.page.click("#acView #cx");
   await X.page.goto(`${BASE}/#/activity`);
   await X.page.waitForSelector("#main .card", { timeout: 15000 }).catch(() => {});
   check(/Only for the app's owner/.test(await X.page.innerText("#main").catch(() => "")) && !(await X.page.$(".acrow")), "activity log: not for anyone else");
-  await X.page.click("#pvClose");
   // Storage cap: a home marked full by the daily job can't add records, only remove them
   await api(`${FS}/homes/${xHome}?updateMask.fieldPaths=full`, { method: "PATCH", body: JSON.stringify({ fields: { full: { booleanValue: true } } }) });
   const rec = { fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "abc" }, by: { stringValue: "intruder-uid" }, at: { timestampValue: new Date().toISOString() } } };
