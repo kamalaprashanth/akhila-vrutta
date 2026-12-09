@@ -979,7 +979,7 @@ try {
   const actText = await A.page.innerText("#acView").catch(() => "");
   check(!!(await A.page.$("#acView img.acphoto")), "…this open has its front-camera photo");
   check(/Private space: opened/.test(actText) && /Private space: opened the chat "Plans"/.test(actText) && /Private space: sent a view-once photo/.test(actText) && /Opened Settings/.test(actText), "…and what was done, private space included as actions");
-  if (!/Private space: sent a view-once photo/.test(actText)) { console.error(`  log: ${actText.replace(/\s+/g, " ").slice(0, 900)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1") && /activity/.test(l)).slice(-25).join("\n    ")); }
+  if (!/Private space: sent a view-once photo/.test(actText)) { console.error(`  log: ${actText.replace(/\s+/g, " ").slice(0, 900)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1") && /activity: (saved|sealed|couldn't)/.test(l)).slice(-40).join("\n    ")); }
   check(!/hi back|second chat|typing something|hello doc/.test(actText), "…never what was said in the private space");
   check(!(await A.page.$("#acView #acDel")), "…the open going on now can't be deleted from under itself");
   await A.page.click("#acView #cx");

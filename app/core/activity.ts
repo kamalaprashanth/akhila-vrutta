@@ -65,21 +65,26 @@ export function note(k: ActEvent["k"], s: string): void {
 }
 export const notePrivate = (s: string): void => note("private", `Private space: ${s}`);
 
-/** Sealed with this account's key and written to Drive (the same file, over and over, for this open). */
+/** Sealed with this account's key and written to Drive (the same file, over and over, for this open). One save at a
+    time; one that hasn't finished in 20 seconds is given up on, so it can't hold up the ones after it. */
+let savingSince = 0;
 async function save(): Promise<void> {
   if (!log || !ctx.store) return;
-  if (saving) { again = true; return saving; }
-  savedAt = Date.now();
-  saving = (async () => {
+  if (saving && Date.now() - savingSince < 20_000) { again = true; return saving; }
+  savedAt = savingSince = Date.now();
+  const n = log.ev.length, mine: Promise<void> = (async () => {
     try {
       const st = ctx.store!, plain = TE.encode(JSON.stringify(log));
       const s: Sealed = await st.sealWith(new Uint8Array(plain), aad(log!.id));
+      if (config().emulators) console.info(`activity: sealed ${String(n)} lines`);
       const bytes = TE.encode(JSON.stringify({ av: "activity", v: 1, id: log!.id, start: log!.start, ...s }));
       fileId = await actDrive.put(`Activity ${stamp(log!.start)}.avlog`, new Uint8Array(bytes), fileId || undefined);
-      if (config().emulators) console.info(`activity: saved ${String(log!.ev.length)} lines`);
+      if (config().emulators) console.info(`activity: saved ${String(n)} lines`);
     } catch (e) { console.warn("activity: couldn't save", e); }
-  })().finally(() => { saving = null; if (again) { again = false; void save(); } });
-  return saving;
+  })();
+  saving = mine;
+  void mine.finally(() => { if (saving !== mine) return; saving = null; if (again) { again = false; void save(); } });
+  return mine;
 }
 
 /** Reads one saved open back (this account's key only). */
