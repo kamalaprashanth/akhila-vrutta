@@ -359,13 +359,14 @@ function onSend(e: Event): void {
 function showViewer(r: PvItem): void {
   if (r.once && !canOpenOnce(r)) return;
   viewing = r;
-  const meta = r.once ? html`<div class="pvmeta"><span><b>View once</b> · from ${pvName(r.by)}. Closing this ends it.</span></div>`
-    : html`<div class="pvmeta"><span><b>From ${pvName(r.by)}</b> · ${when(r.added)}${r.dur ? ` · ${dur(r.dur)}` : ""}${isMedia(r) ? "" : ` · ${fileSize(r.size)}`}</span><button type="button" class="lnk pvdel" id="pvDel">Delete for both</button></div>`;
+  const meta = r.once ? html`<div class="pvmeta"><span><b>View once</b> · from ${pvName(r.by)}. Closing this ends it.</span><button type="button" class="lnk" id="pvVClose">Close</button></div>`
+    : html`<div class="pvmeta"><span><b>From ${pvName(r.by)}</b> · ${when(r.added)}${r.dur ? ` · ${dur(r.dur)}` : ""}${isMedia(r) ? "" : ` · ${fileSize(r.size)}`}</span><button type="button" class="lnk pvdel" id="pvDel">Delete for both</button><button type="button" class="lnk" id="pvVClose">Close</button></div>`;
   openSheet(r.name, html`<div class="pvview" id="pvView"><p class="note">Opening…</p></div>${raw(meta)}`, (s) => {
     s.classList.add("pvsheet");
     if (r.once) {   // closed any way (Close, Back, the space closing): marked opened, and gone once everyone has
       const t = window.setInterval(() => { if (!s.isConnected) { clearInterval(t); void doneOnce(r); } }, 400);
     }
+    s.querySelector("#pvVClose")?.addEventListener("click", closeViewer);
     s.querySelector("#pvDel")?.addEventListener("click", () => askConfirm("Delete it for everyone? It goes from every phone and Drive.", "Delete", () => { void deleteItem(r).then(() => { closeViewer(); toast("Deleted for everyone"); }); }));
     void itemUrl(r).then(async (u) => {
       if (viewing !== r) { dropUrl(u); return; }
