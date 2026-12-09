@@ -4,14 +4,18 @@
  * PIN pad (every time; a front-camera photo of each PIN typed) → your chats → a chat: Chat | Photos and videos.
  * Chat (approved 4 Dec 2026): no alerts; ✓ sent, ✓✓ seen by everyone; long-press your own message to edit it
  * (15 minutes), copy it or delete it for both; a photo or video sent in the chat is in Photos too.
- * Part 2 (approved 9 Dec 2026): long-press any message to react (one per person) or reply; 🔍 searches the chat.
+ * Part 2 (approved 9 Dec 2026): long-press any message to react (one per person) or reply; 🔍 searches the chat;
+ * ＋ sends a photo or video, one to view once (never copied to a Drive; gone once everyone opened it), or a document
+ * (read inside the app); 🎤 records a voice note; "typing…" while someone types. Screenshots are blocked app-wide.
  */
 import type { Module } from "../types.ts";
 import { config } from "../../core/firebase.ts";
 import { html, raw, toast } from "../../core/dom.ts";
 import { askConfirm, closeModal, openSheet } from "../../core/ui.ts";
+import { notePrivate } from "../../core/activity.ts";
+import { fileSize, pdfPages, shareCopy, type FileRec } from "../../core/files.ts";
 import {
-  addItem, allSeen, canEdit, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, invite, itemUrl,
+  addItem, allSeen, canEdit, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, invite, itemUrl,
   markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvPeople, pvRooms,
   pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, setWord, shotsOn, shotsTold,
   startChat, takeShot, unread, type PvItem, type PvMsg,
@@ -21,6 +25,8 @@ const ICON = "M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5z";
 let root: HTMLElement | null = null, pin = "", first = "", busy = false, viewing: PvItem | null = null, viewUrl = "";
 let tab: "photos" | "chat" = "chat", editing: PvMsg | null = null, replyTo: PvMsg | null = null, menuAt = 0, pressed = false;
 let finding = false, q = "";   // search in chat
+let typingTimer = 0, playing = "", playUrl = "";   // the typing line; the voice note playing
+let rec: { mr: MediaRecorder; chunks: Blob[]; at: number; tick: number; stream: MediaStream } | null = null;
 
 const when = (t: number): string => new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const dur = (s?: number): string => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "");
@@ -46,8 +52,11 @@ function draw(): void {
   }
   if (!pvOpen()) { root.innerHTML = pinPad("Private", "Enter its PIN"); return; }
   if (!pvActive()) { drawList(); return; }
-  const items = pvItems(), ms = pvMembers(), others = ms.filter((m) => m.id !== pvMe());
-  const who = others.length ? `You and ${others.map((m) => m.name || "them").join(", ")}` : "Only you so far";
+  const items = pvItems().filter(isMedia), ms = pvMembers(), others = ms.filter((m) => m.id !== pvMe());
+  const typers = tab === "chat" ? whoTyping() : [];
+  const who = typers.length ? `${typers.join(", ")} ${typers.length === 1 ? "is" : "are"} typing…` : others.length ? `You and ${others.map((m) => m.name || "them").join(", ")}` : "Only you so far";
+  clearTimeout(typingTimer);
+  if (typers.length) typingTimer = window.setTimeout(draw, TYPING_MS + 300);
   const n = unread();
   const tabs = html`<button type="button" role="tab" class="${tab === "chat" ? "on" : ""}" aria-selected="${String(tab === "chat")}" data-tab="chat">Chat${raw(n && tab !== "chat" ? html`<span class="pvdot" aria-label="${String(n)} unread">${String(n)}</span>` : "")}</button><button type="button" role="tab" class="${tab === "photos" ? "on" : ""}" aria-selected="${String(tab === "photos")}" data-tab="photos">Photos and videos · ${String(items.length)}</button>`;
   // while chatting, only the messages are redrawn: what's being typed stays
@@ -55,12 +64,13 @@ function draw(): void {
   if (shown && shown.dataset.view === tab && tab === "chat" && shown.dataset.room === pvActive()) {
     root.querySelector("#pvTabs")!.innerHTML = tabs;
     root.querySelector(".pvwho")!.textContent = who;
+    root.querySelector(".pvwho")!.classList.toggle("typing", typers.length > 0);
     drawMsgs();
     return;
   }
   const info = roomInfo(pvActive());
   const top = html`<div class="pvtop"><button type="button" class="lnk pvback" id="pvBack" aria-label="Back to your chats">‹ Chats</button>
-      <span class="pvroom"><b>${info.name}</b><span class="note pvwho">${who}</span></span>
+      <span class="pvroom"><b>${info.name}</b><span class="note pvwho${typers.length ? " typing" : ""}">${who}</span></span>
       ${raw(tab === "chat" ? `<button type="button" class="lnk" id="pvFind" aria-label="Search in this chat">🔍</button>` : "")}${raw(info.owner ? `<button type="button" class="lnk" id="pvRoomSet">People</button>` : "")}<button type="button" class="lnk" id="pvClose">Close 🔒</button></div>
     <div class="pvtabs" id="pvTabs" role="tablist">${raw(tabs)}</div>`;
   if (tab === "chat") {
@@ -70,10 +80,14 @@ function draw(): void {
       <div class="pvediting" id="pvEditing" hidden><span>Editing message</span><button type="button" class="lnk" id="pvEdX">Cancel</button></div>
       <div class="pvediting pvreplying" id="pvReplying" ${replyTo ? "" : "hidden"}><span id="pvReTxt">${replyTo ? `Replying to ${replyTo.by === pvMe() ? "yourself" : pvName(replyTo.by)}: ${snippet(replyTo)}` : ""}</span><button type="button" class="lnk" id="pvReX">Cancel</button></div>
       <form class="pvcomp" id="pvComp" autocomplete="off">
-        <label class="pvplus" aria-label="Send a photo or video">＋<input type="file" id="pvChatFile" accept="image/*,video/*" multiple hidden></label>
+        <button type="button" class="pvplus" id="pvPlus" aria-label="Send a photo, video or document">＋</button>
+        <input type="file" id="pvChatFile" accept="image/*,video/*" multiple hidden><input type="file" id="pvOnceFile" accept="image/*,video/*" hidden><input type="file" id="pvDocFile" multiple hidden>
         <input id="pvText" type="text" maxlength="${String(MSG_MAX)}" placeholder="Message" aria-label="Message" enterkeyhint="send">
+        <button type="button" class="pvplus" id="pvMic" aria-label="Record a voice note">🎤</button>
         <button type="submit" class="pvsend" id="pvSend" aria-label="Send">➤</button>
       </form>
+      <div class="pvrec" id="pvRec" hidden><span class="pvrecdot" aria-hidden="true"></span><span id="pvRecT">0:00</span><span class="note">Recording a voice note</span><button type="button" class="lnk" id="pvRecX">Cancel</button><button type="button" class="btn pri sm" id="pvRecGo">Send</button></div>
+      <audio id="pvAudio" hidden></audio>
       <p class="note pvfoot">No alerts: messages show only while the space is open. ✓ sent · ✓✓ seen by everyone.</p></div>`;
     drawMsgs(true);
     return;
@@ -174,8 +188,11 @@ function drawMsgs(toEnd = false): void {
     if (d !== day) { day = d; out += html`<div class="pvday">${d}</div>`; }
     const mine = m.by === me, it = m.item ? items.get(m.item) : undefined;
     const tick = mine ? (allSeen(m) ? `<span class="pvtk seen" aria-label="Seen">✓✓</span>` : `<span class="pvtk" aria-label="Sent">✓</span>`) : "";
-    const meta = html`<small>${m.edited ? "edited · " : ""}${hm(m.at)}${m.item && !m.gone ? " · also in Photos" : ""}${raw(tick)}</small>`;
-    const body = m.gone ? html`<span class="pvgone">Photo deleted</span>`
+    const meta = html`<small>${m.edited ? "edited · " : ""}${hm(m.at)}${m.item && !m.gone && it && isMedia(it) ? " · also in Photos" : ""}${raw(tick)}</small>`;
+    const body = m.gone ? html`<span class="pvgone">${m.once ? "View once · opened" : "Photo deleted"}</span>`
+      : m.item && it && it.once ? onceBubble(it, mine)
+      : m.item && it && it.mime.startsWith("audio/") ? html`<button type="button" class="pvvoice${playing === it.id ? " on" : ""}" data-voice="${it.id}" aria-label="${playing === it.id ? "Stop" : "Play"} voice note">${playing === it.id ? "⏸" : "▶"}<span class="pvwave" aria-hidden="true"></span><span>${dur(it.dur) || "0:00"}</span></button>`
+      : m.item && it && !isMedia(it) ? html`<button type="button" class="pvdoc" data-item="${it.id}" aria-label="Document ${it.name}"><span class="pvdocic" aria-hidden="true">📄</span><span><b>${it.name}</b><small>${fileSize(it.size)}${it.mime === "application/pdf" ? " · PDF" : ""}</small></span></button>`
       : m.item ? (it ? html`<button type="button" class="pvpic" data-item="${it.id}" aria-label="${isVideo(it) ? "Video" : "Photo"}">${raw(it.thumb ? html`<img src="${it.thumb}" alt="">` : html`<span class="pvfile">${it.name}</span>`)}${raw(isVideo(it) ? html`<span class="pvdur">▶ ${dur(it.dur)}</span>` : "")}</button>` : html`<span class="pvgone">Photo…</span>`)
       : html`<span class="pvtxt">${raw(hits ? marked(m.text ?? "", q) : html`${m.text ?? ""}`)}</span>`;
     const src = m.re ? byId.get(m.re) : undefined;
@@ -191,10 +208,80 @@ function drawMsgs(toEnd = false): void {
   if (atEnd) requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight));
 }
 
+/** A view-once photo or video in the chat: the sender sees whether it was opened; the others can open it once. */
+function onceBubble(it: PvItem, mine: boolean): string {
+  const kind = isVideo(it) ? "Video" : "Photo", others = pvMembers().filter((x) => x.id !== it.by).length, n = openedBy(it.id).length;
+  if (mine) return html`<span class="pvonce done"><span class="pvone" aria-hidden="true">1</span>${kind} · view once · ${n === 0 ? "not opened yet" : n >= others ? "opened" : `opened by ${String(n)} of ${String(others)}`}</span>`;
+  return canOpenOnce(it) ? html`<button type="button" class="pvonce" data-once="${it.id}"><span class="pvone" aria-hidden="true">1</span>${kind} · view once · tap to open</button>`
+    : html`<span class="pvonce done"><span class="pvone" aria-hidden="true">1</span>Opened</span>`;
+}
+/** ＋ in the chat: a photo or video, one to view once, or a document. */
+function plusSheet(): void {
+  openSheet("Send", html`<div class="list pvacts">
+    <label class="row" for="pvChatFile"><b>Photo or video</b><span class="note">Also kept in this chat's Photos and videos</span></label>
+    <label class="row" for="pvOnceFile"><b>View once</b><span class="note">They can open it one time; then it's gone. Not kept in anyone's Drive.</span></label>
+    <label class="row" for="pvDocFile"><b>Document</b><span class="note">PDFs and text are read inside the app</span></label>
+  </div><div class="btns"><button type="button" class="btn" id="cx">Cancel</button></div>`, (sh) => {
+    sh.querySelector("#cx")!.addEventListener("click", closeModal);
+    sh.querySelectorAll("label").forEach((l) => l.addEventListener("click", () => setTimeout(closeModal, 0)));
+  });
+}
+/** Plays a voice note (one at a time), from the chat's own audio player (kept while the messages redraw). */
+async function playVoice(id: string): Promise<void> {
+  const a = root?.querySelector<HTMLAudioElement>("#pvAudio"); if (!a) return;
+  const stop = (): void => { a.pause(); a.removeAttribute("src"); if (playUrl) { dropUrl(playUrl); playUrl = ""; } playing = ""; drawMsgs(); };
+  if (playing === id) { stop(); return; }
+  if (playing) stop();
+  const r = pvItems().find((x) => x.id === id); if (!r) return;
+  playing = id; drawMsgs();
+  try {
+    playUrl = await itemUrl(r);
+    if (playing !== id) { dropUrl(playUrl); playUrl = ""; return; }
+    a.src = playUrl; a.onended = stop; a.ontimeupdate = () => poke();   // listening counts as a tap
+    await a.play();
+  } catch (e) { toast(e instanceof Error ? e.message : String(e)); stop(); }
+}
+/** 🎤: records until Send or Cancel (5 minutes at most). */
+async function startRec(): Promise<void> {
+  if (rec) return;
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { toast("This phone can't record here."); return; }
+  let stream: MediaStream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { toast("The microphone isn't allowed. Allow it for Akhila Vrutta in the phone's settings."); return; }
+  const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported?.(t)) ?? "";
+  const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined), chunks: Blob[] = [];
+  mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  mr.start(1000);
+  const bar = root?.querySelector<HTMLElement>("#pvRec"), form = root?.querySelector<HTMLElement>("#pvComp"), t = root?.querySelector<HTMLElement>("#pvRecT");
+  if (bar) bar.hidden = false; if (form) form.hidden = true;
+  rec = { mr, chunks, at: Date.now(), stream, tick: window.setInterval(() => {
+    poke();
+    const s = Math.floor((Date.now() - (rec?.at ?? Date.now())) / 1000);
+    if (t) t.textContent = dur(s) || "0:00";
+    if (s >= 300) void stopRec(true);
+  }, 500) };
+}
+async function stopRec(send: boolean): Promise<void> {
+  const r = rec; if (!r) return;
+  rec = null;
+  clearInterval(r.tick);
+  const done = new Promise<void>((res) => { r.mr.onstop = () => res(); });
+  if (r.mr.state !== "inactive") r.mr.stop();
+  await done.catch(() => {});
+  r.stream.getTracks().forEach((x) => x.stop());
+  const bar = root?.querySelector<HTMLElement>("#pvRec"), form = root?.querySelector<HTMLElement>("#pvComp");
+  if (bar) bar.hidden = true; if (form) form.hidden = false;
+  const secs = Math.max(1, Math.round((Date.now() - r.at) / 1000));
+  if (!send || !r.chunks.length) return;
+  const type = (r.mr.mimeType || "audio/webm").split(";")[0]!, ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
+  const f = new File(r.chunks, `Voice note.${ext}`, { type });
+  try { const id = await addItem(f, undefined, true, { dur: secs }); sendMsg("", id, replyTo?.id); stopReply(); drawMsgs(true); }
+  catch (e) { toast(e instanceof Error ? e.message : String(e)); }
+}
 /** A message in a line (for a reply): its text, or what it was. */
 function snippet(m: PvMsg): string {
   if (m.gone) return "Photo deleted";
-  if (m.item) { const it = pvItems().find((x) => x.id === m.item); return it && isVideo(it) ? "🎥 Video" : "📷 Photo"; }
+  if (m.item) { const it = pvItems().find((x) => x.id === m.item); return !it ? "📷 Photo" : it.once ? "View once" : it.mime.startsWith("audio/") ? "🎤 Voice note" : !isMedia(it) ? `📄 ${it.name}` : isVideo(it) ? "🎥 Video" : "📷 Photo"; }
   const t = (m.text ?? "").replace(/\s+/g, " ");
   return t.length > 60 ? `${t.slice(0, 60)}…` : t;
 }
@@ -270,24 +357,51 @@ function onSend(e: Event): void {
 }
 
 function showViewer(r: PvItem): void {
+  if (r.once && !canOpenOnce(r)) return;
   viewing = r;
-  openSheet(r.name, html`<div class="pvview" id="pvView"><p class="note">Opening…</p></div>
-    <div class="pvmeta"><span><b>From ${pvName(r.by)}</b> · ${when(r.added)}${r.dur ? ` · ${dur(r.dur)}` : ""}</span><button type="button" class="lnk pvdel" id="pvDel">Delete for both</button></div>`, (s) => {
+  const meta = r.once ? html`<div class="pvmeta"><span><b>View once</b> · from ${pvName(r.by)}. Closing this ends it.</span></div>`
+    : html`<div class="pvmeta"><span><b>From ${pvName(r.by)}</b> · ${when(r.added)}${r.dur ? ` · ${dur(r.dur)}` : ""}${isMedia(r) ? "" : ` · ${fileSize(r.size)}`}</span><button type="button" class="lnk pvdel" id="pvDel">Delete for both</button></div>`;
+  openSheet(r.name, html`<div class="pvview" id="pvView"><p class="note">Opening…</p></div>${raw(meta)}`, (s) => {
     s.classList.add("pvsheet");
-    s.querySelector("#pvDel")!.addEventListener("click", () => askConfirm("Delete it for everyone? It goes from every phone and Drive.", "Delete", () => { void deleteItem(r).then(() => { closeViewer(); toast("Deleted for everyone"); }); }));
-    void itemUrl(r).then((u) => {
+    if (r.once) {   // closed any way (Close, Back, the space closing): marked opened, and gone once everyone has
+      const t = window.setInterval(() => { if (!s.isConnected) { clearInterval(t); void doneOnce(r); } }, 400);
+    }
+    s.querySelector("#pvDel")?.addEventListener("click", () => askConfirm("Delete it for everyone? It goes from every phone and Drive.", "Delete", () => { void deleteItem(r).then(() => { closeViewer(); toast("Deleted for everyone"); }); }));
+    void itemUrl(r).then(async (u) => {
       if (viewing !== r) { dropUrl(u); return; }
       viewUrl = u;
-      const box = s.querySelector("#pvView")!;
+      const box = s.querySelector<HTMLElement>("#pvView")!;
+      box.addEventListener("contextmenu", (e) => e.preventDefault());
       if (isVideo(r)) {
         box.innerHTML = html`<video src="${u}" controls playsinline autoplay controlslist="nodownload noremoteplayback noplaybackrate" disablepictureinpicture disableremoteplayback></video>`;
         const v = box.querySelector("video")!;
         v.addEventListener("timeupdate", () => { if (!v.paused) poke(); });   // watching counts as a tap
       } else if (r.mime.startsWith("image/")) box.innerHTML = html`<img src="${u}" alt="">`;
-      else box.innerHTML = html`<p class="note">${r.name}: this kind of file can't be shown here.</p>`;
-      box.addEventListener("contextmenu", (e) => e.preventDefault());
+      else if (r.mime.startsWith("audio/")) box.innerHTML = html`<audio src="${u}" controls autoplay controlslist="nodownload"></audio>`;
+      else await showDoc(r, u, box);
     }, (e) => { s.querySelector("#pvView")!.innerHTML = html`<p class="note err">${e instanceof Error ? e.message : String(e)}</p>`; });
   });
+}
+/** A document, read inside the app: a PDF's pages as pictures (drawn by the phone), text as text. Anything else
+    can only be opened in another app, after a warning (it leaves the private space unencrypted). */
+async function showDoc(r: PvItem, u: string, box: HTMLElement): Promise<void> {
+  box.classList.add("pvdocview");
+  const blob = await (await fetch(u)).blob();
+  if (r.mime === "application/pdf" || /\.pdf$/i.test(r.name)) {
+    const p = await pdfPages(blob, Math.min(1600, Math.round(window.innerWidth * (window.devicePixelRatio || 1)))).catch((e) => { toast(e instanceof Error ? e.message : String(e)); return null; });
+    if (viewing !== r) return;
+    if (p) { box.innerHTML = html`${raw(p.pages.map((b, i) => html`<img class="pvpage" src="data:image/jpeg;base64,${b}" alt="Page ${String(i + 1)}">`).join(""))}${raw(p.count > p.pages.length ? html`<p class="note">The first ${String(p.pages.length)} of ${String(p.count)} pages.</p>` : "")}`; return; }
+    box.innerHTML = html`<iframe class="pvpdf" src="${u}" title="${r.name}"></iframe>`;   // the website (and the test servers): the browser's own viewer
+    return;
+  }
+  if (r.mime.startsWith("text/") || /\.(txt|csv|md|json)$/i.test(r.name)) {
+    box.innerHTML = html`<pre class="pvtext">${(await blob.text()).slice(0, 200_000)}</pre>`;
+    return;
+  }
+  box.innerHTML = html`<p class="note">${r.name} (${fileSize(r.size)}) can't be shown inside the app.</p><div class="btns"><button type="button" class="btn" id="pvOut">Open in another app</button></div>`;
+  box.querySelector("#pvOut")!.addEventListener("click", () => askConfirm("The other app gets an unencrypted copy, outside the private space. Open it there?", "Open", () => {
+    void shareCopy({ name: r.name, mime: r.mime } as FileRec, blob).catch((e) => toast(e instanceof Error ? e.message : String(e)));
+  }));
 }
 function closeViewer(): void { viewing = null; if (viewUrl) { dropUrl(viewUrl); viewUrl = ""; } closeModal(); }
 
@@ -345,7 +459,7 @@ async function digit(k: string): Promise<void> {
   void takeShot(ok);   // a photo of every PIN typed (approved 9 Dec 2026)
   busy = false; pin = "";
   if (ok) { await openSpace(); tellShots(); }
-  else { toast(pvWait() ? "Too many wrong tries" : "Wrong PIN"); if (pvWait()) { closeSpace(); location.hash = "#/today"; } else draw(); }
+  else { notePrivate("a wrong PIN was typed"); toast(pvWait() ? "Too many wrong tries" : "Wrong PIN"); if (pvWait()) { closeSpace(); location.hash = "#/today"; } else draw(); }
 }
 
 /** Once, before any photo is taken (approved 9 Dec 2026): what the photo at every PIN is, keep it on or turn it off. */
@@ -373,6 +487,14 @@ function onTap(e: Event): void {
   if (t.closest("#pvFind")) { finding = !finding; q = ""; const bar = root.querySelector<HTMLElement>("#pvFindBar"), inp = root.querySelector<HTMLInputElement>("#pvQ"); if (bar) bar.hidden = !finding; if (inp) { inp.value = ""; if (finding) inp.focus(); } drawMsgs(!finding); return; }
   if (t.closest("#pvFindX")) { finding = false; q = ""; const bar = root.querySelector<HTMLElement>("#pvFindBar"); if (bar) bar.hidden = true; drawMsgs(true); return; }
   if (t.closest("#pvReX")) { stopReply(); return; }
+  if (t.closest("#pvPlus")) { plusSheet(); return; }
+  if (t.closest("#pvMic")) { void startRec(); return; }
+  if (t.closest("#pvRecX")) { void stopRec(false); return; }
+  if (t.closest("#pvRecGo")) { void stopRec(true); return; }
+  const vc = t.closest<HTMLElement>("[data-voice]");
+  if (vc) { void playVoice(vc.dataset.voice!); return; }
+  const oc = t.closest<HTMLElement>("[data-once]");
+  if (oc) { const r = pvItems().find((x) => x.id === oc.dataset.once); if (r) showViewer(r); return; }
   const jp = t.closest<HTMLElement>("[data-jump]");
   if (jp) { jumpTo(jp.dataset.jump!); return; }
   const rc = t.closest<HTMLElement>("[data-rx]");
@@ -388,11 +510,11 @@ function onTap(e: Event): void {
 }
 async function onFiles(e: Event): Promise<void> {
   const inp = e.target as HTMLInputElement;
-  if ((inp.id !== "pvFile" && inp.id !== "pvChatFile") || !inp.files?.length) return;
-  const files = [...inp.files], chat = inp.id === "pvChatFile";
+  if (!["pvFile", "pvChatFile", "pvOnceFile", "pvDocFile"].includes(inp.id) || !inp.files?.length) return;
+  const files = [...inp.files], chat = inp.id !== "pvFile", once = inp.id === "pvOnceFile";
   inp.value = "";
   for (const f of files) {
-    try { const id = await addItem(f, (m) => toast(`${f.name}: ${m}`), chat); if (chat) sendMsg("", id); poke(); }
+    try { const id = await addItem(f, (m) => toast(`${f.name}: ${m}`), chat, { once }); if (chat) { sendMsg("", id, replyTo?.id); stopReply(); drawMsgs(true); } poke(); }
     catch (x) { toast(x instanceof Error ? x.message : String(x)); }
   }
   toast(files.length === 1 ? "Added" : `${files.length} added`);
@@ -409,7 +531,7 @@ export const privateSpace: Module = {
       r.addEventListener("click", onTap);
       r.addEventListener("change", (e) => void onFiles(e));
       r.addEventListener("submit", onSend);
-      r.addEventListener("input", (ev) => { poke(); if ((ev.target as HTMLElement).id === "pvQ") { q = (ev.target as HTMLInputElement).value; drawMsgs(); } });   // typing counts as a tap
+      r.addEventListener("input", (ev) => { poke(); if ((ev.target as HTMLElement).id === "pvQ") { q = (ev.target as HTMLInputElement).value; drawMsgs(); } if ((ev.target as HTMLElement).id === "pvText") typing(!!(ev.target as HTMLInputElement).value.trim()); });   // typing counts as a tap
       // long-press a message (Android also sends contextmenu for it), or right-click
       let press = 0, px = 0, py = 0;
       const msgAt = (ev: Event): string | undefined => (ev.target as HTMLElement).closest<HTMLElement>("[data-msg]")?.dataset.msg;
@@ -418,7 +540,7 @@ export const privateSpace: Module = {
       r.addEventListener("pointermove", (ev) => { if (Math.abs(ev.clientX - px) + Math.abs(ev.clientY - py) > 12) clearTimeout(press); }, { passive: true });
       for (const k of ["pointerup", "pointercancel"]) r.addEventListener(k, () => clearTimeout(press), { passive: true });
       window.addEventListener("scroll", () => clearTimeout(press), { passive: true });
-      onPrivate(() => { if (document.body.dataset.mod === "private" && location.hash.startsWith("#/private")) { if (!pvOpen() && viewing) closeViewer(); if (!changingPin) draw(); } });
+      onPrivate(() => { if (document.body.dataset.mod === "private" && location.hash.startsWith("#/private")) { if (!pvOpen() && viewing) closeViewer(); if (!pvOpen()) { void stopRec(false); if (playing) { root?.querySelector<HTMLAudioElement>("#pvAudio")?.pause(); playing = ""; if (playUrl) { dropUrl(playUrl); playUrl = ""; } } } if (!changingPin) draw(); } });
     }
     // the app redraws pages when anything changes: a PIN half typed stays (only arriving afresh starts again)
     if (!here) { pin = ""; first = ""; changingPin = false; tab = "chat"; editing = null; here = true; }

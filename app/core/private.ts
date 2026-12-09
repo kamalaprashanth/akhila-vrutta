@@ -18,6 +18,8 @@
  * member's own Drive (Akhila Vrutta/Library), and the relay is emptied once everyone has a copy. Deleting is for
  * everyone. It closes when you leave the app, or after a minute without a tap (not while a video plays).
  */
+import { notePrivate } from "./activity.ts";
+import { frontPhoto } from "./camera.ts";
 import { ctx } from "./app.ts";
 import { aesKey, argon2Raw, fromB64, rnd, TE, toB64, type Sealed } from "./crypto.ts";
 import { config, initFirebase, userName } from "./firebase.ts";
@@ -30,9 +32,9 @@ export interface PvSpace extends Rec { role: "owner" | "member"; word: string; p
 export interface PvRoom extends Rec { home: string; key: string; name: string; role: "owner" | "member"; made: number }
 export interface PvShot extends Rec { at: number; ok: boolean; img: string }
 type Grant = Rec & { to: string; home: string; key: string; name: string; invite: string };
-export interface PvItem extends Rec { name: string; mime: string; size: number; by: string; added: number; iv: string; z?: 0 | 1; fam: number; thumb?: string; dur?: number; w?: number; h?: number; chat?: 1 }
+export interface PvItem extends Rec { name: string; mime: string; size: number; by: string; added: number; iv: string; z?: 0 | 1; fam: number; thumb?: string; dur?: number; w?: number; h?: number; chat?: 1; once?: 1 }
 /** A chat message: text, or a photo or video (an item, also in Photos); "gone" once that item was deleted. */
-export interface PvMsg extends Rec { by: string; at: number; text?: string; item?: string; gone?: 1; edited?: number; re?: string }
+export interface PvMsg extends Rec { by: string; at: number; text?: string; item?: string; gone?: 1; once?: 1; edited?: number; re?: string }
 /** A reaction: its own record (one per person per message), so reacting never rewrites someone else's message. */
 export interface PvReact extends Rec { msg: string; by: string; e: string }
 export const REACTS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
@@ -67,6 +69,11 @@ export const pvActive = (): string => (pv ? active : "");
 const ownIn = <T extends Rec>(st: Store | null | undefined, c: string): T[] => (st?.own<T>(c).filter((x) => !(x as { deleted?: boolean }).deleted) ?? []);
 const own = <T extends Rec>(c: string): T[] => ownIn<T>(pv, c);
 export const pvItems = (): PvItem[] => own<PvItem>("pvItems").sort((a, b) => b.added - a.added);
+/** What the Photos and videos tab shows: not documents, voice notes or view-once ones. */
+const isVid = (r: PvItem): boolean => r.mime.startsWith("video/");
+/** What it is, in words (the activity log: what was done, never what it showed). */
+const kindOf = (r: PvItem): string => (r.once ? `a view-once ${isVid(r) ? "video" : "photo"}` : r.mime.startsWith("audio/") ? "a voice note" : r.mime.startsWith("image/") ? "a photo" : isVid(r) ? "a video" : "a document");
+export const isMedia = (r: PvItem): boolean => !r.once && /^(image|video)\//.test(r.mime);
 export const pvMembers = (): { id: string; name: string }[] => own<Rec & { name: string }>("pvMembers").map((m) => ({ id: m.id, name: m.name }));
 export const pvName = (uid: string): string => (uid === me ? "You" : pvMembers().find((m) => m.id === uid)?.name || "Them");
 export const pvMe = (): string => me;
@@ -117,6 +124,7 @@ export const pvWait = (): number => Math.max(0, Math.ceil((getN(untilKey) - Date
 const pinHash = async (pin: string, salt: string): Promise<string> => toB64(await argon2Raw(`pv-pin:${pin}`, salt, 65536, 3, 1));
 
 export async function setPin(pin: string): Promise<void> {
+  notePrivate("set or changed the PIN");
   const sp = pvSpace(); if (!sp) throw new Error("No private space.");
   if (!/^\d{6}$/.test(pin)) throw new Error("The PIN is 6 digits.");
   const salt = toB64(rnd(16));
@@ -140,23 +148,13 @@ export function setShots(on: boolean): void { const sp = pvSpace(); if (sp) save
 /** Whether they've been told about the photo at every PIN (once, after their first open; no photo before that). */
 export const shotsTold = (): boolean => pvSpace()?.shotsTold === 1;
 export function deleteShot(id: string): void { ctx.store?.writeMany([{ c: PRIVATE, id, r: null }]); }
-/** Takes the photo (a still from the front camera, about 480 px) and keeps it; nothing if the camera says no. */
+/** Takes the photo (a still from the front camera) and keeps it; nothing if the camera says no. */
 export async function takeShot(ok: boolean): Promise<void> {
-  if (!shotsOn() || !shotsTold() || !navigator.mediaDevices?.getUserMedia) return;
-  let stream: MediaStream | null = null;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 } }, audio: false });
-    const v = document.createElement("video");
-    v.muted = true; v.playsInline = true; v.srcObject = stream;
-    await v.play();
-    await new Promise((r) => setTimeout(r, 350));   // a moment for the exposure
-    const k = Math.min(1, 480 / Math.max(v.videoWidth || 480, v.videoHeight || 480)), c = document.createElement("canvas");
-    c.width = Math.max(1, Math.round((v.videoWidth || 480) * k)); c.height = Math.max(1, Math.round((v.videoHeight || 360) * k));
-    c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
-    const at = Date.now();
-    ctx.store?.writeMany([{ c: PRIVATE, id: `shot:${at}`, r: { id: `shot:${at}`, at, ok, img: c.toDataURL("image/jpeg", 0.6) } }]);
-  } catch (e) { if (config().emulators) console.info("private space: no photo", e); }
-  finally { stream?.getTracks().forEach((t) => t.stop()); }
+  if (!shotsOn() || !shotsTold()) return;
+  const img = await frontPhoto();
+  if (!img) { if (config().emulators) console.info("private space: no photo"); return; }
+  const at = Date.now();
+  ctx.store?.writeMany([{ c: PRIVATE, id: `shot:${at}`, r: { id: `shot:${at}`, at, ok, img } }]);
 }
 
 /* ---------- opening and closing ---------- */
@@ -170,6 +168,7 @@ export async function openSpace(): Promise<void> {
   await takeGrants();
   poke();
   changed();
+  notePrivate("opened");
   void syncPrivate();
 }
 async function openRooms(): Promise<void> {
@@ -233,6 +232,7 @@ let wanted = "";   // a chat tapped a moment before it finished opening: it open
 export function enterRoom(home: string): void {
   pv = home ? stores.get(home) ?? null : null;
   wanted = home && !pv ? home : "";
+  if (home && home !== active) notePrivate(`opened the chat "${pvRooms().find((r) => r.home === home)?.name ?? "?"}"`);
   if (config().emulators) console.info(`private space: enter ${home ? `a chat (${pv ? "open" : "not open"}; ${String(stores.size)} open)` : "the list"}`);
   active = pv ? home : "";
   changed();
@@ -247,6 +247,7 @@ export function roomInfo(home: string): { name: string; last?: PvMsg; unread: nu
 /** Closes it: nothing of it stays on screen or in memory. */
 export function closeSpace(why = "closed"): void {
   if (config().emulators) console.info(`private space: ${why}`);
+  if (open_) notePrivate(`closed (${why})`);
   open_ = false; gate = false; wanted = "";
   clearTimeout(idle);
   for (const st of stores.values()) st.close();
@@ -306,6 +307,7 @@ export async function startChat(name: string, uids: string[], someoneNew: boolea
     direct[1].writeMany([{ c: "pvGrants", id: `${home}_${uid}`, r: { id: `${home}_${uid}`, to: uid, home, key: room.key, name: room.name, invite: inv.id } }]);
   }
   const code = someoneNew ? (await inviteFor(me, home, room.key, { kind: "private", word: sp.word, name: room.name })).code : undefined;
+  notePrivate(`started a chat "${name}"${code ? " with someone new" : ""}`);
   enterRoom(home);
   return { home, ...(code ? { code } : {}) };
 }
@@ -316,6 +318,7 @@ export async function invite(): Promise<string> {
   return (await inviteFor(ctx.session.uid, room.home, room.key, { kind: "private", word: sp.word, name: room.name })).code;
 }
 export async function setWord(word: string): Promise<void> {
+  notePrivate("changed the secret word");
   const sp = pvSpace(); if (!sp || sp.role !== "owner") throw new Error("Only the owner can change the word.");
   if (normWord(word).length < 6) throw new Error("Make the secret word at least 6 letters.");
   const w = await wordHash(word);
@@ -324,6 +327,7 @@ export async function setWord(word: string): Promise<void> {
 }
 /** Takes someone out of the chat on screen. */
 export async function removeMember(uid: string): Promise<void> {
+  notePrivate("took someone out of a chat");
   const room = pvRooms().find((r) => r.home === active); if (!room || room.role !== "owner" || uid === me) return;
   const fb = await initFirebase(); if (!fb) return;
   await fb.fs.updateDoc!(fb.fs.doc!(fb.db, "homes", room.home), { [`members.${uid}`]: fb.fs.deleteField!() });
@@ -331,9 +335,10 @@ export async function removeMember(uid: string): Promise<void> {
 }
 /** Deletes the chat on screen for everyone (owner): its photos, videos and messages, and everyone else's way in. */
 export async function deleteRoom(): Promise<void> {
+  notePrivate("deleted a chat");
   const room = pvRooms().find((r) => r.home === active); if (!room || room.role !== "owner" || !pv) return;
   for (const r of own<PvItem>("pvItems")) await deleteItem(r).catch(() => {});
-  pv.writeMany([...own<PvMsg>("pvMsgs").map((m) => ({ c: "pvMsgs", id: m.id, r: null })), ...own<PvReact>("pvReacts").map((r) => ({ c: "pvReacts", id: r.id, r: null })), { c: "pvRules", id: "rules", r: { id: "rules", word: "", gone: 1 } }]);
+  pv.writeMany([...own<PvMsg>("pvMsgs").map((m) => ({ c: "pvMsgs", id: m.id, r: null })), ...own<PvReact>("pvReacts").map((r) => ({ c: "pvReacts", id: r.id, r: null })), ...own<Rec>("pvOpened").map((r) => ({ c: "pvOpened", id: r.id, r: null })), ...own<Rec>("pvTyping").map((r) => ({ c: "pvTyping", id: r.id, r: null })), { c: "pvRules", id: "rules", r: { id: "rules", word: "", gone: 1 } }]);
   const others = pvMembers().filter((m) => m.id !== me).map((m) => m.id), fb = await initFirebase();
   if (fb && others.length) await fb.fs.updateDoc!(fb.fs.doc!(fb.db, "homes", room.home), Object.fromEntries(others.map((u) => [`members.${u}`, fb.fs.deleteField!()]))).catch(() => {});
   const st = pv; enterRoom(""); st.close(); stores.delete(room.home); saveRoom(null, room.home);
@@ -388,7 +393,8 @@ async function preview(f: File): Promise<{ thumb?: string; dur?: number; w?: num
 }
 
 /** Adds a photo, video or file (sealed on this phone; at most 100 MB); returns its id. */
-export async function addItem(f: File, onStep?: (msg: string) => void, fromChat = false): Promise<string> {
+export async function addItem(f: File, onStep?: (msg: string) => void, fromChat = false, opt: { once?: boolean; dur?: number } = {}): Promise<string> {
+  const once = !!opt.once;
   if (!pv || !open_) throw new Error("Open a chat first.");
   if (f.size > PV_MAX) throw new Error(`${f.name} is over 100 MB.`);
   onStep?.("Sealing…");
@@ -397,9 +403,10 @@ export async function addItem(f: File, onStep?: (msg: string) => void, fromChat 
   plain.fill(0);
   onStep?.("Sending…");
   const n = await relayPut(id, s);
-  const r: PvItem = { id, name: f.name.slice(0, 120), mime: f.type || "application/octet-stream", size: f.size, by: me, added: Date.now(), iv: s.iv, ...(s.z ? { z: s.z } : {}), fam: n, ...meta, ...(fromChat ? { chat: 1 as const } : {}) };
+  const r: PvItem = { id, name: f.name.slice(0, 120), mime: f.type || "application/octet-stream", size: f.size, by: me, added: Date.now(), iv: s.iv, ...(s.z ? { z: s.z } : {}), fam: n, ...meta, ...(fromChat ? { chat: 1 as const } : {}), ...(once ? { once: 1 as const } : {}), ...(opt.dur ? { dur: opt.dur } : {}) };
   pv.writeMany([{ c: "pvItems", id, r }]);
-  await keepCopy(id, s.ct).catch((e) => console.warn("private copy", e));
+  if (!fromChat) notePrivate(`added ${kindOf(r)} to Photos and videos`);
+  if (!once) await keepCopy(id, s.ct).catch((e) => console.warn("private copy", e));   // view once: never copied to a Drive
   return id;
 }
 
@@ -427,6 +434,7 @@ export function dropUrl(u: string): void { URL.revokeObjectURL(u); urls.delete(u
 
 /** Deletes it for everyone: the relay, your copy, and the record (the others' phones delete their copies). */
 export async function deleteItem(r: PvItem): Promise<void> {
+  notePrivate(`deleted ${kindOf(r)}`);
   if (!pv) return;
   await relayDrop(r);
   const mine = copyOf(r.id);
@@ -448,11 +456,15 @@ export function sendMsg(text: string, item?: string, re?: string): void {
   if (!t && !item) return;
   const id = newId();
   pv.writeMany([{ c: "pvMsgs", id, r: { id, by: me, at: Date.now(), ...(t ? { text: t } : {}), ...(item ? { item } : {}), ...(re ? { re } : {}) } }]);
+  typing(false);
+  const it = item ? own<PvItem>("pvItems").find((x) => x.id === item) : undefined;
+  notePrivate(it ? `sent ${kindOf(it)}` : re ? "replied to a message" : "sent a message");
   poke();
 }
 /** Only your own text, within 15 minutes of sending. */
 export const canEdit = (m: PvMsg): boolean => m.by === me && !!m.text && Date.now() - m.at < EDIT_MS;
 export function editMsg(m: PvMsg, text: string): void {
+  notePrivate("edited a message");
   if (!pv) throw new Error("It's closed.");
   if (!canEdit(m)) throw new Error("A message can be changed for 15 minutes after sending.");
   const t = text.trim().slice(0, MSG_MAX);
@@ -467,6 +479,7 @@ export function pvReacts(): Map<string, PvReact[]> {
 }
 /** Your reaction to a message: the same one again takes it off; another replaces it. */
 export function react(m: PvMsg, e: string): void {
+  notePrivate("reacted to a message");
   if (!pv || !open_ || !(REACTS as readonly string[]).includes(e)) return;
   const id = `${m.id}_${me}`, cur = own<PvReact>("pvReacts").find((r) => r.id === id);
   pv.writeMany([{ c: "pvReacts", id, r: cur?.e === e ? null : { id, msg: m.id, by: me, e } }]);
@@ -480,6 +493,7 @@ export function searchMsgs(q: string): PvMsg[] {
 }
 /** Your own message, for everyone (a photo or video goes from Photos too). */
 export async function deleteMsg(m: PvMsg): Promise<void> {
+  notePrivate("deleted a message");
   if (!pv || m.by !== me) return;
   pv.writeMany([{ c: "pvMsgs", id: m.id, r: null }, ...own<PvReact>("pvReacts").filter((r) => r.msg === m.id).map((r) => ({ c: "pvReacts", id: r.id, r: null }))]);
   const it = m.item ? pvItems().find((x) => x.id === m.item) : undefined;
@@ -492,6 +506,49 @@ export function markSeen(): void {
   if (last > seenUpTo(me)) pv.writeMany([{ c: "pvSeen", id: me, r: { id: me, upTo: last } }]);
 }
 /** Messages from the others you haven't seen. */
+/* ---------- view once, typing (part 2, approved 9 Dec 2026) ---------- */
+type Opened = Rec & { item: string; by: string; at: number };
+/** Who (other than the sender) has opened a view-once photo or video. */
+export const openedBy = (item: string): string[] => own<Opened>("pvOpened").filter((o) => o.item === item).map((o) => o.by);
+/** Can I open it: not my own, and not opened by me yet. */
+export const canOpenOnce = (r: PvItem): boolean => r.by !== me && !openedBy(r.id).includes(me);
+/** Closed after viewing: it's marked opened; once everyone it was sent to has, it's gone from the relay and the chat says so. */
+export async function doneOnce(r: PvItem): Promise<void> {
+  if (r.by !== me) notePrivate(`opened a view-once ${isVid(r) ? "video" : "photo"}`);
+  if (!pv || r.by === me) return;
+  const id = `${r.id}_${me}`;
+  pv.writeMany([{ c: "pvOpened", id, r: { id, item: r.id, by: me, at: Date.now() } }]);
+  const others = pvMembers().map((m) => m.id).filter((u) => u !== r.by), seen = new Set([...openedBy(r.id), me]);
+  if (others.every((u) => seen.has(u))) {
+    await relayDrop(r).catch(() => {});
+    const said = own<PvMsg>("pvMsgs").filter((m) => m.item === r.id).map((m) => { const { item: _i, ...rest } = m; return { c: "pvMsgs", id: m.id, r: { ...rest, gone: 1 as const, once: 1 as const } }; });
+    pv.writeMany([{ c: "pvItems", id: r.id, r: null }, ...said, ...own<Opened>("pvOpened").filter((o) => o.item === r.id && o.by !== me).map((o) => ({ c: "pvOpened", id: o.id, r: null }))]);
+  }
+}
+let typedAt = 0;
+/** Typing: at most one note every 3 seconds; the others show "typing…" for 5 seconds after the last. */
+export function typing(on: boolean): void {
+  if (!pv || !open_) return;
+  const now = Date.now();
+  if (on && now - typedAt < 3000) return;
+  if (!on && !typedAt) return;
+  typedAt = on ? now : 0;
+  pv.writeMany([{ c: "pvTyping", id: me, r: { id: me, at: on ? now : 0 } }]);
+}
+export const TYPING_MS = 5000;
+/** Who else is typing in the chat on screen. */
+const heard = new Map<string, { at: number; local: number }>();   // by this phone's clock (phones' clocks differ)
+export function whoTyping(): string[] {
+  const now = Date.now(), out: string[] = [];
+  for (const t of own<Rec & { at: number }>("pvTyping")) {
+    if (t.id === me) continue;
+    const k = `${active}/${t.id}`, h = heard.get(k);
+    if (!h) { heard.set(k, { at: t.at, local: now - TYPING_MS }); continue; }   // already there when it opened: old
+    if (h.at !== t.at) heard.set(k, { at: t.at, local: t.at ? now : 0 });
+    if (t.at && now - heard.get(k)!.local < TYPING_MS) out.push(pvName(t.id));
+  }
+  return out;
+}
 export const unread = (): number => { const s = seenUpTo(me); return pvMsgs().filter((m) => m.by !== me && m.at > s).length; };
 /** Who (besides its sender) has seen a message, and who hasn't yet. */
 export function seenBy(m: PvMsg): { seen: string[]; not: string[] } {
@@ -519,7 +576,7 @@ async function syncRoom(st: Store, budget: number): Promise<number> {
   const ready = pvDrive.ready(), who = ownIn<Rec>(st, "pvMembers").map((m) => m.id);
   for (const r of ownIn<PvItem>(st, "pvItems")) {
     const mine = copyOf(r.id, me, st), needs = ownIn<Need>(st, "pvNeeds").filter((n) => n.file === r.id);
-    if (!mine && r.fam && ready && budget > 0) {
+    if (!mine && r.fam && ready && budget > 0 && !r.once) {
       try { await keepCopy(r.id, await relayGet(r, st), st); budget -= r.size; } catch (e) { console.warn("private copy", e); }
     }
     if (needs.some((n) => n.uid !== me) && !r.fam && mine && ready) {

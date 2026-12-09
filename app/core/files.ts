@@ -139,6 +139,32 @@ export const pvDrive = {
   list: (): Promise<string[]> => famBackend().list?.("Library") ?? Promise.resolve([]),
 };
 
+/* ---------- the activity log: "Akhila Vrutta/Activity" (the owner's, 9 Dec 2026) ---------- */
+export interface ActFile { id: string; name: string; made: number; size: number }
+const testAct = new Map<string, { name: string; made: number; b: Uint8Array<ArrayBuffer> }>();
+/** One sealed file per open of the app; written again as the open goes on (same file). */
+export const actDrive = {
+  async put(name: string, bytes: Uint8Array<ArrayBuffer>, id?: string): Promise<string> {
+    if (config().emulators) { const k = id ?? `a${String(testAct.size)}-${Math.random().toString(36).slice(2, 8)}`; testAct.set(k, { name, made: testAct.get(k)?.made ?? Date.now(), b: bytes.slice() }); return k; }
+    if (id) {
+      try { await call(`${UP}/${encodeURIComponent(id)}?uploadType=media&fields=id`, { method: "PATCH", headers: { "Content-Type": "application/octet-stream" }, body: new Blob([bytes]) }); return id; }
+      catch (e) { if (!/404/.test(String(e))) throw e; }   // deleted meanwhile: a new file
+    }
+    return uploadTo(await subFolder("Activity"), name, bytes);
+  },
+  async list(): Promise<ActFile[]> {
+    if (config().emulators) return [...testAct].map(([id, f]) => ({ id, name: f.name, made: f.made, size: f.b.length })).sort((a, b) => b.made - a.made);
+    const q = encodeURIComponent(`'${await subFolder("Activity")}' in parents and trashed=false`);
+    const j = (await (await call(`${API}?q=${q}&fields=files(id,name,size,createdTime)&orderBy=createdTime desc&pageSize=500&spaces=drive`)).json()) as { files: { id: string; name: string; size?: string; createdTime: string }[] };
+    return j.files.map((f) => ({ id: f.id, name: f.name, size: Number(f.size ?? 0), made: Date.parse(f.createdTime) }));
+  },
+  async download(id: string): Promise<Uint8Array<ArrayBuffer>> {
+    if (config().emulators) { const f = testAct.get(id); if (!f) throw new Error("Google Drive said 404"); return f.b.slice(); }
+    return drive.download(id);
+  },
+  async remove(id: string): Promise<void> { if (config().emulators) { testAct.delete(id); return; } await drive.remove(id); },
+};
+
 /* ---------- weekly backups: "Akhila Vrutta/Backups" ---------- */
 let bfolder: Promise<string> | null = null;
 const backupsFolder = (): Promise<string> => (bfolder ??= (async () => {
@@ -265,6 +291,12 @@ export async function saveBlob(name: string, mime: string, b: Blob): Promise<str
   a.href = url; a.download = r.name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return "Saved to your downloads";
+}
+/** A PDF's pages as pictures (the Android app draws them; nothing leaves the app). Null where it can't. */
+export async function pdfPages(b: Blob, width = 1080): Promise<{ pages: string[]; count: number } | null> {
+  if (!isNative()) return null;
+  await sendPieces(b);
+  return nativeCall<{ pages: string[]; count: number }>("AkhilaNative", "pdfPages", { width, max: 30 });
 }
 /** Opens the share sheet with a decrypted copy. Resolves false when the person closed it without sharing. */
 export async function shareCopy(r: FileRec, b: Blob): Promise<boolean> {
