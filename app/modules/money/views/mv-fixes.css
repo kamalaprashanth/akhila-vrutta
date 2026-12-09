@@ -395,3 +395,5 @@
 .mv .pkcard .satot{flex-wrap:wrap;gap:8px}.mv .pkcard .satot .btns{margin-left:auto}
 .mv .rdyal.bb{background:var(--accent-soft)}.mv .rdyal.bb .ra1,.mv .rdyal.bb .raa{color:var(--accent)}
 .mv .hero .hif{font-size:11.5px;line-height:1.35;opacity:.85;margin-top:2px}
+.mv .intl{margin-top:6px;padding:6px 9px;border-radius:8px;background:var(--good-soft);color:var(--good);font-size:12.5px;line-height:1.35}.mv .intl .i1{font-weight:600}.mv .intl .i2{opacity:.9}
+.mv .inres{margin-top:8px;font-size:12.5px}.mv .inres .irh{font-weight:600;margin-bottom:3px}.mv .inres em{font-weight:400;font-style:normal;color:var(--muted)}.mv .inres .irr{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid var(--line)}.mv .inres .irv{font-weight:500;white-space:nowrap}

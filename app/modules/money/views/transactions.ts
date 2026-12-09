@@ -19,7 +19,7 @@ export const txPage: Page = {
     const S = h.state();
     S.f = S.f || blankFilter();
     S.cv = S.cv || {};
-    return activityHtml(d, { f: S.f, month: S.month, txLimit: S.txLimit, selOn: S.selOn, sel: S.sel, cv: S.cv, pkOpen: S.pkOpen });
+    return activityHtml(d, { f: S.f, month: S.month, txLimit: S.txLimit, selOn: S.selOn, sel: S.sel, cv: S.cv, pkOpen: S.pkOpen, intOpen: S.intOpen });
   },
   after(root) {
     if (!keepFocus) return;
@@ -76,6 +76,7 @@ export const txPage: Page = {
       }
       return bulkAct(d.bulk);
     }
+    if (d.intfold !== undefined) { const o = new Set(s.intOpen ?? []); if (o.has(d.intfold)) o.delete(d.intfold); else o.add(d.intfold); s.intOpen = [...o]; return redraw(); }
     if (d.m !== undefined) { s.month = addM(s.month, Number(d.m)); return redraw(); }
     switch (el.id) {
       case "txFilters": return txFilterSheet();

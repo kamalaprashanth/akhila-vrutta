@@ -2,6 +2,7 @@
  * What's planned for a month: regular payments and income, budgets, loan EMIs, planned family repayments,
  * card bills and card EMIs. Same rules as KP Money Planner, in paise.
  */
+import { CREDIT_LBL, intAccounts, interestCat, interestPlanned } from "./interest.ts";
 import { addM, dayIn, dLabel, diffM, pad, ymOf, type Day, type YM } from "./dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { bankOf, kindOf, ownTotals, schedule, isEmiLike } from "./loans.ts";
@@ -212,8 +213,8 @@ export function cemiFuture(d: MoneyData, cardId: string, st: Day): Paise {
 
 export interface PlanItem {
   key: string;
-  /** r regular, b budget, l loan EMI, p planned repayment, c card bill */
-  src: "r" | "b" | "l" | "p" | "c";
+  /** r regular, b budget, l loan EMI, p planned repayment, c card bill, i bank interest (estimate) */
+  src: "r" | "b" | "l" | "p" | "c" | "i";
   id: string;
   name: string;
   type: string;
@@ -313,6 +314,12 @@ export function planned(d: MoneyData, ym: YM): PlanItem[] {
     }
   }
   items.push(...cardBills(d, ym));
+  // interest still to come this month, as an estimate (9 Dec 2026)
+  for (const a of intAccounts(d)) {
+    const p = interestPlanned(d, a, ym);
+    if (p) items.push({ key: `i:${a.id}|${ym}`, src: "i", id: a.id, name: `Interest · ${a.name}`, type: "income", amount: p.amount, day: p.day, ends: false,
+      accountId: a.id, categoryId: interestCat(d), sub: `Estimate at ${a.rate}% · ${CREDIT_LBL[a.credit!]}` } as PlanItem);
+  }
   return items.sort((a, b) => (a.day || 99) - (b.day || 99));
 }
 
