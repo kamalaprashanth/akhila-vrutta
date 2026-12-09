@@ -88,6 +88,13 @@ async function save(): Promise<void> {
   return mine;
 }
 
+/** Writes this open's log now (the viewer reads it right after, with everything up to this moment). */
+export async function flushActivity(): Promise<void> {
+  if (!log) return;
+  clearTimeout(saveT);
+  await save();
+  if (saving) await saving;
+}
 /** Reads one saved open back (this account's key only). */
 export async function readLog(id: string): Promise<ActLog> {
   if (!ctx.store) throw new Error("Unlock first.");
