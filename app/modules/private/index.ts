@@ -92,7 +92,7 @@ function drawList(): void {
   const owner = pvSpace()?.role === "owner";
   const rooms = pvRooms().map((r) => ({ r, i: roomInfo(r.home) })).sort((a, b) => (b.i.last?.at ?? b.r.made) - (a.i.last?.at ?? a.r.made));
   const prev = (m?: PvMsg): string => (!m ? "No messages yet" : `${m.by === pvMe() ? "You: " : ""}${m.gone ? "Photo deleted" : m.item ? "Photo or video" : (m.text ?? "").slice(0, 60)}`);
-  root.innerHTML = html`<div class="pvwrap" data-view="list">
+  const markup = html`<div class="pvwrap" data-view="list">
     <div class="pvtop"><span class="pvroom"><b>Private</b></span><button type="button" class="lnk" id="pvSet">Settings</button><button type="button" class="lnk" id="pvClose">Close 🔒</button></div>
     ${raw(rooms.length ? html`<div class="list pvrooms">${raw(rooms.map(({ r, i }) => html`<button type="button" class="row pvroomrow" data-room="${r.home}">
         <span class="pvav">${(i.name || "?").slice(0, 1).toUpperCase()}</span>
@@ -101,7 +101,11 @@ function drawList(): void {
       : html`<div class="card"><p class="note">${owner ? "No chats yet. Start one with + New chat." : "No chats yet. The owner adds you to one."}</p></div>`)}
     ${raw(owner ? `<div class="btns"><button type="button" class="btn pri" id="pvNewChat">+ New chat</button></div>` : "")}
     <p class="note">Each chat has its own lock: people in one chat can't read another, even in principle. Leaving the app, or a minute without a tap, closes it.</p></div>`;
+  // redrawn only when something on it changed: a rebuild under a finger loses the tap
+  if (root.querySelector('.pvwrap[data-view="list"]') && markup === listShown) return;
+  listShown = markup; root.innerHTML = markup;
 }
+let listShown = "";
 function wordsSheet(code: string, who: string): void {
   openSheet("6 words, once", html`<p class="pvcode">${code}</p><p class="note">Give these to ${who} (in person is best). Within 24 hours, they type them into Search in their Akhila Vrutta Android app, then choose their own PIN.</p><div class="btns"><button type="button" class="btn" id="cx">Done</button></div>`, (t) => t.querySelector("#cx")!.addEventListener("click", closeModal));
 }
