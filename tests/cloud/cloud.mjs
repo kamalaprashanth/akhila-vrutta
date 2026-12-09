@@ -948,7 +948,7 @@ try {
   await X.page.click(".pvm.them [data-once]");
   const onceShown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 30000 }).then(() => true, () => false);
   check(onceShown, "…the other person opens it");
-  await X.page.click("#scrim", { position: { x: 5, y: 5 } });
+  await X.page.click("#mvLayer #pvVClose");
   await X.page.waitForSelector('.pvgone:has-text("View once · opened")', { timeout: 15000 }).then(() => ok("…closing it ends it: it can't be opened again"), async () => bad(`view once: still openable (${await X.page.locator("#pvMsgs").innerText()})`));
   await A.page.waitForSelector('.pvgone:has-text("View once · opened")', { timeout: 20000 }).then(() => ok("…and the sender sees it was opened"), () => bad("view once: the sender doesn't see it opened"));
   // a document, read inside the app
@@ -956,7 +956,7 @@ try {
   await A.page.waitForSelector('.pvm.them .pvdoc:has-text("notes.txt")', { timeout: 30000 }).then(() => ok("documents: one sent in the chat shows with its name and size"), () => bad("documents: the document didn't arrive"));
   await A.page.click(".pvm.them .pvdoc");
   await A.page.waitForSelector("#pvView pre.pvtext", { timeout: 30000 }).then(async () => check(/hello doc/.test(await A.page.innerText("#pvView")), "…and opens inside the app"), () => bad("documents: it didn't open in the app"));
-  await A.page.click("#scrim", { position: { x: 5, y: 5 } });
+  await A.page.click("#mvLayer #pvVClose");
   // a voice note (Chromium's fake microphone)
   await X.page.click("#pvMic");
   await X.page.waitForSelector("#pvRec:not([hidden])", { timeout: 10000 }).then(() => ok("voice notes: 🎤 records, with a timer"), () => bad("voice notes: recording didn't start"));
