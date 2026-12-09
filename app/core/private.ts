@@ -174,7 +174,7 @@ async function openRooms(): Promise<void> {
     try {
       const st = await Store.open(r.home, me, await aesKey(fromB64(r.key)), undefined, PRIVATE_COLLECTIONS);
       stores.set(r.home, st);
-      st.subscribe(() => { changed(); later(); });
+      st.subscribe(() => { changed(); later(); if (ownIn<Grant>(st, "pvGrants").some((g) => g.to === me)) void takeGrants(); });   // a new chat can arrive while it's open
       const word = ownIn<Rec & { word: string; gone?: 1 }>(st, "pvRules").find((x) => x.id === "rules");
       if (word?.gone) { st.close(); stores.delete(r.home); saveRoom(null, r.home); continue; }   // the owner deleted it
       const sp = pvSpace();
@@ -188,7 +188,13 @@ async function openRooms(): Promise<void> {
   }
 }
 /** The owner added you to a new chat: its key and an invite wait in a chat of just you and the owner. */
+let granting = false;
 async function takeGrants(): Promise<void> {
+  if (granting || !open_) return;
+  granting = true;
+  try { await takeGrants_(); } finally { granting = false; }
+}
+async function takeGrants_(): Promise<void> {
   for (const st of [...stores.values()]) for (const g of ownIn<Grant>(st, "pvGrants")) {
     if (g.to !== me) continue;
     try {
