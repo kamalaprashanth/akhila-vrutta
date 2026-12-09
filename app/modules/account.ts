@@ -3,6 +3,7 @@
  * for Claude access, and deleting the account with all its data (Google Play requires it).
  * Settings › Admin (only the app's owner): account counts and who has Claude. Counts only, never data.
  */
+import { actAvailable, actOn } from "../core/activity.ts";
 import { createSpace, pvAvailable, pvSpace } from "../core/private.ts";
 import { html, raw } from "../core/dom.ts";
 import { ctx } from "../core/app.ts";
@@ -90,6 +91,7 @@ export function adminCard(): string {
     <p class="note">They find their user ID in Profile and send it to you. Taking it back: their data stays; only the web, inviting and extra documents stop.</p>
     ${raw(pvAvailable() ? html`<h3>Private space</h3>${raw(pvSpace() ? html`<p class="note">Open it by typing its secret word in Search. Start chats with + New chat (each has its own lock); change the word and your PIN in its Settings.</p>` : html`<p class="note">Hidden from everyone: a place for photos and videos only you and the people you add can see. It opens by typing a secret word in Search.</p>
       <form class="gfadd" id="pvNew"><input class="skin" id="pvNewWord" type="text" placeholder="Secret word (at least 6 letters)" aria-label="Secret word" autocomplete="off"><button class="btn pri" type="submit" id="pvStart">Start the private space</button></form>`)}` : "")}
+    ${raw(actAvailable() ? html`<h3>Activity log</h3><p class="note">A photo at each open of the app on this phone, and what was done, sealed in your Google Drive. ${actOn() ? "On" : "Off"} on this phone. <a class="lnk" href="#/activity" id="acOpen">See the activity log ›</a></p>` : "")}
     <h3>Errors</h3>
     <div id="erList"><p class="note">Loading…</p></div>
     <p class="note">When the app breaks for someone, what broke shows here: the message and where in the code, never their data. <button class="lnk" type="button" id="erClear">Clear</button></p>

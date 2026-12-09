@@ -1,4 +1,5 @@
 /** The shell: unlock, then header, tab bar and routing between modules. */
+import { startActivity } from "./core/activity.ts";
 import { refreshAi } from "./core/ai.ts";
 import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
 import { installErrorReports } from "./core/errlog.ts";
@@ -160,7 +161,9 @@ async function boot(): Promise<void> {
   render();
   closeLock();
   // Claude (Advisor, Read with Claude): on for this account? Redraw if that changed.
-  void refreshAi().then((changed) => { if (changed) render(); });
+  void refreshAi().then((changed) => { if (changed) render(); void startActivity(); });
+  // the owner's activity log (9 Dec 2026): a photo at each open and what's done, sealed into their Drive
+  void startActivity();
   // Web & family: a purchase not yet recorded (phone), then what this account has. On the website, an account
   // that no longer has the web (refunded, or taken out of the family) goes back to the lock screen, which says why.
   void syncPurchases().then(() => refreshPlan()).then((changed) => {

@@ -41,5 +41,8 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- photos of bills and warranty cards with the camera -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- voice notes in the private space -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

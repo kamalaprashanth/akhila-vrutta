@@ -29,7 +29,7 @@ export const FILES = "files";
 /** The private space (4 Dec 2026): where it is, its key and this person's PIN, in your own home. Never backed up. */
 export const PRIVATE = "pvSpace";
 /** What the private space holds: its items, members' names, its secret word, and the Drive copies. */
-export const PRIVATE_COLLECTIONS: readonly string[] = ["pvItems", "pvMembers", "pvRules", "pvCopies", "pvNeeds", "pvMsgs", "pvSeen", "pvGrants", "pvReacts"];
+export const PRIVATE_COLLECTIONS: readonly string[] = ["pvItems", "pvMembers", "pvRules", "pvCopies", "pvNeeds", "pvMsgs", "pvSeen", "pvGrants", "pvReacts", "pvOpened", "pvTyping"];
 /** When backups were made, and the weekly setting (not itself backed up). */
 export const BACKUP_LOG = "backupLog";
 /** Housekeeping: schema versions and where the data came from. */
@@ -239,11 +239,20 @@ export class Store {
     p.finally(() => { this.pending--; this.emit(); }).catch((e) => { console.warn("write failed", e); this.errorFns.forEach((f) => f(e)); });
   }
   private errorFns = new Set<(e: unknown) => void>();
+  /** Changes made on this device, with what each record was before (the activity log, 9 Dec 2026). */
+  private editFns = new Set<(edits: { c: string; id: string; before?: Rec; after: Rec | null }[]) => void>();
+  onEdit(fn: (edits: { c: string; id: string; before?: Rec; after: Rec | null }[]) => void): () => void { this.editFns.add(fn); return () => this.editFns.delete(fn); }
+  private noteEdits(ops: WriteOp[]): void {
+    if (!this.editFns.size || !ops.length) return;
+    const edits = ops.map((op) => ({ c: op.c, id: op.id, before: this.get(op.c, op.id), after: op.r }));
+    this.editFns.forEach((f) => { try { f(edits); } catch { /* a listener never stops a save */ } });
+  }
   /** A change the cloud refused (rules, App Check, quota): shown to the person, not only logged (review #4). */
   onWriteError(fn: (e: unknown) => void): () => void { this.errorFns.add(fn); return () => this.errorFns.delete(fn); }
 
   async put(c: string, r: Rec): Promise<void> {
     if (!this.data.has(c)) throw new Error(`Unknown collection ${c}`);
+    if (!this.overlay?.colls.has(c)) this.noteEdits([{ c, id: r.id, r }]);
     if (this.overlay?.colls.has(c)) { this.writeMany([{ c, id: r.id, r }]); return; }
     const { fs, db } = this.fb;
     const d = await this.docFor(c, r);
@@ -255,6 +264,7 @@ export class Store {
   /** Moves a record to the trash (emptied after 90 days by the daily job). */
   async remove(c: string, id: string): Promise<void> {
     if (this.overlay?.colls.has(c)) { this.writeMany([{ c, id, r: null }]); return; }
+    this.noteEdits([{ c, id, r: null }]);
     const { fs, db } = this.fb;
     this.data.get(c)!.delete(id);
     this.emit({ keys: [{ c, id }], local: true });
@@ -292,6 +302,7 @@ export class Store {
   writeOwn(ops: WriteOp[]): void {
     for (const op of ops) if (!this.data.has(op.c)) throw new Error(`Unknown collection ${op.c}`);
     const keep = ops.filter((op) => op.r || this.data.get(op.c)!.has(op.id));
+    this.noteEdits(keep);
     if (keep.length) this.track(this.commit(keep));
   }
   /** Seals with this store's key (for big files kept in pieces beside the records). */
@@ -311,6 +322,7 @@ export class Store {
 
   writeMany(ops0: WriteOp[]): void {
     for (const op of ops0) if (!this.data.has(op.c)) throw new Error(`Unknown collection ${op.c}`);
+    this.noteEdits(ops0.filter((op) => op.r || this.get(op.c, op.id)));
     // a trashed record that is only in the attached store has nothing to trash here
     const ops = this.routed(ops0).filter((op) => op.r || this.data.get(op.c)!.has(op.id));
     if (ops.length) this.track(this.commit(ops));
@@ -333,6 +345,7 @@ export class Store {
       }
       for (const id of cur.keys()) if (!next.has(id)) ops.push({ c, id, r: null });
     }
+    this.noteEdits(ops);
     await this.commit(ops, onProgress);
     return { written: ops.filter((o) => o.r).length, removed: ops.filter((o) => !o.r).length };
   }

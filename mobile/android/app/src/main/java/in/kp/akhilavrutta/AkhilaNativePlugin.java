@@ -8,7 +8,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
@@ -59,6 +63,7 @@ import com.google.firebase.appcheck.FirebaseAppCheck;
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
@@ -346,6 +351,38 @@ public class AkhilaNativePlugin extends Plugin {
         } catch (Exception e) {
             if (uri != null) cr.delete(uri, null, null);
             call.reject(e.getMessage() == null ? "Couldn't save the file" : e.getMessage(), "error", e);
+        }
+    }
+
+    /** A PDF sent in pieces (filePiece), drawn page by page as pictures shown inside the app (the private space:
+        a document is read there, never handed to another app). At most `max` pages, `width` pixels wide. */
+    @PluginMethod
+    public void pdfPages(PluginCall call) {
+        int width = Math.max(200, Math.min(2000, call.getInt("width", 1080))), max = Math.max(1, Math.min(60, call.getInt("max", 30)));
+        File f = pieceFile();
+        try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY); PdfRenderer pr = new PdfRenderer(fd)) {
+            JSArray pages = new JSArray();
+            int n = pr.getPageCount();
+            for (int i = 0; i < Math.min(n, max); i++) {
+                PdfRenderer.Page page = pr.openPage(i);
+                int h = (int) Math.max(1, (long) width * page.getHeight() / Math.max(1, page.getWidth()));
+                Bitmap bm = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888);
+                bm.eraseColor(Color.WHITE);
+                page.render(bm, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                page.close();
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                bm.compress(Bitmap.CompressFormat.JPEG, 80, o);
+                bm.recycle();
+                pages.put(Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP));
+            }
+            JSObject r = new JSObject();
+            r.put("pages", pages);
+            r.put("count", n);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject(e.getMessage() == null ? "Couldn't open the PDF" : e.getMessage(), "error", e);
+        } finally {
+            f.delete();
         }
     }
 

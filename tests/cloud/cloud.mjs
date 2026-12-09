@@ -80,7 +80,7 @@ const openPages = [];
 
 async function device(name, { user, bio, forceSk } = {}) {
   // The emulator ports aren't in the production CSP; the real CSP is checked on the preview deploy.
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true, permissions: ["camera"] });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true, permissions: ["camera", "microphone"] });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   await ctx.route((u) => u.origin === new URL(BASE).origin, async (route) => {
     if (!route.request().isNavigationRequest()) return route.fallback();
@@ -928,6 +928,63 @@ try {
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 1 && !!document.querySelector("#pvMsgs .pvm mark"), null, { timeout: 5000 }).then(() => ok("chat: search shows only matching messages, the words marked (any case)"), async () => bad(`chat: search didn't filter (${await X.page.locator("#pvMsgs").innerText()})`));
   await X.page.click("#pvMsgs .pvm.hit");
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 2 && document.querySelector("#pvFindBar").hidden, null, { timeout: 5000 }).then(() => ok("…tapping a result goes to it in the chat"), () => bad("chat: tapping a search result didn't go back to the chat"));
+  // part 2b (9 Dec 2026): typing, view once, documents, voice notes; both in the chat at once
+  await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
+  await A.page.fill("#srIn", "mango rain");
+  await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
+  await pinIn(A.page, "123456");
+  await A.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 30000 });
+  await A.page.click('.pvroomrow:has-text("Plans")');
+  await A.page.waitForSelector("#pvMsgs .pvm", { timeout: 20000 });
+  await X.page.fill("#pvText", "typing something");
+  await A.page.waitForSelector(".pvwho.typing", { timeout: 15000 }).then(async () => ok(`chat: the other phone shows "${await A.page.innerText(".pvwho")}"`), () => bad("chat: no typing… on the other phone"));
+  await X.page.fill("#pvText", "");
+  await A.page.waitForFunction(() => !document.querySelector(".pvwho.typing"), null, { timeout: 15000 }).then(() => ok("…and it goes when they stop"), () => bad("chat: typing… stayed"));
+  // view once: A sends, X opens it once, then it's gone for both
+  await A.page.setInputFiles("#pvOnceFile", { name: "once.png", mimeType: "image/png", buffer: png });
+  await A.page.waitForSelector('.pvm.me .pvonce.done:has-text("not opened yet")', { timeout: 30000 }).then(() => ok("view once: the sender sees it, not opened yet"), () => bad("view once: the sender's message didn't show"));
+  check(/· 0/.test(await A.page.innerText('[data-tab="photos"]')), "…it isn't in the chat's Photos and videos");
+  await X.page.waitForSelector(".pvm.them [data-once]", { timeout: 30000 });
+  await X.page.click(".pvm.them [data-once]");
+  const onceShown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 30000 }).then(() => true, () => false);
+  check(onceShown, "…the other person opens it");
+  await X.page.click("#scrim", { position: { x: 5, y: 5 } });
+  await X.page.waitForSelector('.pvgone:has-text("View once · opened")', { timeout: 15000 }).then(() => ok("…closing it ends it: it can't be opened again"), async () => bad(`view once: still openable (${await X.page.locator("#pvMsgs").innerText()})`));
+  await A.page.waitForSelector('.pvgone:has-text("View once · opened")', { timeout: 20000 }).then(() => ok("…and the sender sees it was opened"), () => bad("view once: the sender doesn't see it opened"));
+  // a document, read inside the app
+  await X.page.setInputFiles("#pvDocFile", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello doc\nsecond line") });
+  await A.page.waitForSelector('.pvm.them .pvdoc:has-text("notes.txt")', { timeout: 30000 }).then(() => ok("documents: one sent in the chat shows with its name and size"), () => bad("documents: the document didn't arrive"));
+  await A.page.click(".pvm.them .pvdoc");
+  await A.page.waitForSelector("#pvView pre.pvtext", { timeout: 30000 }).then(async () => check(/hello doc/.test(await A.page.innerText("#pvView")), "…and opens inside the app"), () => bad("documents: it didn't open in the app"));
+  await A.page.click("#scrim", { position: { x: 5, y: 5 } });
+  // a voice note (Chromium's fake microphone)
+  await X.page.click("#pvMic");
+  await X.page.waitForSelector("#pvRec:not([hidden])", { timeout: 10000 }).then(() => ok("voice notes: 🎤 records, with a timer"), () => bad("voice notes: recording didn't start"));
+  await X.page.waitForTimeout(2200);
+  await X.page.click("#pvRecGo");
+  await X.page.waitForSelector(".pvm.me .pvvoice", { timeout: 30000 }).then(() => ok("…Send puts it in the chat"), () => bad("voice notes: the note didn't appear"));
+  await A.page.waitForSelector(".pvm.them .pvvoice", { timeout: 30000 });
+  await A.page.click(".pvm.them .pvvoice");
+  await A.page.waitForSelector(".pvvoice.on", { timeout: 20000 }).then(() => ok("…and it plays on the other phone"), () => bad("voice notes: it didn't play"));
+  check(/· 0/.test(await A.page.innerText('[data-tab="photos"]')), "…documents and voice notes stay in the chat, not in Photos and videos");
+  await A.page.click("#pvClose");
+  // the owner's activity log (9 Dec 2026): a photo at the open and what was done, read back from "Drive"
+  progress("activity log");
+  await A.page.goto(`${BASE}/#/settings`);
+  await A.page.waitForSelector("#acOpen", { timeout: 30000 }).then(() => ok("activity log: Admin links to it (the owner)"), () => bad("activity log: no link in Admin"));
+  await A.page.click("#acOpen");
+  await A.page.waitForSelector(".acrow", { timeout: 30000 }).then(async () => ok(`activity log: the opens are listed (${(await A.page.$$(".acrow")).length})`), async () => bad(`activity log: nothing listed (${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)})`));
+  await A.page.click('.acrow:has-text("going on now")');
+  await A.page.waitForSelector("#acView .acev", { timeout: 30000 }).catch(() => {});
+  const actText = await A.page.innerText("#acView").catch(() => "");
+  check(!!(await A.page.$("#acView img.acphoto")), "…this open has its front-camera photo");
+  check(/Private space: opened/.test(actText) && /Private space: sent a message/.test(actText) && /Private space: sent a view-once photo/.test(actText) && /Opened Settings/.test(actText), "…and what was done, private space included as actions");
+  check(!/hi back|second chat|typing something|hello doc/.test(actText), "…never what was said in the private space");
+  check(!(await A.page.$("#acView #acDel")), "…the open going on now can't be deleted from under itself");
+  await A.page.click("#acView #cx");
+  await X.page.goto(`${BASE}/#/activity`);
+  await X.page.waitForSelector("#main .card", { timeout: 15000 }).catch(() => {});
+  check(/Only for the app's owner/.test(await X.page.innerText("#main").catch(() => "")) && !(await X.page.$(".acrow")), "activity log: not for anyone else");
   await X.page.click("#pvClose");
   // Storage cap: a home marked full by the daily job can't add records, only remove them
   await api(`${FS}/homes/${xHome}?updateMask.fieldPaths=full`, { method: "PATCH", body: JSON.stringify({ fields: { full: { booleanValue: true } } }) });

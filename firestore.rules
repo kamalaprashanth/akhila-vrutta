@@ -137,7 +137,7 @@ service cloud.firestore {
                       'habits', 'habitLog', 'habitPrefs', 'backupLog', 'docs', 'docOwners', 'docPrefs', 'famDays',
                       'family', 'famMembers', 'famRules', 'famOwners', 'famBlobs', 'famCopies', 'famNeeds',
                       'hlProfiles', 'hlReadings', 'hlLabs', 'hlMeds', 'hlMedLog', 'hlVisits', 'hlCheckups',
-                      'pvSpace', 'pvItems', 'pvMembers', 'pvRules', 'pvCopies', 'pvNeeds', 'pvMsgs', 'pvSeen', 'pvGrants', 'pvReacts']
+                      'pvSpace', 'pvItems', 'pvMembers', 'pvRules', 'pvCopies', 'pvNeeds', 'pvMsgs', 'pvSeen', 'pvGrants', 'pvReacts', 'pvOpened', 'pvTyping']
           && request.resource.data.keys().hasOnly(['iv', 'ct', 'z', 'at', 'by', 'del'])
           && sealed(request.resource.data)
           // a record is small (the biggest real one is under 25,000 characters); pieces of a file on its way to
