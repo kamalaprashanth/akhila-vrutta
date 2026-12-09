@@ -101,8 +101,9 @@ const NAMES: Record<string, string> = {
   payers: "Payer", snaps: "Balance snapshot", goals: "Goal", views: "Saved view", trades: "Trade", props: "Property", propItems: "Property item",
   settings: "Money settings", hhHomes: "Home", hhJobs: "Household job", hhDone: "Job done", hhAppliances: "Appliance", hhItems: "List item",
   hhVehicles: "Vehicle", hhFuel: "Fuel entry", habits: "Habit", habitLog: "Habit check-in", habitPrefs: "Habit settings", docs: "Document",
-  docOwners: "Person (Documents)", docPrefs: "Documents settings", famDays: "Calendar day", hlProfiles: "Health profile", hlReadings: "Health reading",
-  hlLabs: "Lab report", hlMeds: "Medicine", hlMedLog: "Medicine taken", hlVisits: "Doctor visit", hlCheckups: "Check-up", files: "File", meta: "Settings", family: "Family",
+  docOwners: "Person (Documents)", docPrefs: "Documents settings", famDays: "Calendar day", files: "File", meta: "Settings", family: "Family",
+  // the Play Store app carries no Health words at all (2 Dec 2026)
+  ...(__HEALTH__ ? { hlProfiles: "Health profile", hlReadings: "Health reading", hlLabs: "Lab report", hlMeds: "Medicine", hlMedLog: "Medicine taken", hlVisits: "Doctor visit", hlCheckups: "Check-up" } : {}),
 };
 const SKIP = new Set([PRIVATE, BACKUP_LOG]);   // the private space's own keys and records; backup bookkeeping
 const str = (v: unknown): string => (typeof v === "string" ? v : "").replace(/\s+/g, " ").trim().slice(0, 60);
