@@ -186,6 +186,11 @@ const report = await f.evaluate(() => {
     .replace(/<button type="button" class="btn negbtn calcbtn"[\s\S]*?<\/svg><\/button>/, "")
     .replace(/<div class="calcp" id="calcPad"[\s\S]*?id="calcUse"[^>]*>Use it<\/button><\/div><\/div>/, "")
     .replace(/<details class="txmore"[^>]*><summary>[^<]*<\/summary>([\s\S]*?)<\/details>/, "$1")
+    // (changed on purpose, 9 Dec 2026: Android's suggestion lists became pickers and tag chips; More for investments)
+    .replace(/(<input id="f_instrument") type="(?:text|hidden)"/g, "$1").replace(/ list="(?:instl2?|btags|pytags)"/g, "").replace(/<datalist id="(?:instl2?|btags|pytags)">[\s\S]*?<\/datalist>/g, "")
+    .replace(/<button type="button" class="cpbtn" id="ip_btn_[^"]*"[\s\S]*?<\/button>\s*<div class="cppanel"[^>]*>[\s\S]*?<div class="ipbody"><\/div><\/div>/g, "")
+    .replace(/(id="(?:w_note|w_tags|w_hist)") hidden=""/g, "$1")
+    .replace(/<div class="cpchips tagchips"[^>]*>[\s\S]*?<\/div>/g, "").replace(/<button type="button" class="linkbtn invmore"[^>]*>[^<]*<\/button>/g, "")
     .replace(/>\s+</g, "><");
   const cmpSheet = (label, openOld, openNew) => {
     n++;

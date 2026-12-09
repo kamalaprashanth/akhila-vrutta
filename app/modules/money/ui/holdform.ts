@@ -11,8 +11,8 @@ import { epfCalc, epfInfo, holdingSum, npsLines, ppfInfo, UNIT_TYPES, type Holdi
 import { fmtD } from "../calc/plan.ts";
 import { money } from "../views/txlist.ts";
 import { ONE_OF, short } from "../views/accounts.ts";
-import { INV_TYPES, instruments } from "./txform.ts";
-import { askConfirm, closeModal, field, openSheet, toast, val } from "./kit.ts";
+import { INV_TYPES, instOptions, instruments } from "./txform.ts";
+import { askConfirm, attachInstPicker, closeModal, field, openSheet, toast, val } from "./kit.ts";
 import { pxAfterSave, pxKey, pxKind, pxNames, pxPrice, pxSearch, pxSet, pxTable } from "./prices.ts";
 import { epfLoadFiles, epfMerge, type Book } from "./epfpdf.ts";
 import { tradesBlock } from "./trades.ts";
@@ -105,6 +105,8 @@ export function holdingForm(h0: Partial<HH> = {}): void {
     <div class="note" id="hcalc"></div>
     ${btnRow(isNew, "Add investment")}`;
   openSheet(isNew ? "Add investment" : `${h.name}`, body, (s) => {
+    // the investment picker in place of Android's suggestion list (9 Dec 2026)
+    { const f = s.querySelector<HTMLInputElement>("#f_instrument"); if (f) attachInstPicker(s, f, () => instOptions(d)); }
     let px = h.px || "", pxDrawn: string | null = null, npsMode = h.npsMode === "units" ? "units" : "value", npsDrawn = false;
     const g$ = <T extends HTMLElement = HTMLElement>(id: string): T | null => s.querySelector<T>("#" + id);
     /* the automatic price link: AMFI code, ISIN or US ticker */

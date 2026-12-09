@@ -9,7 +9,7 @@ import type { IntAccount } from "../calc/interest.ts";
 import { reserveState } from "../calc/reserve.ts";
 import { mainAcc } from "../calc/forecast.ts";
 import { allTags, money, payers } from "../views/txlist.ts";
-import { ACC_LBL, askConfirm, catTree, closeModal, field, openSheet, paiseOf, rs, toast, val } from "./kit.ts";
+import { ACC_LBL, askConfirm, attachTagChips, catTree, closeModal, field, openSheet, paiseOf, rs, toast, val } from "./kit.ts";
 import { E, del, uid } from "./env.ts";
 
 type Acc = Account & { group?: string | null; minBal?: Paise; reserve?: boolean; reserveStart?: Paise; emTarget?: Paise; stmtDay?: number | null; dueDay?: number | null; payFrom?: string | null; limit?: Paise; apr?: number; fee?: Paise; feeWaive?: Paise; reward?: number; rewardNote?: string; main?: boolean };
@@ -111,6 +111,7 @@ export function payerForm(p0: Partial<Payer> = {}): void {
     $s(s, "cx").onclick = closeModal;
     const dl = s.querySelector<HTMLElement>("#dl");
     if (dl) dl.onclick = () => askConfirm(used ? `Remove "${p.name}"? Its ${used} entr${used === 1 ? "y stays" : "ies stay"} and keep the name, but you can't pick it for new ones.` : `Remove "${p.name}"?`, "Remove", () => del("payers", p.id!));
+    attachTagChips(s, $s<HTMLInputElement>(s, "f_tag"), allTags(d));   // (9 Dec 2026)
     $s(s, "sv").onclick = () => {
       const name = val("name").trim(); if (!name) { toast("Give it a name."); return; }
       if (payers(d).some((x) => x.id !== p.id && String(x.name).toLowerCase() === name.toLowerCase())) { toast("There's already one with that name."); return; }

@@ -53,3 +53,9 @@ test("auto-link: a buy added with + settles that month's planned buy of the same
   assert.equal(pm(d2).get("r:bel|2026-12")?.id, "t0", "a buy marked from the plan wins");
   void pl;
 });
+
+test("a stock buy's suggested charges: about 0.119% (9 Dec 2026)", async () => {
+  const { stockCharges } = await import("../../app/modules/money/calc/plan.ts");
+  assert.equal(stockCharges(100000), 119);          // ₹1,000 → ₹1.19
+  assert.equal(stockCharges(112182), 133);          // ₹1,121.82 → ₹1.33
+});
