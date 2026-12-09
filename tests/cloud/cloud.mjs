@@ -898,7 +898,7 @@ try {
   check(!(await X.page.$("#mvLayer #pvShotOff")), "…the notice comes only once");
   await X.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 60000 }).then(() => ok("…it appears for the member when they open the space"), async () => bad(`the member doesn't see the second chat: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
   await X.page.click('.pvroomrow:has-text("Plans")');
-  await X.page.waitForSelector(".pvm.them .pvtxt", { timeout: 20000 }).then(async () => check((await X.page.innerText(".pvm.them .pvtxt")) === "second chat", "…with its own messages"), () => bad("the member can't read the second chat"));
+  await X.page.waitForSelector(".pvm.them .pvtxt", { timeout: 20000 }).then(async () => check((await X.page.innerText(".pvm.them .pvtxt")) === "second chat", "…with its own messages"), async () => { bad("the member can't read the second chat"); console.error("  member console:\n    " + consoleLines.filter((l) => l.startsWith("intruder") && /private/.test(l)).slice(-15).join("\n    ")); });
   const homesBoth = ((await api(`${FS}/homes?pageSize=100`)).body?.documents ?? []).filter((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome));
   check(homesBoth.length === 2, `…each chat is a space of its own with its own lock (${homesBoth.length})`);
   await X.page.click("#pvBack");

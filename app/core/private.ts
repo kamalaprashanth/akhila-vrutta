@@ -230,6 +230,7 @@ async function startFresh(sp: PvSpace): Promise<void> {
 /** Opens one chat (its messages and photos on screen); "" goes back to the list. */
 export function enterRoom(home: string): void {
   pv = home ? stores.get(home) ?? null : null;
+  if (config().emulators) console.info(`private space: enter ${home ? `a chat (${pv ? "open" : "not open"}; ${String(stores.size)} open)` : "the list"}`);
   active = pv ? home : "";
   changed();
 }
