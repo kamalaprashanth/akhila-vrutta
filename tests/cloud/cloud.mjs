@@ -768,6 +768,9 @@ try {
   check(!(await A.page.$('.pvkeys [data-k="bio"]')), "the PIN pad has no fingerprint key (the PIN, every time)");
   await pinIn(A.page, "123456"); await pinIn(A.page, "123456");
   await A.page.waitForSelector("#pvNewChat", { timeout: 30000 }).then(() => ok("the owner starts the private space, chooses a PIN and sees the list of chats"), async () => { bad("the private space didn't open after choosing a PIN"); console.error(`  at ${await A.page.evaluate(() => location.hash)}: ${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1")).slice(-15).join("\n    ")); console.error("  page errors: " + pageErrors.join(" | ") + " · hidden: " + await A.page.evaluate(() => document.hidden)); });
+  // told once about the photo at every PIN, before any is taken
+  await A.page.waitForSelector("#mvLayer #pvShotKeep", { timeout: 10000 }).then(() => ok("…and is told once about the photo at every PIN (Keep on / Turn off)"), () => bad("no notice about the photo at every PIN"));
+  await A.page.click("#mvLayer #pvShotKeep");
   // a chat with someone new: its own space, 6 words
   await A.page.click("#pvNewChat");
   await A.page.fill("#mvLayer #pvChatName", "Ravi");
@@ -791,6 +794,7 @@ try {
   await X.page.fill("#srIn", pvCode);
   await X.page.waitForSelector(".pvkeys", { timeout: 60000 }).then(() => ok("…the 6 words in Search let them join"), () => bad("joining with the 6 words didn't open the private space"));
   await pinIn(X.page, "654321"); await pinIn(X.page, "654321");
+  await X.page.waitForSelector("#mvLayer #pvShotOff", { timeout: 15000 }).then(() => X.page.click("#mvLayer #pvShotOff"), () => bad("the member wasn't told about the photo at every PIN"));
   await X.page.waitForSelector('.pvroomrow:has-text("Ravi")', { timeout: 40000 }).then(() => ok("…they choose their own PIN and see the chat they were added to"), () => bad("the member doesn't see the chat"));
   await X.page.click('.pvroomrow:has-text("Ravi")');
   await X.page.click('[data-tab="photos"]');
@@ -891,11 +895,19 @@ try {
   await X.page.fill("#srIn", "mango rain");
   await X.page.waitForSelector(".pvkeys", { timeout: 30000 });
   await pinIn(X.page, "654321");
+  check(!(await X.page.$("#mvLayer #pvShotOff")), "…the notice comes only once");
   await X.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 60000 }).then(() => ok("…it appears for the member when they open the space"), async () => bad(`the member doesn't see the second chat: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
   await X.page.click('.pvroomrow:has-text("Plans")');
   await X.page.waitForSelector(".pvm.them .pvtxt", { timeout: 20000 }).then(async () => check((await X.page.innerText(".pvm.them .pvtxt")) === "second chat", "…with its own messages"), () => bad("the member can't read the second chat"));
   const homesBoth = ((await api(`${FS}/homes?pageSize=100`)).body?.documents ?? []).filter((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome));
   check(homesBoth.length === 2, `…each chat is a space of its own with its own lock (${homesBoth.length})`);
+  await X.page.click("#pvBack");
+  await X.page.click("#pvSet");
+  await X.page.waitForSelector("#mvLayer #pvShots", { timeout: 10000 });
+  check(await X.page.innerText("#mvLayer #pvShots") === "Off" && !/right PIN|wrong PIN/.test(await X.page.innerText("#mvLayer")), "…turned off, no photo is taken at the PIN");
+  await X.page.click("#mvLayer #cx");
+  await X.page.click('.pvroomrow:has-text("Plans")');
+  await X.page.waitForSelector(".pvm.them .pvtxt", { timeout: 20000 });
   // part 2 (9 Dec 2026): react, reply, search
   await X.page.click(".pvm.them", { button: "right" });
   await X.page.click('#mvLayer [data-react="❤️"]');
