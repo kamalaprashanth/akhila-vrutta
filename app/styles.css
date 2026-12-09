@@ -492,6 +492,26 @@ body.hlppub{padding:0}
 .pvq.me{background:var(--accent);border-color:var(--accent);color:var(--on-accent);margin-left:auto;width:fit-content;max-width:85%}
 .pvacts .row{width:100%;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:none;border:0;border-top:1px solid var(--line);padding:12px 4px;font:600 15px var(--sans);color:var(--ink);cursor:pointer;min-height:44px}
 .pvediting[hidden]{display:none}
+/* private chat part 2 (9 Dec 2026): reply, reactions, search */
+.pvmw{display:flex;flex-direction:column;max-width:78%}
+.pvmw.me{align-self:flex-end;align-items:flex-end}.pvmw.them{align-self:flex-start;align-items:flex-start}
+.pvmw .pvm{max-width:100%;transition:box-shadow .3s}
+.pvm.flash{box-shadow:0 0 0 3px var(--accent-soft),0 0 0 5px var(--accent)}
+.pvre{display:block;width:100%;text-align:left;border:0;border-left:3px solid currentColor;border-radius:8px;padding:4px 8px;margin:0 0 4px;background:color-mix(in srgb,currentColor 10%,transparent);color:inherit;font:13px var(--sans);cursor:pointer}
+.pvre b{display:block;font-size:12px}.pvre span{display:block;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pvre.gone{font-style:italic;cursor:default}
+.pvrx{display:flex;gap:4px;margin-top:-6px;padding:0 6px;position:relative}
+.pvrc{min-height:28px;min-width:32px;padding:0 7px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:14px;color:var(--ink);cursor:pointer}
+.pvrc.mine{border-color:var(--accent);background:var(--accent-soft)}
+.pvemo{display:flex;justify-content:space-between;gap:4px;margin:0 0 8px}
+.pvemo button{flex:1;min-height:48px;font-size:24px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
+.pvemo button.on{border-color:var(--accent);background:var(--accent-soft)}
+.pvwhor{margin:0 0 6px}
+.pvfind{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;padding:6px 0;background:var(--bg)}
+.pvfind[hidden]{display:none}
+.pvfind input{flex:1;min-width:0;min-height:40px;border:1px solid var(--line);border-radius:999px;padding:0 14px;background:var(--surface);color:var(--ink);font:15px var(--sans)}
+.pvm mark{background:#ffe08a;color:#222;border-radius:3px;padding:0 1px}
+.pvm.hit{cursor:pointer}
 /* Admin › Errors: the Money self-check (8 Dec 2026) */
 .adrow.selfchk{border-left:3px solid var(--warn, #b3261e);padding-left:8px}
 .selftag{font-size:11px;font-weight:700;color:var(--warn, #b3261e);text-transform:uppercase;letter-spacing:.03em}

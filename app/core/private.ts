@@ -32,7 +32,10 @@ export interface PvShot extends Rec { at: number; ok: boolean; img: string }
 type Grant = Rec & { to: string; home: string; key: string; name: string; invite: string };
 export interface PvItem extends Rec { name: string; mime: string; size: number; by: string; added: number; iv: string; z?: 0 | 1; fam: number; thumb?: string; dur?: number; w?: number; h?: number; chat?: 1 }
 /** A chat message: text, or a photo or video (an item, also in Photos); "gone" once that item was deleted. */
-export interface PvMsg extends Rec { by: string; at: number; text?: string; item?: string; gone?: 1; edited?: number }
+export interface PvMsg extends Rec { by: string; at: number; text?: string; item?: string; gone?: 1; edited?: number; re?: string }
+/** A reaction: its own record (one per person per message), so reacting never rewrites someone else's message. */
+export interface PvReact extends Rec { msg: string; by: string; e: string }
+export const REACTS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 type Seen = Rec & { upTo: number };
 type Copy = Rec & { file: string; uid: string; drive: string; made: number };
 type Need = Rec & { file: string; uid: string };
@@ -324,7 +327,7 @@ export async function removeMember(uid: string): Promise<void> {
 export async function deleteRoom(): Promise<void> {
   const room = pvRooms().find((r) => r.home === active); if (!room || room.role !== "owner" || !pv) return;
   for (const r of own<PvItem>("pvItems")) await deleteItem(r).catch(() => {});
-  pv.writeMany([...own<PvMsg>("pvMsgs").map((m) => ({ c: "pvMsgs", id: m.id, r: null })), { c: "pvRules", id: "rules", r: { id: "rules", word: "", gone: 1 } }]);
+  pv.writeMany([...own<PvMsg>("pvMsgs").map((m) => ({ c: "pvMsgs", id: m.id, r: null })), ...own<PvReact>("pvReacts").map((r) => ({ c: "pvReacts", id: r.id, r: null })), { c: "pvRules", id: "rules", r: { id: "rules", word: "", gone: 1 } }]);
   const others = pvMembers().filter((m) => m.id !== me).map((m) => m.id), fb = await initFirebase();
   if (fb && others.length) await fb.fs.updateDoc!(fb.fs.doc!(fb.db, "homes", room.home), Object.fromEntries(others.map((u) => [`members.${u}`, fb.fs.deleteField!()]))).catch(() => {});
   const st = pv; enterRoom(""); st.close(); stores.delete(room.home); saveRoom(null, room.home);
@@ -433,12 +436,12 @@ export const MSG_MAX = 4000;
 export const pvMsgs = (): PvMsg[] => own<PvMsg>("pvMsgs").sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
 const seenUpTo = (uid: string): number => own<Seen>("pvSeen").find((x) => x.id === uid)?.upTo ?? 0;
 /** Sends text, or a photo or video already added (its id). */
-export function sendMsg(text: string, item?: string): void {
+export function sendMsg(text: string, item?: string, re?: string): void {
   if (!pv || !open_) throw new Error("It's closed.");
   const t = text.trim().slice(0, MSG_MAX);
   if (!t && !item) return;
   const id = newId();
-  pv.writeMany([{ c: "pvMsgs", id, r: { id, by: me, at: Date.now(), ...(t ? { text: t } : {}), ...(item ? { item } : {}) } }]);
+  pv.writeMany([{ c: "pvMsgs", id, r: { id, by: me, at: Date.now(), ...(t ? { text: t } : {}), ...(item ? { item } : {}), ...(re ? { re } : {}) } }]);
   poke();
 }
 /** Only your own text, within 15 minutes of sending. */
@@ -450,10 +453,29 @@ export function editMsg(m: PvMsg, text: string): void {
   if (!t || t === m.text) return;
   pv.writeMany([{ c: "pvMsgs", id: m.id, r: { ...m, text: t, edited: Date.now() } }]);
 }
+/** Reactions on the chat on screen, by message. */
+export function pvReacts(): Map<string, PvReact[]> {
+  const out = new Map<string, PvReact[]>();
+  for (const r of own<PvReact>("pvReacts")) { const l = out.get(r.msg) ?? []; l.push(r); out.set(r.msg, l); }
+  return out;
+}
+/** Your reaction to a message: the same one again takes it off; another replaces it. */
+export function react(m: PvMsg, e: string): void {
+  if (!pv || !open_ || !(REACTS as readonly string[]).includes(e)) return;
+  const id = `${m.id}_${me}`, cur = own<PvReact>("pvReacts").find((r) => r.id === id);
+  pv.writeMany([{ c: "pvReacts", id, r: cur?.e === e ? null : { id, msg: m.id, by: me, e } }]);
+  poke();
+}
+/** Messages whose text has all the words searched for (any case), newest first. */
+export function searchMsgs(q: string): PvMsg[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return pvMsgs().filter((m) => { const t = (m.text ?? "").toLowerCase(); return words.every((w) => t.includes(w)); }).reverse();
+}
 /** Your own message, for everyone (a photo or video goes from Photos too). */
 export async function deleteMsg(m: PvMsg): Promise<void> {
   if (!pv || m.by !== me) return;
-  pv.writeMany([{ c: "pvMsgs", id: m.id, r: null }]);
+  pv.writeMany([{ c: "pvMsgs", id: m.id, r: null }, ...own<PvReact>("pvReacts").filter((r) => r.msg === m.id).map((r) => ({ c: "pvReacts", id: r.id, r: null }))]);
   const it = m.item ? pvItems().find((x) => x.id === m.item) : undefined;
   if (it) await deleteItem(it);
 }

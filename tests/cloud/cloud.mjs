@@ -896,6 +896,26 @@ try {
   await X.page.waitForSelector(".pvm.them .pvtxt", { timeout: 20000 }).then(async () => check((await X.page.innerText(".pvm.them .pvtxt")) === "second chat", "…with its own messages"), () => bad("the member can't read the second chat"));
   const homesBoth = ((await api(`${FS}/homes?pageSize=100`)).body?.documents ?? []).filter((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome));
   check(homesBoth.length === 2, `…each chat is a space of its own with its own lock (${homesBoth.length})`);
+  // part 2 (9 Dec 2026): react, reply, search
+  await X.page.click(".pvm.them", { button: "right" });
+  await X.page.click('#mvLayer [data-react="❤️"]');
+  await X.page.waitForSelector(".pvmw.them .pvrc.mine", { timeout: 10000 }).then(() => ok("chat: a member reacts to a message (❤️ under it)"), () => bad("chat: the reaction didn't show"));
+  let rx = [];
+  for (let i = 0; i < 20 && !rx.length; i++) { await X.page.waitForTimeout(500); for (const h of homesBoth) rx.push(...((await api(`${FS}/homes/${h.name.split("/").pop()}/pvReacts`)).body?.documents ?? [])); }
+  check(rx.length === 1 && !JSON.stringify(rx).includes("❤"), `…kept as its own record, ciphertext only (${rx.length})`);
+  await X.page.waitForTimeout(900);
+  await X.page.click(".pvm.them", { button: "right" });
+  await X.page.click("#mvLayer #pvMReply");
+  check(await X.page.isVisible("#pvReplying"), "…Reply shows what's being replied to above the box");
+  await X.page.fill("#pvText", "sounds good");
+  await X.page.press("#pvText", "Enter");
+  await X.page.waitForSelector(".pvm.me .pvre", { timeout: 10000 }).then(async () => check(/second chat/.test(await X.page.innerText(".pvm.me .pvre")) && /sounds good/.test(await X.page.innerText(".pvm.me")), "…the reply carries the quoted message"), () => bad("chat: the reply has no quote"));
+  check(!(await X.page.isVisible("#pvReplying")), "…and the reply bar goes after sending");
+  await X.page.click("#pvFind");
+  await X.page.fill("#pvQ", "SOUNDS");
+  await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 1 && !!document.querySelector("#pvMsgs .pvm mark"), null, { timeout: 5000 }).then(() => ok("chat: search shows only matching messages, the words marked (any case)"), async () => bad(`chat: search didn't filter (${await X.page.locator("#pvMsgs").innerText()})`));
+  await X.page.click("#pvMsgs .pvm.hit");
+  await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 2 && document.querySelector("#pvFindBar").hidden, null, { timeout: 5000 }).then(() => ok("…tapping a result goes to it in the chat"), () => bad("chat: tapping a search result didn't go back to the chat"));
   await X.page.click("#pvClose");
   // Storage cap: a home marked full by the daily job can't add records, only remove them
   await api(`${FS}/homes/${xHome}?updateMask.fieldPaths=full`, { method: "PATCH", body: JSON.stringify({ fields: { full: { booleanValue: true } } }) });

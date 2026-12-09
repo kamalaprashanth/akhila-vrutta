@@ -4,6 +4,7 @@
  * PIN pad (every time; a front-camera photo of each PIN typed) → your chats → a chat: Chat | Photos and videos.
  * Chat (approved 4 Dec 2026): no alerts; ✓ sent, ✓✓ seen by everyone; long-press your own message to edit it
  * (15 minutes), copy it or delete it for both; a photo or video sent in the chat is in Photos too.
+ * Part 2 (approved 9 Dec 2026): long-press any message to react (one per person) or reply; 🔍 searches the chat.
  */
 import type { Module } from "../types.ts";
 import { config } from "../../core/firebase.ts";
@@ -12,13 +13,14 @@ import { askConfirm, closeModal, openSheet } from "../../core/ui.ts";
 import {
   addItem, allSeen, canEdit, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, invite, itemUrl,
   markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvPeople, pvRooms,
-  pvShots, pvSpace, pvWait, removeMember, roomInfo, seenBy, sendMsg, setPin, setShots, setWord, shotsOn, startChat, takeShot, unread,
-  type PvItem, type PvMsg,
+  pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, setWord, shotsOn,
+  startChat, takeShot, unread, type PvItem, type PvMsg,
 } from "../../core/private.ts";
 
 const ICON = "M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5z";
 let root: HTMLElement | null = null, pin = "", first = "", busy = false, viewing: PvItem | null = null, viewUrl = "";
-let tab: "photos" | "chat" = "chat", editing: PvMsg | null = null, menuAt = 0, pressed = false;
+let tab: "photos" | "chat" = "chat", editing: PvMsg | null = null, replyTo: PvMsg | null = null, menuAt = 0, pressed = false;
+let finding = false, q = "";   // search in chat
 
 const when = (t: number): string => new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const dur = (s?: number): string => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "");
@@ -59,12 +61,14 @@ function draw(): void {
   const info = roomInfo(pvActive());
   const top = html`<div class="pvtop"><button type="button" class="lnk pvback" id="pvBack" aria-label="Back to your chats">‹ Chats</button>
       <span class="pvroom"><b>${info.name}</b><span class="note pvwho">${who}</span></span>
-      ${raw(info.owner ? `<button type="button" class="lnk" id="pvRoomSet">People</button>` : "")}<button type="button" class="lnk" id="pvClose">Close 🔒</button></div>
+      ${raw(tab === "chat" ? `<button type="button" class="lnk" id="pvFind" aria-label="Search in this chat">🔍</button>` : "")}${raw(info.owner ? `<button type="button" class="lnk" id="pvRoomSet">People</button>` : "")}<button type="button" class="lnk" id="pvClose">Close 🔒</button></div>
     <div class="pvtabs" id="pvTabs" role="tablist">${raw(tabs)}</div>`;
   if (tab === "chat") {
     root.innerHTML = html`<div class="pvwrap pvchatwrap" data-view="chat" data-room="${pvActive()}">${raw(top)}
+      <div class="pvfind" id="pvFindBar" ${finding ? "" : "hidden"}><input id="pvQ" type="search" placeholder="Search this chat" aria-label="Search this chat" autocomplete="off" value="${q}"><span class="note" id="pvQn"></span><button type="button" class="lnk" id="pvFindX">Done</button></div>
       <div class="pvmsgs" id="pvMsgs" aria-live="polite"></div>
       <div class="pvediting" id="pvEditing" hidden><span>Editing message</span><button type="button" class="lnk" id="pvEdX">Cancel</button></div>
+      <div class="pvediting pvreplying" id="pvReplying" ${replyTo ? "" : "hidden"}><span id="pvReTxt">${replyTo ? `Replying to ${replyTo.by === pvMe() ? "yourself" : pvName(replyTo.by)}: ${snippet(replyTo)}` : ""}</span><button type="button" class="lnk" id="pvReX">Cancel</button></div>
       <form class="pvcomp" id="pvComp" autocomplete="off">
         <label class="pvplus" aria-label="Send a photo or video">＋<input type="file" id="pvChatFile" accept="image/*,video/*" multiple hidden></label>
         <input id="pvText" type="text" maxlength="${String(MSG_MAX)}" placeholder="Message" aria-label="Message" enterkeyhint="send">
@@ -157,9 +161,11 @@ function dayOf(t: number): string {
 function drawMsgs(toEnd = false): void {
   const box = root?.querySelector<HTMLElement>("#pvMsgs"); if (!box) return;
   const atEnd = toEnd || window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80;
-  const items = new Map(pvItems().map((r) => [r.id, r])), me = pvMe();
+  const items = new Map(pvItems().map((r) => [r.id, r])), me = pvMe(), all = pvMsgs(), byId = new Map(all.map((m) => [m.id, m])), reacts = pvReacts();
+  const hits = finding && q.trim() ? searchMsgs(q) : null, n = root?.querySelector<HTMLElement>("#pvQn");
+  if (n) n.textContent = hits ? (hits.length ? `${String(hits.length)} found` : "None found") : "";
   let day = "", out = "";
-  for (const m of pvMsgs()) {
+  for (const m of hits ? [...hits].reverse() : all) {
     const d = dayOf(m.at);
     if (d !== day) { day = d; out += html`<div class="pvday">${d}</div>`; }
     const mine = m.by === me, it = m.item ? items.get(m.item) : undefined;
@@ -167,14 +173,50 @@ function drawMsgs(toEnd = false): void {
     const meta = html`<small>${m.edited ? "edited · " : ""}${hm(m.at)}${m.item && !m.gone ? " · also in Photos" : ""}${raw(tick)}</small>`;
     const body = m.gone ? html`<span class="pvgone">Photo deleted</span>`
       : m.item ? (it ? html`<button type="button" class="pvpic" data-item="${it.id}" aria-label="${isVideo(it) ? "Video" : "Photo"}">${raw(it.thumb ? html`<img src="${it.thumb}" alt="">` : html`<span class="pvfile">${it.name}</span>`)}${raw(isVideo(it) ? html`<span class="pvdur">▶ ${dur(it.dur)}</span>` : "")}</button>` : html`<span class="pvgone">Photo…</span>`)
-      : html`<span class="pvtxt">${m.text ?? ""}</span>`;
-    out += html`<div class="pvm ${mine ? "me" : "them"}${m.item && !m.gone ? " pic" : ""}" data-msg="${m.id}">${raw(!mine && pvMembers().length > 2 ? html`<b class="pvby">${pvName(m.by)}</b>` : "")}${raw(body)}${raw(meta)}</div>`;
+      : html`<span class="pvtxt">${raw(hits ? marked(m.text ?? "", q) : html`${m.text ?? ""}`)}</span>`;
+    const src = m.re ? byId.get(m.re) : undefined;
+    const quote = m.re ? (src ? html`<button type="button" class="pvre" data-jump="${src.id}"><b>${src.by === me ? "You" : pvName(src.by)}</b><span>${snippet(src)}</span></button>` : html`<span class="pvre gone"><span>Message deleted</span></span>`) : "";
+    const rs = reacts.get(m.id) ?? [], counts = new Map<string, number>();
+    for (const r of rs) counts.set(r.e, (counts.get(r.e) ?? 0) + 1);
+    const chips = rs.length ? html`<div class="pvrx">${raw([...counts].map(([e, c]) => html`<button type="button" class="pvrc ${rs.some((r) => r.by === me && r.e === e) ? "mine" : ""}" data-rx="${m.id}" data-e="${e}" aria-label="${e} ${String(c)}">${e}${c > 1 ? String(c) : ""}</button>`).join(""))}</div>` : "";
+    out += html`<div class="pvmw ${mine ? "me" : "them"}"><div class="pvm ${mine ? "me" : "them"}${m.item && !m.gone ? " pic" : ""}${hits ? " hit" : ""}" data-msg="${m.id}">${raw(!mine && pvMembers().length > 2 ? html`<b class="pvby">${pvName(m.by)}</b>` : "")}${raw(quote)}${raw(body)}${raw(meta)}</div>${raw(chips)}</div>`;
   }
-  box.innerHTML = out || html`<p class="note pvempty">No messages yet. Say hello.</p>`;
+  box.innerHTML = out || (hits ? "" : html`<p class="note pvempty">No messages yet. Say hello.</p>`);
+  if (hits) return;
   if (pvOpen() && document.visibilityState === "visible") markSeen();
   if (atEnd) requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight));
 }
 
+/** A message in a line (for a reply): its text, or what it was. */
+function snippet(m: PvMsg): string {
+  if (m.gone) return "Photo deleted";
+  if (m.item) { const it = pvItems().find((x) => x.id === m.item); return it && isVideo(it) ? "🎥 Video" : "📷 Photo"; }
+  const t = (m.text ?? "").replace(/\s+/g, " ");
+  return t.length > 60 ? `${t.slice(0, 60)}…` : t;
+}
+/** Text with every searched word marked (escaped). */
+function marked(text: string, query: string): string {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean), low = text.toLowerCase(), on = new Array<boolean>(text.length).fill(false);
+  for (const w of words) for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + 1)) for (let j = i; j < i + w.length; j++) on[j] = true;
+  let out = "", i = 0;
+  while (i < text.length) { let j = i; while (j < text.length && on[j] === on[i]) j++; out += on[i] ? html`<mark>${text.slice(i, j)}</mark>` : html`${text.slice(i, j)}`; i = j; }
+  return out;
+}
+/** Go to a message in the chat (from a reply or a search result), briefly lit. */
+function jumpTo(id: string): void {
+  if (finding) { finding = false; q = ""; const bar = root?.querySelector<HTMLElement>("#pvFindBar"); if (bar) bar.hidden = true; drawMsgs(); }
+  const el = root?.querySelector<HTMLElement>(`[data-msg="${CSS.escape(id)}"]`); if (!el) return;
+  el.scrollIntoView({ block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600);
+}
+function startReply(m: PvMsg): void {
+  if (editing) stopEditing();
+  replyTo = m;
+  const bar = root?.querySelector<HTMLElement>("#pvReplying"), txt = root?.querySelector<HTMLElement>("#pvReTxt");
+  if (txt) txt.textContent = `Replying to ${m.by === pvMe() ? "yourself" : pvName(m.by)}: ${snippet(m)}`;
+  if (bar) bar.hidden = false;
+  root?.querySelector<HTMLInputElement>("#pvText")?.focus();
+}
+function stopReply(): void { replyTo = null; const bar = root?.querySelector<HTMLElement>("#pvReplying"); if (bar) bar.hidden = true; }
 /** Long-press (or right-click) a message: edit, copy, delete for both; who has seen your own. */
 function msgMenu(id: string): void {
   const m = pvMsgs().find((x) => x.id === id); if (!m) return;
@@ -182,15 +224,22 @@ function msgMenu(id: string): void {
   menuAt = Date.now();
   const mine = m.by === pvMe(), sb = mine ? seenBy(m) : null;
   const seenLine = sb ? (sb.not.length === 0 && sb.seen.length ? "Seen by everyone" : `${sb.seen.length ? `Seen by ${sb.seen.join(", ")}` : "Not seen yet"}${sb.not.length && sb.seen.length ? ` · not yet: ${sb.not.join(", ")}` : ""}`) : "";
+  const rs = pvReacts().get(m.id) ?? [], myR = rs.find((r) => r.by === pvMe())?.e;
+  const whoR = rs.length ? rs.map((r) => `${r.e} ${r.by === pvMe() ? "You" : pvName(r.by)}`).join(" · ") : "";
   openSheet("Message", html`${raw(m.text ? html`<p class="pvq ${mine ? "me" : ""}">${m.text}</p>` : "")}${raw(seenLine ? html`<p class="note">${seenLine}</p>` : "")}
+    <div class="pvemo" role="group" aria-label="React">${raw(REACTS.map((e) => html`<button type="button" class="${e === myR ? "on" : ""}" data-react="${e}" aria-pressed="${String(e === myR)}" aria-label="React ${e}">${e}</button>`).join(""))}</div>
+    ${raw(whoR ? html`<p class="note pvwhor">${whoR}</p>` : "")}
     <div class="list pvacts">
+      ${raw(m.gone ? "" : `<button type="button" class="row" id="pvMReply"><b>Reply</b></button>`)}
       ${raw(canEdit(m) ? `<button type="button" class="row" id="pvMEdit"><b>Edit</b><span class="note">Shows "edited" to everyone</span></button>` : "")}
       ${raw(m.text ? `<button type="button" class="row" id="pvMCopy"><b>Copy</b></button>` : "")}
       ${raw(mine ? `<button type="button" class="row" id="pvMDel"><b class="err">Delete for both</b><span class="note">${m.item ? "Gone from the chat and Photos, on every phone" : "Gone from every phone"}</span></button>` : "")}
     </div><div class="btns"><button type="button" class="btn" id="cx">Close</button></div>`, (sh) => {
     sh.querySelector("#cx")!.addEventListener("click", closeModal);
+    sh.querySelectorAll<HTMLElement>("[data-react]").forEach((b) => b.addEventListener("click", () => { closeModal(); react(m, b.dataset.react!); drawMsgs(); }));
+    sh.querySelector("#pvMReply")?.addEventListener("click", () => { closeModal(); startReply(m); });
     sh.querySelector("#pvMEdit")?.addEventListener("click", () => {
-      closeModal(); editing = m;
+      closeModal(); stopReply(); editing = m;
       const inp = root?.querySelector<HTMLInputElement>("#pvText"); if (inp) { inp.value = m.text ?? ""; inp.focus(); }
       const bar = root?.querySelector<HTMLElement>("#pvEditing"); if (bar) bar.hidden = false;
       root?.querySelector("#pvSend")?.replaceChildren("✓");
@@ -209,7 +258,7 @@ function onSend(e: Event): void {
   e.preventDefault();
   const inp = root!.querySelector<HTMLInputElement>("#pvText")!;
   try {
-    if (editing) { editMsg(editing, inp.value); stopEditing(); } else sendMsg(inp.value);
+    if (editing) { editMsg(editing, inp.value); stopEditing(); } else { sendMsg(inp.value, undefined, replyTo?.id); stopReply(); }
     inp.value = "";
     drawMsgs(true);
   } catch (x) { toast(x instanceof Error ? x.message : String(x)); }
@@ -305,9 +354,17 @@ function onTap(e: Event): void {
   if (t.closest("#pvSet")) { settings(); return; }
   if (t.closest("#pvNewChat")) { newChatSheet(); return; }
   if (t.closest("#pvRoomSet")) { roomSheet(); return; }
-  if (t.closest("#pvBack")) { stopEditing(); enterRoom(""); return; }
+  if (t.closest("#pvBack")) { stopEditing(); stopReply(); finding = false; q = ""; enterRoom(""); return; }
+  if (t.closest("#pvFind")) { finding = !finding; q = ""; const bar = root.querySelector<HTMLElement>("#pvFindBar"), inp = root.querySelector<HTMLInputElement>("#pvQ"); if (bar) bar.hidden = !finding; if (inp) { inp.value = ""; if (finding) inp.focus(); } drawMsgs(!finding); return; }
+  if (t.closest("#pvFindX")) { finding = false; q = ""; const bar = root.querySelector<HTMLElement>("#pvFindBar"); if (bar) bar.hidden = true; drawMsgs(true); return; }
+  if (t.closest("#pvReX")) { stopReply(); return; }
+  const jp = t.closest<HTMLElement>("[data-jump]");
+  if (jp) { jumpTo(jp.dataset.jump!); return; }
+  const rc = t.closest<HTMLElement>("[data-rx]");
+  if (rc) { const m = pvMsgs().find((x) => x.id === rc.dataset.rx); if (m) { react(m, rc.dataset.e!); drawMsgs(); } return; }
+  if (finding && q.trim()) { const hit = t.closest<HTMLElement>(".pvm.hit[data-msg]"); if (hit && !t.closest("[data-item]")) { jumpTo(hit.dataset.msg!); return; } }
   const rm = t.closest<HTMLElement>(".pvroomrow[data-room]");   // a row in the list (the open chat carries data-room too)
-  if (rm) { tab = "chat"; editing = null; enterRoom(rm.dataset.room!); return; }
+  if (rm) { tab = "chat"; editing = null; replyTo = null; finding = false; q = ""; enterRoom(rm.dataset.room!); return; }
   const tb = t.closest<HTMLElement>("button[data-tab]");
   if (tb) { const next = tb.dataset.tab as "photos" | "chat"; if (next !== tab) { tab = next; stopEditing(); draw(); if (tab === "chat") root.querySelector<HTMLInputElement>("#pvText")?.focus({ preventScroll: true }); } return; }
   if (t.closest("#pvEdX")) { stopEditing(); const i = root.querySelector<HTMLInputElement>("#pvText"); if (i) i.value = ""; return; }
@@ -337,7 +394,7 @@ export const privateSpace: Module = {
       r.addEventListener("click", onTap);
       r.addEventListener("change", (e) => void onFiles(e));
       r.addEventListener("submit", onSend);
-      r.addEventListener("input", () => poke());   // typing counts as a tap
+      r.addEventListener("input", (ev) => { poke(); if ((ev.target as HTMLElement).id === "pvQ") { q = (ev.target as HTMLInputElement).value; drawMsgs(); } });   // typing counts as a tap
       // long-press a message (Android also sends contextmenu for it), or right-click
       let press = 0, px = 0, py = 0;
       const msgAt = (ev: Event): string | undefined => (ev.target as HTMLElement).closest<HTMLElement>("[data-msg]")?.dataset.msg;
