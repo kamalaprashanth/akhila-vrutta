@@ -1,13 +1,19 @@
 /**
- * The private space (approved design V-Search…V-Admin, 4 Dec 2026). Hidden: no menu item, no Search result, not
- * on Today, not in backups. Only the app's owner can start one; people join with 6 words he gives them. It opens
- * when a member types its secret word in Search, then their own PIN (or fingerprint). Phone app only.
+ * The private space (approved design V-Search…V-Admin, 4 Dec 2026; chats each with their own lock, 9 Dec 2026).
+ * Hidden: no menu item, no Search result, not on Today, not in backups. Only the app's owner can start one and start
+ * chats; people join a chat with 6 words he gives them. It opens when a member types its secret word in Search, then
+ * their own PIN, every time (no fingerprint), and a front-camera photo is kept of every PIN typed. Phone app only.
  *
- * It is a space of its own (homes/<id>) with its own key, like the family space:
- *   your home   pvSpace/space   { home, key, role, word (a hash), pin hash and salt, fingerprint }
- *   the space   pvItems/{id}    a photo, video or file: name, type, size, who, when, a small preview, relay pieces
+ * Each chat is a space of its own (homes/<id>) with its own key, like the family space, so people in one chat can't
+ * read another's, even in principle:
+ *   your home   pvSpace/space        { role, word (a hash), pin hash and salt, shots (photo at every PIN) }
+ *               pvSpace/room:<home>  { home, key, name, role } one per chat you're in
+ *               pvSpace/shot:<time>  { at, ok, img } the photo taken when a PIN was typed (only you see it)
+ *   a chat      pvItems/{id}    a photo, video or file: name, type, size, who, when, a small preview, relay pieces
  *               pvMembers/{uid} first names     pvRules/rules  the secret word (a hash)
  *               pvCopies/{id}_{uid} "my Drive copy is X"   pvNeeds/{id}_{uid} "send it again"
+ *               pvGrants/{home}_{uid}  (in a chat of just the owner and that person) "you're in chat X": its key
+ *               and an invite, so the owner adds someone already in to a new chat without new words
  * Files travel like family files: sealed once with the space key, through the relay (famBlobs/<id>-<n>) into each
  * member's own Drive (Akhila Vrutta/Library), and the relay is emptied once everyone has a copy. Deleting is for
  * everyone. It closes when you leave the app, or after a minute without a tap (not while a video plays).
@@ -17,10 +23,13 @@ import { aesKey, argon2Raw, fromB64, rnd, TE, toB64, type Sealed } from "./crypt
 import { config, initFirebase, userName } from "./firebase.ts";
 import { inviteFor, normCode, readInvite } from "./family.ts";
 import { pvDrive } from "./files.ts";
-import { awayExpected, isNative, nativeCall } from "./native.ts";
+import { awayExpected, isNative } from "./native.ts";
 import { PRIVATE, PRIVATE_COLLECTIONS, Store, type Rec } from "./store.ts";
 
-export interface PvSpace extends Rec { home: string; key: string; role: "owner" | "member"; word: string; pinSalt?: string; pinHash?: string; bio?: string }
+export interface PvSpace extends Rec { role: "owner" | "member"; word: string; pinSalt?: string; pinHash?: string; shots?: 0 | 1; home?: string; key?: string; bio?: string }
+export interface PvRoom extends Rec { home: string; key: string; name: string; role: "owner" | "member"; made: number }
+export interface PvShot extends Rec { at: number; ok: boolean; img: string }
+type Grant = Rec & { to: string; home: string; key: string; name: string; invite: string };
 export interface PvItem extends Rec { name: string; mime: string; size: number; by: string; added: number; iv: string; z?: 0 | 1; fam: number; thumb?: string; dur?: number; w?: number; h?: number; chat?: 1 }
 /** A chat message: text, or a photo or video (an item, also in Photos); "gone" once that item was deleted. */
 export interface PvMsg extends Rec { by: string; at: number; text?: string; item?: string; gone?: 1; edited?: number }
@@ -36,7 +45,9 @@ const newId = (): string => Date.now().toString(36) + Math.random().toString(36)
 /** Phone app only (and the local test servers). */
 export const pvAvailable = (): boolean => isNative() || !!config().emulators;
 
-let pv: Store | null = null, open_ = false, me = "", idle = 0;
+/** Every chat's store while the space is open; pv is the chat on screen (null: the list of chats). */
+const stores = new Map<string, Store>();
+let pv: Store | null = null, active = "", open_ = false, me = "", idle = 0;
 const listeners = new Set<() => void>();
 export const onPrivate = (fn: () => void): (() => void) => { listeners.add(fn); return () => listeners.delete(fn); };
 const changed = (): void => listeners.forEach((f) => f());
@@ -44,8 +55,14 @@ const changed = (): void => listeners.forEach((f) => f());
 /** Your pointer to the private space (in your own home), or null. */
 export const pvSpace = (): PvSpace | null => (ctx.store?.own<PvSpace>(PRIVATE).find((x) => x.id === "space" && !x.deleted) ?? null);
 const saveSpace = (s: PvSpace): void => { ctx.store?.writeMany([{ c: PRIVATE, id: "space", r: s }]); };
-export const pvOpen = (): boolean => open_ && !!pv;
-const own = <T extends Rec>(c: string): T[] => (pv?.own<T>(c).filter((x) => !(x as { deleted?: boolean }).deleted) ?? []);
+/** The chats you're in, newest first. */
+export const pvRooms = (): PvRoom[] => (ctx.store?.own<PvRoom>(PRIVATE).filter((x) => x.id.startsWith("room:") && !x.deleted) ?? []).sort((a, b) => b.made - a.made);
+const saveRoom = (r: PvRoom | null, home: string): void => { ctx.store?.writeMany([{ c: PRIVATE, id: `room:${home}`, r }]); };
+export const pvOpen = (): boolean => open_;
+/** The chat on screen (its home), or "" for the list. */
+export const pvActive = (): string => (pv ? active : "");
+const ownIn = <T extends Rec>(st: Store | null | undefined, c: string): T[] => (st?.own<T>(c).filter((x) => !(x as { deleted?: boolean }).deleted) ?? []);
+const own = <T extends Rec>(c: string): T[] => ownIn<T>(pv, c);
 export const pvItems = (): PvItem[] => own<PvItem>("pvItems").sort((a, b) => b.added - a.added);
 export const pvMembers = (): { id: string; name: string }[] => own<Rec & { name: string }>("pvMembers").map((m) => ({ id: m.id, name: m.name }));
 export const pvName = (uid: string): string => (uid === me ? "You" : pvMembers().find((m) => m.id === uid)?.name || "Them");
@@ -64,20 +81,25 @@ export async function fromSearch(q: string): Promise<"open" | "joined" | null> {
   const sp = pvSpace(), t = normWord(q);
   if (t.length < 3) return null;
   if (sp && (await wordHash(t)) === sp.word) { gate = true; return "open"; }
-  // 6 words from the owner: join (once per typed code; Argon2 takes a moment)
-  if (!sp && t.split(" ").length === 6 && !tried.has(t)) {
+  // 6 words from the owner: join that chat (once per typed code; Argon2 takes a moment)
+  if (t.split(" ").length === 6 && !tried.has(t)) {
     tried.add(t);
     const inv = await readInvite(normCode(t)).catch(() => null);
     if (!inv || inv.got.kind !== "private") return null;
-    const fb = await initFirebase(); if (!fb) return null;
-    const { fs, db } = fb;
-    await fs.updateDoc!(fs.doc!(db, "homes", inv.got.home), { [`members.${ctx.session.uid}`]: "member", invite: inv.id });
-    await fs.deleteDoc!(fs.doc!(db, "invites", inv.id)).catch(() => {});
-    saveSpace({ id: "space", home: inv.got.home, key: inv.got.key, role: "member", word: inv.got.word ?? "" });
+    await joinRoom(inv.got.home, inv.got.key, inv.got.name || "Chat", inv.id);
+    if (!sp) saveSpace({ id: "space", role: "member", word: inv.got.word ?? "", shots: 1 });
     gate = true;
     return "joined";
   }
   return null;
+}
+/** Adds you to a chat with a live invite (yourself only, as the rules allow), and keeps its key in your home. */
+async function joinRoom(home: string, key: string, name: string, invite: string): Promise<void> {
+  const fb = await initFirebase(); if (!fb || !ctx.session) throw new Error("Firebase isn't set up for this build.");
+  const { fs, db } = fb;
+  await fs.updateDoc!(fs.doc!(db, "homes", home), { [`members.${ctx.session.uid}`]: "member", invite });
+  await fs.deleteDoc!(fs.doc!(db, "invites", invite)).catch(() => {});
+  saveRoom({ id: `room:${home}`, home, key, name, role: "member", made: Date.now() }, home);
 }
 /** Only a trip through Search (the word, or joining) opens the page; a typed address shows nothing. */
 let gate = false;
@@ -97,7 +119,7 @@ export async function setPin(pin: string): Promise<void> {
   const salt = toB64(rnd(16));
   saveSpace({ ...sp, pinSalt: salt, pinHash: await pinHash(pin, salt) });
 }
-/** Checks the PIN; 5 wrong in a row and it (and Search's word) waits 30 minutes. */
+/** Checks the PIN; 5 wrong in a row and it (and Search's word) waits 30 minutes. The photo is taken either way. */
 export async function checkPin(pin: string): Promise<boolean> {
   const sp = pvSpace(); if (!sp?.pinHash || !sp.pinSalt || pvWait()) return false;
   if ((await pinHash(pin, sp.pinSalt)) === sp.pinHash) { setN(triesKey, 0); return true; }
@@ -106,50 +128,114 @@ export async function checkPin(pin: string): Promise<boolean> {
   if (n >= TRIES) { setN(untilKey, Date.now() + WAIT_MS); gate = false; if (config().emulators) console.info("private space: 5 wrong tries"); }
   return false;
 }
-const bioHash = async (secret: string): Promise<string> => toB64(new Uint8Array(await crypto.subtle.digest("SHA-256", TE.encode(`pv-bio:${secret}`))));
-export async function bioPossible(): Promise<boolean> {
-  if (!isNative()) return false;
-  try { return (await nativeCall<{ available: boolean }>("AkhilaNative", "bioAvailable", {})).available; } catch { return false; }
-}
-export async function bioOn(): Promise<void> {
-  const sp = pvSpace(); if (!sp) return;
-  const r = await nativeCall<{ secret: string }>("AkhilaNative", "bioEnroll", { slot: "pv" });
-  saveSpace({ ...sp, bio: await bioHash(r.secret) });
-}
-export async function bioOff(): Promise<void> {
-  const sp = pvSpace(); if (!sp) return;
-  await nativeCall("AkhilaNative", "bioForget", { slot: "pv" }).catch(() => {});
-  const { bio: _b, ...rest } = sp; saveSpace(rest as PvSpace);
-}
-export async function bioCheck(): Promise<boolean> {
-  const sp = pvSpace(); if (!sp?.bio || pvWait()) return false;
-  try { const r = await nativeCall<{ secret: string }>("AkhilaNative", "bioSecret", { slot: "pv" }); return (await bioHash(r.secret)) === sp.bio; }
-  catch (e) { if ((e as { code?: string }).code === "changed" || (e as { code?: string }).code === "missing") await bioOff(); return false; }
+/* the fingerprint was dropped (9 Dec 2026: the PIN, every time) */
+
+/* ---------- a photo at every PIN (approved 9 Dec 2026): front camera, kept in your own home, only you see it ---------- */
+export const pvShots = (): PvShot[] => (ctx.store?.own<PvShot>(PRIVATE).filter((x) => x.id.startsWith("shot:") && !x.deleted) ?? []).sort((a, b) => b.at - a.at);
+export const shotsOn = (): boolean => (pvSpace()?.shots ?? 1) === 1;
+export function setShots(on: boolean): void { const sp = pvSpace(); if (sp) saveSpace({ ...sp, shots: on ? 1 : 0 }); }
+export function deleteShot(id: string): void { ctx.store?.writeMany([{ c: PRIVATE, id, r: null }]); }
+/** Takes the photo (a still from the front camera, about 480 px) and keeps it; nothing if the camera says no. */
+export async function takeShot(ok: boolean): Promise<void> {
+  if (!shotsOn() || !navigator.mediaDevices?.getUserMedia) return;
+  let stream: MediaStream | null = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 } }, audio: false });
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.srcObject = stream;
+    await v.play();
+    await new Promise((r) => setTimeout(r, 350));   // a moment for the exposure
+    const k = Math.min(1, 480 / Math.max(v.videoWidth || 480, v.videoHeight || 480)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round((v.videoWidth || 480) * k)); c.height = Math.max(1, Math.round((v.videoHeight || 360) * k));
+    c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
+    const at = Date.now();
+    ctx.store?.writeMany([{ c: PRIVATE, id: `shot:${at}`, r: { id: `shot:${at}`, at, ok, img: c.toDataURL("image/jpeg", 0.6) } }]);
+  } catch (e) { if (config().emulators) console.info("private space: no photo", e); }
+  finally { stream?.getTracks().forEach((t) => t.stop()); }
 }
 
 /* ---------- opening and closing ---------- */
+/** After the PIN: every chat's store opens (for the list), and what's waiting is done (a new chat you were added to). */
 export async function openSpace(): Promise<void> {
   const sp = pvSpace(); if (!sp || !ctx.session) throw new Error("No private space.");
   me = ctx.session.uid;
-  if (!pv) {
-    pv = await Store.open(sp.home, me, await aesKey(fromB64(sp.key)), undefined, PRIVATE_COLLECTIONS);
-    pv.subscribe(() => { changed(); later(); });
-  }
+  await startFresh(sp);
   open_ = true;
-  const rules = own<Rec & { word: string }>("pvRules").find((r) => r.id === "rules");
-  if (rules && rules.word && rules.word !== sp.word) saveSpace({ ...sp, word: rules.word });   // the owner changed the word
-  const name = await userName().catch(() => "");
-  if (!pvMembers().some((m) => m.id === me && m.name === name)) pv.writeMany([{ c: "pvMembers", id: me, r: { id: me, name } }]);
+  await openRooms();
+  await takeGrants();
   poke();
   changed();
   void syncPrivate();
+}
+async function openRooms(): Promise<void> {
+  const name = await userName().catch(() => "");
+  for (const r of pvRooms()) {
+    if (stores.has(r.home)) continue;
+    try {
+      const st = await Store.open(r.home, me, await aesKey(fromB64(r.key)), undefined, PRIVATE_COLLECTIONS);
+      stores.set(r.home, st);
+      st.subscribe(() => { changed(); later(); });
+      const word = ownIn<Rec & { word: string; gone?: 1 }>(st, "pvRules").find((x) => x.id === "rules");
+      if (word?.gone) { st.close(); stores.delete(r.home); saveRoom(null, r.home); continue; }   // the owner deleted it
+      const sp = pvSpace();
+      if (sp && word && word.word && word.word !== sp.word) saveSpace({ ...sp, word: word.word });   // the owner changed the word
+      if (!ownIn<Rec & { name: string }>(st, "pvMembers").some((m) => m.id === me && m.name === name)) st.writeMany([{ c: "pvMembers", id: me, r: { id: me, name } }]);
+    } catch (e) {
+      // no longer in it (taken out, or deleted by the owner): it goes from your list
+      console.warn("private chat", e);
+      if (/permission|insufficient/i.test(String(e))) saveRoom(null, r.home);
+    }
+  }
+}
+/** The owner added you to a new chat: its key and an invite wait in a chat of just you and the owner. */
+async function takeGrants(): Promise<void> {
+  for (const st of [...stores.values()]) for (const g of ownIn<Grant>(st, "pvGrants")) {
+    if (g.to !== me) continue;
+    try {
+      if (!pvRooms().some((r) => r.home === g.home)) await joinRoom(g.home, g.key, g.name, g.invite);
+      st.writeMany([{ c: "pvGrants", id: g.id, r: null }]);
+    } catch (e) { console.warn("private grant", e); }
+  }
+  await openRooms();
+}
+/** The first open after chats got their own locks: the old shared space is emptied and let go (owner's choice: start fresh). */
+async function startFresh(sp: PvSpace): Promise<void> {
+  if (!sp.home || !sp.key) { if (sp.bio) { const { bio: _b, ...rest } = sp; saveSpace(rest as PvSpace); } return; }
+  if (sp.role === "owner") {
+    try {
+      const st = await Store.open(sp.home, me, await aesKey(fromB64(sp.key)), undefined, PRIVATE_COLLECTIONS);
+      const prev = pv; pv = st;
+      for (const r of own<PvItem>("pvItems")) await deleteItem(r).catch(() => {});
+      st.writeMany([...own<PvMsg>("pvMsgs").map((m) => ({ c: "pvMsgs", id: m.id, r: null })), { c: "pvRules", id: "rules", r: { id: "rules", word: "", gone: 1 } }]);
+      pv = prev; st.close();
+      const fb = await initFirebase(), snap = fb ? await fb.fs.getDoc!(fb.fs.doc!(fb.db, "homes", sp.home)).catch(() => null) : null;
+      const others = Object.keys((snap?.data() as { members?: Record<string, string> } | undefined)?.members ?? {}).filter((u) => u !== me);
+      if (fb && others.length) await fb.fs.updateDoc!(fb.fs.doc!(fb.db, "homes", sp.home), Object.fromEntries(others.map((u) => [`members.${u}`, fb.fs.deleteField!()]))).catch(() => {});
+    } catch (e) { console.warn("private fresh start", e); }
+  }
+  const { home: _h, key: _k, bio: _b, ...rest } = sp;
+  saveSpace({ ...(rest as PvSpace), shots: sp.shots ?? 1 });
+}
+/** Opens one chat (its messages and photos on screen); "" goes back to the list. */
+export function enterRoom(home: string): void {
+  pv = home ? stores.get(home) ?? null : null;
+  active = pv ? home : "";
+  changed();
+}
+/** For the list: a chat's name, last message, unread and people. */
+export function roomInfo(home: string): { name: string; last?: PvMsg; unread: number; people: string[]; owner: boolean } {
+  const st = stores.get(home), r = pvRooms().find((x) => x.home === home);
+  const ms = ownIn<PvMsg>(st, "pvMsgs").sort((a, b) => a.at - b.at), seen = ownIn<Seen>(st, "pvSeen").find((x) => x.id === me)?.upTo ?? 0;
+  return { name: r?.name ?? "Chat", last: ms[ms.length - 1], unread: ms.filter((m) => m.by !== me && m.at > seen).length,
+    people: ownIn<Rec & { name: string }>(st, "pvMembers").filter((m) => m.id !== me).map((m) => m.name || "Them"), owner: r?.role === "owner" };
 }
 /** Closes it: nothing of it stays on screen or in memory. */
 export function closeSpace(why = "closed"): void {
   if (config().emulators) console.info(`private space: ${why}`);
   open_ = false; gate = false;
   clearTimeout(idle);
-  pv?.close(); pv = null;
+  for (const st of stores.values()) st.close();
+  stores.clear(); pv = null; active = "";
   for (const u of urls) URL.revokeObjectURL(u);
   urls.clear();
   changed();
@@ -162,55 +248,99 @@ export function poke(): void {
 // leaving the app closes it, except a trip it sent you on (choosing a photo or video to add)
 if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden && open_ && !awayExpected()) closeSpace("the app was left"); });
 
-/* ---------- the owner: start, invite, remove, the word ---------- */
+/* ---------- the owner: start, chats, invite, remove, the word ---------- */
 export async function createSpace(word: string): Promise<void> {
   if (!ctx.session) throw new Error("Unlock first.");
   if (pvSpace()) throw new Error("There's a private space already.");
   if (normWord(word).length < 6) throw new Error("Make the secret word at least 6 letters.");
-  const fb = await initFirebase(); if (!fb) throw new Error("Firebase isn't set up for this build.");
-  const { fs, db } = fb, home = toB64(rnd(15)).replace(/[+/=]/g, "x"), w = await wordHash(word);
-  await fs.setDoc!(fs.doc!(db, "homes", home), { members: { [ctx.session.uid]: "owner" }, schema: 1, created: fs.serverTimestamp!() });
-  saveSpace({ id: "space", home, key: toB64(rnd(32)), role: "owner", word: w });
-  await openSpace();
-  pv!.writeMany([{ c: "pvRules", id: "rules", r: { id: "rules", word: w } }]);
+  saveSpace({ id: "space", role: "owner", word: await wordHash(word), shots: 1 });
   gate = true;
 }
-/** 6 words that let one person in (24 hours, once). */
+const isOwner = (): boolean => pvSpace()?.role === "owner";
+/** A new chat (owner only), with its own lock; returns its home. */
+async function newRoom(name: string): Promise<string> {
+  if (!isOwner() || !ctx.session || !open_) throw new Error("Only the owner starts chats.");
+  const fb = await initFirebase(); if (!fb) throw new Error("Firebase isn't set up for this build.");
+  const { fs, db } = fb, home = toB64(rnd(15)).replace(/[+/=]/g, "x"), sp = pvSpace()!;
+  await fs.setDoc!(fs.doc!(db, "homes", home), { members: { [me]: "owner" }, schema: 1, created: fs.serverTimestamp!() });
+  saveRoom({ id: `room:${home}`, home, key: toB64(rnd(32)), name: name.trim().slice(0, 40) || "Chat", role: "owner", made: Date.now() }, home);
+  await openRooms();
+  stores.get(home)?.writeMany([{ c: "pvRules", id: "rules", r: { id: "rules", word: sp.word } }]);
+  return home;
+}
+/** The people in your chats (for New chat): only those you share a chat of just the two of you with can be added
+    without new words, as their key travels through that chat. */
+export function pvPeople(): { id: string; name: string; direct: boolean }[] {
+  const out = new Map<string, { id: string; name: string; direct: boolean }>();
+  for (const [home, st] of stores) {
+    const ms = ownIn<Rec & { name: string }>(st, "pvMembers"), others = ms.filter((m) => m.id !== me);
+    for (const m of others) { const o = out.get(m.id) ?? { id: m.id, name: m.name || "Them", direct: false }; if (others.length === 1 && pvRooms().find((r) => r.home === home)?.role === "owner") o.direct = true; out.set(m.id, o); }
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+/** New chat: with people already in (their key goes through your chat with each), and/or someone new (6 words). */
+export async function startChat(name: string, uids: string[], someoneNew: boolean): Promise<{ home: string; code?: string }> {
+  if (!uids.length && !someoneNew) throw new Error("Pick someone, or add someone new.");
+  if (uids.length + (someoneNew ? 1 : 0) > 4) throw new Error("A chat has 5 people at most.");
+  const home = await newRoom(name), room = pvRooms().find((r) => r.home === home)!, sp = pvSpace()!;
+  for (const uid of uids) {
+    const direct = [...stores.entries()].find(([h, st]) => h !== home && pvRooms().find((r) => r.home === h)?.role === "owner"
+      && (() => { const o = ownIn<Rec>(st, "pvMembers").filter((m) => m.id !== me); return o.length === 1 && o[0]!.id === uid; })());
+    if (!direct) throw new Error("Add them with new words: you don't have a chat of just the two of you.");
+    const inv = await inviteFor(me, home, room.key, { kind: "private", word: sp.word, name: room.name });
+    direct[1].writeMany([{ c: "pvGrants", id: `${home}_${uid}`, r: { id: `${home}_${uid}`, to: uid, home, key: room.key, name: room.name, invite: inv.id } }]);
+  }
+  const code = someoneNew ? (await inviteFor(me, home, room.key, { kind: "private", word: sp.word, name: room.name })).code : undefined;
+  enterRoom(home);
+  return { home, ...(code ? { code } : {}) };
+}
+/** 6 words that let one more person into the chat on screen (24 hours, once). */
 export async function invite(): Promise<string> {
-  const sp = pvSpace(); if (!sp || sp.role !== "owner" || !ctx.session) throw new Error("Only the owner can add people.");
-  return (await inviteFor(ctx.session.uid, sp.home, sp.key, { kind: "private", word: sp.word })).code;
+  const room = pvRooms().find((r) => r.home === active), sp = pvSpace();
+  if (!room || room.role !== "owner" || !ctx.session || !sp) throw new Error("Only the owner can add people.");
+  return (await inviteFor(ctx.session.uid, room.home, room.key, { kind: "private", word: sp.word, name: room.name })).code;
 }
 export async function setWord(word: string): Promise<void> {
-  const sp = pvSpace(); if (!sp || sp.role !== "owner" || !pv) throw new Error("Only the owner can change the word.");
+  const sp = pvSpace(); if (!sp || sp.role !== "owner") throw new Error("Only the owner can change the word.");
   if (normWord(word).length < 6) throw new Error("Make the secret word at least 6 letters.");
   const w = await wordHash(word);
-  pv.writeMany([{ c: "pvRules", id: "rules", r: { id: "rules", word: w } }]);
+  for (const st of stores.values()) st.writeMany([{ c: "pvRules", id: "rules", r: { id: "rules", word: w } }]);
   saveSpace({ ...sp, word: w });
 }
+/** Takes someone out of the chat on screen. */
 export async function removeMember(uid: string): Promise<void> {
-  const sp = pvSpace(); if (!sp || sp.role !== "owner" || uid === me) return;
+  const room = pvRooms().find((r) => r.home === active); if (!room || room.role !== "owner" || uid === me) return;
   const fb = await initFirebase(); if (!fb) return;
-  await fb.fs.updateDoc!(fb.fs.doc!(fb.db, "homes", sp.home), { [`members.${uid}`]: fb.fs.deleteField!() });
+  await fb.fs.updateDoc!(fb.fs.doc!(fb.db, "homes", room.home), { [`members.${uid}`]: fb.fs.deleteField!() });
   pv?.writeMany([{ c: "pvMembers", id: uid, r: null }]);
+}
+/** Deletes the chat on screen for everyone (owner): its photos, videos and messages, and everyone else's way in. */
+export async function deleteRoom(): Promise<void> {
+  const room = pvRooms().find((r) => r.home === active); if (!room || room.role !== "owner" || !pv) return;
+  for (const r of own<PvItem>("pvItems")) await deleteItem(r).catch(() => {});
+  pv.writeMany([...own<PvMsg>("pvMsgs").map((m) => ({ c: "pvMsgs", id: m.id, r: null })), { c: "pvRules", id: "rules", r: { id: "rules", word: "", gone: 1 } }]);
+  const others = pvMembers().filter((m) => m.id !== me).map((m) => m.id), fb = await initFirebase();
+  if (fb && others.length) await fb.fs.updateDoc!(fb.fs.doc!(fb.db, "homes", room.home), Object.fromEntries(others.map((u) => [`members.${u}`, fb.fs.deleteField!()]))).catch(() => {});
+  const st = pv; enterRoom(""); st.close(); stores.delete(room.home); saveRoom(null, room.home);
 }
 
 /* ---------- the relay, copies, and the items ---------- */
-async function relayPut(id: string, s: Sealed): Promise<number> {
+async function relayPut(id: string, s: Sealed, st = pv): Promise<number> {
   const n = Math.max(1, Math.ceil(s.ct.length / PIECE));
-  for (let i = 0; i < n; i++) await pv!.putPiece("famBlobs", `${id}-${i}`, { iv: s.iv, ct: s.ct.slice(i * PIECE, (i + 1) * PIECE) });
+  for (let i = 0; i < n; i++) await st!.putPiece("famBlobs", `${id}-${i}`, { iv: s.iv, ct: s.ct.slice(i * PIECE, (i + 1) * PIECE) });
   return n;
 }
-async function relayGet(r: PvItem): Promise<string> {
+async function relayGet(r: PvItem, st = pv): Promise<string> {
   let ct = "";
-  for (let i = 0; i < r.fam; i++) { const p = await pv!.getPiece("famBlobs", `${r.id}-${i}`); if (!p) throw new Error("A piece of this is missing."); ct += p.ct; }
+  for (let i = 0; i < r.fam; i++) { const p = await st!.getPiece("famBlobs", `${r.id}-${i}`); if (!p) throw new Error("A piece of this is missing."); ct += p.ct; }
   return ct;
 }
-async function relayDrop(r: PvItem): Promise<void> { for (let i = 0; i < r.fam; i++) await pv?.dropPiece("famBlobs", `${r.id}-${i}`); }
-const copyOf = (file: string, who = me): Copy | undefined => own<Copy>("pvCopies").find((c) => c.file === file && c.uid === who);
-async function keepCopy(id: string, ct: string): Promise<void> {
-  if (!pvDrive.ready() || !pv) return;
+async function relayDrop(r: PvItem, st = pv): Promise<void> { for (let i = 0; i < r.fam; i++) await st?.dropPiece("famBlobs", `${r.id}-${i}`); }
+const copyOf = (file: string, who = me, st = pv): Copy | undefined => ownIn<Copy>(st, "pvCopies").find((c) => c.file === file && c.uid === who);
+async function keepCopy(id: string, ct: string, st = pv): Promise<void> {
+  if (!pvDrive.ready() || !st) return;
   const drive = await pvDrive.upload(`${id}.avf`, fromB64(ct));
-  pv.writeMany([{ c: "pvCopies", id: `${id}_${me}`, r: { id: `${id}_${me}`, file: id, uid: me, drive, made: Date.now() } }]);
+  st.writeMany([{ c: "pvCopies", id: `${id}_${me}`, r: { id: `${id}_${me}`, file: id, uid: me, drive, made: Date.now() } }]);
 }
 
 /** A small preview (the grid), and a video's length, made on this phone before sealing. */
@@ -244,7 +374,7 @@ async function preview(f: File): Promise<{ thumb?: string; dur?: number; w?: num
 
 /** Adds a photo, video or file (sealed on this phone; at most 100 MB); returns its id. */
 export async function addItem(f: File, onStep?: (msg: string) => void, fromChat = false): Promise<string> {
-  if (!pv || !open_) throw new Error("It's closed.");
+  if (!pv || !open_) throw new Error("Open a chat first.");
   if (f.size > PV_MAX) throw new Error(`${f.name} is over 100 MB.`);
   onStep?.("Sealing…");
   const id = newId(), meta = await preview(f), plain = new Uint8Array(await f.arrayBuffer());
@@ -340,38 +470,42 @@ export const allSeen = (m: PvMsg): boolean => { const s = seenBy(m); return s.se
 /* ---------- the copier (as family files) ---------- */
 let running = false, again = false, timer = 0;
 export async function syncPrivate(): Promise<void> {
-  if (!pv || !open_) return;
+  if (!open_ || !stores.size) return;
   if (running) { again = true; return; }
   running = true;
   try {
-    const ready = pvDrive.ready(), who = pvMembers().map((m) => m.id);
     let budget = BUDGET;
-    for (const r of own<PvItem>("pvItems")) {
-      const mine = copyOf(r.id), needs = own<Need>("pvNeeds").filter((n) => n.file === r.id);
-      if (!mine && r.fam && ready && budget > 0) {
-        try { await keepCopy(r.id, await relayGet(r)); budget -= r.size; } catch (e) { console.warn("private copy", e); }
-      }
-      if (needs.some((n) => n.uid !== me) && !r.fam && mine && ready) {
-        try {
-          const ct = toB64(await pvDrive.download(mine.drive));
-          pv.writeMany([{ c: "pvItems", id: r.id, r: { ...r, fam: await relayPut(r.id, { iv: r.iv, ct }) } }, ...needs.map((n) => ({ c: "pvNeeds", id: n.id, r: null }))]);
-        } catch (e) { console.warn("private resend", e); }
-        continue;
-      }
-      const has = (u: string): boolean => !!copyOf(r.id, u);
-      if (r.fam && who.length > 1 && who.every(has) && !needs.length) { await relayDrop(r); pv.writeMany([{ c: "pvItems", id: r.id, r: { ...r, fam: 0 } }]); }
-    }
-    if (ready) {
-      const live = new Set(own<PvItem>("pvItems").map((r) => r.id));
-      for (const c of own<Copy>("pvCopies")) if (c.uid === me && !live.has(c.file) && Date.now() - c.made > 10 * 60e3) {
-        await pvDrive.remove(c.drive).catch(() => {});
-        pv.writeMany([{ c: "pvCopies", id: c.id, r: null }]);
-      }
-    }
+    for (const st of [...stores.values()]) budget = await syncRoom(st, budget);
   } finally {
     running = false;
     if (again) { again = false; later(); }
   }
+}
+async function syncRoom(st: Store, budget: number): Promise<number> {
+  const ready = pvDrive.ready(), who = ownIn<Rec>(st, "pvMembers").map((m) => m.id);
+  for (const r of ownIn<PvItem>(st, "pvItems")) {
+    const mine = copyOf(r.id, me, st), needs = ownIn<Need>(st, "pvNeeds").filter((n) => n.file === r.id);
+    if (!mine && r.fam && ready && budget > 0) {
+      try { await keepCopy(r.id, await relayGet(r, st), st); budget -= r.size; } catch (e) { console.warn("private copy", e); }
+    }
+    if (needs.some((n) => n.uid !== me) && !r.fam && mine && ready) {
+      try {
+        const ct = toB64(await pvDrive.download(mine.drive));
+        st.writeMany([{ c: "pvItems", id: r.id, r: { ...r, fam: await relayPut(r.id, { iv: r.iv, ct }, st) } }, ...needs.map((n) => ({ c: "pvNeeds", id: n.id, r: null }))]);
+      } catch (e) { console.warn("private resend", e); }
+      continue;
+    }
+    const has = (u: string): boolean => !!copyOf(r.id, u, st);
+    if (r.fam && who.length > 1 && who.every(has) && !needs.length) { await relayDrop(r, st); st.writeMany([{ c: "pvItems", id: r.id, r: { ...r, fam: 0 } }]); }
+  }
+  if (ready) {
+    const live = new Set(ownIn<PvItem>(st, "pvItems").map((r) => r.id));
+    for (const c of ownIn<Copy>(st, "pvCopies")) if (c.uid === me && !live.has(c.file) && Date.now() - c.made > 10 * 60e3) {
+      await pvDrive.remove(c.drive).catch(() => {});
+      st.writeMany([{ c: "pvCopies", id: c.id, r: null }]);
+    }
+  }
+  return budget;
 }
 const later = (ms = 3000): void => { clearTimeout(timer); timer = window.setTimeout(() => void syncPrivate(), ms); };
 

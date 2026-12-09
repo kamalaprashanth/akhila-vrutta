@@ -260,7 +260,7 @@ export async function inviteFor(by: string, home: string, key: string, extra: Re
   return { code, id };
 }
 /** Reads an invite's box from its 6 words (null: no such live invite, or the words are wrong). */
-export async function readInvite(code: string): Promise<{ id: string; got: { home: string; key: string; kind?: string; word?: string } } | null> {
+export async function readInvite(code: string): Promise<{ id: string; got: { home: string; key: string; kind?: string; word?: string; name?: string } } | null> {
   if (normCode(code).split(" ").length !== 6 || !normCode(code).split(" ").every((w) => WORDS.includes(w))) return null;
   const { id, key } = await fromCode(code), { fs, db } = await fb();
   const snap = await fs.getDoc!(fs.doc!(db, "invites", id)).catch(() => null);

@@ -29,7 +29,7 @@ export const FILES = "files";
 /** The private space (4 Dec 2026): where it is, its key and this person's PIN, in your own home. Never backed up. */
 export const PRIVATE = "pvSpace";
 /** What the private space holds: its items, members' names, its secret word, and the Drive copies. */
-export const PRIVATE_COLLECTIONS: readonly string[] = ["pvItems", "pvMembers", "pvRules", "pvCopies", "pvNeeds", "pvMsgs", "pvSeen"];
+export const PRIVATE_COLLECTIONS: readonly string[] = ["pvItems", "pvMembers", "pvRules", "pvCopies", "pvNeeds", "pvMsgs", "pvSeen", "pvGrants"];
 /** When backups were made, and the weekly setting (not itself backed up). */
 export const BACKUP_LOG = "backupLog";
 /** Housekeeping: schema versions and where the data came from. */
