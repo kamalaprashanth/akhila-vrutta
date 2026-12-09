@@ -69,14 +69,15 @@ const joinAs = (uid, home, inv, token) => api(`${FS}/homes/${home}?updateMask.fi
 const leaveAs = (uid, home, token) => api(`${FS}/homes/${home}?updateMask.fieldPaths=${encodeURIComponent(`members.\`${uid}\``)}`, { method: "PATCH", body: JSON.stringify({ fields: {} }) }, token);
 
 /* ---------- browser helpers ---------- */
-const browser = await chromium.launch();
+// a fake front camera, so the private space can take its photo at every PIN (9 Dec 2026)
+const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
 const pageErrors = [];
 const consoleLines = [];
 const openPages = [];
 
 async function device(name, { user, bio, forceSk } = {}) {
   // The emulator ports aren't in the production CSP; the real CSP is checked on the preview deploy.
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true, permissions: ["camera"] });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   if (user) await ctx.addInitScript((u) => { window.AV_TEST_USER = u; }, user);
   if (forceSk) await ctx.addInitScript(() => { window.AV_FORCE_SK = true; });
@@ -745,8 +746,10 @@ try {
   let gone = false;
   for (let i = 0; i < 30 && !gone; i++) { await A.page.waitForTimeout(1000); gone = (await api(`${FS}/homes/${famHome}`)).status === 404; }
   check(gone, "the owner, alone in the family space, leaves and the space is deleted");
-  /* The private space (4 Dec 2026): only the owner starts it, from Settings › Admin; someone joins by typing the 6
-     words in Search; it opens with its secret word in Search and a PIN; photos travel sealed; deleting is for both */
+  /* The private space (4 Dec 2026; chats each with their own lock, 9 Dec 2026): only the owner starts it, from
+     Settings › Admin, and starts chats; someone joins a chat by typing its 6 words in Search; it opens with its secret
+     word in Search and a PIN, every time, and a photo is kept of every PIN typed; photos travel sealed per chat;
+     the owner adds someone already in to a new chat without new words (its key goes through their chat of two) */
   progress("private space");
   const pinIn = async (pg, digits) => { for (const d of digits) await pg.click(`.pvkeys [data-k="${d}"]`); await pg.waitForTimeout(300); };
   await A.page.goto(`${BASE}/#/settings`);
@@ -754,15 +757,21 @@ try {
   await A.page.fill("#pvNewWord", "mango rain");
   await A.page.click("#pvStart");
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
+  check(!(await A.page.$('.pvkeys [data-k="bio"]')), "the PIN pad has no fingerprint key (the PIN, every time)");
   await pinIn(A.page, "123456"); await pinIn(A.page, "123456");
-  await A.page.waitForSelector("#pvClose", { timeout: 30000 }).then(() => ok("the owner starts the private space and chooses a PIN"), async () => { bad("the private space didn't open after choosing a PIN"); console.error(`  at ${await A.page.evaluate(() => location.hash)}: ${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1")).slice(-15).join("\n    ")); console.error("  page errors: " + pageErrors.join(" | ") + " · hidden: " + await A.page.evaluate(() => document.hidden)); });
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGM4EaABRwzEcQASUhQBFGG4BQAAAABJRU5ErkJggg==", "base64");
-  await A.page.setInputFiles("#pvFile", { name: "beach.png", mimeType: "image/png", buffer: png });
-  await A.page.waitForSelector(".pvtile", { timeout: 30000 }).then(() => ok("…adds a photo"), () => bad("the photo didn't appear in the private space"));
-  await A.page.click("#pvSet"); await A.page.click("#mvLayer #pvInv");
-  const pvCode = (await (await A.page.waitForSelector("#mvLayer .pvcode", { timeout: 30000 })).innerText()).trim();
-  check(pvCode.split(/\s+/).length === 6, "…and makes 6 words for someone to join");
+  await A.page.waitForSelector("#pvNewChat", { timeout: 30000 }).then(() => ok("the owner starts the private space, chooses a PIN and sees the list of chats"), async () => { bad("the private space didn't open after choosing a PIN"); console.error(`  at ${await A.page.evaluate(() => location.hash)}: ${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1")).slice(-15).join("\n    ")); console.error("  page errors: " + pageErrors.join(" | ") + " · hidden: " + await A.page.evaluate(() => document.hidden)); });
+  // a chat with someone new: its own space, 6 words
+  await A.page.click("#pvNewChat");
+  await A.page.fill("#mvLayer #pvChatName", "Ravi");
+  check(await A.page.getAttribute("#mvLayer #pvFresh", "aria-pressed") === "true", "…New chat starts with someone new (nobody's in yet)");
+  await A.page.click("#mvLayer #pvGo");
+  const pvCode = (await (await A.page.waitForSelector("#mvLayer .pvcode", { timeout: 40000 })).innerText()).trim();
+  check(pvCode.split(/\s+/).length === 6, "…a new chat makes 6 words for the person to join it");
   await A.page.click("#mvLayer #cx");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGM4EaABRwzEcQASUhQBFGG4BQAAAABJRU5ErkJggg==", "base64");
+  await A.page.click('[data-tab="photos"]');
+  await A.page.setInputFiles("#pvFile", { name: "beach.png", mimeType: "image/png", buffer: png });
+  await A.page.waitForSelector(".pvtile", { timeout: 30000 }).then(() => ok("…the owner adds a photo to that chat"), () => bad("the photo didn't appear in the chat's photos"));
   // the other account: the word means nothing to it yet; the 6 words in Search let it in
   await X.page.goto(`${BASE}/#/search`);
   await X.page.waitForSelector("#srIn");
@@ -771,18 +780,17 @@ try {
   await X.page.fill("#srIn", pvCode);
   await X.page.waitForSelector(".pvkeys", { timeout: 60000 }).then(() => ok("…the 6 words in Search let them join"), () => bad("joining with the 6 words didn't open the private space"));
   await pinIn(X.page, "654321"); await pinIn(X.page, "654321");
-  await X.page.waitForSelector(".pvtile img", { timeout: 40000 }).then(() => ok("…they choose their own PIN and see the photo (its preview)"), async () => {
+  await X.page.waitForSelector('.pvroomrow:has-text("Ravi")', { timeout: 40000 }).then(() => ok("…they choose their own PIN and see the chat they were added to"), () => bad("the member doesn't see the chat"));
+  await X.page.click('.pvroomrow:has-text("Ravi")');
+  await X.page.click('[data-tab="photos"]');
+  await X.page.waitForSelector(".pvtile img", { timeout: 40000 }).then(() => ok("…and the chat's photo (its preview)"), async () => {
     bad("the other member doesn't see the photo");
     console.error(`  member at ${await X.page.evaluate(() => location.hash)}: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`);
-    const h = (await api(`${FS}/homes?pageSize=100`)).body?.documents?.find((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome));
-    const hid = h?.name.split("/").pop();
-    console.error(`  space home ${hid ?? "(none with both)"}; members ${JSON.stringify(Object.keys(h?.fields?.members?.mapValue?.fields ?? {}))}`);
-    for (const c of ["pvItems", "pvMembers", "pvRules"]) if (hid) console.error(`  ${c}: ${((await api(`${FS}/homes/${hid}/${c}`)).body?.documents ?? []).length}`);
     console.error("  console:\n    " + consoleLines.filter((l) => /^(intruder|device 1) /.test(l)).slice(-20).join("\n    "));
   });
   await X.page.click(".pvtile");
   const shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 60000 }).then(() => true, () => false);
-  check(shown && !(await X.page.$("#pvView a[download]")), "…and open it in the app's own viewer (unsealed with the space's key; no download link)");
+  check(shown && !(await X.page.$("#pvView a[download]")), "…and open it in the app's own viewer (unsealed with the chat's key; no download link)");
   if (!shown) console.error(`  viewer: ${(await X.page.locator("#mvLayer").innerText().catch(() => "(none)")).replace(/\s+/g, " ").slice(0, 300)}`);
   await X.page.click("#pvDel"); await X.page.click("#mvLayer #cy");
   await X.page.waitForFunction(() => !document.querySelector(".pvtile"), null, { timeout: 30000 }).then(() => ok("…Delete for both removes it"), () => bad("Delete for both didn't remove the photo"));
@@ -792,25 +800,32 @@ try {
   await X.page.press("#pvText", "Enter");
   await X.page.waitForSelector(".pvm.me .pvtxt", { timeout: 10000 }).then(() => ok("chat: the member sends a message"), () => bad("chat: the member's message didn't appear"));
   check(!(await X.page.$(".pvm.me .pvtk.seen")), "…one tick (sent): the owner hasn't seen it yet");
+  check(!(await X.page.$("#pvNewChat")) && !(await X.page.$("#pvRoomSet")), "…a member can't start chats or change who's in one");
   await X.page.click("#pvClose");
   await X.page.goto(`${BASE}/#/private`); await X.page.waitForTimeout(1500);
   check(!(await X.page.$(".pvkeys, .pvgrid, #pvClose")), "typing the page's address doesn't open it (only Search does)");
-  // the owner opens it again with the word and the PIN: the photo is gone there too
+  // the owner opens it again with the word and the PIN; a photo is kept of each PIN typed
+  await A.page.click("#pvClose");
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "Mango Rain");
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
   await pinIn(A.page, "000000");
   check(!(await A.page.$("#pvClose")), "a wrong PIN doesn't open it");
+  await A.page.waitForTimeout(2500);
   await pinIn(A.page, "123456");
   await A.page.waitForSelector("#pvClose", { timeout: 30000 });
-  check((await A.page.$$(".pvtile")).length === 0, "…the right PIN does, and what was deleted is gone for the owner too");
+  await A.page.waitForSelector('.pvroomrow:has-text("Ravi") .pvdot', { timeout: 15000 }).then(() => ok("chat: the owner's list shows 1 unread on the chat (only inside the space)"), () => bad("chat: no unread count on the chat in the list"));
+  await A.page.click("#pvSet");
+  await A.page.waitForSelector("#mvLayer #pvShots", { timeout: 10000 });
+  const shotList = await A.page.innerText("#mvLayer").catch(() => "");
+  check(/wrong PIN/.test(shotList) && /right PIN/.test(shotList), `…a photo was kept of the wrong PIN and of the right one (${(shotList.match(/(right|wrong) PIN/g) ?? []).join(", ")})`);
+  await A.page.click("#mvLayer #cx");
   const pvHome = (await api(`${FS}/homes?pageSize=100`)).body?.documents?.find((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome));
-  check(!!pvHome, "rules: the private space is a space of its own with both members");
-  // chat, on the owner's side
-  await A.page.waitForSelector('[data-tab="chat"] .pvdot', { timeout: 15000 }).then(() => ok("chat: the owner sees 1 unread on the Chat tab (only inside the space)"), () => bad("chat: no unread count on the Chat tab"));
-  await A.page.click('[data-tab="chat"]');
+  check(!!pvHome, "rules: the chat is a space of its own with both members");
+  await A.page.click('.pvroomrow:has-text("Ravi")');
   await A.page.waitForSelector(".pvm.them .pvtxt", { timeout: 15000 });
   check((await A.page.innerText(".pvm.them .pvtxt")) === "hello from the member", "…and reads the member's message");
+  check((await A.page.$$('[data-tab="photos"]')).length === 1 && /· 0/.test(await A.page.innerText('[data-tab="photos"]')), "…what was deleted is gone for the owner too");
   await A.page.fill("#pvText", "hi back");
   await A.page.click("#pvSend");
   await A.page.waitForSelector(".pvm.me .pvtxt", { timeout: 10000 });
@@ -820,22 +835,22 @@ try {
   check(seenOk, "…reading it records the owner's seen mark (for the member's ticks)");
   let msgDocs = [];
   for (let i = 0; i < 20 && msgDocs.length < 2; i++) { await A.page.waitForTimeout(500); msgDocs = (await api(`${FS}/homes/${pvH}/pvMsgs`)).body?.documents ?? []; }
-  check(msgDocs.length === 2 && !JSON.stringify(msgDocs).includes("hi back") && !JSON.stringify(msgDocs).includes("hello from"), `chat messages are in the private space as ciphertext only (${msgDocs.length})`);
+  check(msgDocs.length === 2 && !JSON.stringify(msgDocs).includes("hi back") && !JSON.stringify(msgDocs).includes("hello from"), `chat messages are in the chat's space as ciphertext only (${msgDocs.length})`);
   // edit within 15 minutes (long-press, here a right-click)
   await A.page.click(".pvm.me", { button: "right" });
   await A.page.click("#mvLayer #pvMEdit");
   await A.page.fill("#pvText", "hi back, edited");
   await A.page.press("#pvText", "Enter");
   await A.page.waitForFunction(() => [...document.querySelectorAll(".pvm.me")].some((m) => /hi back, edited/.test(m.textContent) && /edited ·/.test(m.textContent)), null, { timeout: 10000 }).then(() => ok("…the owner edits their message: it says edited"), () => bad("chat: editing didn't change the message"));
-  // a photo sent in the chat is in Photos too; deleting it there leaves "Photo deleted" in the chat
+  // a photo sent in the chat is in the chat's photos too; deleting it there leaves "Photo deleted" in the chat
   await A.page.setInputFiles("#pvChatFile", { name: "chat.png", mimeType: "image/png", buffer: png });
   await A.page.waitForSelector(".pvm.me .pvpic img", { timeout: 30000 }).then(() => ok("…sends a photo in the chat"), () => bad("chat: the photo didn't appear in the chat"));
   await A.page.click('[data-tab="photos"]');
-  await A.page.waitForSelector(".pvtile .pvfrom", { timeout: 10000 }).then(() => ok("…and it's in Photos, marked from chat"), () => bad("chat: the chat's photo isn't in Photos"));
+  await A.page.waitForSelector(".pvtile .pvfrom", { timeout: 10000 }).then(() => ok("…and it's in the chat's photos, marked from chat"), () => bad("chat: the chat's photo isn't in its photos"));
   await A.page.click(".pvtile"); await A.page.click("#mvLayer #pvDel"); await A.page.click("#mvLayer #cy");
   await A.page.waitForFunction(() => !document.querySelector(".pvtile"), null, { timeout: 15000 });
   await A.page.click('[data-tab="chat"]');
-  await A.page.waitForSelector(".pvm .pvgone", { timeout: 10000 }).then(() => ok("…deleted from Photos, the chat says Photo deleted"), () => bad("chat: the deleted photo's message didn't change"));
+  await A.page.waitForSelector(".pvm .pvgone", { timeout: 10000 }).then(() => ok("…deleted from the photos, the chat says Photo deleted"), () => bad("chat: the deleted photo's message didn't change"));
   // delete for both
   await A.page.click(".pvm.me:has(.pvtxt)", { button: "right" });
   await A.page.click("#mvLayer #pvMDel"); await A.page.click("#mvLayer #cy");
@@ -845,7 +860,27 @@ try {
   await A.page.waitForSelector("#mvLayer #pvMCopy", { timeout: 5000 });
   check(!(await A.page.$("#mvLayer #pvMEdit")) && !(await A.page.$("#mvLayer #pvMDel")), "…someone else's message can only be copied, not edited or deleted");
   await A.page.click("#mvLayer #cx");
+  // a second chat with the same person, without new words: its key goes through the chat of the two of them
+  await A.page.click("#pvBack");
+  await A.page.click("#pvNewChat");
+  await A.page.fill("#mvLayer #pvChatName", "Plans");
+  await A.page.click("#mvLayer .pvppl [data-pp]");
+  await A.page.click("#mvLayer #pvGo");
+  await A.page.waitForSelector('.pvroom b:has-text("Plans")', { timeout: 40000 }).then(() => ok("the owner starts a second chat with someone already in (no new words)"), async () => bad(`the second chat didn't start: ${(await A.page.locator("#mvLayer").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
+  await A.page.fill("#pvText", "second chat");
+  await A.page.press("#pvText", "Enter");
+  await A.page.waitForSelector(".pvm.me .pvtxt", { timeout: 10000 });
   await A.page.click("#pvClose");
+  await X.page.goto(`${BASE}/#/search`); await X.page.waitForSelector("#srIn");
+  await X.page.fill("#srIn", "mango rain");
+  await X.page.waitForSelector(".pvkeys", { timeout: 30000 });
+  await pinIn(X.page, "654321");
+  await X.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 60000 }).then(() => ok("…it appears for the member when they open the space"), async () => bad(`the member doesn't see the second chat: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
+  await X.page.click('.pvroomrow:has-text("Plans")');
+  await X.page.waitForSelector(".pvm.them .pvtxt", { timeout: 20000 }).then(async () => check((await X.page.innerText(".pvm.them .pvtxt")) === "second chat", "…with its own messages"), () => bad("the member can't read the second chat"));
+  const homesBoth = ((await api(`${FS}/homes?pageSize=100`)).body?.documents ?? []).filter((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome));
+  check(homesBoth.length === 2, `…each chat is a space of its own with its own lock (${homesBoth.length})`);
+  await X.page.click("#pvClose");
   // Storage cap: a home marked full by the daily job can't add records, only remove them
   await api(`${FS}/homes/${xHome}?updateMask.fieldPaths=full`, { method: "PATCH", body: JSON.stringify({ fields: { full: { booleanValue: true } } }) });
   const rec = { fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "abc" }, by: { stringValue: "intruder-uid" }, at: { timestampValue: new Date().toISOString() } } };

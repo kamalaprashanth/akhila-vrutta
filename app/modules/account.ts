@@ -88,7 +88,7 @@ export function adminCard(): string {
       <div class="seg gfseg" role="radiogroup" aria-label="What to give"><button type="button" class="on" data-gfp="web" aria-pressed="true">Web</button><button type="button" data-gfp="web_family" aria-pressed="false">Web + Family</button></div>
       <button class="btn pri" type="button" id="gfAdd">Give free</button></div>
     <p class="note">They find their user ID in Profile and send it to you. Taking it back: their data stays; only the web, inviting and extra documents stop.</p>
-    ${raw(pvAvailable() ? html`<h3>Private space</h3>${raw(pvSpace() ? html`<p class="note">Open it by typing its secret word in Search. Add people, change the word and your PIN in its Settings.</p>` : html`<p class="note">Hidden from everyone: a place for photos and videos only you and the people you add can see. It opens by typing a secret word in Search.</p>
+    ${raw(pvAvailable() ? html`<h3>Private space</h3>${raw(pvSpace() ? html`<p class="note">Open it by typing its secret word in Search. Start chats with + New chat (each has its own lock); change the word and your PIN in its Settings.</p>` : html`<p class="note">Hidden from everyone: a place for photos and videos only you and the people you add can see. It opens by typing a secret word in Search.</p>
       <form class="gfadd" id="pvNew"><input class="skin" id="pvNewWord" type="text" placeholder="Secret word (at least 6 letters)" aria-label="Secret word" autocomplete="off"><button class="btn pri" type="submit" id="pvStart">Start the private space</button></form>`)}` : "")}
     <h3>Errors</h3>
     <div id="erList"><p class="note">Loading…</p></div>
