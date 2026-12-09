@@ -6,7 +6,7 @@
 import type { Module } from "../types.ts";
 import { html, raw, toast } from "../../core/dom.ts";
 import { askConfirm, closeModal, openSheet } from "../../core/ui.ts";
-import { actAvailable, actOn, currentLog, deleteLog, listLogs, readLog, setActOn, type ActLog } from "../../core/activity.ts";
+import { actAvailable, actOn, currentLog, flushActivity, deleteLog, listLogs, readLog, setActOn, type ActLog } from "../../core/activity.ts";
 import { fileSize, type ActFile } from "../../core/files.ts";
 
 const ICON = "M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z";
@@ -19,6 +19,7 @@ const KIND: Record<string, string> = { open: "🔓", page: "›", add: "＋", ed
 
 async function load(): Promise<void> {
   err = "";
+  await flushActivity().catch(() => {});
   try { files = await listLogs(); } catch (e) { files = []; err = e instanceof Error ? e.message : String(e); }
   draw();
 }
