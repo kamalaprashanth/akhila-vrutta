@@ -9,6 +9,8 @@ import { AMOUNTS_VERSION, toStored } from "./paise.ts";
 export interface OldExport {
   app?: string;
   exported?: string;
+  /** parts of moves (parked, set aside) in rupees: files from 9 Dec 2026 on; older ones have them in paise */
+  partsRupees?: boolean;
   data: Record<string, unknown> & { schema?: number };
 }
 interface OldVault extends Sealed {
@@ -56,7 +58,9 @@ export function parseOldExport(j: unknown): Parsed {
       if (!/^[A-Za-z0-9_.:-]{1,200}$/.test(id) || id.startsWith("__")) throw new Error(`"${c}" has an unusable id: ${id}`);
       if (seen.has(id)) throw new Error(`"${c}" has the id ${id} twice.`);
       seen.add(id);
-      return toStored(c, r as Rec);
+      const st = toStored(c, r as Rec) as Rec & { parts?: Array<Record<string, unknown>> };
+      if (c === "txns" && x.partsRupees && Array.isArray(st.parts)) st.parts = st.parts.map((p) => (typeof p.amt === "number" ? { ...p, amt: Math.round(p.amt * 100) } : p));
+      return st;
     });
     counts[c] = records[c].length;
   }

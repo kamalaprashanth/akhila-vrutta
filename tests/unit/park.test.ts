@@ -133,3 +133,12 @@ test("8 Dec: a park edited to include a budget paid from the main account still 
   assert.equal(parkComingBack(d), 11000000);
   assert.equal(parkPlan(d), null, "nothing left to park");
 });
+
+test("9 Dec: parked money isn't offered to another account (ICICI's EMI); HDFC is asked instead", () => {
+  const icici = { id: "icici", name: "ICICI", type: "bank", opening: 100000, openDate: "2026-01-01" };   // ₹1,000
+  const emi = { id: "emi", name: "Upkar EMI", type: "expense", amount: 987900, freq: "monthly", start: "2026-01", day: 10, accountId: "icici" };
+  const d = new MoneyData({ accounts: [...acc(), icici], txns: [...swipes, parkMove(135000)], recurring: [loan, emi], categories: [] } as never, "2026-12-01");
+  const s = readiness(d, 30).find((x) => x.acc.id === "icici");
+  assert.ok(s, "ICICI is short for the EMI");
+  assert.equal(s!.from?.id, "hdfc", "the main account, not the parked money");
+});

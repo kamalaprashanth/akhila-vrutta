@@ -330,6 +330,7 @@ function runPayoff(L, extra, lump, order){
   const now=ymOf(today()), A=L.map(x=>({...x, b:x.bal, int:0, end:null})), tl=[];
   const pri = order==="snow" ? [...A].sort((p,q)=>p.b-q.b||q.rate-p.rate) : [...A].sort((p,q)=>q.rate-p.rate||p.b-q.b);
   let freed=0, oneOff=lump||0;
+  for(const a of A) if(String(a.id).endsWith(":b") && a.b>0.5){ const it=a.b*a.rate/1200; a.int+=it; a.b+=it-Math.min(a.min,a.b+it); if(a.b<=0.5){ a.end=now; a.b=0; if(order!=="none") freed+=a.min; } }
   for(let i=0;i<480;i++){
     const ym=addM(now,i+1); let pool=(order==="none"?0:extra+freed)+oneOff; oneOff=0;
     for(const a of A){ if(a.b<=0.5) continue; const it=a.b*a.rate/1200; a.int+=it; a.b+=it; const p=Math.min(a.min,a.b); a.b-=p; }

@@ -394,3 +394,4 @@
 .mv .pkt.off > span > span,.mv .pkt.off b{color:var(--muted);text-decoration:line-through}
 .mv .pkcard .satot{flex-wrap:wrap;gap:8px}.mv .pkcard .satot .btns{margin-left:auto}
 .mv .rdyal.bb{background:var(--accent-soft)}.mv .rdyal.bb .ra1,.mv .rdyal.bb .raa{color:var(--accent)}
+.mv .hero .hif{font-size:11.5px;line-height:1.35;opacity:.85;margin-top:2px}

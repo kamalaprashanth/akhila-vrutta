@@ -10,7 +10,7 @@ import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/da
 import { balances, cardInfo, countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "../calc/accounts.ts";
 import { accName, catName, catTop, cemiDue, paidMap, planFor } from "../calc/plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
-import { bigBills, isAutoItem, itemDate, monthSetAside, parkComingBack, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
+import { bigBills, isAutoItem, itemDate, monthSetAside, parkComingBack, parkedMainLines, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
 import { parkAcc, reserveAcc } from "../calc/properties.ts";
 import { parkOff, parkPick } from "../ui/parksel.ts";
 import { catLbl, feeCat, invChg, monthFigures, offBook, type MonthFigures } from "../calc/insights.ts";
@@ -167,13 +167,19 @@ export const multi = (s: Shortfall): boolean => s.last !== s.date && s.need > s.
 /** "short by ₹9,265 on Thu 10 Dec, ₹19,144 by Sun 10 Jan" (or the one day). */
 export const shortHead = (s: Shortfall): string => `short by ${money(s.first)} on ${dShort(s.date)}${multi(s) ? `, ${money(s.need)} by ${dShort(s.last)}` : ""}`;
 /** A shortfall the parked money covers (approved 8 Dec 2026): it's money coming back for its bills, not a shortage. */
-export const isBringBack = (d: MoneyData, s: Shortfall): boolean => !!s.from && s.from.id === parkAcc(d)?.id;
+export const isBringBack = (d: MoneyData, s: Shortfall): boolean => !!s.from && s.from.id === parkAcc(d)?.id && s.acc.id === mainAcc(d)?.id;
 /** "Loan Repayment and 4 card bills": the parked bills among the payments it's for. */
 export function parkedFor(d: MoneyData, s: Shortfall): string {
   const outs = s.outs.length ? s.outs : [s.item];
   const buds = [...new Set(outs.filter((o) => o.src === "b" && (d.byId<Rec & { park?: boolean }>("recurring", o.id ?? "") as { park?: boolean } | undefined)?.park).map((o) => o.name))];
   const cards = new Set(outs.filter((o) => o.src === "c").map((o) => o.id)).size;
   const all = [...buds, ...(cards ? [`${cards} card bill${cards === 1 ? "" : "s"}`] : [])];
+  // the shortfall falls on a day with no parked bill (the Cash budget on the 31st): name the parked bills the account
+  // pays this month instead, as it's their money (9 Dec 2026)
+  if (!all.length) {
+    const ls = parkedMainLines(d), b2 = [...new Set(ls.filter((l) => l.src === "b").map((l) => l.name))], c2 = new Set(ls.filter((l) => l.src === "c").map((l) => l.id)).size;
+    all.push(...b2, ...(c2 ? [`${c2} card bill${c2 === 1 ? "" : "s"}`] : []));
+  }
   return all.length ? all.join(all.length > 2 ? ", " : " and ").replace(/, ([^,]+)$/, " and $1") : "these bills";
 }
 /** What to move: the first day's shortfall (what covers them all, when it's more). */
@@ -364,7 +370,7 @@ export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"fir
   if (m) {
     const { cb, inS, outS, end, back } = mainFigures(d)!;
     hero = `<div class="hero"><div class="lbl">${esc(m.name)} balance today</div><div class="big">${money(cb)}</div>
-      <div class="hrow"><div><div class="k">Month-end balance</div><div class="hv">${money(end)}</div>${end < -50 ? `<span class="tagx">Short by ${money(-end)}</span>` : `<span class="tagx">On track</span>`}</div>
+      <div class="hrow"><div><div class="k">Month-end balance</div><div class="hv">${money(end)}</div>${back > 50 ? `<div class="hif">if ${money(back)} comes back from ${esc(parkAcc(d)?.name ?? "")}<br>${money(end - back)} if it stays there</div>` : ""}${end < -50 ? `<span class="tagx">Short by ${money(-end)}</span>` : `<span class="tagx">On track</span>`}</div>
       <div class="flow">+${money(inS - back)} coming in<br>${back > 50 ? `+${money(back)} back from ${esc(parkAcc(d)?.name ?? "")}<br>` : ""}−${money(outS)} still due<br><button class="chg" type="button" id="pickMain">Change account</button></div></div></div>`;
   }
   const need = needsYou(d), shown = need.slice(0, 4);

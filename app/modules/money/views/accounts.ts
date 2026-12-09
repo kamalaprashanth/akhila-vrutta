@@ -242,6 +242,12 @@ export function runPayoff(d: MoneyData, L: PayItem[], extra: Paise, lump: Paise,
   const now = ymOf(d.today), A = L.map((x) => ({ ...x, b: x.bal, int: 0, end: null as YM | null })), tl: { ym: YM; tot: number }[] = [];
   const pri = order === "snow" ? [...A].sort((p, q) => p.b - q.b || q.rate - p.rate) : [...A].sort((p, q) => q.rate - p.rate || p.b - q.b);
   let freed = 0, oneOff = lump || 0;
+  // a bank loan's balance is the month's opening one, so this month's EMI is still to come (9 Dec 2026: the plan
+  // started next month and ended a month late)
+  for (const a of A) if (a.id.endsWith(":b") && a.b > 50) {
+    const it = a.b * a.rate / 1200; a.int += it; a.b += it - Math.min(a.min, a.b + it);
+    if (a.b <= 50) { a.end = now; a.b = 0; if (order !== "none") freed += a.min; }
+  }
   for (let i = 0; i < 480; i++) {
     const ym = addM(now, i + 1);
     let pool = (order === "none" ? 0 : extra + freed) + oneOff;

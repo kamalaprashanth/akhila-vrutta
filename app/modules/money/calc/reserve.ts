@@ -196,6 +196,8 @@ export function readiness(d: MoneyData, days = 45): Shortfall[] & { lows: Low[] 
     const td = d.today, bal = balances(d), O = obligations(d, days);
     const accs = d.live<Account & { minBal?: Paise }>("accounts").filter((a) => a.type !== "card" && countsAcc(a) && !a.hidden);
     const res = reserveAcc(d), held = res ? reserveHeld(d) : 0, short: Shortfall[] = [], spare = new Map<string, number>(), lows: Low[] = [];
+    // each account's balance after each day's payments, for a move that's only needed later (9 Dec 2026)
+    const path = new Map<string, { start: number; min: number; steps: [Day, number][] }>();
     for (const a of accs) {
       const ev: [Day, number, Obligation][] = [];
       for (const o of O) {
@@ -234,6 +236,7 @@ export function readiness(d: MoneyData, days = 45): Shortfall[] & { lows: Low[] 
         if (v > 0 && b >= min - 50) inShort = false;
       }
       close();
+      { let c = bal.get(a.id) ?? 0; path.set(a.id, { start: c, min, steps: ev.map(([day, v]) => [day, (c += v)] as [Day, number]) }); }
       const protect = a.id === res?.id ? Math.max(0, (bal.get(a.id) ?? 0) - held) : 0;
       // the reserve's account is never a source, except for money parked there for bills (7 Dec 2026)
       spare.set(a.id, a.id === res?.id ? (parkAcc(d) ? Math.max(0, Math.min(parkHeld(d), low - held)) : 0) : Math.max(0, low - min - protect));
@@ -244,14 +247,30 @@ export function readiness(d: MoneyData, days = 45): Shortfall[] & { lows: Low[] 
         short.push({ acc: a, date: e.date, item: e.item, need, bal: e.bal, n: outs.length, out: -outs.reduce((x, y) => x + y[1], 0), big: big[2], first, last: e.gapD, outs: e.outs });
       }
     }
+    const used = new Map<string, number>();
     for (const s of short) {
       // money parked for bills comes back first, before any other account's spare (8 Dec 2026)
-      const pk = parkAcc(d)?.id;
-      const src = [...spare.entries()].filter(([id, v]) => id !== s.acc.id && v >= s.need).sort((x, y) => (y[0] === pk ? 1 : 0) - (x[0] === pk ? 1 : 0) || y[1] - x[1])[0];
+      // …and only to the main account, which pays the parked bills: it isn't for another account's EMI (9 Dec 2026)
+      const pk = parkAcc(d)?.id, mainId = mainAcc(d)?.id, forMain = s.acc.id === mainId;
+      const src = [...spare.entries()].filter(([id, v]) => id !== s.acc.id && v >= s.need && (forMain || id !== pk || id !== res?.id))
+        .sort((x, y) => (forMain ? (y[0] === pk ? 1 : 0) - (x[0] === pk ? 1 : 0) : 0) || y[1] - x[1])[0];
       s.from = src ? d.byId<Account>("accounts", src[0]) ?? null : null;
       if (src) spare.set(src[0], src[1] - s.need);
       const back = (new Date(`${s.date}T00:00`).getDay() - 2 + 7) % 7, tue = addDays(s.date, -back);
       s.by = tue < td ? td : tue;
+      // nothing spare all the way from today: an account that has it from the day the move is due (HDFC after the 1st's
+      // salary, for ICICI's EMI on the 10th) is asked instead of "no account has enough spare" (9 Dec 2026)
+      if (!src) {
+        let best: [string, number] | null = null;
+        for (const [id, p] of path) {
+          if (id === s.acc.id || id === res?.id) continue;
+          let before = p.start, lo = Infinity;
+          for (const [day, v] of p.steps) { if (day < s.by) before = v; else lo = Math.min(lo, v); }
+          const room = Math.min(before, lo) - p.min - (used.get(id) ?? 0);
+          if (room >= s.need && (!best || room > best[1])) best = [id, room];
+        }
+        if (best) { s.from = d.byId<Account>("accounts", best[0]) ?? null; used.set(best[0], (used.get(best[0]) ?? 0) + s.need); }
+      }
     }
     const r = short.sort((a, b) => a.date.localeCompare(b.date)) as Shortfall[] & { lows: Low[] };
     r.lows = lows.sort((a, b) => a.low - b.low);
@@ -386,6 +405,12 @@ export function parkComingBack(d: MoneyData): Paise {
   const own = sum(lines.filter((l) => l.acc === a.id && keys.has(l.key))) + Math.min(spare, sum(lines.filter((l) => l.acc === a.id && !keys.has(l.key))));
   const free = Math.max(0, held - own), forMain = sum(lines.filter((l) => l.acc === m.id));
   return Math.min(free, forMain);
+}
+
+/** The parked bills the main account pays this month (for "Parked for 4 card bills", 9 Dec 2026). */
+export function parkedMainLines(d: MoneyData): ParkLine[] {
+  const a = parkAcc(d), m = mainAcc(d);
+  return a && m && m.id !== a.id ? parkLines(d).filter((l) => l.acc === m.id) : [];
 }
 
 export interface MonthSetAside {

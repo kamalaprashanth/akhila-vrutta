@@ -42,6 +42,31 @@ export function carriesToMake(d: MoneyData, allTxnIds: Set<string>): BalTxn[] {
   return out;
 }
 
+/**
+ * Carry-over pairs that no longer match (owner's decision, 9 Dec 2026): an entry added or changed in a month after its
+ * carry-over was made (a dividend typed in on the 2nd) left the pair out of step with the real balance. A live pair is
+ * brought back to the account's actual month-end, for months after the Money Manager history ends (history entries
+ * don't move balances, so earlier months' real balance isn't known) and in the last 12 months. Deleted pairs stay deleted.
+ */
+export function carriesToRefresh(d: MoneyData): BalTxn[] {
+  const m = mainAcc(d);
+  if (!m) return [];
+  const now = ymOf(d.today), from = addM(now, -12);
+  let histEnd = "";
+  for (const t of d.live<BalTxn>("txns")) if (isHist(t) && (t.date ?? "") > histEnd && accEff(m.id, t) !== 0) histEnd = t.date ?? "";
+  const out: BalTxn[] = [];
+  for (const t of d.live<BalTxn>("txns")) {
+    if (t.type !== "carry" || t.dir !== "out" || t.accountId !== m.id || !t.ym || t.ym >= now || t.ym < from) continue;
+    if (lastDay(t.ym) <= histEnd || t.id !== `carry-out-${m.id}-${t.ym}`) continue;
+    const net = monthEndBalance(d, m.id, t.ym);
+    if (Math.abs(net - (Number(t.carry) || 0)) < 0.5) continue;
+    out.push({ ...t, carry: net, amount: Math.abs(net) });
+    const inn = d.byId<BalTxn>("txns", `carry-in-${m.id}-${t.ym}`);
+    if (inn && !inn.deleted) out.push({ ...inn, carry: net, amount: Math.abs(net) });
+  }
+  return out;
+}
+
 /** An account's actual balance at the end of a month: everything up to its last day, the carry-overs left out. */
 export function monthEndBalance(d: MoneyData, accId: string, ym: YM): Paise {
   const end = lastDay(ym);

@@ -747,7 +747,10 @@ const report = await f.evaluate(() => {
     const oldOps = []; for (const c of Object.keys(S.data)) if (Array.isArray(S.data[c])) for (const r of S.data[c]) { const b = (base[c] || []).find((x) => x.id === r.id); const st = (x) => { const y = { ...x }; delete y.updatedAt; return JSON.stringify(y); }; if (!b || st(b) !== st(r)) oldOps.push({ c, r: N.toStored(c, r) }); }
     S.data = keep; MEMO = new Map();
     N.auto.resetSnapClock();
-    const newOps = N.auto.autoEntries(N.dataFrom(base, today()));
+    // a carry-over pair already there that's brought back in step (owner's decision, 9 Dec 2026) is the app's own: the
+    // planner never updates one. Tested in tests/unit/carry.test.ts.
+    const had = new Set((base.txns || []).map((t) => t.id));
+    const newOps = N.auto.autoEntries(N.dataFrom(base, today())).filter((o) => !(o.c === "txns" && o.r.type === "carry" && had.has(o.r.id)));
     // a carry's amount is the month-end balance now (owner's decision, 1 Dec 2026), checked in calc parity: left out here
     const key = (o) => { const x = { ...o.r }; delete x.updatedAt; if (x.type === "carry") { delete x.amount; delete x.carry; } return JSON.stringify([o.c, Object.keys(x).sort().reduce((a, k) => ((a[k] = x[k]), a), {})]); };
     const A = oldOps.map(key).sort(), B = newOps.map(key).sort();
