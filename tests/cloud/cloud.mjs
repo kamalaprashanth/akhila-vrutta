@@ -826,9 +826,14 @@ try {
   await pinIn(A.page, "123456");
   await A.page.waitForSelector("#pvClose", { timeout: 30000 });
   await A.page.waitForSelector('.pvroomrow:has-text("Ravi") .pvdot', { timeout: 15000 }).then(() => ok("chat: the owner's list shows 1 unread on the chat (only inside the space)"), () => bad("chat: no unread count on the chat in the list"));
-  await A.page.click("#pvSet");
-  await A.page.waitForSelector("#mvLayer #pvShots", { timeout: 10000 });
-  const shotList = await A.page.innerText("#mvLayer").catch(() => "");
+  let shotList = "";
+  for (let i = 0; i < 8 && !(/wrong PIN/.test(shotList) && /right PIN/.test(shotList)); i++) {   // the camera takes a moment
+    await A.page.waitForTimeout(1000);
+    await A.page.click("#pvSet");
+    await A.page.waitForSelector("#mvLayer #pvShots", { timeout: 10000 });
+    shotList = await A.page.innerText("#mvLayer").catch(() => "");
+    if (!(/wrong PIN/.test(shotList) && /right PIN/.test(shotList))) await A.page.click("#mvLayer #cx");
+  }
   check(/wrong PIN/.test(shotList) && /right PIN/.test(shotList), `…a photo was kept of the wrong PIN and of the right one (${(shotList.match(/(right|wrong) PIN/g) ?? []).join(", ")})`);
   await A.page.click("#mvLayer #cx");
   const pvHome = (await api(`${FS}/homes?pageSize=100`)).body?.documents?.find((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome));
