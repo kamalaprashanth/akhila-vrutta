@@ -14,6 +14,7 @@ import { invNet, monthFigures } from "../calc/insights.ts";
 import { holdingSum, netWorth, npsKey, npsLines, type Holding, type HoldingSum } from "../calc/invest.ts";
 import { propCalc, propList, propNw, propNwAt, propRegd, type Property } from "../calc/properties.ts";
 import { reserveState } from "../calc/reserve.ts";
+import { CREDIT_LBL, interestNow, type IntAccount } from "../calc/interest.ts";
 import { money } from "./txlist.ts";
 import { AX, chartCard, donutChart, fmtMoney, legendHtml, lineChart, barChart, mTick, mTicks, tableHtml, tipRows, topN, VC } from "./charts.ts";
 import { field } from "../ui/kit.ts";
@@ -181,11 +182,28 @@ function accOverview(d: MoneyData, bal: Map<string, Paise>, nw: ReturnType<typeo
   for (const [l, x] of loans) if (x.missed > 50) todo.push(`<div class="row tap" data-loan="${esc(l.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(l.name)}: missed EMIs to repay</div><div class="s">Paid by the relative for you</div></div><div class="amt">${money(x.missed)}</div></div>`);
   return tiles + nwChart(d, st) + alloc + (todo.length ? `<div class="sh"><h3>Needs a look</h3></div><div class="list">${todo.join("")}</div>` : "");
 }
-function resvSplit(d: MoneyData): string {
+/** Interest under a bank row (approved 9 Dec 2026). */
+function intLine(d: MoneyData, a: Acc): string {
+  const ia = a as unknown as IntAccount;
+  if (!ia.credit || !(ia.rate! > 0)) return "";
+  const x = interestNow(d, ia), head = `<div class="s">${rateTxt(ia.rate!)}% a year · ${CREDIT_LBL[ia.credit]}</div>`;
+  if (ia.credit === "daily") {
+    const end = x.month + (x.plan?.amount ?? 0);
+    return `${head}<div class="intl"><div class="i1">Interest this month ${money(x.month)}${x.month ? " so far" : ""} · about ${money(x.perDay)} a day</div><div class="i2">≈ ${money(end)} by ${dLabel(lastDay(ymOf(d.today)))}${x.last ? ` · ${MN[Number(addM(ymOf(d.today), -1).slice(5)) - 1]} ${money(x.last)}` : ""}${ia.intAuto ? "" : " · you add it yourself"}</div></div>`;
+  }
+  return `${head}${x.next ? `<div class="intl"><div class="i1">Next interest ≈ ${money(x.next.amount)} on ${dLabel(x.next.date)}</div>${ia.intAuto ? "" : '<div class="i2">you add it yourself</div>'}</div>` : ""}`;
+}
+/** What the reserve's account holds, as the atoms to keep in it (approved 9 Dec 2026). */
+function insideRes(d: MoneyData): string {
   const st = reserveState(d);
   if (!st.a) return "";
-  const parts = [`Big bills ${money(st.held)}`, ...st.funds.filter((f) => f.have > 50).map((f) => `${esc(f.p.name)} fund ${money(f.have)}`), ...(st.parked > 50 ? [`Parked for bills ${money(st.parked)}`] : []), `Emergency ${money(st.emergency)}`];
-  return `<div class="s">${parts.join(" · ")}</div>`;
+  const rows: [string, string, Paise][] = [
+    ...(st.parked > 50 ? [["Bills parked", "main balance", st.parked] as [string, string, Paise]] : []),
+    ["Big bills atom", "reserve", st.held],
+    ...st.funds.filter((f) => f.have > 50).map((f) => [`${f.p.name} atom`, "property fund", f.have] as [string, string, Paise]),
+    ["Emergency atom", "your own money, plus interest", st.emergency],
+  ];
+  return `<div class="inres"><div class="irh">Inside ${esc(st.a.name)} <em>· keep these as atoms</em></div>${rows.map(([n, s, v]) => `<div class="irr"><div class="irn" title="${esc(s)}">${esc(n)}</div><div class="irv ${v < -50 ? "neg" : ""}">${money(v)}</div></div>`).join("")}</div>`;
 }
 const ACC_LBL: Record<string, string> = { bank: "Bank", card: "Credit card", cash: "Cash", wallet: "Wallet", invest: "Investment account", loan: "Loan / person" };
 function accBanks(d: MoneyData, bal: Map<string, Paise>, st: AccState): string {
@@ -193,7 +211,7 @@ function accBanks(d: MoneyData, bal: Map<string, Paise>, st: AccState): string {
   const arow = (a: Acc): string => `<div class="row tap" ${a.type === "card" && !a.hidden ? `data-card="${esc(a.id)}"` : `data-acc="${esc(a.id)}"`} role="button" tabindex="0"><div class="main"><div class="t">${esc(a.name)}${a.hidden ? ' <span class="chip mute">Hidden</span>' : a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}</div><div class="s">${ACC_LBL[String(a.type)]} · started at ${money(num(a.opening))}${a.type === "card" ? (a.stmtDay ? ` · statement day ${a.stmtDay}${a.dueDay ? `, due day ${a.dueDay}` : ""}` : " · add statement and due day") : ""}</div></div><div class="amt ${(bal.get(a.id) || 0) < 0 ? "neg" : ""}">${money(bal.get(a.id) ?? 0)}</div></div>`;
   return `<div class="btns" style="margin-top:12px"><button class="btn pri" type="button" id="addAcc">+ Add account or card</button></div>
     <div class="sh"><h3>Bank accounts · ${money(tot)}</h3></div>
-    <div class="list">${banks.map((a, i) => { const v = bal.get(a.id) || 0; return `<div class="row tap" data-acc="${esc(a.id)}" role="button" tabindex="0"><span class="cdot" style="background:${CC[i % 5]}"></span><div class="main"><div class="t">${esc(a.name)}${a.main ? ' <span class="chip mute">Main</span>' : ""}${a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}${a.reserve ? ' <span class="chip mute">Reserve</span>' : ""}</div>${a.reserve ? resvSplit(d) : ""}</div><div class="amt ${v < -50 ? "neg" : ""}">${money(v)}</div></div>`; }).join("") || '<div class="empty">No bank accounts yet.</div>'}</div>
+    <div class="list">${banks.map((a, i) => { const v = bal.get(a.id) || 0; return `<div class="row tap" data-acc="${esc(a.id)}" role="button" tabindex="0"><span class="cdot" style="background:${CC[i % 5]}"></span><div class="main"><div class="t">${esc(a.name)}${a.main ? ' <span class="chip mute">Main</span>' : ""}${a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}${a.reserve ? ' <span class="chip mute">Reserve</span>' : ""}</div>${intLine(d, a)}${a.reserve ? insideRes(d) : ""}</div><div class="amt ${v < -50 ? "neg" : ""}">${money(v)}</div></div>`; }).join("") || '<div class="empty">No bank accounts yet.</div>'}</div>
     <p class="note">Balances as of today. Net worth uses ${esc(mainAcc(d)?.name || "your main account")}'s month-end balance instead. Tap an account to edit it.</p>
     <div class="sh"><h3>Credit cards</h3></div>${cardTable(d, bal, true, st) || '<div class="list"><div class="empty">No credit cards.</div></div>'}
     <p class="note">Each card is its own account with its statement and due day. Log card purchases against the card, and record the bill payment as a transfer from your bank to the card, so spending isn't counted twice.</p>

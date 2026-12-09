@@ -65,6 +65,8 @@ export function plannedRow(d: MoneyData, it: Row | (PlanItem & Partial<Row>), sh
       <div class="bar"><i style="width:${pct.toFixed(1)}%;${over > 50 ? "background:var(--bad)" : ""}"></i></div></div>
       <div class="ccamt"><div class="cclbl">${over > 50 ? "Over" : "Left"}</div><div class="amt ${over > 50 ? "neg" : ""}">${money(over > 50 ? over : left)}</div></div></div>`;
   }
+  // bank interest still to come: an estimate, recorded by itself or by you (9 Dec 2026)
+  if (it.src === "i") return `<div class="row"><div class="main"><div class="t">${esc(it.name)} <span class="chip good">Interest</span></div><div class="s">${it.day ? `By ${it.day} · ` : ""}${esc(it.sub ?? "")}</div></div><div class="amt in">+≈ ${money(num(it.amount))}</div></div>`;
   const sign = it.type === "income" ? "in" : it.type === "transfer" ? "" : "out";
   const tag = it.type === "transfer" ? '<span class="chip mute">Transfer</span>' : it.type === "investment" ? '<span class="chip">Invest</span>' : it.src === "l" ? '<span class="chip mute">EMI</span>' : it.src === "p" ? '<span class="chip mute">Repay</span>' : it.type === "income" ? '<span class="chip good">Income</span>' : "";
   return `<div class="row"><div class="main"><div class="t">${esc(it.name)} ${tag} ${it.ends ? '<span class="chip good">Last one</span>' : ""}</div>

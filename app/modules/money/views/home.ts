@@ -3,6 +3,7 @@
  * month-end, what needs confirming, this month so far, insights, and recent entries. As in KP Money
  * Planner, built from the stored data (paise).
  */
+import { isDailyInt } from "../calc/interest.ts";
 import { aiOn } from "../../../core/ai.ts";
 import { esc } from "../../../core/dom.ts";
 import { addDays, addM, dayDiff, dayIn, dLabel, lastDay, mLabel, MN, mShort, ymOf, type Day, type YM } from "../calc/dates.ts";
@@ -331,7 +332,7 @@ function insightCards(d: MoneyData, st: HomeState, h: PageHost): string {
 }
 
 /** The main account today and at month-end: what's still coming in and going out this month. */
-export function mainFigures(d: MoneyData): { name: string; cb: Paise; inS: Paise; outS: Paise; end: Paise; back: Paise } | null {
+export function mainFigures(d: MoneyData): { name: string; cb: Paise; inS: Paise; outS: Paise; end: Paise; back: Paise; intIn: Paise } | null {
   const m = mainAcc(d);
   if (!m) return null;
   const cur = forecast(d, 1).months[0]!, bal = balances(d);
@@ -345,7 +346,8 @@ export function mainFigures(d: MoneyData): { name: string; cb: Paise; inS: Paise
   const back = parkComingBack(d);
   const saOut = ra && ra.id !== m.id ? sa + pk : 0, saIn = ra && ra.id === m.id ? sa : 0;
   const inS = pend.filter(isIn).reduce((x, r) => x + num(r.amount), 0) + saIn + back, outS = pend.filter((r) => !isIn(r)).reduce((x, r) => x + num(r.amount), 0) + saOut;
-  return { name: String(m.name), cb, inS, outS, end: cb + inS - outS, back };
+  const intIn = pend.filter((r) => r.src === "i").reduce((x, r) => x + num(r.amount), 0);
+  return { name: String(m.name), cb, inS, outS, end: cb + inS - outS, back, intIn };
 }
 /** For the Dashboard: the main account, month-end, what to pay by Tuesday, and this month's spending. */
 export function moneySummary(d: MoneyData): { name: string; cb: Paise; end: Paise; tue: Day; isTue: boolean; n: number; tot: Paise; spent: Paise; sa: string } | null {
@@ -368,16 +370,16 @@ export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"fir
   const first = !d.live("txns").length && !d.live("recurring").length && !d.live("loans").length;
   let hero = "";
   if (m) {
-    const { cb, inS, outS, end, back } = mainFigures(d)!;
+    const { cb, inS, outS, end, back, intIn } = mainFigures(d)!;
     hero = `<div class="hero"><div class="lbl">${esc(m.name)} balance today</div><div class="big">${money(cb)}</div>
       <div class="hrow"><div><div class="k">Month-end balance</div><div class="hv">${money(end)}</div>${back > 50 ? `<div class="hif">if ${money(back)} comes back from ${esc(parkAcc(d)?.name ?? "")}<br>${money(end - back)} if it stays there</div>` : ""}${end < -50 ? `<span class="tagx">Short by ${money(-end)}</span>` : `<span class="tagx">On track</span>`}</div>
-      <div class="flow">+${money(inS - back)} coming in<br>${back > 50 ? `+${money(back)} back from ${esc(parkAcc(d)?.name ?? "")}<br>` : ""}−${money(outS)} still due<br><button class="chg" type="button" id="pickMain">Change account</button></div></div></div>`;
+      <div class="flow">+${money(inS - back - intIn)} coming in<br>${intIn >= 100 ? `+${money(intIn)} interest (estimate)<br>` : ""}${back > 50 ? `+${money(back)} back from ${esc(parkAcc(d)?.name ?? "")}<br>` : ""}−${money(outS)} still due<br><button class="chg" type="button" id="pickMain">Change account</button></div></div></div>`;
   }
   const need = needsYou(d), shown = need.slice(0, 4);
   const needs = `<div class="sh"><h3>To confirm &amp; budgets</h3>${need.length > 4 ? `<button class="lnk" type="button" data-go="plan">See all ${need.length} ›</button>` : ""}</div>
     <div class="list">${shown.length ? shown.map((x) => `<div class="need"><div class="main"><div class="t">${esc(x.t)}</div><div class="s">${esc(x.s)}</div></div><div class="side"><div class="amt">${money(x.a)}</div><div class="acts">${x.act}</div></div></div>`).join("") : '<div class="empty">Nothing needs you right now.</div>'}</div>`;
 
-  const recent = d.live<Tx>("txns").filter((t) => t.type !== "carry").sort((a, b) => String(b.date).localeCompare(String(a.date)) || num(b.updatedAt) - num(a.updatedAt)).slice(0, 3);
+  const recent = d.live<Tx>("txns").filter((t) => t.type !== "carry" && !isDailyInt(t as Tx & { auto?: string })).sort((a, b) => String(b.date).localeCompare(String(a.date)) || num(b.updatedAt) - num(a.updatedAt)).slice(0, 3);
   const recentH = `<div class="sh"><h3>Recent</h3><button class="lnk" type="button" data-go="activity">All ›</button></div>
     <div class="list">${recent.length ? recent.map((t) => txLine(d, t, { f: { type: "all", cat: "", acc: "", tag: "", period: "month", from: "", to: "", q: "" }, month: now })).join("") : '<div class="empty">No transactions yet. Tap Add to record one.</div>'}</div>`;
   void expenseTree; void CC; void short;

@@ -5,6 +5,7 @@
 import { esc } from "../../../core/dom.ts";
 import { num, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import type { Account } from "../calc/accounts.ts";
+import type { IntAccount } from "../calc/interest.ts";
 import { reserveState } from "../calc/reserve.ts";
 import { mainAcc } from "../calc/forecast.ts";
 import { allTags, money, payers } from "../views/txlist.ts";
@@ -33,6 +34,7 @@ export function accForm(a0: Partial<Acc> = {}): void {
     }
   }
   const mv = (k: keyof Acc): string | number => rs(a[k]);
+  const ia = a as Partial<IntAccount>;
   openSheet(isNew ? "Add account" : "Edit account", `${split}
     ${field(["name", "Name", "text", { value: a.name, ph: "e.g. HDFC savings, SBI Cashback card" }])}
     <div class="grid2">${field(["type", "Type", "select", { value: a.type, options: Object.entries(ACC_LBL) }])}${field(["group", "Group", "text", { value: a.group, ph: "e.g. Savings, Cards", list: "grpl" }])}</div><datalist id="grpl">${accGroups(d).map((g) => `<option value="${esc(g)}">`).join("")}</datalist>
@@ -43,7 +45,10 @@ export function accForm(a0: Partial<Acc> = {}): void {
       <label class="opt"><input type="checkbox" id="f_reserve" ${a.reserve ? "checked" : ""}><div><b>Holds my big-bills reserve and emergency fund</b><span>The app splits this account's balance into the two pots. Only one account can hold them.</span></div></label>
       <div id="g_res" class="grid2">${field(["reserveStart", "Already set aside for big bills (₹)", "number", { value: mv("reserveStart"), step: "1" }])}${field(["emTarget", "Emergency fund target (₹)", "number", { value: mv("emTarget"), step: "1000", hint: "Leave empty to use the app's suggestion" }])}
         <label class="opt" style="grid-column:1/-1"><input type="checkbox" id="f_park" ${(a as { park?: boolean }).park ? "checked" : ""}><div><b>Park this month's bills here on the 1st</b><span>Card bills and the budgets you mark move in with the set-aside, earning this account's interest until paid. You pay each bill from here or bring it back first.</span></div></label>
-        ${field(["rate", "Interest rate (% a year, optional)", "number", { value: (a as { rate?: number }).rate ?? "", step: "0.01", hint: "Only to show roughly what parking earns" }])}</div></div>
+</div>
+      <div id="g_int" class="gint"><p class="sect">Interest</p>
+        <div class="grid2">${field(["rate", "Interest rate (% a year)", "number", { value: ia.rate ?? "", step: "0.01", ph: "e.g. 6" }])}${field(["credit", "Credited", "select", { value: ia.credit ?? "", options: [["", "Not counted"], ["daily", "Daily"], ["monthly", "Monthly"], ["quarterly", "Quarterly (Mar, Jun, Sep, Dec)"]] }])}</div>
+        ${field(["intAuto", "Record it", "select", { value: ia.intAuto ? "1" : "", options: [["1", "Automatically"], ["", "I'll add it"]], hint: "Daily: a line for each day, worked out on that day's closing balance. Monthly or quarterly: an estimate on the credit day, to change to what the bank paid. It starts from today: add what came before yourself." }])}</div><!--/gint--></div>
     <div id="g_card"><div class="grid2">${field(["stmtDay", "Statement day", "number", { value: a.stmtDay || "", ph: "1–31" }])}${field(["dueDay", "Payment due day", "number", { value: a.dueDay || "", ph: "1–31" }])}</div>
     ${field(["payFrom", "Bill usually paid from", "select", { value: a.payFrom || "", options: [["", "Not set"], ...d.live<Acc>("accounts").filter((x) => x.type !== "card").map((x) => [x.id, x.name] as [string, string])] }])}
     <p class="note" style="margin-top:-4px">The bill is what you owed on the statement day, less payments since. A due day on or before the statement day falls in the next month.</p>
@@ -53,8 +58,8 @@ export function accForm(a0: Partial<Acc> = {}): void {
     ${field(["reward", "Rewards worth (% of spend)", "number", { value: a.reward ?? "", step: "0.01", ph: "e.g. 1.5", hint: "Points or cashback as a % of what you spend, e.g. 5% on Amazon, 1% elsewhere → use your overall rate." }])}
     ${field(["rewardNote", "Reward notes", "text", { value: a.rewardNote || "", ph: "e.g. 5% on Swiggy, lounge access 4/yr" }])}</div>
     <div class="btns"><button class="btn pri" id="sv" type="button">${isNew ? "Add" : "Save"}</button>${isNew ? "" : '<button class="btn danger" id="dl" type="button">Delete</button>'}<button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
-    const sync = (): void => { $s(s, "g_card").hidden = val("type") !== "card"; $s(s, "g_bank").hidden = val("type") === "card"; $s(s, "g_res").hidden = !$s<HTMLInputElement>(s, "f_reserve").checked; };
-    $s(s, "f_type").onchange = sync; $s(s, "f_reserve").onchange = sync; sync();
+    const sync = (): void => { $s(s, "g_card").hidden = val("type") !== "card"; $s(s, "g_bank").hidden = val("type") === "card"; $s(s, "g_res").hidden = !$s<HTMLInputElement>(s, "f_reserve").checked; $s(s, "w_intAuto").hidden = !val("credit"); };
+    $s(s, "f_type").onchange = sync; $s(s, "f_reserve").onchange = sync; $s(s, "f_credit").onchange = sync; sync();
     const tc = s.querySelector<HTMLElement>("#toCash"); if (tc) tc.onclick = () => { closeModal(); const S = E().state() as Record<string, unknown> | null; if (S) S.planTab = "cashflow"; E().planner("go", "plan"); };
     $s(s, "cx").onclick = closeModal;
     const dl = s.querySelector<HTMLElement>("#dl"); if (dl) dl.onclick = () => askConfirm(`Delete "${a.name}"? Its transactions stay but will show no account.`, "Delete", () => del("accounts", a.id!));
@@ -78,8 +83,14 @@ export function accForm(a0: Partial<Acc> = {}): void {
           for (const x of d.live<Acc>("accounts")) if (x.reserve && x.id !== o.id) ops.push(stampW("accounts", { ...x, reserve: false }));
           for (const k of ["reserveStart", "emTarget"]) setPos(k);
           if ($s<HTMLInputElement>(s, "f_park").checked) o.park = true; else delete o.park;
-          { const rt = parseFloat(val("rate")); if (rt > 0 && rt < 30) o.rate = rt; else delete o.rate; }
-        } else { delete o.reserve; delete o.park; delete o.rate; }
+        } else { delete o.reserve; delete o.park; }
+        // interest (9 Dec 2026): recording starts the day it's turned on, or the day how it's credited changes
+        const rt = parseFloat(val("rate")), cr = val("credit"), au = val("intAuto") === "1";
+        if (rt > 0 && rt < 30) o.rate = rt; else delete o.rate;
+        if (o.rate && cr) {
+          o.credit = cr;
+          if (au) { o.intAuto = true; if (!ia.intAuto || ia.credit !== cr || !ia.intFrom) o.intFrom = d.today; } else { delete o.intAuto; delete o.intFrom; }
+        } else { delete o.credit; delete o.intAuto; delete o.intFrom; }
       }
       closeModal(); ops.push(stampW("accounts", o as Rec)); E().write(ops);
     };
