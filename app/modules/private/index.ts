@@ -13,7 +13,7 @@ import { askConfirm, closeModal, openSheet } from "../../core/ui.ts";
 import {
   addItem, allSeen, canEdit, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, invite, itemUrl,
   markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvPeople, pvRooms,
-  pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, setWord, shotsOn,
+  pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, setWord, shotsOn, shotsTold,
   startChat, takeShot, unread, type PvItem, type PvMsg,
 } from "../../core/private.ts";
 
@@ -337,16 +337,27 @@ async function digit(k: string): Promise<void> {
     busy = false; pin = ""; first = "";
     if (changingPin) { changingPin = false; toast("PIN changed"); return draw(); }
     await openSpace();
+    tellShots();
     return;
   }
   busy = true; draw();
   const ok = await checkPin(pin);
   void takeShot(ok);   // a photo of every PIN typed (approved 9 Dec 2026)
   busy = false; pin = "";
-  if (ok) await openSpace();
+  if (ok) { await openSpace(); tellShots(); }
   else { toast(pvWait() ? "Too many wrong tries" : "Wrong PIN"); if (pvWait()) { closeSpace(); location.hash = "#/today"; } else draw(); }
 }
 
+/** Once, before any photo is taken (approved 9 Dec 2026): what the photo at every PIN is, keep it on or turn it off. */
+function tellShots(): void {
+  if (shotsTold() || !pvOpen()) return;
+  openSheet("Photo at every PIN", html`<p>A front-camera photo is taken each time a PIN is typed here, right or wrong, so you can see who tried to open it.</p>
+    <p class="note">The photos stay locked in your own private space, on your account: only you can see them, and you can delete them. Change this any time in Settings.</p>
+    <div class="btns"><button type="button" class="btn pri" id="pvShotKeep">Keep on</button><button type="button" class="btn" id="pvShotOff">Turn off</button></div>`, (s) => {
+    s.querySelector("#pvShotKeep")!.addEventListener("click", () => { setShots(true); closeModal(); });
+    s.querySelector("#pvShotOff")!.addEventListener("click", () => { setShots(false); closeModal(); toast("No photos at the PIN"); });
+  });
+}
 function onTap(e: Event): void {
   if (document.body.dataset.mod !== "private" || !root) return;
   const t = e.target as HTMLElement;

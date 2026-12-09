@@ -26,7 +26,7 @@ import { pvDrive } from "./files.ts";
 import { awayExpected, isNative } from "./native.ts";
 import { PRIVATE, PRIVATE_COLLECTIONS, Store, type Rec } from "./store.ts";
 
-export interface PvSpace extends Rec { role: "owner" | "member"; word: string; pinSalt?: string; pinHash?: string; shots?: 0 | 1; home?: string; key?: string; bio?: string }
+export interface PvSpace extends Rec { role: "owner" | "member"; word: string; pinSalt?: string; pinHash?: string; shots?: 0 | 1; shotsTold?: 1; home?: string; key?: string; bio?: string }
 export interface PvRoom extends Rec { home: string; key: string; name: string; role: "owner" | "member"; made: number }
 export interface PvShot extends Rec { at: number; ok: boolean; img: string }
 type Grant = Rec & { to: string; home: string; key: string; name: string; invite: string };
@@ -136,11 +136,13 @@ export async function checkPin(pin: string): Promise<boolean> {
 /* ---------- a photo at every PIN (approved 9 Dec 2026): front camera, kept in your own home, only you see it ---------- */
 export const pvShots = (): PvShot[] => (ctx.store?.own<PvShot>(PRIVATE).filter((x) => x.id.startsWith("shot:") && !x.deleted) ?? []).sort((a, b) => b.at - a.at);
 export const shotsOn = (): boolean => (pvSpace()?.shots ?? 1) === 1;
-export function setShots(on: boolean): void { const sp = pvSpace(); if (sp) saveSpace({ ...sp, shots: on ? 1 : 0 }); }
+export function setShots(on: boolean): void { const sp = pvSpace(); if (sp) saveSpace({ ...sp, shots: on ? 1 : 0, shotsTold: 1 }); }
+/** Whether they've been told about the photo at every PIN (once, after their first open; no photo before that). */
+export const shotsTold = (): boolean => pvSpace()?.shotsTold === 1;
 export function deleteShot(id: string): void { ctx.store?.writeMany([{ c: PRIVATE, id, r: null }]); }
 /** Takes the photo (a still from the front camera, about 480 px) and keeps it; nothing if the camera says no. */
 export async function takeShot(ok: boolean): Promise<void> {
-  if (!shotsOn() || !navigator.mediaDevices?.getUserMedia) return;
+  if (!shotsOn() || !shotsTold() || !navigator.mediaDevices?.getUserMedia) return;
   let stream: MediaStream | null = null;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 } }, audio: false });
