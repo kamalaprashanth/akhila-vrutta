@@ -40,10 +40,10 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   const grp = await p.$eval(`${V} [data-rec="${b.id}"]`, (e) => e.closest(".rgrp")?.querySelector("[data-rgo]")?.getAttribute("data-rgo"));
   if (!(await p.$eval(`${V} [data-rec="${b.id}"]`, (e) => !!e.offsetParent))) { await p.click(`${V} [data-rgo="${grp}"]`); await settle(); }
   await p.locator(`${V} [data-rec="${b.id}"]`).first().click(); await settle();
-  ok(await p.isHidden("#mvLayer #g_from"), "no question until the amount changes");
+  ok(await p.isVisible("#mvLayer #g_from") && /Change the amount above/.test(await p.textContent("#mvLayer #fromNote")), "New amount from is there as soon as the item opens (10 Dec 2026)");
   const old = b.amount, nu = old + 15000;
   await p.fill("#mvLayer #f_amount", String(nu)); await settle();
-  ok(await p.isVisible("#mvLayer #g_from"), "changing a budget's amount asks: New amount from");
+  ok(await p.isVisible("#mvLayer #g_from"), "changing a budget's amount: New amount from");
   const note = await p.textContent("#mvLayer #fromNote");
   ok(/stays? /.test(note) && /tagged spends stay/.test(note), `…and says which months keep the old amount (${note})`);
   await p.click("#mvLayer #sv"); await settle();
@@ -51,6 +51,20 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(r.amount === old && r.steps && r.steps[nx] === nu * 100 && r.start === b.start, `saved from next month; the start and this month's amount stay (${JSON.stringify({ a: r.amount, s: r.steps, st: r.start })})`);
   const row = await p.$eval(`${V} [data-rec="${b.id}"]`, (e) => e.textContent.replace(/\s+/g, " "));
   ok(/until .* from /.test(row), `Regular shows both amounts (${row.slice(0, 110)})`);
+  // not only budgets: a regular income from next month (saving without changing the amount changes nothing)
+  const inc = await p.evaluate(() => { const ym = ymOf(today()), c = live("categories").find((x) => x.kind === "income"); upsert("recurring", { id: "sal", name: "Test salary", type: "income", amount: 100000, freq: "monthly", start: addM(ym, -3), day: 1, categoryId: c.id }); return byId("recurring", "sal"); });
+  await settle();
+  const g2 = await p.$eval(`${V} [data-rec="${inc.id}"]`, (e) => e.closest(".rgrp")?.querySelector("[data-rgo]")?.getAttribute("data-rgo"));
+  if (!(await p.$eval(`${V} [data-rec="${inc.id}"]`, (e) => !!e.offsetParent))) { await p.click(`${V} [data-rgo="${g2}"]`); await settle(); }
+  await p.locator(`${V} [data-rec="${inc.id}"]`).first().click(); await settle();
+  ok(await p.isVisible("#mvLayer #g_from"), "an income shows New amount from too");
+  await p.click("#mvLayer #sv"); await settle();
+  ok(!(await p.evaluate((id) => byId("recurring", id).steps, inc.id)), "…saving without a new amount adds no change");
+  await p.locator(`${V} [data-rec="${inc.id}"]`).first().click(); await settle();
+  await p.fill("#mvLayer #f_amount", "120000"); await settle();
+  await p.click("#mvLayer #sv"); await settle();
+  const ri = await p.evaluate((id) => byId("recurring", id), inc.id);
+  ok(ri.amount === inc.amount && ri.steps && ri.steps[nx] === 12000000, `…a new salary from next month keeps this month's (${JSON.stringify({ a: ri.amount, s: ri.steps })})`);
   ok(errors.length === 0, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await ctx.close();
 }

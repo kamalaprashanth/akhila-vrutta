@@ -205,7 +205,7 @@ const report = await f.evaluate(() => {
       // (added on purpose, 9 Dec 2026: a bank account's interest, rate moved here from the reserve's settings)
       .replace(/<div id="g_int" class="gint">[\s\S]*?<!--\/gint-->/, "")
       // (added on purpose, 9 Dec 2026: a budget's new amount from a month on)
-      .replace(/<div id="g_from" class="gfrom" hidden="">[\s\S]*?<!--\/gfrom-->/, "")
+      .replace(/<div id="g_from" class="gfrom"( hidden="")?>[\s\S]*?<!--\/gfrom-->/, "")
       // (added on purpose, 9 Dec 2026: savings or an atom, for an account with atoms; hidden otherwise)
       .replace(/<div class="f" id="w_atom"[^>]*>[\s\S]*?<\/select><\/div>/, "").replace(/<div class="f" id="w_toAtom"[^>]*>[\s\S]*?<\/select><\/div>/, "")
       .replace(/<label class="opt" id="w_park"[^>]*><input type="checkbox" id="f_park"[\s\S]*?<\/label>/, ""); N.kit.closeModal();
