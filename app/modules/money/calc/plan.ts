@@ -115,6 +115,9 @@ export const activeBudgets = (d: MoneyData, ym: YM): Recurring[] =>
 
 /** Mutual-fund stamp duty: 0.005% of the amount. */
 export const stampDuty = (amt: Paise): Paise => Math.round(num(amt) * 0.00005);
+/** What a delivery buy of shares costs on top (9 Dec 2026): STT 0.1%, stamp duty 0.015%, exchange 0.00322%, SEBI
+    0.0001%, GST 18% on exchange and SEBI fees: about 0.119%. A suggestion; the contract note has the actual. */
+export const stockCharges = (amt: Paise): Paise => Math.round(num(amt) * (0.001 + 0.00015 + (0.0000322 + 0.000001) * 1.18));
 /** Charges on a SIP: what's set on it, else stamp duty for mutual funds. */
 export const sipChg = (r: Recurring | undefined, amt: Paise): Paise =>
   r && r.charges != null && r.charges !== "" ? Math.max(0, num(r.charges)) : r && r.invType === "Mutual Fund" ? stampDuty(amt) : 0;

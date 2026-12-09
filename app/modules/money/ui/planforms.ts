@@ -19,9 +19,9 @@ import { emExcluded, emMonths, retireBase } from "../calc/insights.ts";
 import { money } from "../views/txlist.ts";
 import { rs0 } from "../views/accounts.ts";
 import { findRepeats, FREQ_LBL, GOAL_KINDS } from "../views/plan.ts";
-import { INV_TYPES, instruments, txnForm } from "./txform.ts";
+import { INV_TYPES, instOptions, instruments, txnForm } from "./txform.ts";
 import { entryForm, missedSheet } from "./loanforms.ts";
-import { accOpts, askConfirm, catOpts, closeModal, field, openSheet, rs, toast, val } from "./kit.ts";
+import { accOpts, askConfirm, attachInstPicker, catOpts, closeModal, field, openSheet, rs, toast, val } from "./kit.ts";
 import { E, prefGet, uid } from "./env.ts";
 
 const TYPE_LBL: Record<string, string> = { expense: "Expense", income: "Income", investment: "Investment", transfer: "Transfer" };
@@ -74,6 +74,10 @@ export function recForm(r0: Partial<R> = {}): void {
     };
     s.querySelectorAll<HTMLElement>("#rseg button").forEach((b) => { b.onclick = () => { type = b.dataset.k!; sync(); }; });
     $s(s, "f_freq").onchange = sync; sync();
+    // the investment picker (9 Dec 2026): picking a holding fills in its type
+    attachInstPicker(s, $s<HTMLInputElement>(s, "f_instrument"), () => instOptions(d), (o) => {
+      if (o?.type && INV_TYPES.includes(o.type)) { const ts = $s<HTMLSelectElement>(s, "f_invType"); ts.value = o.type; ts.dispatchEvent(new Event("change", { bubbles: true })); }
+    });
     const fromM = (): YM => (val("from") === "other" ? (val("fromM") || addM(now, 1)) : val("from")) as YM;
     const changed = (): boolean => { const v = parseFloat(val("amount")); return !isNew && v > 0 && Math.abs(Math.round(v * 100) - cur) >= 1; };
     const syncFrom = (): void => {

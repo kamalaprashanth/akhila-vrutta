@@ -7,7 +7,7 @@ import { esc } from "../../../core/dom.ts";
 import { num, type MoneyData, type Rec } from "../calc/data.ts";
 import { accName, catName, fmtD } from "../calc/plan.ts";
 import { allTags, blankFilter, money, payers, PERIODS, txMatches, viewOf, type TxFilter, type Tx } from "../views/txlist.ts";
-import { $, askConfirm, attachPickers, catOpts, closeModal, field, openSheet, toast, val } from "./kit.ts";
+import { $, askConfirm, attachPickers, attachTagChips, catOpts, closeModal, field, openSheet, toast, val } from "./kit.ts";
 import { E, prefGet, prefSet, uid, upsert, del } from "./env.ts";
 
 const TYPE_LBL: Record<string, string> = { expense: "Expense", income: "Income", investment: "Investment", transfer: "Transfer" };
@@ -100,6 +100,7 @@ export function bulkAct(k: string): void {
   if (k === "tag") return openSheet(`Tag ${tx.length} transaction${tx.length === 1 ? "" : "s"}`, `${field(["tag", "Tag", "text", { list: "btags", ph: "e.g. Home, Trip" }])}<datalist id="btags">${allTags(d).map((g) => `<option value="${esc(g)}">`).join("")}</datalist>
     <div class="btns"><button class="btn pri" id="sv" type="button">Add tag</button><button class="btn" id="rm" type="button">Remove this tag</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
     s.querySelector<HTMLElement>("#cx")!.onclick = closeModal;
+    attachTagChips(s, s.querySelector<HTMLInputElement>("#f_tag")!, allTags(d));
     const go = (add: boolean): void => {
       const g = val("tag").replace(/\s+/g, " ").trim();
       if (!g) { toast("Type a tag."); return; }

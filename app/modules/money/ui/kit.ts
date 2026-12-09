@@ -284,6 +284,74 @@ export function attachAccPicker(d: MoneyData, sheet: HTMLElement, sel: HTMLSelec
   label();
 }
 
+/**
+ * Investment picker over the text field that holds an investment's name (approved 9 Dec 2026): Android's own
+ * suggestion list opened only sometimes. Holdings with their type and platform, this month's planned buys first,
+ * search, and "+ New" for a name that isn't there yet. Picking fills the field and tells the form (input/change),
+ * and `onPick` gets the holding, if any, so the form can fill in its type.
+ */
+export interface InstOpt { name: string; sub?: string; type?: string; platform?: string; planned?: boolean }
+export function attachInstPicker(sheet: HTMLElement, inp: HTMLInputElement, list: () => InstOpt[], onPick?: (o: InstOpt | null) => void): void {
+  const k = inp.id;
+  if (sheet.querySelector("#ip_btn_" + k)) return;
+  inp.type = "hidden"; inp.removeAttribute("list");
+  inp.insertAdjacentHTML("afterend", `<button type="button" class="cpbtn" id="ip_btn_${k}" aria-expanded="false"><span class="iplbl"></span><span aria-hidden="true">▾</span></button>
+    <div class="cppanel" hidden><input type="search" placeholder="Search or type a new name" autocomplete="off"><div class="ipbody"></div></div>`);
+  sheet.querySelector(`datalist`)?.remove();
+  const btn = sheet.querySelector<HTMLElement>("#ip_btn_" + k)!, panel = btn.nextElementSibling as HTMLElement, q = panel.querySelector("input")!, body = panel.querySelector<HTMLElement>(".ipbody")!;
+  panel.dataset.for = btn.id; panel.style.marginBottom = "12px";
+  const lc = (x: string): string => x.trim().toLowerCase();
+  const find = (v: string): InstOpt | undefined => list().find((o) => lc(o.name) === lc(v));
+  const chip = (o: InstOpt): string => (o.type || o.platform ? `<span class="chip mute">${esc([o.type, o.platform].filter(Boolean).join(" · "))}</span>` : "");
+  const label = (): void => {
+    const v = inp.value, o = v ? find(v) : undefined;
+    btn.querySelector(".iplbl")!.innerHTML = v ? `${esc(v)}${o?.platform ? ` <span class="apsub">${esc(o.platform)}</span>` : ""}` : '<span class="apsub">Choose an investment</span>';
+  };
+  const row = (o: InstOpt): string => `<button type="button" class="aprow iprow ${lc(o.name) === lc(inp.value) ? "on" : ""}" data-ipick="${esc(o.name)}"><span>${esc(o.name)}${o.sub && lc(o.sub) !== lc(o.name) ? ` <span class="apsub">· ${esc(o.sub)}</span>` : ""}</span>${chip(o)}</button>`;
+  const draw = (): void => {
+    const term = lc(q.value), all = list();
+    if (term) {
+      const hits = all.filter((o) => lc(`${o.name} ${o.sub ?? ""} ${o.platform ?? ""}`).includes(term));
+      body.innerHTML = `${hits.length ? `<div class="aplist">${hits.map(row).join("")}</div>` : ""}${all.some((o) => lc(o.name) === term) ? "" : `<button type="button" class="aprow ipnew" data-ipick="${esc(q.value.trim())}" data-ipnew="1"><span>+ New investment "${esc(q.value.trim())}"</span></button>`}`;
+      return;
+    }
+    const pl = all.filter((o) => o.planned), rest = all.filter((o) => !o.planned).sort((x, y) => x.name.localeCompare(y.name));
+    body.innerHTML = `${pl.length ? `<p class="cphd">Planned this month</p><div class="aplist">${pl.map(row).join("")}</div>` : ""}${rest.length ? `<p class="cphd">Your investments</p><div class="aplist">${rest.map(row).join("")}</div>` : '<p class="note">Type a name to add a new one.</p>'}`;
+  };
+  const open = (v: boolean): void => {
+    for (const pn of sheet.querySelectorAll<HTMLElement>(".cppanel")) if (pn !== panel && !pn.hidden) { pn.hidden = true; sheet.querySelector("#" + (pn.dataset.for || "cp_btn"))?.setAttribute("aria-expanded", "false"); }
+    panel.hidden = !v; btn.setAttribute("aria-expanded", String(v));
+    if (v) { q.value = ""; draw(); q.focus({ preventScroll: true }); panel.scrollIntoView({ block: "nearest" }); }
+  };
+  btn.onclick = () => open(!!panel.hidden);
+  q.oninput = draw;
+  q.onkeydown = (e) => {
+    if (e.key === "Enter") { e.preventDefault(); body.querySelector<HTMLElement>("[data-ipick]")?.click(); }
+    if (e.key === "Escape") { e.stopPropagation(); open(false); btn.focus(); }
+  };
+  body.onclick = (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-ipick]");
+    if (!b || !b.dataset.ipick) return;
+    e.stopPropagation();
+    inp.value = b.dataset.ipick;
+    inp.dispatchEvent(new Event("input", { bubbles: true })); inp.dispatchEvent(new Event("change", { bubbles: true }));
+    label(); open(false);
+    onPick?.(b.dataset.ipnew ? null : find(inp.value) ?? null);
+  };
+  label();
+}
+
+/** One tag, typed or tapped from the tags already used (9 Dec 2026: in place of Android's suggestion list). */
+export function attachTagChips(sheet: HTMLElement, inp: HTMLInputElement, tags: string[]): void {
+  if (!tags.length || sheet.querySelector(`#tc_${inp.id}`)) return;
+  inp.removeAttribute("list"); sheet.querySelector("datalist")?.remove();
+  inp.insertAdjacentHTML("afterend", `<div class="cpchips tagchips" id="tc_${inp.id}">${tags.map((g) => `<button type="button" class="chip mute" data-tchip="${esc(g)}">${esc(g)}</button>`).join("")}</div>`);
+  const box = sheet.querySelector<HTMLElement>(`#tc_${inp.id}`)!;
+  const mark = (): void => { for (const b of box.querySelectorAll<HTMLElement>("[data-tchip]")) b.classList.toggle("on", b.dataset.tchip!.toLowerCase() === inp.value.trim().toLowerCase()); };
+  box.onclick = (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-tchip]"); if (!b) return; e.stopPropagation(); inp.value = b.dataset.tchip!; inp.dispatchEvent(new Event("input", { bubbles: true })); mark(); };
+  inp.addEventListener("input", mark); mark();
+}
+
 /** Pickers for the fields the planner gave them to (as its openSheet did). */
 export function attachPickers(d: MoneyData, sheet: HTMLElement): void {
   if (sheet.querySelector("#f_categoryId")) attachCatPicker(d, sheet);

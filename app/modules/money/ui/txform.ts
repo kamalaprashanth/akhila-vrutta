@@ -8,7 +8,7 @@ import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, lastDay, mLabel, todayOf, ymOf } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
 import { expMonth, monthNet } from "../calc/accounts.ts";
-import { activeBudgets, amountIn, budgetSpent, stampDuty, accName, catName, fmtD, type Recurring } from "../calc/plan.ts";
+import { activeBudgets, amountIn, budgetSpent, recurs, stampDuty, stockCharges, accName, catName, fmtD, type Recurring } from "../calc/plan.ts";
 import { mainAcc, monthEndBalance } from "../calc/forecast.ts";
 import { reserveAcc } from "../calc/properties.ts";
 import { holdingFor, UNIT_TYPES as _U } from "../calc/invest.ts";
@@ -17,7 +17,7 @@ import type { Loan } from "../calc/data.ts";
 import { allTags, money, payers, type Tx } from "../views/txlist.ts";
 import { calcValue } from "../calc/expr.ts";
 import { INFO_ICON } from "../../../core/helpview.ts";
-import { $, $$, accOpts, askConfirm, attachPickers, catOpts, closeModal, field, openSheet, paiseOf, rs, toast, val, inrFmt } from "./kit.ts";
+import { $, $$, accOpts, askConfirm, attachInstPicker, attachPickers, type InstOpt, catOpts, closeModal, field, openSheet, paiseOf, rs, toast, val, inrFmt } from "./kit.ts";
 import { E, del, uid, upsert } from "./env.ts";
 void _U;
 
@@ -35,6 +35,23 @@ export const instruments = (d: MoneyData): string[] => [...new Set([
   ...d.live<Rec & { instrument?: string; name?: string }>("holdings").map((h) => String(h.instrument || h.name)),
   ...[...d.live<Rec & { type?: string; instrument?: string }>("txns"), ...d.live<Rec & { type?: string; instrument?: string }>("recurring")].filter((x) => x.type === "investment" && x.instrument).map((x) => x.instrument!),
 ])];
+
+/** What the investment picker lists: holdings (type, platform), this month's planned buys first, and names used before. */
+export function instOptions(d: MoneyData): InstOpt[] {
+  const lc = (x: unknown): string => String(x ?? "").trim().toLowerCase(), ym = ymOf(d.today), out = new Map<string, InstOpt>();
+  for (const h of d.live<Rec & { instrument?: string; name?: string; type?: string; platform?: string; closed?: boolean }>("holdings")) {
+    const n = String(h.instrument || h.name || "").trim(); if (!n || out.has(lc(n))) continue;
+    out.set(lc(n), { name: n, sub: String(h.name ?? ""), type: h.type, platform: h.platform });
+  }
+  for (const r of d.live<Recurring & { instrument?: string; invType?: string }>("recurring")) {
+    if (r.type !== "investment" || !r.instrument) continue;
+    const o = out.get(lc(r.instrument)) ?? { name: r.instrument, type: r.invType };
+    if (recurs(r, ym)) o.planned = true;
+    out.set(lc(r.instrument), o);
+  }
+  for (const t of d.live<Rec & { type?: string; instrument?: string; invType?: string }>("txns")) if (t.type === "investment" && t.instrument && !out.has(lc(t.instrument))) out.set(lc(t.instrument), { name: t.instrument, type: t.invType });
+  return [...out.values()];
+}
 
 /* ---------- money from loans ---------- */
 type Fund = { loan: string; amt: Paise; part?: string };
@@ -185,6 +202,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     ${field(["invType", "Investment type", "select", { value: t.invType || "", options: [["", "Choose a type"], ...INV_TYPES.map((x) => [x, x] as [string, string])] }])}
     ${field(["units", "Units bought (optional)", "number", { value: t.units ?? "", step: "any", ph: "e.g. 12.345", hint: "Adds to the holding's units for units × price." }])}
     ${field(["charges", "Charges (₹)", "number", { value: rs(t.charges), step: "0.01", ph: "0.00", hint: "Part of the amount that didn't go into the investment: stamp duty, platform or broker charges. Counted as Fees & Charges; the rest is invested." }])}
+    <button type="button" class="linkbtn invmore" id="invMore" hidden>› More: note, tags, already in my balances</button>
     ${field(["note", "Note", "text", { value: t.note, ph: "Optional" }])}
     <div class="f" id="w_tags"><label>Tags</label><div class="tagbox"></div><div class="hint">Tap to tag, e.g. Home, Office, Trip. Use as many as you like.</div></div>
     <div class="swl">${swRow("pot", t.pot === "reserve", "Paid from the big-bills reserve", "The reserve pays for this bill (not your emergency fund). Paid by card or from another account? Pay by Tuesday will ask you to move it from the reserve account in the week the card bill is due.", true)}${swRow("hist", !!t.hist, "Already in my balances", "For a past entry you're adding late, when your account balances already include it. It shows in Insights and reports but doesn't change any balance, card bill or loan.")}</div>
@@ -193,6 +211,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     const getTags = tagPicker(d, s, t.tags);
     noteSuggest(d, s);
     let type = String(t.type), first = true;
+    let moreOpen = false;
     const CUR = t.categoryId;
     const FU = fundsUI(d, $("#mvLayer #w_funds")!, t.fromLoan ? [] : fundsOf(t as Tx), () => parseFloat(val("amount")) || 0);
     const el = <T extends HTMLElement = HTMLElement>(id: string): T => s.querySelector<T>("#" + id)!;
@@ -218,15 +237,20 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
       });
       use.onclick = () => { const v = calcValue(e); if (v === null) return; amt.value = inrFmt(String(v)); amt.dispatchEvent(new Event("input", { bubbles: true })); pad.hidden = true; cb.setAttribute("aria-expanded", "false"); };
     }
-    /* mutual funds: fill the 0.005% stamp duty until you type your own charges */
+    /* mutual funds: fill the 0.005% stamp duty, stocks their buy charges, until you type your own charges */
     let chgTouched = t.charges != null && (t.charges as unknown) !== "";
     const chgAuto = (): void => {
       if (chgTouched || type !== "investment") return;
       const ty = val("invType") || holdingFor(d, val("instrument"))?.type, a = parseFloat(val("amount"));
-      el<HTMLInputElement>("f_charges").value = ty === "Mutual Fund" && a > 0 ? (stampDuty(Math.round(a * 100)) / 100).toFixed(2) : "";
+      // …and for a stock (9 Dec 2026): STT, stamp duty, exchange and SEBI fees, GST on them (≈0.119% of a delivery buy)
+      el<HTMLInputElement>("f_charges").value = a > 0 && ty === "Mutual Fund" ? (stampDuty(Math.round(a * 100)) / 100).toFixed(2) : a > 0 && ty === "Stock" ? (stockCharges(Math.round(a * 100)) / 100).toFixed(2) : "";
     };
     el("f_charges").addEventListener("input", () => { chgTouched = true; });
     el("f_amount").addEventListener("input", chgAuto); el("f_invType").addEventListener("change", chgAuto); el("f_instrument").addEventListener("input", chgAuto);
+    // the investment picker (9 Dec 2026): picking a holding fills in its type
+    attachInstPicker(s, el<HTMLInputElement>("f_instrument"), () => instOptions(d), (o) => {
+      if (o?.type && INV_TYPES.includes(o.type)) { const ts = el<HTMLSelectElement>("f_invType"); ts.value = o.type; ts.dispatchEvent(new Event("change", { bubbles: true })); }
+    });
     // savings or one of the account's atoms (approved 9 Dec 2026), only for an account that has atoms
     const atomSel = (fid: string, accId: string, keep: string): void => {
       const ats = atomsOf(d.byId<AtomAcc>("accounts", accId)), sel = el<HTMLSelectElement>(`f_${fid}`), cur = sel.value || keep;
@@ -268,6 +292,9 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
       s.querySelector("#w_accountId label")!.textContent = type === "income" ? "Into account" : "From account";
       el("spl").hidden = type !== "expense";
       el("w_pot").hidden = !(type === "expense" && reserveAcc(d));
+      // an investment rarely needs a note, tags or "already in my balances": folded under More (9 Dec 2026)
+      { const fold = type === "investment" && !moreOpen && !val("note") && !(t.tags ?? []).length && !el<HTMLInputElement>("f_hist").checked;
+        el("invMore").hidden = !fold; el("w_note").hidden = fold; el("w_tags").hidden = fold; el("w_hist").hidden = fold; }
       const asel = el<HTMLSelectElement>("f_accountId");
       el("w_funds").hidden = type !== "expense" || asel.value.startsWith("~") || asel.value.startsWith("@");
       el("w_more").hidden = el("w_funds").hidden;
@@ -293,6 +320,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     el("f_date").addEventListener("change", sync);
     el("f_accountId").addEventListener("change", sync);
     el("f_toAccountId").addEventListener("change", sync);
+    el("invMore").onclick = () => { moreOpen = true; sync(); };
     el("f_amount").addEventListener("input", () => FU.refresh());
     sync();
     el("cx").onclick = closeModal;
