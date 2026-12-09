@@ -8,7 +8,7 @@ import { esc } from "../../../core/dom.ts";
 import { addM, mLabel, MN, ymOf, type Day, type YM } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
 import { balances, cardInfo, type Account } from "../calc/accounts.ts";
-import { accName, catName, fmtD, FREQ, NSE_HOL, paidMap, planned, type PlanItem, type Recurring } from "../calc/plan.ts";
+import { accName, amountIn, catName, fmtD, FREQ, NSE_HOL, paidMap, planned, type PlanItem, type Recurring } from "../calc/plan.ts";
 import { forecast, mainAcc } from "../calc/forecast.ts";
 import { isAutoItem, isBigItem, monthSetAside, obligations, payTue, reserveBack, reserveState } from "../calc/reserve.ts";
 import { parkAcc, parkHeld, reserveAcc } from "../calc/properties.ts";
@@ -38,10 +38,14 @@ const appSet = (d: MoneyData): Rec & { holidays?: string[]; emMonths?: number; e
 
 export function recForm(r0: Partial<R> = {}): void {
   const d = E().data(), isNew = !r0.id, r: Partial<R> = { type: "expense", freq: "monthly", start: ymOf(d.today), ...r0 };
+  // a budget's amount can change from a month on, keeping earlier months (approved 9 Dec 2026)
+  const now = ymOf(d.today), cur = amountIn(r as never, now);
   const body = `
     <div class="seg" role="group" aria-label="Type" id="rseg">${["expense", "income", "investment", "transfer"].map((k) => `<button type="button" data-k="${k}" aria-pressed="${r.type === k}">${TYPE_LBL[k]}</button>`).join("")}</div><div style="height:12px"></div>
     ${field(["name", "Name", "text", { value: r.name, ph: "e.g. Netflix, Car insurance, Salary" }])}
-    ${field(["amount", "Amount (₹)", "number", { value: rs(r.amount), step: "0.01", ph: "0.00" }])}
+    ${field(["amount", "Amount (₹)", "number", { value: rs(isNew ? r.amount : cur), step: "0.01", ph: "0.00" }])}
+    <div id="g_from" class="gfrom" hidden><div class="f"><label for="f_from">New amount from</label><select id="f_from">${[now, addM(now, 1)].map((m, i) => `<option value="${m}" ${i === 1 ? "selected" : ""}>${mLabel(m)}${i === 0 ? " (this month)" : ""}</option>`).join("")}<option value="other">Another month…</option></select></div>
+      <div class="f" id="w_fromM" hidden><label for="f_fromM">Month</label><input id="f_fromM" type="month" value="${addM(now, 1)}"></div><div class="hint" id="fromNote"></div></div><!--/gfrom-->
     ${field(["freq", "How often", "select", { value: r.freq, options: Object.entries(FREQ_LBL) }])}
     <div class="grid2">${field(["start", "Starts (month)", "month", { value: r.start }])}${field(["end", "Ends (month)", "month", { value: r.end || "", hint: "Leave empty if it doesn't end" }])}</div>
     <div class="grid2">${field(["day", "Due day", "number", { value: r.day || "", ph: "1–31", hint: "31 = the last day of every month (30 Nov, 28 Feb…)" }])}${field(["accountId", "Paid from / into", "select", { value: r.accountId || "", options: accOpts(d, "Not set") }])}</div>
@@ -70,6 +74,17 @@ export function recForm(r0: Partial<R> = {}): void {
     };
     s.querySelectorAll<HTMLElement>("#rseg button").forEach((b) => { b.onclick = () => { type = b.dataset.k!; sync(); }; });
     $s(s, "f_freq").onchange = sync; sync();
+    const fromM = (): YM => (val("from") === "other" ? (val("fromM") || addM(now, 1)) : val("from")) as YM;
+    const changed = (): boolean => { const v = parseFloat(val("amount")); return !isNew && v > 0 && Math.abs(Math.round(v * 100) - cur) >= 1; };
+    const syncFrom = (): void => {
+      const on = changed() && type === "expense" && $s<HTMLInputElement>(s, "f_budget").checked && val("freq") !== "once";
+      $s(s, "g_from").hidden = !on; if (!on) return;
+      $s(s, "w_fromM").hidden = val("from") !== "other";
+      const f = fromM(), st = val("start") || String(r.start);
+      $s(s, "fromNote").textContent = f <= st ? "Every month gets the new amount." : `${mLabel(st)}${addM(f, -1) > st ? ` to ${mLabel(addM(f, -1))}` : ""} stay${addM(f, -1) > st ? "" : "s"} ${money(amountIn(r as never, addM(f, -1)))}. Your tagged spends stay where they are.`;
+    };
+    for (const k of ["amount", "from", "fromM", "budget", "freq", "start"]) { const el = $s(s, `f_${k}`); el.addEventListener("input", syncFrom); el.addEventListener("change", syncFrom); }
+    s.querySelectorAll<HTMLElement>("#rseg button").forEach((b) => b.addEventListener("click", syncFrom)); syncFrom();
     $s(s, "cx").onclick = closeModal;
     const dl = opt(s, "dl"); if (dl) dl.onclick = () => askConfirm(`Delete "${r.name}"? Past transactions stay.`, "Delete", () => delRec("recurring", r.id!));
     $s(s, "sv").onclick = () => {
@@ -83,6 +98,16 @@ export function recForm(r0: Partial<R> = {}): void {
       const day = parseInt(val("day"), 10);
       const o: Record<string, unknown> = { ...r, id: r.id || uid(), type, name, amount: Math.round(amount * 100), freq: val("freq"), start, end: end || null, day: (day >= 1 && day <= 31) ? day : null, accountId: val("accountId") || null };
       if (type === "expense" && $s<HTMLInputElement>(s, "f_budget").checked) o.budget = true; else delete o.budget;
+      { // the amount from a month on: earlier months keep theirs
+        const rr = r as Partial<R> & { steps?: Record<string, number> };
+        if (!$s(s, "g_from").hidden) {
+          const f = fromM();
+          if (!/^\d{4}-\d{2}$/.test(f)) { toast("Pick the month the new amount starts."); return; }
+          if (f <= start) delete o.steps;
+          else { const st: Record<string, number> = {}; for (const [m, v] of Object.entries(rr.steps ?? {})) if (m < f) st[m] = v; st[f] = o.amount as number; o.amount = rr.amount; o.steps = st; }
+        } else if (!isNew && rr.steps && !changed()) o.amount = rr.amount;
+        else if (!isNew && rr.steps) delete o.steps;
+      }
       if (o.budget && $s<HTMLInputElement>(s, "f_park").checked) o.park = true; else delete o.park;
       if ($s<HTMLInputElement>(s, "f_auto").checked) o.auto = true; else delete o.auto;
       if ($s<HTMLInputElement>(s, "f_shift").checked) o.shift = "trading"; else delete o.shift;
@@ -107,7 +132,7 @@ export function recForm(r0: Partial<R> = {}): void {
 function parkBudgetSheet(r: R, ym: YM): void {
   const d = E().data(), a = parkAcc(d)!, m = mainAcc(d), M = MN[+ym.slice(5) - 1], mon = mLabel(ym);
   const y = +ym.slice(0, 4), mo = +ym.slice(5), last = new Date(y, mo, 0).getDate(), day = Math.min(num(r.day) || last, last);
-  const ov = r.ov && r.ov[ym] !== undefined ? num(r.ov[ym]) : null, skip = ov === 0, amt = ov !== null && ov !== 0 ? ov : num(r.amount);
+  const ov = r.ov && r.ov[ym] !== undefined ? num(r.ov[ym]) : null, skip = ov === 0, amt = ov !== null && ov !== 0 ? ov : amountIn(r as never, ym);
   const kept = num((a as { parkKept?: Record<string, Paise> }).parkKept?.[ym]), held = parkHeld(d);
   const iso = (n: number): string => `${ym}-${String(n).padStart(2, "0")}`;
   const from = [a, ...(m && m.id !== a.id ? [m] : [])].map((x) => [x.id, x.id === a.id ? `${x.name} (where it's parked)` : `${x.name} (bring it back first)`] as [string, string]);
@@ -157,8 +182,8 @@ export function monthItemSheet(id: string, ym: YM, plain = false): void {
   if (!plain && r.budget && (r as { park?: boolean }).park && parkAcc(d) && ym >= ymOf(d.today)) { parkBudgetSheet(r, ym); return; }
   const ov = r.ov && r.ov[ym] !== undefined ? num(r.ov[ym]) : null, mon = mLabel(ym), M = MN[+ym.slice(5) - 1];
   openSheet(`${r.name} · ${mon}`, `
-    <p class="note" style="margin-top:0">Usually ${money(num(r.amount))} ${FREQ_LBL[String(r.freq)]!.toLowerCase()}. ${ov === 0 ? `Skipped for ${M}.` : ov !== null ? `Changed to ${money(ov)} for ${M}.` : ""}</p>
-    ${field(["amt", `Amount for ${mon} only (₹)`, "number", { value: rs(ov !== null && ov !== 0 ? ov : r.amount), step: "0.01", hint: `Other months keep ${money(num(r.amount))}.` }])}
+    <p class="note" style="margin-top:0">Usually ${money(amountIn(r as never, ym))} ${FREQ_LBL[String(r.freq)]!.toLowerCase()}. ${ov === 0 ? `Skipped for ${M}.` : ov !== null ? `Changed to ${money(ov)} for ${M}.` : ""}</p>
+    ${field(["amt", `Amount for ${mon} only (₹)`, "number", { value: rs(ov !== null && ov !== 0 ? ov : amountIn(r as never, ym)), step: "0.01", hint: (r as { steps?: unknown }).steps ? "Other months keep their amount." : `Other months keep ${money(num(r.amount))}.` }])}
     <div class="btns"><button class="btn pri" id="sv" type="button">Save for ${M} only</button>
       ${ov === 0 ? "" : `<button class="btn" id="sk" type="button">Skip ${M}</button>`}
       ${ov !== null ? `<button class="btn" id="rs" type="button">Back to usual</button>` : ""}</div>
@@ -169,10 +194,10 @@ export function monthItemSheet(id: string, ym: YM, plain = false): void {
     $s(s, "sv").onclick = () => {
       const v = parseFloat(val("amt")); if (!(v > 0)) { toast(`Enter an amount above zero, or use Skip ${M}.`); return; }
       const p = Math.round(v * 100);
-      if (Math.abs(p - num(r.amount)) < 0.5) { setOv(undefined); toast(`${M} uses the usual amount.`); } else { setOv(p); toast(`${r.name}: ${money(p)} for ${M} only.`); }
+      if (Math.abs(p - amountIn(r as never, ym)) < 0.5) { setOv(undefined); toast(`${M} uses the usual amount.`); } else { setOv(p); toast(`${r.name}: ${money(p)} for ${M} only.`); }
     };
     const sk = opt(s, "sk"); if (sk) sk.onclick = () => { setOv(0); toast(`${r.name} skipped for ${M}.`); };
-    const rb = opt(s, "rs"); if (rb) rb.onclick = () => { setOv(undefined); toast(`${M} back to ${money(num(r.amount))}.`); };
+    const rb = opt(s, "rs"); if (rb) rb.onclick = () => { setOv(undefined); toast(`${M} back to ${money(amountIn(r as never, ym))}.`); };
   });
 }
 

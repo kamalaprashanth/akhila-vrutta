@@ -273,6 +273,23 @@ export function cardBills(d: MoneyData, ym: YM): PlanItem[] {
   return out;
 }
 
+/**
+ * A budget's amount in month ym (approved 9 Dec 2026): `steps` holds the months a new amount starts from
+ * ({ "2027-01": ₹40,000 }); before the first step it's `amount`. A month's own change (ov) still wins.
+ */
+export function amountIn(r: { amount?: unknown; steps?: Record<string, unknown> }, ym: YM): Paise {
+  let k = "";
+  if (r.steps) for (const m of Object.keys(r.steps)) if (m <= ym && m > k) k = m;
+  return k ? num(r.steps![k]) : num(r.amount);
+}
+/** "₹25,000 until Dec · ₹40,000 from Jan" for a budget whose amount changes, or "". */
+export function stepsLabel(r: { amount?: unknown; steps?: Record<string, unknown> }, now: YM, money: (p: Paise) => string, mShort: (ym: YM) => string): string {
+  const ks = Object.keys(r.steps ?? {}).filter((m) => m > now).sort();
+  if (!ks.length) return "";
+  const parts = [`${money(amountIn(r, now))} until ${mShort(addM(ks[0]!, -1))}`, ...ks.map((m) => `${money(num(r.steps![m]))} from ${mShort(m)}`)];
+  return parts.join(" · ");
+}
+
 /** Everything planned for month ym, in day order. */
 export function planned(d: MoneyData, ym: YM): PlanItem[] {
   const items: PlanItem[] = [];
@@ -283,7 +300,7 @@ export function planned(d: MoneyData, ym: YM): PlanItem[] {
     // A per-month change: ov[ym] is that month's amount, or 0 to skip the month.
     const ov = r.ov && r.ov[ym] !== undefined ? num(r.ov[ym]) : null;
     if (ov === 0) continue;
-    const base = ov !== null ? ov : num(r.amount);
+    const base = ov !== null ? ov : amountIn(r as never, ym);
     if (r.budget && r.type === "expense") {
       // A budget: spends tagged to it are already in the accounts, so only what's left still goes out.
       const spent = budgetSpent(d, r.id, ym);

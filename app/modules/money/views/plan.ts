@@ -8,7 +8,7 @@ import { E } from "../ui/env.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dayDiff, diffM, dLabel, mLabel, MN, mShort, pad, ymOf, type Day, type YM } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
-import { accName, catName, catTop, fmtD, FREQ, paidMap, planned, type PlanItem, type Recurring } from "../calc/plan.ts";
+import { accName, amountIn, catName, catTop, fmtD, FREQ, paidMap, planned, stepsLabel, type PlanItem, type Recurring } from "../calc/plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
 import { bigBills, isBigItem, itemDate, monthSetAside, readiness, reserveState } from "../calc/reserve.ts";
 import { isBringBack, multi, parkedFor, saWarn, shortHead, shortMove, shortWhy } from "./home.ts";
@@ -393,7 +393,7 @@ export function planHtml(d: MoneyData, st: PlanState, h: PageHost): string {
   if (tab === "cashflow") return seg + `<div style="height:4px"></div>` + (st.classic ? readyTab(d, st, h) : cashFolded(d, st, h));
   if (tab === "goals") return seg + goalsTab(d);
   const th = (n: number): string => ([11, 12, 13].includes(n) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] || "th");
-  const rline = (r: Recurring & { invType?: string }): string => `<div class="row tap" data-rec="${esc(r.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${r.freq === "once" ? `Once · ${mLabel(r.start)}` : `${FREQ_LBL[String(r.freq)]}${(FREQ[String(r.freq)] || 1) >= 2 ? ` · next ${recNextLbl(d, r)}` : r.day ? ` on the ${r.day}${th(r.day)}` : ""}${r.end ? ` · until ${mShort(r.end)}` : ""}`}${r.type === "investment" && r.invType ? ` · ${esc(r.invType)}` : ""}${r.accountId ? ` · ${esc(accName(d, r.accountId))}` : ""}</div></div><div class="amt ${r.type === "income" ? "in" : ""}">${money(num(r.amount))}</div></div>`;
+  const rline = (r: Recurring & { invType?: string }): string => `<div class="row tap" data-rec="${esc(r.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${r.freq === "once" ? `Once · ${mLabel(r.start)}` : `${FREQ_LBL[String(r.freq)]}${(FREQ[String(r.freq)] || 1) >= 2 ? ` · next ${recNextLbl(d, r)}` : r.day ? ` on the ${r.day}${th(r.day)}` : ""}${r.end ? ` · until ${mShort(r.end)}` : ""}`}${r.type === "investment" && r.invType ? ` · ${esc(r.invType)}` : ""}${r.accountId ? ` · ${esc(accName(d, r.accountId))}` : ""}${(r as { steps?: unknown }).steps ? ((x) => (x ? ` · ${x}` : ""))(stepsLabel(r as never, now, money, mShort)) : ""}</div></div><div class="amt ${r.type === "income" ? "in" : ""}">${money(amountIn(r as never, now))}</div></div>`;
   const groups: [string, string, Recurring[]][] = [
     ["Income", "Salary and other money coming in", active.filter((r) => r.type === "income")],
     ["Bills & payments", "Fixed amounts you pay", active.filter((r) => r.type === "expense" && !r.budget)],

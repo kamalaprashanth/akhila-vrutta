@@ -9,7 +9,7 @@ import { AMOUNTS_VERSION, toStored } from "./paise.ts";
 export interface OldExport {
   app?: string;
   exported?: string;
-  /** parts of moves (parked, set aside) in rupees: files from 9 Dec 2026 on; older ones have them in paise */
+  /** parts of moves (parked, set aside) and budget steps in rupees: files from 9 Dec 2026 on; older ones have parts in paise */
   partsRupees?: boolean;
   data: Record<string, unknown> & { schema?: number };
 }
@@ -58,7 +58,8 @@ export function parseOldExport(j: unknown): Parsed {
       if (!/^[A-Za-z0-9_.:-]{1,200}$/.test(id) || id.startsWith("__")) throw new Error(`"${c}" has an unusable id: ${id}`);
       if (seen.has(id)) throw new Error(`"${c}" has the id ${id} twice.`);
       seen.add(id);
-      const st = toStored(c, r as Rec) as Rec & { parts?: Array<Record<string, unknown>> };
+      const st = toStored(c, r as Rec) as Rec & { parts?: Array<Record<string, unknown>>; steps?: unknown };
+      if (c === "recurring" && x.partsRupees && st.steps && typeof st.steps === "object") (st as Rec & { steps: Record<string, number> }).steps = Object.fromEntries(Object.entries(st.steps as Record<string, number>).map(([k, v]) => [k, Math.round(v * 100)]));
       if (c === "txns" && x.partsRupees && Array.isArray(st.parts)) st.parts = st.parts.map((p) => (typeof p.amt === "number" ? { ...p, amt: Math.round(p.amt * 100) } : p));
       return st;
     });

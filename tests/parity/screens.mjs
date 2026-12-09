@@ -198,6 +198,8 @@ const report = await f.evaluate(() => {
       .replace(/<label class="opt" style="grid-column:1\/-1"><input type="checkbox" id="f_park"[\s\S]*?<\/label>/, "")
       // (added on purpose, 9 Dec 2026: a bank account's interest, rate moved here from the reserve's settings)
       .replace(/<div id="g_int" class="gint">[\s\S]*?<!--\/gint-->/, "")
+      // (added on purpose, 9 Dec 2026: a budget's new amount from a month on)
+      .replace(/<div id="g_from" class="gfrom" hidden="">[\s\S]*?<!--\/gfrom-->/, "")
       .replace(/<label class="opt" id="w_park"[^>]*><input type="checkbox" id="f_park"[\s\S]*?<\/label>/, ""); N.kit.closeModal();
     if (a !== b) {
       let i = 0; while (i < a.length && a[i] === b[i]) i++;

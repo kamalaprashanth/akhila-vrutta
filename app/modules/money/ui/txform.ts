@@ -7,7 +7,7 @@ import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, lastDay, mLabel, todayOf, ymOf } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
 import { expMonth, monthNet } from "../calc/accounts.ts";
-import { activeBudgets, budgetSpent, stampDuty, accName, catName, fmtD, type Recurring } from "../calc/plan.ts";
+import { activeBudgets, amountIn, budgetSpent, stampDuty, accName, catName, fmtD, type Recurring } from "../calc/plan.ts";
 import { mainAcc, monthEndBalance } from "../calc/forecast.ts";
 import { reserveAcc } from "../calc/properties.ts";
 import { holdingFor, UNIT_TYPES as _U } from "../calc/invest.ts";
@@ -242,7 +242,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
         // a card spend counts toward the budget of the month its bill is paid (4 Dec 2026)
         const ym = expMonth(d, { ...t, type, accountId: val("accountId"), date: val("date") || todayOf() } as Txn), bs0 = activeBudgets(d, ym), bsel = el<HTMLSelectElement>("f_budgetId"), keep = bsel.value || t.budgetId || "";
         const onCard = ym !== ymOf(val("date") || todayOf());
-        const leftOf = (r: Recurring): number => num(r.amount) - budgetSpent(d, r.id, ym) + (t.budgetId === r.id && t.date && expMonth(d, t as Txn) === ym ? num(t.amount) : 0);
+        const leftOf = (r: Recurring): number => amountIn(r as never, ym) - budgetSpent(d, r.id, ym) + (t.budgetId === r.id && t.date && expMonth(d, t as Txn) === ym ? num(t.amount) : 0);
         // a used-up budget is still offered (8 Dec 2026; hidden from 27 Nov), below the others and marked over, so
         // what's spent beyond it is still counted against it
         const bs = bs0, open = bs.filter((r) => leftOf(r) > 50), used = bs.filter((r) => leftOf(r) <= 50);
