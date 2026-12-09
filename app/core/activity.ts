@@ -27,7 +27,7 @@ export function setActOn(on: boolean): void { try { if (on) localStorage.removeI
 /** Where it runs: the phone app (and the local test servers), for the owner. */
 export const actAvailable = (): boolean => (isNative() || !!config().emulators) && isOwner();
 
-let log: ActLog | null = null, fileId = "", saveT = 0, saving: Promise<void> | null = null, again = false;
+let log: ActLog | null = null, fileId = "", saveT = 0, savedAt = 0, saving: Promise<void> | null = null, again = false;
 const aad = (id: string): string => `act/${id}`;
 const stamp = (t: number): string => { const d = new Date(t), p = (n: number): string => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`; };
 
@@ -53,14 +53,15 @@ export async function startActivity(): Promise<void> {
 /** One line in the log; private.ts adds the private space's actions (never their content). */
 export function note(k: ActEvent["k"], s: string): void {
   if (!log || !s) return;
-  if (config().emulators && k === "private") console.info(`activity: ${s}`);
+  if (config().emulators) console.info(`activity: ${s}`);
   const t = Date.now(), last = log.ev[log.ev.length - 1];
-  if (k === "page" && last?.k === "page" && last.s === s) return;
+  if (last?.k === k && last.s === s && (k === "page" || t - last.t < 60_000)) return;   // the same line again
   if (log.ev.length >= MAX_EV) log.ev.splice(1, 1);
   log.ev.push({ t, k, s });
   log.end = t;
   clearTimeout(saveT);
-  saveT = window.setTimeout(() => void save(), 4000);
+  // saved 4 seconds after the last action, and at least every 15 seconds while actions keep coming
+  if (t - savedAt > 15_000) void save(); else saveT = window.setTimeout(() => void save(), 4000);
 }
 export const notePrivate = (s: string): void => note("private", `Private space: ${s}`);
 
@@ -68,6 +69,7 @@ export const notePrivate = (s: string): void => note("private", `Private space: 
 async function save(): Promise<void> {
   if (!log || !ctx.store) return;
   if (saving) { again = true; return saving; }
+  savedAt = Date.now();
   saving = (async () => {
     try {
       const st = ctx.store!, plain = TE.encode(JSON.stringify(log));
