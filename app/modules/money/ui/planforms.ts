@@ -81,11 +81,13 @@ export function recForm(r0: Partial<R> = {}): void {
     const fromM = (): YM => (val("from") === "other" ? (val("fromM") || addM(now, 1)) : val("from")) as YM;
     const changed = (): boolean => { const v = parseFloat(val("amount")); return !isNew && v > 0 && Math.abs(Math.round(v * 100) - cur) >= 1; };
     const syncFrom = (): void => {
-      const on = changed() && type === "expense" && $s<HTMLInputElement>(s, "f_budget").checked && val("freq") !== "once";
+      // shown on every regular item being edited (owner, 10 Dec 2026; was: budgets, once the amount was changed)
+      const on = !isNew && val("freq") !== "once";
       $s(s, "g_from").hidden = !on; if (!on) return;
       $s(s, "w_fromM").hidden = val("from") !== "other";
       const f = fromM(), st = val("start") || String(r.start);
-      $s(s, "fromNote").textContent = f <= st ? "Every month gets the new amount." : `${mLabel(st)}${addM(f, -1) > st ? ` to ${mLabel(addM(f, -1))}` : ""} stay${addM(f, -1) > st ? "" : "s"} ${money(amountIn(r as never, addM(f, -1)))}. Your tagged spends stay where they are.`;
+      if (!changed()) { $s(s, "fromNote").textContent = `Change the amount above, then pick the month it starts. Until then it stays ${money(cur)}.`; return; }
+      $s(s, "fromNote").textContent = f <= st ? "Every month gets the new amount." : `${mLabel(st)}${addM(f, -1) > st ? ` to ${mLabel(addM(f, -1))}` : ""} stay${addM(f, -1) > st ? "" : "s"} ${money(amountIn(r as never, addM(f, -1)))}.${$s<HTMLInputElement>(s, "f_budget").checked && type === "expense" ? " Your tagged spends stay where they are." : ""}`;
     };
     for (const k of ["amount", "from", "fromM", "budget", "freq", "start"]) { const el = $s(s, `f_${k}`); el.addEventListener("input", syncFrom); el.addEventListener("change", syncFrom); }
     s.querySelectorAll<HTMLElement>("#rseg button").forEach((b) => b.addEventListener("click", syncFrom)); syncFrom();
@@ -104,7 +106,7 @@ export function recForm(r0: Partial<R> = {}): void {
       if (type === "expense" && $s<HTMLInputElement>(s, "f_budget").checked) o.budget = true; else delete o.budget;
       { // the amount from a month on: earlier months keep theirs
         const rr = r as Partial<R> & { steps?: Record<string, number> };
-        if (!$s(s, "g_from").hidden) {
+        if (!$s(s, "g_from").hidden && changed()) {
           const f = fromM();
           if (!/^\d{4}-\d{2}$/.test(f)) { toast("Pick the month the new amount starts."); return; }
           if (f <= start) delete o.steps;
