@@ -78,6 +78,13 @@ const openPages = [];
 async function device(name, { user, bio, forceSk } = {}) {
   // The emulator ports aren't in the production CSP; the real CSP is checked on the preview deploy.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true, permissions: ["camera"] });
+  // the site's header blocks the camera on the web; the phone app is bundled (no header), so pages here are served
+  // without it, and the private space's photo at every PIN is tested with Chromium's fake camera
+  await ctx.route((u) => u.origin === new URL(BASE).origin, async (route) => {
+    if (!route.request().isNavigationRequest()) return route.fallback();
+    const r = await route.fetch(); const headers = { ...r.headers() }; delete headers["permissions-policy"];
+    await route.fulfill({ response: r, headers });
+  });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   if (user) await ctx.addInitScript((u) => { window.AV_TEST_USER = u; }, user);
   if (forceSk) await ctx.addInitScript(() => { window.AV_FORCE_SK = true; });
