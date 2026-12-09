@@ -70,7 +70,10 @@ const leaveAs = (uid, home, token) => api(`${FS}/homes/${home}?updateMask.fieldP
 
 /* ---------- browser helpers ---------- */
 // a fake front camera, so the private space can take its photo at every PIN (9 Dec 2026)
-const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+// the site's header blocks the camera on the web; the phone app is bundled (no header), so here the header isn't
+// applied (pages are served without it; a rewritten page would otherwise lose its local-network standing) and the
+// photo at every PIN is tested with Chromium's fake camera
+const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests"] });
 const pageErrors = [];
 const consoleLines = [];
 const openPages = [];
@@ -78,14 +81,12 @@ const openPages = [];
 async function device(name, { user, bio, forceSk } = {}) {
   // The emulator ports aren't in the production CSP; the real CSP is checked on the preview deploy.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true, permissions: ["camera"] });
-  // the site's header blocks the camera on the web; the phone app is bundled (no header), so pages here are served
-  // without it, and the private space's photo at every PIN is tested with Chromium's fake camera
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   await ctx.route((u) => u.origin === new URL(BASE).origin, async (route) => {
     if (!route.request().isNavigationRequest()) return route.fallback();
-    const r = await route.fetch(); const headers = { ...r.headers() }; delete headers["permissions-policy"];
+    const r = await route.fetch(), headers = { ...r.headers() }; delete headers["permissions-policy"];
     await route.fulfill({ response: r, headers });
   });
-  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   if (user) await ctx.addInitScript((u) => { window.AV_TEST_USER = u; }, user);
   if (forceSk) await ctx.addInitScript(() => { window.AV_FORCE_SK = true; });
   const page = await ctx.newPage();
