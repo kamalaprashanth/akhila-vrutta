@@ -123,6 +123,19 @@ export const sipChg = (r: Recurring | undefined, amt: Paise): Paise =>
 export const paidMap = (d: MoneyData): Map<string, BudgetTxn> => d.memo("paidMap", () => {
   const m = new Map<string, BudgetTxn>();
   for (const t of d.live<BudgetTxn>("txns")) if (t.link) m.set(t.link, t);
+  // auto-link (approved 9 Dec 2026): a buy added with + settles that month's planned buy of the same holding (the
+  // same instrument), from any account, when nothing else has
+  const inv = d.live<Recurring & { instrument?: string }>("recurring").filter((r) => r.type === "investment" && r.instrument);
+  if (inv.length) {
+    const lc = (x: unknown): string => String(x ?? "").trim().toLowerCase();
+    const loose = d.live<BudgetTxn & { instrument?: string; hist?: boolean }>("txns").filter((t) => t.type === "investment" && !t.link && !t.hist && t.instrument && t.date)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    for (const t of loose) {
+      const ym = ymOf(t.date!), k = lc(t.instrument);
+      const r = inv.find((x) => lc(x.instrument) === k && recurs(x, ym) && !m.has(`r:${x.id}|${ym}`) && !(x.ov && x.ov[ym] === 0));
+      if (r) m.set(`r:${r.id}|${ym}`, t);
+    }
+  }
   return m;
 });
 

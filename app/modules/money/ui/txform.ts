@@ -3,6 +3,7 @@
  * categories, and the month's carried balance. The same sheets as KP Money Planner, reading and saving
  * the stored records in paise.
  */
+import { atomsOf, type AtomAcc } from "../calc/atoms.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, lastDay, mLabel, todayOf, ymOf } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
@@ -175,7 +176,9 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     <p class="note spnote" id="spNote" hidden></p>
     <details class="txmore" id="w_more" ${t.funds?.length ? "open" : ""}><summary>Paid with borrowed money?</summary>${fundsBox()}</details>
 
+    ${field(["atom", "In this account", "select", { value: (t as { atom?: string }).atom || "", options: [["", "Savings"]] }])}
     ${field(["toAccountId", "To account", "select", { value: t.toAccountId, options: accOpts(d, "", t.toAccountId), hint: "Use transfers for card bill payments, moving money to savings, or withdrawing cash. They don't count as spending." }])}
+    ${field(["toAtom", "In the account it goes to", "select", { value: (t as { toAtom?: string }).toAtom || "", options: [["", "Savings"]] }])}
     ${field(["categoryId", "Category", "select", { value: t.categoryId, options: catOpts(d, "expense") }])}
     ${field(["budgetId", "Counts toward budget", "select", { value: t.budgetId || "", options: [] }])}
     ${field(["instrument", "Investment", "text", { value: t.instrument, ph: "e.g. Nifty 50 index fund SIP", list: "instl", hint: "Only for new money leaving your account. For what you'd already invested, use Accounts → Investments → + Add." }])}<datalist id="instl">${instruments(d).map((i) => `<option value="${esc(i)}">`).join("")}</datalist>
@@ -224,9 +227,20 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     };
     el("f_charges").addEventListener("input", () => { chgTouched = true; });
     el("f_amount").addEventListener("input", chgAuto); el("f_invType").addEventListener("change", chgAuto); el("f_instrument").addEventListener("input", chgAuto);
+    // savings or one of the account's atoms (approved 9 Dec 2026), only for an account that has atoms
+    const atomSel = (fid: string, accId: string, keep: string): void => {
+      const ats = atomsOf(d.byId<AtomAcc>("accounts", accId)), sel = el<HTMLSelectElement>(`f_${fid}`), cur = sel.value || keep;
+      el(`w_${fid}`).hidden = !ats.length;
+      if (!ats.length) { sel.value = ""; return; }
+      const acc = d.byId<AtomAcc>("accounts", accId)!;
+      el(`w_${fid}`).querySelector("label")!.textContent = `In ${acc.name}`;
+      sel.innerHTML = [["", "Savings"], ...ats.map((x) => [x.id, x.name])].map(([v, l]) => `<option value="${esc(v!)}" ${v === cur ? "selected" : ""}>${esc(l!)}</option>`).join("");
+    };
     const sync = (): void => {
       $$("#tseg button", s).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === type)));
       el("w_toAccountId").hidden = type !== "transfer";
+      atomSel("atom", val("accountId"), (t as { atom?: string }).atom || ""); atomSel("toAtom", val("toAccountId"), (t as { toAtom?: string }).toAtom || "");
+      if (type !== "transfer") el("w_toAtom").hidden = true;
       el("w_categoryId").hidden = type === "transfer" || type === "investment";
       el("w_instrument").hidden = type !== "investment"; el("w_invType").hidden = type !== "investment"; el("w_units").hidden = type !== "investment"; el("w_charges").hidden = type !== "investment";
       {
@@ -278,6 +292,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     $$("#tseg button", s).forEach((b) => b.onclick = () => { type = b.dataset.k!; sync(); });
     el("f_date").addEventListener("change", sync);
     el("f_accountId").addEventListener("change", sync);
+    el("f_toAccountId").addEventListener("change", sync);
     el("f_amount").addEventListener("input", () => FU.refresh());
     sync();
     el("cx").onclick = closeModal;
@@ -315,6 +330,8 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
       delete o.fundLoan; delete o.fundAmt;
       if (type === "expense") { if (el<HTMLInputElement>("f_pot").checked) o.pot = "reserve"; else if (o.pot === "reserve") delete o.pot; }
       if (type !== "investment") delete o.charges;
+      if (!el("w_atom").hidden && val("atom")) o.atom = val("atom"); else delete o.atom;
+      if (type === "transfer" && !el("w_toAtom").hidden && val("toAtom")) o.toAtom = val("toAtom"); else delete o.toAtom;
       if (type === "transfer") { o.toAccountId = val("toAccountId"); delete o.categoryId; delete o.instrument; }
       else if (type === "investment") {
         if (!val("invType")) { toast("Pick the investment type."); return; }

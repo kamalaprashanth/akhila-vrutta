@@ -32,3 +32,24 @@ test("files show steps in rupees and read them back", () => {
   assert.equal(x.amount, 2500000);
   assert.deepEqual(x.steps, { "2027-01": 4000000 });
 });
+
+test("auto-link: a buy added with + settles that month's planned buy of the same instrument, once (9 Dec 2026)", async () => {
+  const { paidMap: pm, planned: pl } = await import("../../app/modules/money/calc/plan.ts");
+  const recurring = [
+    { id: "bel", name: "BEL", type: "investment", amount: 103000, freq: "monthly", start: "2026-11", day: 3, accountId: "h", instrument: "BEL", invType: "Stock" },
+    { id: "nx", name: "NXST-RR", type: "investment", amount: 100000, freq: "monthly", start: "2026-11", day: 3, accountId: "h", instrument: "Nexus Select Trust", invType: "Stock" },
+  ];
+  const txns = [
+    { id: "t1", type: "investment", date: "2026-12-03", accountId: "kite", amount: 128370, instrument: "BEL", units: 3 },
+    { id: "t2", type: "investment", date: "2026-12-04", accountId: "kite", amount: 50000, instrument: "bel" },
+    { id: "t3", type: "investment", date: "2026-12-03", accountId: "kite", amount: 112182, instrument: "NXST" },
+  ];
+  const d = new MoneyData({ accounts: [], txns, recurring, categories: [] } as never, "2026-12-09");
+  const m = pm(d);
+  assert.equal(m.get("r:bel|2026-12")?.id, "t1", "the first BEL buy settles December's BEL");
+  assert.equal(m.get("r:nx|2026-12"), undefined, "NXST isn't the plan's Nexus Select Trust holding");
+  assert.equal(m.get("r:bel|2027-01"), undefined, "only its own month");
+  const d2 = new MoneyData({ accounts: [], txns: [...txns, { id: "t0", type: "investment", date: "2026-12-03", accountId: "h", amount: 103000, instrument: "BEL", link: "r:bel|2026-12" }], recurring, categories: [] } as never, "2026-12-09");
+  assert.equal(pm(d2).get("r:bel|2026-12")?.id, "t0", "a buy marked from the plan wins");
+  void pl;
+});

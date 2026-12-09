@@ -3,6 +3,7 @@
  * the same filters, rows, icons, totals and wording, so the HTML can be checked against the old one.
  * Pure: data and the page's state in, HTML out.
  */
+import { atomsOf, type AtomAcc } from "../calc/atoms.ts";
 import { addM, MN, mLabel, mShort, ymOf, type Day, type YM } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
 import { accEff, monthNet, type Account } from "../calc/accounts.ts";
@@ -252,6 +253,13 @@ export function txLine(d: MoneyData, it: Item, st: TxState): string {
   const bud = t.budgetId ? d.byId<Rec & { name?: string }>("recurring", t.budgetId) : undefined;
   if (bud) sub += ` · ${bud.name} budget`;
   if (t.splitOf) sub += " · split";
+  { // atoms (9 Dec 2026): which atom an entry is in, and how a day's interest was shared
+    const x = t as Tx & { atom?: string; toAtom?: string; split?: Record<string, Paise> }, nm = (accId: string | undefined, id: string): string => atomsOf(d.byId<AtomAcc>("accounts", accId ?? "")).find((q) => q.id === id)?.name ?? "";
+    if (x.split) { const parts = Object.entries(x.split).map(([id, v]) => [nm(t.accountId, id), num(v)] as [string, number]).filter(([n]) => n), sv = num(t.amount) - parts.reduce((q, [, v]) => q + v, 0);
+      if (parts.length) sub += ` · Savings ${moneyP(sv)} · ${parts.map(([n, v]) => `${n} ${moneyP(v)}`).join(" · ")}`; }
+    if (x.atom && nm(t.accountId, x.atom)) sub += ` · ${nm(t.accountId, x.atom)} atom`;
+    if (x.toAtom && nm(t.toAccountId, x.toAtom)) sub += ` · to ${nm(t.toAccountId, x.toAtom)} atom`;
+  }
   if (t.hist && (t.date ?? "") >= "2026-11-01") sub += " · already in balances";
   const picked = !!st.sel?.has(t.id);
   // shared in the family space: who added it

@@ -15,6 +15,7 @@ import { holdingSum, netWorth, npsKey, npsLines, type Holding, type HoldingSum }
 import { propCalc, propList, propNw, propNwAt, propRegd, type Property } from "../calc/properties.ts";
 import { reserveState } from "../calc/reserve.ts";
 import { CREDIT_LBL, interestNow, type IntAccount } from "../calc/interest.ts";
+import { atomBals, atomsOf, type AtomAcc, type AtomTxn } from "../calc/atoms.ts";
 import { money } from "./txlist.ts";
 import { AX, chartCard, donutChart, fmtMoney, legendHtml, lineChart, barChart, mTick, mTicks, tableHtml, tipRows, topN, VC } from "./charts.ts";
 import { field } from "../ui/kit.ts";
@@ -193,17 +194,30 @@ function intLine(d: MoneyData, a: Acc): string {
   }
   return `${head}${x.next ? `<div class="intl"><div class="i1">Next interest ≈ ${money(x.next.amount)} on ${dLabel(x.next.date)}</div>${ia.intAuto ? "" : '<div class="i2">you add it yourself</div>'}</div>` : ""}`;
 }
-/** What the reserve's account holds, as the atoms to keep in it (approved 9 Dec 2026). */
-function insideRes(d: MoneyData): string {
-  const st = reserveState(d);
-  if (!st.a) return "";
-  const rows: [string, string, Paise][] = [
-    ...(st.parked > 50 ? [["Bills parked", "main balance", st.parked] as [string, string, Paise]] : []),
-    ["Big bills atom", "reserve", st.held],
-    ...st.funds.filter((f) => f.have > 50).map((f) => [`${f.p.name} atom`, "property fund", f.have] as [string, string, Paise]),
-    ["Emergency atom", "your own money, plus interest", st.emergency],
-  ];
-  return `<div class="inres"><div class="irh">Inside ${esc(st.a.name)} <em>· keep these as atoms</em></div>${rows.map(([n, s, v]) => `<div class="irr"><div class="irn" title="${esc(s)}">${esc(n)}</div><div class="irv ${v < -50 ? "neg" : ""}">${money(v)}</div></div>`).join("")}</div>`;
+/**
+ * Inside a savings account with atoms (approved 9 Dec 2026): its savings balance (the parked bill money, big bills,
+ * property funds and the free rest) and its atoms, each with its goal and its share of interest; add, move.
+ */
+function insideAcc(d: MoneyData, a: AtomAcc, bal: Paise): string {
+  const at = atomsOf(a), ab = atomBals(d, a), inA = [...ab.values()].reduce((x, v) => x + v, 0);
+  const st = a.reserve ? reserveState(d) : null, ia = a as unknown as IntAccount;
+  const rows: [string, Paise][] = st?.a ? [
+    ...(st.parked > 50 ? [["Bills parked", st.parked] as [string, Paise]] : []),
+    ["Big bills", st.held] as [string, Paise],
+    ...st.funds.filter((f) => f.have > 50).map((f) => [`${f.p.name} fund`, f.have] as [string, Paise]),
+    ["Free (interest and the rest)", st.free ?? 0] as [string, Paise],
+  ] : [];
+  const day = ia.credit && (ia.rate ?? 0) > 0, mon = ymOf(d.today);
+  const intMon = (id: string): Paise => d.live<AtomTxn>("txns").filter((t) => t.accountId === a.id && t.split && ymOf(t.date ?? "") === mon).reduce((x, t) => x + num(t.split![id]), 0);
+  const line = (n: string, v: Paise, cls = ""): string => `<div class="irr ${cls}"><div class="irn">${esc(n)}</div><div class="irv ${v < -50 ? "neg" : ""}">${money(v)}</div></div>`;
+  return `<div class="inres atoms" data-atacc="${esc(a.id)}">
+    <div class="irr irh2"><div class="irn">Savings balance</div><div class="irv">${money(bal - inA)}</div></div>${rows.map(([n, v]) => line(n, v, "sub")).join("")}
+    ${at.length ? `<div class="irr irh2 atop"><div class="irn">Atoms</div><div class="irv">${money(inA)}</div></div>${at.map((x) => {
+      const v = ab.get(x.id) ?? 0, g = num(x.goal), im = intMon(x.id), pd = day ? Math.round(Math.max(0, v) * (ia.rate ?? 0) / 36500) : 0;
+      return `<button type="button" class="atom" data-atom="${esc(x.id)}"><div class="irr"><div class="irn">${esc(x.name)}${g > 50 ? ` <em>· goal ${money(g)}</em>` : ""}</div><div class="irv">${money(v)}</div></div>
+        ${pd >= 1 || im >= 1 ? `<div class="atint">${im >= 1 ? `+${money(im)} interest this month` : ""}${im >= 1 && pd >= 1 ? " · " : ""}${pd >= 1 ? `+${money(pd)} a day` : ""}${g > 50 ? ` · ${Math.min(100, Math.round(v / g * 100))}% of goal` : ""}</div>` : g > 50 ? `<div class="atint">${Math.min(100, Math.round(v / g * 100))}% of goal</div>` : ""}
+        ${g > 50 ? `<div class="pmini" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, v / g * 100)).toFixed(1)}%"></i></div>` : ""}</button>`; }).join("")}` : ""}
+    <div class="btns" style="margin-top:8px"><button type="button" class="btn sm" data-atadd="${esc(a.id)}">+ Add atom</button>${at.length ? `<button type="button" class="btn sm" data-atmove="${esc(a.id)}">Move money</button>` : ""}</div></div>`;
 }
 const ACC_LBL: Record<string, string> = { bank: "Bank", card: "Credit card", cash: "Cash", wallet: "Wallet", invest: "Investment account", loan: "Loan / person" };
 function accBanks(d: MoneyData, bal: Map<string, Paise>, st: AccState): string {
@@ -211,7 +225,7 @@ function accBanks(d: MoneyData, bal: Map<string, Paise>, st: AccState): string {
   const arow = (a: Acc): string => `<div class="row tap" ${a.type === "card" && !a.hidden ? `data-card="${esc(a.id)}"` : `data-acc="${esc(a.id)}"`} role="button" tabindex="0"><div class="main"><div class="t">${esc(a.name)}${a.hidden ? ' <span class="chip mute">Hidden</span>' : a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}</div><div class="s">${ACC_LBL[String(a.type)]} · started at ${money(num(a.opening))}${a.type === "card" ? (a.stmtDay ? ` · statement day ${a.stmtDay}${a.dueDay ? `, due day ${a.dueDay}` : ""}` : " · add statement and due day") : ""}</div></div><div class="amt ${(bal.get(a.id) || 0) < 0 ? "neg" : ""}">${money(bal.get(a.id) ?? 0)}</div></div>`;
   return `<div class="btns" style="margin-top:12px"><button class="btn pri" type="button" id="addAcc">+ Add account or card</button></div>
     <div class="sh"><h3>Bank accounts · ${money(tot)}</h3></div>
-    <div class="list">${banks.map((a, i) => { const v = bal.get(a.id) || 0; return `<div class="row tap" data-acc="${esc(a.id)}" role="button" tabindex="0"><span class="cdot" style="background:${CC[i % 5]}"></span><div class="main"><div class="t">${esc(a.name)}${a.main ? ' <span class="chip mute">Main</span>' : ""}${a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}${a.reserve ? ' <span class="chip mute">Reserve</span>' : ""}</div>${intLine(d, a)}${a.reserve ? insideRes(d) : ""}</div><div class="amt ${v < -50 ? "neg" : ""}">${money(v)}</div></div>`; }).join("") || '<div class="empty">No bank accounts yet.</div>'}</div>
+    <div class="list">${banks.map((a, i) => { const v = bal.get(a.id) || 0; return `<div class="row tap" data-acc="${esc(a.id)}" role="button" tabindex="0"><span class="cdot" style="background:${CC[i % 5]}"></span><div class="main"><div class="t">${esc(a.name)}${a.main ? ' <span class="chip mute">Main</span>' : ""}${a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}${a.reserve ? ' <span class="chip mute">Reserve</span>' : ""}</div>${intLine(d, a)}</div><div class="amt ${v < -50 ? "neg" : ""}">${money(v)}</div></div>${a.reserve || atomsOf(a as AtomAcc).length ? insideAcc(d, a as AtomAcc, v) : ""}`; }).join("") || '<div class="empty">No bank accounts yet.</div>'}</div>
     <p class="note">Balances as of today. Net worth uses ${esc(mainAcc(d)?.name || "your main account")}'s month-end balance instead. Tap an account to edit it.</p>
     <div class="sh"><h3>Credit cards</h3></div>${cardTable(d, bal, true, st) || '<div class="list"><div class="empty">No credit cards.</div></div>'}
     <p class="note">Each card is its own account with its statement and due day. Log card purchases against the card, and record the bill payment as a transfer from your bank to the card, so spending isn't counted twice.</p>

@@ -3,6 +3,7 @@
  * and repeat payments found in your entries), Cash flow (readiness, the big-bills reserve, the emergency
  * fund, renewals, big months, the forecast), Calendar, and Goals. Built from the stored data (paise).
  */
+import { emergencyAtom, type AtomAcc } from "../calc/atoms.ts";
 import { smartGoalWrites } from "../ui/profform.ts";
 import { E } from "../ui/env.ts";
 import { esc } from "../../../core/dom.ts";
@@ -211,7 +212,7 @@ function readyParts(d: MoneyData, st: PlanState, h: PageHost) {
     <p class="note">Each bill's amount is spread over the months left before it's due, counting from when you start. If you skip a month, the gap is spread over the months that remain. Extra money goes to the bills due soonest and lowers what's asked in later months. Pay big bills from ${esc(a.name)} with "Paid from the big-bills reserve" ticked.</p>
     ${EM_CUT}${rst.funds.map((f) => `<div class="sh"><h3>${esc(f.p.name)} fund</h3></div><div class="card"><div class="kv" style="margin-top:0"><span>Needed by ${mLabel(f.by)}</span><b>${money(f.need)}</b><span>Set aside so far</span><b>${money(f.have)}</b><span class="tot">Each month</span><b class="tot">${money(f.monthly)}</b></div><p class="cnote">Your share of the price still to pay, the TDS, loan charges and registration costs from the property's Expected tab. Change the date in the property's Expected tab.</p></div>`).join("")}
     <div class="sh"><h3>${term("emergency")} · in ${esc(a.name)}</h3></div>
-    <div class="card"><div class="kv" style="margin-top:0"><span>${esc(a.name)} balance</span><b>${money(rst.bal)}</b><span>Less the reserve${rst.funds.length ? " and funds" : ""}</span><b>−${money(rst.bal - rst.emergency - rst.parked)}</b>${rst.parked > 50 ? `<span>Less money parked for bills</span><b>−${money(rst.parked)}</b>` : ""}<span class="tot">Emergency fund</span><b class="tot ${rst.emergency < 0 ? "neg" : ""}">${money(rst.emergency)}</b>
+    <div class="card"><div class="kv" style="margin-top:0">${emergencyAtom(a as AtomAcc) ? `<span>Your ${esc(emergencyAtom(a as AtomAcc)!.name)} atom in ${esc(a.name)}, with its interest</span><b></b>` : `<span>${esc(a.name)} balance</span><b>${money(rst.bal)}</b><span>Less the reserve${rst.funds.length ? " and funds" : ""}</span><b>−${money(rst.bal - rst.emergency - rst.parked)}</b>${rst.parked > 50 ? `<span>Less money parked for bills</span><b>−${money(rst.parked)}</b>` : ""}`}<span class="tot">Emergency fund</span><b class="tot ${rst.emergency < 0 ? "neg" : ""}">${money(rst.emergency)}</b>
       <span>Target${num(a.emTarget) > 0 ? " (yours)" : ` (${emMonths(d)} months)`}</span><b>${money(rst.emTarget)}</b></div>
       <div class="pmini" aria-hidden="true"><i style="width:${rst.emTarget > 0 ? Math.max(0, Math.min(100, rst.emergency / rst.emTarget * 100)).toFixed(1) : 0}%"></i></div>
       <p class="cnote">${num(a.emTarget) > 0 ? `You set your own target. The suggestion is ${money(rst.emSuggest)}: ` : ""}${emMonths(d)} months of your average monthly spending over the last 12 months (${money(rst.avg)}), across every category except the ones crossed out. Tap a category to include it or leave it out.${rst.bal > 50000000 ? " Deposits are insured up to ₹5 lakh per bank: consider keeping part of it in another bank." : ""}</p>

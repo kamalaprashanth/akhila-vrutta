@@ -106,7 +106,8 @@ const report = await f.evaluate(() => {
     txns: [...real.txns,
       X({ type: "expense", amount: 600, categoryId: cat, note: "dinner", splitOf: "x1", tags: ["Trip"] }), X({ type: "expense", amount: 400.5, categoryId: cat, note: "dinner", splitOf: "x1", tags: ["Trip"] }),
       X({ type: "expense", amount: 25000, categoryId: cat, note: "sofa", fromLoan: loan?.id }), X({ type: "expense", amount: 9000, categoryId: cat, fundLoan: loan?.id, fundAmt: 4000 }),
-      X({ type: "investment", amount: 10010, charges: 10, instrument: "Axis fund", date: `${nowM}-03` }),
+      // (a lump sum, not the Axis SIP's buy: the app links a buy of the SIP's own fund to it by itself, 9 Dec 2026)
+      X({ type: "investment", amount: 10010, charges: 10, instrument: "Axis lump sum", date: `${nowM}-03` }),
       X({ type: "expense", amount: 1200, categoryId: cat, paidBy: "sp2", tags: ["Home"] }), X({ type: "expense", amount: 300, categoryId: cat, paidBy: "old" }),
       X({ type: "income", amount: 777, note: "no category" }), X({ type: "expense", amount: -250, categoryId: cat, note: "refund" }),
       X({ type: "transfer", amount: 5000, toAccountId: live("accounts")[1]?.id, note: "to savings", date: `${ym1}-20` }),
@@ -200,6 +201,8 @@ const report = await f.evaluate(() => {
       .replace(/<div id="g_int" class="gint">[\s\S]*?<!--\/gint-->/, "")
       // (added on purpose, 9 Dec 2026: a budget's new amount from a month on)
       .replace(/<div id="g_from" class="gfrom" hidden="">[\s\S]*?<!--\/gfrom-->/, "")
+      // (added on purpose, 9 Dec 2026: savings or an atom, for an account with atoms; hidden otherwise)
+      .replace(/<div class="f" id="w_atom"[^>]*>[\s\S]*?<\/select><\/div>/, "").replace(/<div class="f" id="w_toAtom"[^>]*>[\s\S]*?<\/select><\/div>/, "")
       .replace(/<label class="opt" id="w_park"[^>]*><input type="checkbox" id="f_park"[\s\S]*?<\/label>/, ""); N.kit.closeModal();
     if (a !== b) {
       let i = 0; while (i < a.length && a[i] === b[i]) i++;

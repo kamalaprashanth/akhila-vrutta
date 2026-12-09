@@ -64,7 +64,8 @@ export const MONEY_FIELDS: Record<string, string[]> = {
  */
 export const NOT_MONEY: Record<string, string[]> = {
   "*": ["updatedAt"],
-  accounts: ["dueDay", "stmtDay", "apr", "reward", "rate"],
+  // atoms[].goal, atomMoves[].amt (accounts) and split.* (txns) are money made in paise by the app, like steps.* below
+  accounts: ["dueDay", "stmtDay", "apr", "reward", "rate", "atoms[].goal", "atomMoves[].amt"],
   goals: ["pri", "kid", "inf", "ret", "life", "pre", "post"],
   // steps.* (a budget's amount from a month on) and txns parts[].amt are money but made in paise by the app itself,
   // never by the planner, so they aren't converted at its boundary; files show them in rupees (dataio partsRupees).
@@ -76,7 +77,7 @@ export const NOT_MONEY: Record<string, string[]> = {
   // App settings: months of spending for the emergency fund. (Profile amounts are kept as typed text.)
   settings: ["emMonths"],
   // Units bought with an investment entry
-  txns: ["units"],
+  txns: ["units", "split.*"],
   // Broker trades are in their own currency (ccy), with per-unit prices.
   trades: ["amt", "fee", "price", "qty"],
 };

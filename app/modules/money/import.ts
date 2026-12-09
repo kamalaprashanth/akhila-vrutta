@@ -59,6 +59,12 @@ export function parseOldExport(j: unknown): Parsed {
       if (seen.has(id)) throw new Error(`"${c}" has the id ${id} twice.`);
       seen.add(id);
       const st = toStored(c, r as Rec) as Rec & { parts?: Array<Record<string, unknown>>; steps?: unknown };
+      { const P = (v: unknown): unknown => (typeof v === "number" ? Math.round(v * 100) : v), z = st as Rec & Record<string, unknown>;
+        if (x.partsRupees && c === "txns" && z.split && typeof z.split === "object") z.split = Object.fromEntries(Object.entries(z.split as Record<string, number>).map(([k, v]) => [k, P(v)]));
+        if (x.partsRupees && c === "accounts") {
+          if (Array.isArray(z.atoms)) z.atoms = (z.atoms as Array<Record<string, unknown>>).map((q) => ("goal" in q ? { ...q, goal: P(q.goal) } : q));
+          if (Array.isArray(z.atomMoves)) z.atomMoves = (z.atomMoves as Array<Record<string, unknown>>).map((q) => ({ ...q, amt: P(q.amt) }));
+        } }
       if (c === "recurring" && x.partsRupees && st.steps && typeof st.steps === "object") (st as Rec & { steps: Record<string, number> }).steps = Object.fromEntries(Object.entries(st.steps as Record<string, number>).map(([k, v]) => [k, Math.round(v * 100)]));
       if (c === "txns" && x.partsRupees && Array.isArray(st.parts)) st.parts = st.parts.map((p) => (typeof p.amt === "number" ? { ...p, amt: Math.round(p.amt * 100) } : p));
       return st;
