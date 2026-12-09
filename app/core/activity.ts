@@ -7,6 +7,7 @@
  * Each open is one file, sealed with the account's own key (AES-256-GCM, like every record), in Google Drive
  * (Akhila Vrutta/Activity), never in the database. Settings › Admin › Activity log shows them and deletes them.
  */
+import "./features.ts";   // __HEALTH__ (the Play Store app carries no Health words)
 import { ctx } from "./app.ts";
 import { isOwner } from "./ai.ts";
 import { frontPhoto } from "./camera.ts";
