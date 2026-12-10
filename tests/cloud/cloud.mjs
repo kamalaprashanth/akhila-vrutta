@@ -1121,6 +1121,8 @@ try {
   check(await X.page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), "…and the page itself doesn't scroll (only the messages do)");
   // a voice note (Chromium's fake microphone)
   await X.page.click("#pvMic");
+  await X.page.waitForSelector("#mvLayer #micOk", { timeout: 5000 }).then(() => ok("voice notes: why the microphone, said once before Android asks"), () => bad("voice notes: no reason shown before the microphone"));
+  await X.page.click("#mvLayer #micOk");
   await X.page.waitForSelector("#pvRec:not([hidden])", { timeout: 10000 }).then(() => ok("voice notes: 🎤 records, with a timer"), () => bad("voice notes: recording didn't start"));
   await X.page.waitForTimeout(2200);
   await X.page.click("#pvRecGo");
