@@ -103,6 +103,13 @@ export function installPhone(): void {
     const vv = window.visualViewport, base = { h: vv.height };
     vv.addEventListener("resize", () => { const gap = window.innerHeight - vv.height; if (vv.height > base.h) base.h = vv.height; keyboard(gap > 150, gap); });
   }
+  // The bar hides while the keyboard is up. Android doesn't always say the keyboard went away (a sheet closed
+  // under it, the app sent to the background, the back gesture), which left the bar hidden: once nothing
+  // takes typing any more, or the page changes, or the app comes back, the keyboard is taken as gone.
+  const settle = (): void => { if (document.body.classList.contains("kb") && !typing(document.activeElement)) keyboard(false); };
+  document.addEventListener("focusout", () => setTimeout(settle, 400));
+  window.addEventListener("hashchange", () => setTimeout(settle, 400));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(settle, 400); });
   // a field focused while the keyboard is already up (Next, or a tap on another field)
   document.addEventListener("focusin", (e) => { if (document.body.classList.contains("kb") && typing(e.target as Element)) setTimeout(() => (e.target as HTMLElement).scrollIntoView({ block: "center", behavior: "smooth" }), 60); });
 }
