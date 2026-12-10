@@ -250,6 +250,8 @@ const report = await f.evaluate(() => {
     S.selOn = false; S.sel = new Set();
   };
   // Accounts: every section, chart ranges, folded cards, open holding groups, the payoff plan's settings.
+  // a hybrid loan's two EMI lists are one Bank EMIs list now (approved 10 Dec 2026): checked by tests/e2e, not here
+  const emis = (h) => h.replace(/<h2>(?:EMIs to mark|Bank EMIs)[\s\S]*?(?=\s*<h2>Rate changes)/, "<!--emis-->");
   const page = (label, oldFn, newFn) => {
     n++;
     S.cwFixed = 640; N.charts.setChartWidth(640);
@@ -387,7 +389,7 @@ const report = await f.evaluate(() => {
     for (const l of live("loans")) for (const tab of ["overview", "schedule", "history"]) for (const sim of [null, { amt: 200000, ym: addM(ymOf(today()), 2), extra: "", mode: "tenure" }, { amt: "", ym: addM(ymOf(today()), 1), extra: 5000, mode: "emi" }, { amt: 150000, ym: "2020-01", extra: 2500, mode: "tenure" }]) {
       if (sim && tab !== "overview") continue;
       const st = { loanId: l.id, loanTab: tab, lsim: sim && { ...sim, id: l.id } };
-      page(`${tag} loan ${l.name} ${tab} ${JSON.stringify(sim)}`, () => { Object.assign(S, st, { view: "loan" }); return vLoan(); }, () => N.loan.loanHtml(dx, st) ?? "(no loan)");
+      page(`${tag} loan ${l.name} ${tab} ${JSON.stringify(sim)}`, () => { Object.assign(S, st, { view: "loan" }); return emis(vLoan().replace('data-go="plan" aria-label="Back to Plan"', 'data-go="accounts" aria-label="Back to Accounts"')); }, () => emis(N.loan.loanHtml(dx, st) ?? "(no loan)"));
     }
     Object.assign(S, keep);
   };

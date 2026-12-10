@@ -11,7 +11,7 @@ import { accName, catName, famPlan, fmtD, paidMap, rateTxt } from "../calc/plan.
 import { pcOf } from "../calc/properties.ts";
 import { blankFilter, money, txLine } from "./txlist.ts";
 import { KIND_LBL, short } from "./accounts.ts";
-import { plannedRow, planPage } from "./plan.ts";
+import { planPage } from "./plan.ts";
 import { chartCard, legendHtml, lineChart, mTicks, tipRows, type Series } from "./charts.ts";
 import { field } from "../ui/kit.ts";
 import { fundsOf } from "../ui/txform.ts";
@@ -95,15 +95,24 @@ export function loanHtml(d: MoneyData, S: LoanState): string | null {
   };
   const mi = x.mi, paidM = paidMap(d);
   const unmarked = (k === "hybrid" && s) ? s.rows.filter((r) => r.ym <= now && !paidM.has(`l:${l.id}|${r.ym}`)) : [];
-  const urow = (r: ScheduleRow): string => plannedRow(d, { key: `l:${l.id}|${r.ym}`, src: "u", type: "expense", name: `${mLabel(r.ym)} EMI`, amount: r.emi, canMiss: true, sub: r.ym === now ? "This month" : "Not marked yet" } as never, true);
   const lender = l.lender || "Relative", missedN = mi.list.filter((m) => !m.by).length;
+  // Bank EMIs (approved 10 Dec 2026): one list, newest first, each month recorded as paid by you, paid by the
+  // lender (owed to them, or paid back), or not recorded yet; was two lists, "EMIs to mark" and "Missed EMIs"
+  const byM = new Map(mi.list.map((m) => [m.ym, m] as const));
+  const months = (k === "hybrid" && s) ? s.rows.filter((r) => r.ym <= now).slice().reverse() : [];
+  const shown = months.slice(0, 6);
+  const emiRow = (r: ScheduleRow): string => {
+    const key = `l:${l.id}|${r.ym}`, m = byM.get(r.ym), p = paidM.get(key);
+    if (m) return `<div class="row tap" data-tx="${esc(m.t.id)}" role="button" tabindex="0"><div class="main"><div class="t">${mLabel(r.ym)} EMI ${m.by ? '<span class="chip good">Paid back</span>' : `<span class="chip bad">You owe ${esc(lender)}</span>`}</div><div class="s">Paid by ${esc(lender)}${m.by ? ` · you repaid ${dLabel(m.by.date!)} ${m.by.date!.slice(0, 4)}` : ""}</div></div><div class="amt">${money(m.amount)}</div></div>`;
+    if (p) return `<div class="row tap" data-undo="${esc(key)}" role="button" tabindex="0" aria-label="${mLabel(r.ym)} EMI paid by you. Tap to undo or change"><div class="main"><div class="t">${mLabel(r.ym)} EMI</div><div class="s"><span class="ccgood">Paid by me</span>${p.date ? ` · ${dLabel(p.date)}` : ""}</div></div><div class="amt">${money(r.emi)}</div></div>`;
+    return `<div class="row emirow"><div class="main"><div class="t">${mLabel(r.ym)} EMI</div><div class="s"><span class="ccwarn">Not recorded yet</span>${r.ym === now ? " · this month" : ""}</div></div><div class="amt">${money(r.emi)}</div>
+      <span class="btns emibtns"><button class="btn sm pri" type="button" data-pay="${esc(key)}">Paid by me</button><button class="btn sm" type="button" data-miss="${esc(key)}">Paid by ${esc(lender)}</button></span></div>`;
+  };
   const missedSec = k === "hybrid" ? `
-  <h2>EMIs to mark<span class="sp"></span>${unmarked.length ? `<span class="chip ${unmarked.some((r) => r.ym < now) ? "bad" : "mute"}">${unmarked.length}</span>` : ""}</h2>
-  <div class="list">${unmarked.length ? unmarked.slice(-6).reverse().map(urow).join("") : '<div class="empty">All EMIs up to this month are marked paid or missed.</div>'}</div>
-  ${unmarked.length > 6 ? `<p class="note">Showing the latest 6 of ${unmarked.length} unmarked EMIs. Older ones are from ${mShort(unmarked[0]!.ym)} on.</p>` : ""}
-  <h2>Missed EMIs<span class="sp"></span>${mi.owed > 50 ? `<button class="btn sm pri" type="button" data-la="catchup">Pay missed EMIs</button>` : ""}</h2>
-  <div class="list">${mi.list.length ? mi.list.slice().reverse().map((m) => `<div class="row tap" data-tx="${esc(m.t.id)}" role="button" tabindex="0"><div class="main"><div class="t">${mLabel(m.ym)} EMI ${m.by ? '<span class="chip good">Paid back</span>' : '<span class="chip bad">Owed</span>'}</div><div class="s">${m.by ? `Paid back on ${dLabel(m.by.date!)} ${m.by.date!.slice(0, 4)}` : `${esc(lender)} paid the bank`}</div></div><div class="amt">${money(m.amount)}</div></div>`).join("") : `<div class="empty">None. If you miss an EMI, tap Missed on it and ${esc(l.lender || "your relative")}'s payment to the bank is recorded as owed to them.</div>`}</div>
-  ${mi.owed > 50 ? `<p class="note">You owe ${esc(l.lender || "them")} ${money(mi.owed)} for ${missedN} missed EMI${missedN > 1 ? "s" : ""}, interest-free.</p>` : ""}` : "";
+  <h2>Bank EMIs<span class="sp"></span>${unmarked.length ? `<span class="chip ${unmarked.some((r) => r.ym < now) ? "bad" : "mute"}">${unmarked.length} to record</span>` : ""}${mi.owed > 50 ? `<button class="btn sm pri" type="button" data-la="catchup">Pay ${esc(lender)} back</button>` : ""}</h2>
+  <div class="list">${shown.length ? shown.map(emiRow).join("") : '<div class="empty">No EMIs due yet.</div>'}</div>
+  ${months.length > 6 ? `<p class="note">The last 6 months. Older ones are in History.${unmarked.some((r) => !shown.includes(r)) ? ` ${unmarked.filter((r) => !shown.includes(r)).length} older not recorded yet, from ${mShort(unmarked[0]!.ym)}.` : ""}</p>` : ""}
+  ${mi.owed > 50 ? `<p class="note">You owe ${esc(lender)} ${money(mi.owed)} for ${missedN} EMI${missedN > 1 ? "s" : ""} they paid, interest-free.</p>` : ""}` : "";
   const rates = (b && (b as { rates?: { id: string; rate: number; ym: YM; mode?: string }[] }).rates) || [];
   const fp = famPlan(d, l).filter((p) => p.ym >= now), unpaidPlan = fp.filter((p) => !paidM.has(p.key)), planSum = unpaidPlan.reduce((a, p) => a + p.amount, 0);
   const upcoming = s ? s.rows.filter((r) => r.ym >= now).slice(0, 6) : [];
@@ -112,7 +121,7 @@ export function loanHtml(d: MoneyData, S: LoanState): string | null {
   const bb = b as (typeof b & { lender?: string; principal?: Paise; rate?: number; start?: YM }) | null;
   const stx = { f: blankFilter(), month: now, selOn: S.selOn, sel: S.sel };
   return `
-  <div class="monthbar"><button class="btn sm" type="button" data-go="plan" aria-label="Back to Plan">‹</button><div class="m" style="text-align:left">${esc(l.name)}</div><span class="chip">${KIND_LBL[k]}</span></div>
+  <div class="monthbar"><button class="btn sm" type="button" data-go="accounts" aria-label="Back to Accounts">‹</button><div class="m" style="text-align:left">${esc(l.name)}</div><span class="chip">${KIND_LBL[k]}</span></div>
   <p class="note">${esc(l.lender || "")}${k === "hybrid" && bb!.lender ? ` · bank loan with ${esc(bb!.lender)}` : ""}${k === "cardemi" ? ` · purchase category ${esc(catName(d, l.categoryId))}${num(l.fee) ? ` · processing fee ${money(num(l.fee))} + GST` : ""} · GST ${rateTxt(l.gstRate ?? 18)}% on interest` : ""}${!isEmiLike(k) ? `${l.lender ? " · " : ""}Their own money is interest-free` : ""}</p>
   <div class="tiles">${tiles.join("")}</div>
   ${bb && s ? `<div class="card" style="margin-top:8px"><div class="s" style="font-size:13.5px">${k === "hybrid" ? `Bank part: EMI ${money(x.emiNow)} · ends ${mShort(x.end ?? "")} · ` : ""}Rate ${rateTxt(x.rateNow)}%${rates.length ? " (floating)" : ""}</div>

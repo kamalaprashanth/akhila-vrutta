@@ -158,6 +158,22 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   if (nh) { await nh.click(); await settle(); ok(/Test Flexi Cap Fund/.test(await p.textContent("#mvLayer #modal h3")) && /value ₹27,500/.test(await p.textContent("#mvLayer #hcalc")), "…opens again with its value (250 × ₹110)"); await p.click("#mvLayer #modal #cx"); await settle(); }
   else ok(false, "…its row can be tapped");
 
+  // a hybrid loan's Bank EMIs (approved 10 Dec 2026): one list, each month paid by me, paid by the lender, or not recorded
+  await f.evaluate(() => {
+    const t = today(), ym = (n) => { const d = new Date(+t.slice(0, 4), +t.slice(5, 7) - 1 - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+    const acc = S.data.accounts.find((a) => a.type !== "card" && a.type !== "loan" && !a.hidden);
+    upsert("loans", { id: "hyb1", kind: "hybrid", name: "Test MPL", lender: "M", bank: { principal: 625000, rate: 10, tenure: 72, start: ym(3), emi: 11580, day: 10, accountId: acc.id, lender: "HDFC" } });
+    S.loanId = "hyb1"; S.loanTab = "overview"; go("loan");
+  });
+  await settle();
+  const hv = await p.innerText(V);
+  ok(/Bank EMIs/i.test(hv) && !/EMIs to mark/i.test(hv) && !/Missed EMIs/i.test(hv), "a hybrid loan shows one Bank EMIs list");
+  ok(await p.locator(`${V} .emirow`).count() >= 3 && /Paid by M/.test(hv) && /Not recorded yet/.test(hv), "…each month not recorded yet has Paid by me / Paid by M");
+  ok(await p.getAttribute(`${V} .monthbar [data-go]`, "data-go") === "accounts", "…and its back arrow goes to Accounts");
+  await p.click(`${V} .emirow [data-pay]`); await settle();
+  if (await p.$("#mvLayer #modal #sv")) { await p.click("#mvLayer #modal #sv"); await settle(); }
+  ok(/Paid by me/.test(await p.innerText(V)) && await p.locator(`${V} [data-undo^="l:hyb1|"]`).count() >= 1, "…Paid by me records it and the month says so");
+
   ok(errors.length === 0, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await ctx.close();
 }
