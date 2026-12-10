@@ -49,7 +49,7 @@ const backOf = (mod: Module): string => mod.back?.() || (placeOf(mod) === "more"
 function renderDrawer(mod: Module): string {
   const item = (m: Module | undefined, label?: string): string => {
     if (!m) return "";
-    const on = m.id === mod.id && placeOf(mod) !== "more" || m.id === "settings" && mod.back?.() === "#/settings", n = m.id === "today" ? todayCount() : 0;
+    const on = m.id === mod.id && mod.place?.() !== "more" || m.id === "settings" && mod.back?.() === "#/settings", n = m.id === "today" ? todayCount() : 0;
     return html`<a href="#/${m.id}" class="dit${on ? " on" : ""}" ${raw(on ? 'aria-current="page"' : "")}>${raw(svg(m.icon))}<span>${label ?? m.label}</span>${raw(n ? html`<i>${String(n)}</i>` : "")}</a>`;
   };
   const by = (id: string): Module | undefined => MODULES.find((m) => m.id === id);
