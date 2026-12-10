@@ -545,3 +545,14 @@ body.hlppub{padding:0}
 .acev li{display:grid;grid-template-columns:auto 20px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
 .acev time{color:var(--muted);font-size:12.5px;white-space:nowrap}
 .acev .k-private{color:#8e44ad}.acev .k-del{color:#c0392b}.acev .k-away,.acev .k-back{color:var(--muted)}
+/* Phase 3 of the revamp (10 Dec 2026): keyboard, sticky Save, pull to refresh */
+body.kb #nav,body.kb .fab{display:none}
+body.kb #moneyView{bottom:0}
+.sheet>.btns:last-child{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));z-index:2;margin:16px -20px calc(-24px - env(safe-area-inset-bottom));
+  padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}
+@media (min-width:700px){.sheet>.btns:last-child{bottom:-28px;margin:16px -28px -28px;padding:12px 28px 16px}}
+.ptr{position:fixed;left:50%;top:calc(56px + env(safe-area-inset-top));z-index:40;transform:translate(-50%,calc(var(--pull,0px) - 60px));opacity:0;
+  padding:8px 14px;border-radius:999px;background:var(--surface);color:var(--ink);border:1px solid var(--line);font:600 13px var(--sans);
+  box-shadow:0 4px 14px rgba(0,0,0,.12);pointer-events:none;transition:opacity .15s}
+.ptr.on{opacity:1}
+html,body{overscroll-behavior-y:contain}

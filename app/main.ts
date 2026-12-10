@@ -1,5 +1,6 @@
 /** The shell: unlock, then header, tab bar and routing between modules. */
 import { startActivity } from "./core/activity.ts";
+import { installPhone, setRefresh, takePendingRoute } from "./core/phone.ts";
 import { refreshAi } from "./core/ai.ts";
 import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
 import { installErrorReports } from "./core/errlog.ts";
@@ -9,7 +10,7 @@ import { todayCount } from "./modules/today/index.ts";
 import { lotus } from "./core/logo.ts";
 import { html, raw, $, toast } from "./core/dom.ts";
 import { AWAY_OK_MS, awayExpected, installNative, isNative, onBackClose } from "./core/native.ts";
-import { config } from "./core/firebase.ts";
+import { config, initFirebase } from "./core/firebase.ts";
 import { ctx } from "./core/app.ts";
 import { closeLock, lockProgress, unlock } from "./core/lock.ts";
 import { Store } from "./core/store.ts";
@@ -130,6 +131,16 @@ async function boot(): Promise<void> {
   ctx.rerender = render;
   installShell();
   installHelp();
+  installPhone();
+  // pull to refresh: reconnect to the cloud (the live listeners catch up), redraw, and lists read from Drive reload
+  setRefresh(async () => {
+    if (config().firebase && ctx.store) {
+      const fb = await initFirebase().catch(() => null);
+      if (fb?.fs.disableNetwork && fb.fs.enableNetwork) { await fb.fs.disableNetwork(fb.db).catch(() => {}); await fb.fs.enableNetwork(fb.db).catch(() => {}); }
+    }
+    render();
+    window.dispatchEvent(new Event("av:refresh"));
+  });
   window.addEventListener("hashchange", render);
   if (!config().firebase) { render(); return; } // local and test builds run without the cloud
   const session = await unlock();
@@ -160,6 +171,9 @@ async function boot(): Promise<void> {
   });
   render();
   closeLock();
+  document.body.classList.add("unlocked");
+  { const r = takePendingRoute(); if (r) location.hash = r; }   // a reminder tapped while locked
+
   // Claude (Advisor, Read with Claude): on for this account? Redraw if that changed.
   void refreshAi().then((changed) => { if (changed) render(); void startActivity(); });
   // the owner's activity log (9 Dec 2026): a photo at each open and what's done, sealed into their Drive
