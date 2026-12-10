@@ -59,7 +59,10 @@ export function openSheet(title: string, bodyHtml: string, onMount?: (s: HTMLEle
   // Like the planner: a category or account field gets its picker once the sheet is drawn.
   try { attachPickers(E().data(), s); } catch { /* no money data yet */ }
   afterOpen?.(s);
-  const f = modal().querySelector<HTMLElement>("input, select");
+  // On a phone the keyboard would cover the sheet before it's read (revamp Phase 3, 10 Dec 2026): only a new
+  // transaction's amount, and search fields, take the focus there; with a mouse the first field does, as before.
+  const phone = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  const f = phone ? modal().querySelector<HTMLElement>(title === "Add transaction" ? "#f_amount" : "input[type=search][data-autofocus]") : modal().querySelector<HTMLElement>("input, select");
   f?.focus({ preventScroll: true });
 }
 export function askConfirm(msg: string, yesLbl: string, fn: () => void): void {

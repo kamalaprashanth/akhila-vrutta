@@ -65,6 +65,7 @@ export const activity: Module = {
     if (root !== r) {
       root = r;
       window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/activity")) shownFor = ""; });
+      window.addEventListener("av:refresh", () => { if (location.hash.startsWith("#/activity")) { files = null; draw(); void load(); } });   // pull to refresh
       r.addEventListener("click", (e) => {
         if (document.body.dataset.mod !== "activity") return;
         const t = e.target as HTMLElement;

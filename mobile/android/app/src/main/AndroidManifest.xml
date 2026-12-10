@@ -45,5 +45,7 @@
     <!-- voice notes in the private space -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- a light tap on ticking, Save and the PIN pad (revamp Phase 3) -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>
