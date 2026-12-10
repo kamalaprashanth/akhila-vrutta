@@ -370,9 +370,8 @@ export function activityHtml(d: MoneyData, st: TxState): string {
     : `<div class="list"><div class="empty">${d.live("txns").length ? "No transactions match these filters." : "No transactions yet. Tap + to add one."}</div></div>`;
   return `
   <div class="cols tx"><div>
-  <div class="txsearch"><input type="search" id="txq" placeholder="Search notes, categories, accounts, amounts" value="${esc(f.q)}" autocomplete="off" aria-label="Search transactions"><button class="btn sm" type="button" id="txFilters">Filters${actChips.length ? ` (${actChips.length})` : ""}</button></div>
-  ${viewChips(d, f)}
-  <div class="btns" style="margin-top:8px"><button class="btn sm" type="button" id="txSel">${st.selOn ? "Selecting…" : "Select"}</button><button class="btn sm" type="button" id="txClean">Clean up</button></div>
+  <div class="txsearch"><input type="search" id="txq" placeholder="Search notes, categories, accounts, amounts" value="${esc(f.q)}" autocomplete="off" aria-label="Search transactions"><button class="btn sm" type="button" id="txFilters">Filters${actChips.length ? ` (${actChips.length})` : ""}</button><details class="txdots"><summary class="btn sm" aria-label="More: Select, Clean up">⋯</summary><div class="txpop"><button class="btn sm" type="button" id="txSel">${st.selOn ? "Selecting…" : "Select"}</button><button class="btn sm" type="button" id="txClean">Clean up</button></div></details></div>
+  ${viewChips(d, f)}<!--txbtns-->
   ${tags.length ? `<div class="typechips" role="group" aria-label="Tags">${tags.map((g) => `<button type="button" class="tagchip ${f.tag === g ? "on" : ""}" data-ftag="${esc(g)}" aria-pressed="${f.tag === g}">${esc(g)}</button>`).join("")}</div>` : ""}
   <div class="typechips" role="group" aria-label="Type">${TX_TYPES.map(([k, l]) => `<button type="button" class="chip ${f.type === k ? "" : "mute"} fchip" data-ftype="${k}" aria-pressed="${f.type === k}">${l}</button>`).join("")}</div>
   ${actChips.length ? `<div class="typechips">${actChips.join("")}<button type="button" class="chip mute fchip" data-fclear="all">Clear all</button></div>` : ""}

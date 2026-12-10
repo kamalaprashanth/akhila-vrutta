@@ -77,6 +77,8 @@ const report = await f.evaluate(() => {
     // Intended: rupee decimals could leave a net of −0.0000001, shown as a red ₹0; in paise it is exactly 0.
     let a = vActivity().replace(/class="neg">₹0</g, 'class="">₹0<');
     let b = N.txlist.activityHtml(dd, { f: JSON.parse(JSON.stringify(f)), month, selOn: !!extra.selOn, sel: new Set(extra.sel || []), txLimit: extra.txLimit || 0 });
+    // Transactions mockup (approved 10 Dec 2026): Select and Clean up moved into a ⋯ menu beside Filters; put them back
+    { const m = /<details class="txdots">.*?<div class="txpop">(.*?)<\/div><\/details>/s.exec(b); if (m) b = b.replace(m[0], "").replace("<!--txbtns-->", `\n  <div class="btns" style="margin-top:8px">${m[1]}</div>`); }
     a = rp(a); b = rp(b);
     n++;
     // Redesigned on purpose (30 Nov 2026): "Spending by category" has a trail, List | Chart and stays when a subcategory is
