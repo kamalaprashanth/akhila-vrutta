@@ -754,39 +754,55 @@ try {
   let gone = false;
   for (let i = 0; i < 30 && !gone; i++) { await A.page.waitForTimeout(1000); gone = (await api(`${FS}/homes/${famHome}`)).status === 404; }
   check(gone, "the owner, alone in the family space, leaves and the space is deleted");
-  /* Shared loans (10 Dec 2026): + Share on a loan makes a private link; whoever opens it (any account, not the
-     family) sees the loan, view only; the cloud holds only a sealed box; Stop takes it back at once */
+  /* Shared loans (by email, 10 Dec 2026): + Share asks someone who uses the app by their sign-up email; they get a
+     request under Accounts › Loans and accept it; then they see the loan, view only; the cloud holds only sealed
+     boxes (the request's, the loan's); Stop takes it back at once */
   progress("shared loans");
+  { const oT = await idToken("owner");
+    const w1 = await fnCall("whoIs", oT, { email: "intruder@test.local" });
+    check(w1.status === 200 && w1.body?.result?.uid === "intruder-uid" && w1.body?.result?.name === "Ira Varma", `find by email: someone who uses the app is found, with their sign-up name (${JSON.stringify(w1.body?.result)})`);
+    const w2 = await fnCall("whoIs", oT, { email: "visitor@test.local" });
+    check(w2.status === 200 && !w2.body?.result, "…someone who never opened the app isn't (no key yet)");
+    const w3 = await fnCall("whoIs", oT, { email: "nobody@test.local" });
+    check(w3.status === 200 && !w3.body?.result, "…nor an email nobody signed up with");
+    check(!JSON.stringify(w1.body).includes("@"), "…and no email comes back"); }
   await moneyFrame(A.page, "accounts");
   await A.page.click('#moneyView [data-acct="loans"]'); await A.page.waitForTimeout(600);
   await A.page.click("#moneyView [data-loan]");
   await A.page.waitForSelector("#moneyView [data-lnshare]", { timeout: 20000 }).then(() => ok("shared loans: a loan's page has Shared with and + Share"), () => bad("shared loans: no + Share on the loan's page"));
   await A.page.click("#moneyView [data-lnshare]");
-  await A.page.fill("#mvLayer #f_lnName", "Ravi");
+  await A.page.fill("#mvLayer #f_lnEmail", "intruder@test.local");
   await A.page.click("#mvLayer #lnGo");
-  await A.page.waitForFunction(() => !!document.querySelector("#mvLayer #lnLink")?.value, null, { timeout: 30000 }).catch(() => {});
-  const lnLink = await A.page.inputValue("#mvLayer #lnLink").catch(() => "");
-  const lnM = /#\/lnjoin\/([\w-]+)\/([\w-]+)\/([\w-]+)$/.exec(lnLink), lnSid = lnM?.[1] ?? "";
-  check(!!lnM, `…+ Share makes a private link (${lnLink.replace(/\/[\w-]{40,}$/, "/…")})`);
-  await A.page.click("#mvLayer #cx").catch(() => {});
-  const lnDoc = await api(`${FS}/loanShares/${lnSid}`);
-  check(lnDoc.status === 200 && !JSON.stringify(lnDoc.body).includes("Sample loan") && !JSON.stringify(lnDoc.body).includes(lnM?.[3] ?? "none"), "…the cloud holds only a sealed box: no loan name, no key");
-  check(/Ravi/.test(await A.page.innerText("#moneyView .lnlist")) && /Link sent · 7 days left/.test(await A.page.innerText("#moneyView .lnlist")), "…Shared with lists Ravi: Link sent · 7 days left");
-  await X.page.goto(`${BASE}/${lnLink.slice(lnLink.indexOf("#"))}`);
-  await X.page.waitForSelector("#lnAccept", { timeout: 30000 }).then(() => ok("…the other account opens the link"), async () => bad(`shared loans: the link didn't open: ${(await X.page.innerText("main").catch(() => "")).slice(0, 200)}`));
-  check(/shared a loan with you/.test(await X.page.innerText("main")) && /Sample loan/.test(await X.page.innerText("main")), "…and sees whose loan and which, before adding it");
-  await X.page.click("#lnAccept");
-  await X.page.waitForSelector(".lnview .lnhero", { timeout: 30000 }).then(() => ok("…Add to my loans shows it, view only"), () => bad("shared loans: accepting didn't show the loan"));
+  await A.page.waitForFunction(() => /Ira Varma/.test(document.querySelector("#mvLayer #lnWho")?.textContent ?? ""), null, { timeout: 30000 }).then(() => ok("…Share finds them by email and shows their sign-up name"), () => bad("shared loans: Find didn't show who it is"));
+  await A.page.click("#mvLayer #lnGo");
+  await A.page.waitForFunction(() => /Waiting for them to accept/.test(document.querySelector("#moneyView .lnlist")?.textContent ?? ""), null, { timeout: 30000 }).then(() => ok("…Send request: Shared with says Ira Varma: Waiting for them to accept"), () => bad("shared loans: the owner's list doesn't say waiting"));
+  const lnShares = (await api(`${FS}/loanShares?pageSize=50`)).body?.documents ?? [];
+  const lnDocA = lnShares.find((d) => d.fields?.invited?.stringValue === "intruder-uid"), lnSid = lnDocA?.name.split("/").pop() ?? "";
+  check(!!lnDocA && !JSON.stringify(lnDocA).includes("Sample loan"), "…the cloud holds only a sealed box: no loan name");
+  const reqs = (await api(`${FS}/requests?pageSize=50`)).body?.documents ?? [];
+  const lnReq = reqs.find((d) => d.fields?.kind?.stringValue === "loan" && d.fields?.to?.stringValue === "intruder-uid");
+  check(!!lnReq && !JSON.stringify(lnReq).includes("Sample loan") && !!lnReq.fields?.box?.mapValue?.fields?.ct, "…the request is a sealed box too (the loan's name and key only the two of them can open)");
+  { const vT = await idToken("visitor"), xT = await idToken("intruder"), rid = lnReq?.name.split("/").pop();
+    check((await api(`${FS}/requests/${rid}`, {}, vT)).status !== 200, "…nobody else can read the request");
+    check((await api(`${FS}/loanShares/${lnSid}`, {}, vT)).status !== 200, "…or the shared loan");
+    const r1 = await fnCall("reqNudge", await idToken("owner"), { id: rid });
+    check(r1.status === 200 && typeof r1.body?.result?.sent === "number", "…the person asked gets a notification (reqNudge)");
+    check((await fnCall("reqNudge", xT, { id: rid })).status !== 200, "…only the sender can send that notification"); }
+  await moneyFrame(X.page, "accounts"); await X.page.click('#moneyView [data-acct="loans"]');
+  await X.page.waitForSelector("#moneyView [data-lnaccept]", { timeout: 40000 }).then(() => ok("…the other account sees the request under Accounts › Loans"), async () => bad(`shared loans: no request on the other side: ${(await X.page.locator("#moneyView").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`));
+  check(/wants to share a loan/.test(await X.page.innerText("#moneyView")) && /Sample loan/.test(await X.page.innerText("#moneyView")), "…saying who and which loan");
+  await X.page.click("#moneyView [data-lnaccept]");
+  await X.page.click("#mvLayer #lnAccept");
+  await X.page.waitForSelector(".lnview .lnhero", { timeout: 30000 }).then(() => ok("…Accept shows it, view only"), () => bad("shared loans: accepting didn't show the loan"));
   check(/view only/.test(await X.page.innerText(".lnview")) && !(await X.page.$(".lnview input, .lnview [data-la]")), "…with nothing to change");
   await moneyFrame(X.page, "accounts"); await X.page.click('#moneyView [data-acct="loans"]'); await X.page.waitForTimeout(800);
-  check(/Shared with you/i.test(await X.page.innerText("#moneyView")) && /Sample loan/.test(await X.page.innerText("#moneyView")), "…and it's under Accounts › Loans › Shared with you");
-  const xTok = await idToken("intruder"), vTok = await idToken("visitor");
+  check(/Shared with you/i.test(await X.page.innerText("#moneyView")) && /Sample loan/.test(await X.page.innerText("#moneyView")) && !(await X.page.$("#moneyView [data-lnaccept]")), "…it's under Accounts › Loans › Shared with you, and the request is gone");
+  check(((await api(`${FS}/requests?pageSize=50`)).body?.documents ?? []).every((d) => d.fields?.kind?.stringValue !== "loan"), "…and gone from the cloud");
+  const xTok = await idToken("intruder");
   const box = { mapValue: { fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "x" } } } };
   check((await api(`${FS}/loanShares/${lnSid}?updateMask.fieldPaths=box`, { method: "PATCH", body: JSON.stringify({ fields: { box } }) }, xTok)).status !== 200, "…the person it's shared with can't change it in the cloud");
-  check((await api(`${FS}/loanShares/${lnSid}?updateMask.fieldPaths=${encodeURIComponent("viewers.`visitor-uid`")}&updateMask.fieldPaths=used`, { method: "PATCH", body: JSON.stringify({ fields: { viewers: { mapValue: { fields: { "visitor-uid": { booleanValue: true } } } }, used: { stringValue: lnM?.[2] ?? "" } } }) }, vTok)).status !== 200, "…and the link can't be used a second time");
-  await A.page.waitForFunction(() => /Can view/.test(document.querySelector("#moneyView .lnlist")?.textContent ?? ""), null, { timeout: 20000 }).then(() => ok("…your side now says Ravi: Can view"), () => bad("shared loans: the owner's list didn't change to Can view"));
-  await A.page.waitForFunction(() => /Ira Varma/.test(document.querySelector("#moneyView .lnlist")?.textContent ?? ""), null, { timeout: 20000 }).then(() => ok("…by the name they signed up with (Ira Varma), not the one typed"), () => bad("shared loans: the owner's list doesn't show the viewer's sign-up name"));
-  check(!JSON.stringify((await api(`${FS}/loanShares/${lnSid}`)).body).includes("Ira"), "…that name is sealed in the cloud too");
+  check((await api(`${FS}/loanShares/${lnSid}?updateMask.fieldPaths=${encodeURIComponent("viewers.`visitor-uid`")}`, { method: "PATCH", body: JSON.stringify({ fields: { viewers: { mapValue: { fields: { "visitor-uid": { booleanValue: true } } } } } }) }, await idToken("visitor"))).status !== 200, "…and nobody else can add themselves");
+  await A.page.waitForFunction(() => /Can view/.test(document.querySelector("#moneyView .lnlist")?.textContent ?? ""), null, { timeout: 20000 }).then(() => ok("…your side now says Ira Varma: Can view"), () => bad("shared loans: the owner's list didn't change to Can view"));
   await A.page.click("#moneyView [data-lnstop]"); await A.page.click("#mvLayer #cy");
   let lnGone = false;
   for (let i = 0; i < 20 && !lnGone; i++) { await A.page.waitForTimeout(500); lnGone = (await api(`${FS}/loanShares/${lnSid}`)).status === 404; }
@@ -795,10 +811,10 @@ try {
   await X.page.waitForFunction(() => /stopped sharing/.test(document.querySelector(".lnview")?.textContent ?? ""), null, { timeout: 20000 }).then(() => ok("…and the other side says it was stopped"), () => bad("shared loans: the other side didn't see it stop"));
   await X.page.click("#lnLeave"); await X.page.click("#mvLayer #cy");
   await X.page.waitForFunction(() => location.hash.startsWith("#/money"), null, { timeout: 10000 }).catch(() => {});
-  /* The private space (4 Dec 2026; chats each with their own lock, 9 Dec 2026): only the owner starts it, from
-     Settings › Admin, and starts chats; someone joins a chat by typing its 6 words in Search; it opens with its secret
-     word in Search and a PIN, every time, and a photo is kept of every PIN typed; photos travel sealed per chat;
-     the owner adds someone already in to a new chat without new words (its key goes through their chat of two) */
+  /* The private space (4 Dec 2026; chats each with their own lock, 9 Dec 2026; by email, 10 Dec 2026): only the
+     owner starts it, from Settings › Admin, and starts chats by asking someone by their sign-up email; they accept in
+     Settings › Your account › Requests, choosing their own secret word and PIN; it opens with that word in Search and
+     the PIN, every time, and a photo is kept of every PIN typed; photos travel sealed per chat */
   progress("private space");
   const pinIn = async (pg, digits) => { for (const d of digits) await pg.click(`.pvkeys [data-k="${d}"]`); await pg.waitForTimeout(300); };
   await A.page.goto(`${BASE}/#/settings/admin`);
@@ -812,14 +828,17 @@ try {
   // told once about the photo at every PIN, before any is taken
   await A.page.waitForSelector("#mvLayer #pvShotKeep", { timeout: 10000 }).then(() => ok("…and is told once about the photo at every PIN (Keep on / Turn off)"), () => bad("no notice about the photo at every PIN"));
   await A.page.click("#mvLayer #pvShotKeep");
-  // a chat with someone new: its own space, 6 words
+  // a chat with someone, asked by email: its own space, and a request
   await A.page.click("#pvNewChat");
   await A.page.fill("#mvLayer #pvChatName", "Ravi");
-  check(await A.page.getAttribute("#mvLayer #pvFresh", "aria-pressed") === "true", "…New chat starts with someone new (nobody's in yet)");
+  await A.page.fill("#mvLayer #pvEmail", "intruder@test.local");
+  await A.page.click("#mvLayer #pvFindP");
+  await A.page.waitForFunction(() => /Ira Varma/.test(document.querySelector("#mvLayer #pvWho")?.textContent ?? ""), null, { timeout: 30000 }).then(() => ok("…New chat finds them by email (their sign-up name)"), () => bad("private: Find by email didn't show who it is"));
   await A.page.click("#mvLayer #pvGo");
-  const pvCode = (await (await A.page.waitForSelector("#mvLayer .pvcode", { timeout: 40000 })).innerText()).trim();
-  check(pvCode.split(/\s+/).length === 6, "…a new chat makes 6 words for the person to join it");
-  await A.page.click("#mvLayer #cx");
+  let chatReq = null;
+  for (let i = 0; i < 30 && !chatReq; i++) { await A.page.waitForTimeout(500); chatReq = ((await api(`${FS}/requests?pageSize=50`)).body?.documents ?? []).find((d) => d.fields?.kind?.stringValue === "chat" && d.fields?.to?.stringValue === "intruder-uid"); }
+  check(!!chatReq && !JSON.stringify(chatReq).includes("Ravi"), "…sends a chat request: a sealed box (no chat name, no key)");
+  check((await api(`${FS}/requests?pageSize=50`, { method: "POST", body: JSON.stringify({ fields: { from: { stringValue: "intruder-uid" }, to: { stringValue: OWNER_UID }, kind: { stringValue: "chat" }, ref: { stringValue: "x" }, epk: { stringValue: "{}" }, at: { timestampValue: new Date().toISOString() }, box: { mapValue: { fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "x" } } } } } }) }, await idToken("intruder"))).status !== 200, "rules: only the owner starts a private chat");
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGM4EaABRwzEcQASUhQBFGG4BQAAAABJRU5ErkJggg==", "base64");
   const dumpA = async (why) => { console.error(`  ${why} · owner at ${await A.page.evaluate(() => location.hash)}: ${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 400)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1")).slice(-20).join("\n    ")); };
   await A.page.waitForSelector('.pvwrap[data-view="chat"]', { timeout: 20000 }).catch(() => dumpA("the new chat didn't open"));
@@ -827,13 +846,20 @@ try {
   await A.page.waitForSelector('.pvwrap[data-view="photos"] #pvFile', { state: "attached", timeout: 20000 }).catch(() => dumpA("the chat's photos didn't open"));
   await A.page.setInputFiles("#pvFile", { name: "beach.png", mimeType: "image/png", buffer: png });
   await A.page.waitForSelector(".pvtile", { timeout: 30000 }).then(() => ok("…the owner adds a photo to that chat"), () => bad("the photo didn't appear in the chat's photos"));
-  // the other account: the word means nothing to it yet; the 6 words in Search let it in
+  // the other account: the owner's word means nothing to it; it accepts the request in Settings › Requests
   await X.page.goto(`${BASE}/#/search`);
   await X.page.waitForSelector("#srIn");
   await X.page.fill("#srIn", "mango rain"); await X.page.waitForTimeout(1500);
   check(/#\/search/.test(X.page.url()), "the secret word does nothing for someone who isn't in it");
-  await X.page.fill("#srIn", pvCode);
-  await X.page.waitForSelector(".pvkeys", { timeout: 60000 }).then(() => ok("…the 6 words in Search let them join"), () => bad("joining with the 6 words didn't open the private space"));
+  await X.page.goto(`${BASE}/#/settings`);
+  await X.page.waitForSelector('a.setrow[href="#/settings/req"]', { timeout: 40000 }).then(() => ok("…Settings shows them a Requests row"), () => bad("private: no Requests row in the other account's Settings"));
+  await X.page.click('a.setrow[href="#/settings/req"]');
+  await X.page.waitForSelector("#reqCard [data-reqok]", { timeout: 20000 });
+  check(/invited you to a private chat/.test(await X.page.innerText("#reqCard")) && !/Ravi/.test(await X.page.innerText("#reqCard")), "…an invitation to a private chat (its name shows only inside)");
+  await X.page.click("#reqCard [data-reqok]");
+  await X.page.fill("#mvLayer #reqWord", "lotus pond");
+  await X.page.click("#mvLayer #reqGo");
+  await X.page.waitForSelector(".pvkeys", { timeout: 60000 }).then(() => ok("…Accept: they choose their own secret word, then a PIN"), async () => bad(`accepting didn't open the PIN: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
   await pinIn(X.page, "654321"); await pinIn(X.page, "654321");
   await X.page.waitForSelector("#mvLayer #pvShotOff", { timeout: 15000 }).then(() => X.page.click("#mvLayer #pvShotOff"), () => bad("the member wasn't told about the photo at every PIN"));
   await X.page.waitForSelector('.pvroomrow:has-text("Ravi")', { timeout: 40000 }).then(() => ok("…they choose their own PIN and see the chat they were added to"), () => bad("the member doesn't see the chat"));
@@ -897,6 +923,12 @@ try {
   let msgDocs = [];
   for (let i = 0; i < 20 && msgDocs.length < 2; i++) { await A.page.waitForTimeout(500); msgDocs = (await api(`${FS}/homes/${pvH}/pvMsgs`)).body?.documents ?? []; }
   check(msgDocs.length === 2 && !JSON.stringify(msgDocs).includes("hi back") && !JSON.stringify(msgDocs).includes("hello from"), `chat messages are in the chat's space as ciphertext only (${msgDocs.length})`);
+  // delivered (10 Dec 2026): the member's app, unlocked but with the space shut, says what reached it (✓✓)
+  let got = [];
+  for (let i = 0; i < 40 && !got.length; i++) { await A.page.waitForTimeout(500); got = ((await api(`${FS}/homes/${pvH}/pvGot`)).body?.documents ?? []).filter((d) => d.fields?.by?.stringValue === "intruder-uid"); }
+  check(got.length === 1 && !JSON.stringify(got).includes("hi back"), "…the member's phone marks it delivered without opening the space (sealed)");
+  await A.page.waitForSelector(".pvm.me .pvtk:not(.seen)", { timeout: 20000 });
+  await A.page.waitForFunction(() => [...document.querySelectorAll(".pvm.me .pvtk")].some((t) => t.textContent === "✓✓"), null, { timeout: 30000 }).then(() => ok("…the owner sees ✓✓ (delivered, not yet read)"), () => bad("chat: no delivered ticks"));
   // the chat's dot (10 Dec 2026): only you write your phones' tokens; only people in a chat can nudge it
   { const xT = await idToken("intruder"), vT = await idToken("visitor"), tok = { fields: { tokens: { arrayValue: { values: [{ stringValue: "fake-token-for-tests" }] } } } };
     check((await api(`${FS}/pushTokens/intruder-uid`, { method: "PATCH", body: JSON.stringify(tok) }, xT)).status === 200, "the chat's dot: someone keeps their phone's token");
@@ -904,6 +936,8 @@ try {
     check((await api(`${FS}/pushTokens/intruder-uid`, {}, vT)).status !== 200, "…or read anyone else's");
     const n1 = await fnCall("pvNudge", await idToken("owner"), { home: pvH });
     check(n1.status === 200 && typeof n1.body?.result?.sent === "number", `…writing in the chat nudges the others (${JSON.stringify(n1.body).slice(0, 120)})`);
+    const pt = await fnCall("pushTest", xT, {});
+    check(pt.status === 200 && pt.body?.result?.sent === 1, `…Send test reaches your own phones (${JSON.stringify(pt.body?.result)})`);
     const n2 = await fnCall("pvNudge", vT, { home: pvH });
     check(n2.status !== 200, "…someone not in the chat can't nudge it");
     const tk = await api(`${FS}/pushTokens/intruder-uid`);
@@ -935,20 +969,38 @@ try {
   await shot(A.page, "chat-hold");
   await A.page.mouse.click(5, 5); await A.page.waitForTimeout(300);
   check(!(await A.page.$("#mvLayer .pvhold")), "…a tap outside closes it");
-  // a second chat with the same person, without new words: its key goes through the chat of the two of them
+  // delete for me (10 Dec 2026): select a message, Delete for me; it's gone only here
+  const themN = await A.page.locator(".pvm.them").count(), cloudN = ((await api(`${FS}/homes/${pvH}/pvMsgs`)).body?.documents ?? []).length;
+  await A.page.waitForTimeout(900);
+  await A.page.click(".pvm.them", { button: "right" });
+  await A.page.click("#mvLayer #pvMSel");
+  await A.page.waitForSelector(".pvsel .pvselN", { timeout: 5000 });
+  check(/1 selected/.test(await A.page.innerText(".pvsel .pvselN")), "…Select picks the message (1 selected)");
+  await A.page.click("#pvSelDel");
+  check(!(await A.page.$("#mvLayer #pvDelAll")) && !!(await A.page.$("#mvLayer #pvDelMe")), "…someone else's message: Delete for me only");
+  await A.page.click("#mvLayer #pvDelMe");
+  await A.page.waitForFunction((n) => document.querySelectorAll(".pvm.them").length === n - 1, themN, { timeout: 10000 }).then(() => ok("…Delete for me takes it off this phone"), () => bad("chat: Delete for me didn't remove it"));
+  check(((await api(`${FS}/homes/${pvH}/pvMsgs`)).body?.documents ?? []).length === cloudN, "…and the others keep it (nothing deleted in the chat)");
+  // a second chat with the same person, asked by email again
   await A.page.click("#pvBack");
   await A.page.click("#pvNewChat");
   await A.page.fill("#mvLayer #pvChatName", "Plans");
-  await A.page.click("#mvLayer .pvppl [data-pp]");
+  await A.page.fill("#mvLayer #pvEmail", "intruder@test.local");
+  await A.page.click("#mvLayer #pvFindP");
+  await A.page.waitForSelector("#mvLayer #pvWho:not([hidden])", { timeout: 30000 });
   await A.page.click("#mvLayer #pvGo");
-  await A.page.waitForSelector('.pvroom b:has-text("Plans")', { timeout: 40000 }).then(() => ok("the owner starts a second chat with someone already in (no new words)"), async () => bad(`the second chat didn't start: ${(await A.page.locator("#mvLayer").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
+  await A.page.waitForSelector('.pvroom b:has-text("Plans")', { timeout: 40000 }).then(() => ok("the owner starts a second chat with the same person"), async () => bad(`the second chat didn't start: ${(await A.page.locator("#mvLayer").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
   await A.page.fill("#pvText", "second chat");
   await A.page.press("#pvText", "Enter");
   await A.page.waitForSelector(".pvm.me .pvtxt", { timeout: 10000 });
   await A.page.click("#pvClose");
+  await X.page.goto(`${BASE}/#/settings/req`);
+  await X.page.waitForSelector("#reqCard [data-reqok]", { timeout: 40000 }).then(() => ok("…the second chat's request arrives too"), () => bad("private: no request for the second chat"));
+  await X.page.click("#reqCard [data-reqok]");
+  await X.page.waitForTimeout(1500);
   await X.page.goto(`${BASE}/#/search`); await X.page.waitForSelector("#srIn");
-  await X.page.fill("#srIn", "mango rain");
-  await X.page.waitForSelector(".pvkeys", { timeout: 30000 });
+  await X.page.fill("#srIn", "lotus pond");
+  await X.page.waitForSelector(".pvkeys", { timeout: 30000 }).then(() => ok("…they open it with their own word"), () => bad("private: the member's own word didn't open it"));
   await pinIn(X.page, "654321");
   check(!(await X.page.$("#mvLayer #pvShotOff")), "…the notice comes only once");
   await X.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 60000 }).then(() => ok("…it appears for the member when they open the space"), async () => bad(`the member doesn't see the second chat: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
