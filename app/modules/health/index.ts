@@ -10,7 +10,9 @@ import { ctx } from "../../core/app.ts";
 import type { Rec } from "../../core/store.ts";
 import { filesOf } from "../../core/files.ts";
 import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
-import { ensureLayer } from "../../core/ui.ts";
+import { askConfirm, ensureLayer, toast } from "../../core/ui.ts";
+import { docWrite } from "../documents/index.ts";
+import { mergePlan } from "../documents/data.ts";
 import { startMoney } from "../money/index.ts";
 import { ownerForm } from "../documents/forms.ts";
 import {
@@ -53,7 +55,10 @@ function mainPage(r: Reader, t: string): string {
   const ps = people(r);
   if (!ps.length) return html`<div class="card hlstart"><b>Whose health?</b><p class="note">Health keeps readings, lab reports, medicines and check-ups for each person in your family. People are shared with Documents.</p><div class="btns"><button class="btn pri" type="button" id="hlAddP">＋ Add yourself</button></div></div>`;
   if (!ps.some((p) => p.id === person)) person = ps[0]!.id;
-  const chips = html`<div class="hhtop" role="group" aria-label="Whose">${raw(ps.map((p) => html`<button type="button" class="hchip ${p.id === person ? "on" : ""}" data-person="${p.id}" aria-pressed="${String(p.id === person)}">${p.name}</button>`).join(""))}<button type="button" class="hchip add" id="hlAddP" aria-label="Add a person">＋ Person</button></div>`;
+  // the same person added twice (owner, 10 Dec 2026): one tap merges them (papers, files and health records move over)
+  const seen = new Map<string, string>(), dup = ps.map((p) => { const k = String(p.name ?? "").trim().toLowerCase(), first = seen.get(k); if (!first) seen.set(k, p.id); return first ? [first, p.id] as [string, string] : null; }).find(Boolean);
+  const dupCard = dup ? html`<div class="card hldup"><b>${ps.find((p) => p.id === dup[0])?.name ?? ""} is here twice</b><p class="note">Merge them into one: their papers, files and health records move over. Nothing is lost.</p><div class="btns"><button class="btn pri" type="button" data-merge="${dup[0]}|${dup[1]}">Merge them</button></div></div>` : "";
+  const chips = html`${raw(dupCard)}<div class="hhtop" role="group" aria-label="Whose">${raw(ps.map((p) => html`<button type="button" class="hchip ${p.id === person ? "on" : ""}" data-person="${p.id}" aria-pressed="${String(p.id === person)}">${p.name}</button>`).join(""))}<button type="button" class="hchip add" id="hlAddP" aria-label="Add a person">＋ Person</button></div>`;
   const h = heightOf(r, person);
   const tiles = KINDS.map((k) => {
     const l = readingsOf(r, person, k.k), last = l[l.length - 1];
@@ -127,6 +132,15 @@ function draw(root: HTMLElement): void {
 
 function onTap(e: Event): void {
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-person],[data-kind],[data-lab],[data-med],[data-take],[data-ck],[data-visit],#hlAddP,#hlRead,#hlLab,#hlMed,#hlCk,#hlVisit,#hlBack,#hlEditLab");
+  const mg = (e.target as HTMLElement).closest<HTMLElement>("[data-merge]");
+  if (mg && rootEl?.contains(mg)) {
+    const [a1, b1] = mg.dataset.merge!.split("|") as [string, string], r = reader();
+    // keep the one with more on it
+    const n = (id: string): number => ["docs", "files", "hlReadings", "hlLabs", "hlMeds", "hlVisits", "hlCheckups"].reduce((t, c) => t + r.all<Rec & { owner?: { id?: string } | string; person?: string; deleted?: boolean }>(c).filter((x) => !x.deleted && (x.person === id || (typeof x.owner === "object" ? x.owner?.id : x.owner) === id)).length, 0);
+    const [keep1, drop] = n(a1) >= n(b1) ? [a1, b1] : [b1, a1];
+    askConfirm("Merge the two into one? Everything of the second moves to the first.", "Merge", () => { docWrite(mergePlan(r, drop, keep1)); person = keep1; keep(); toast("Merged"); redraw(); });
+    return;
+  }
   const plus = (e.target as HTMLElement).closest<HTMLElement>("#hlPlus");
   if (plus && rootEl?.contains(plus)) { const m = rootEl.querySelector<HTMLElement>("#hlMenu"); if (m) { m.hidden = !m.hidden; plus.setAttribute("aria-expanded", String(!m.hidden)); } return; }
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "health") return;
