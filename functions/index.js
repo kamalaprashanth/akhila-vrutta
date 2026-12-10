@@ -232,41 +232,95 @@ Object.assign(exports, require("./prices")(OWNER_UID));
 Object.assign(exports, require("./billing")({ OWNER_UID, genuine }));
 Object.assign(exports, require("./errors")({ OWNER_UID }));
 
-/* The chat's dot (approved mockup BadgeOnly, 10 Dec 2026): after someone writes in a private chat, their app calls
-   this with the chat's id; the other people in it whose Android app asked for the dot get a push that shows only
-   a dot on the icon and one silent line, "Akhila Vrutta" (no sound, nothing on the lock screen, no name, no text).
-   This sees only that a chat has something new: never who wrote what. At most one per person per chat a minute. */
+/* Notifications on the phone (owner, 10 Dec 2026): each phone chooses Off, Badge only, or Notification with sound
+   (pushTokens/{uid}.tokens holds "b:<token>" or "s:<token>"; Off keeps no token). The words are always the same,
+   "Akhila Vrutta · You have a new update": never who, what or which chat. High priority, so Android delivers it
+   at once (normal priority waited for the phone to wake, which is why it came late or not at all). */
 const { getMessaging } = require("firebase-admin/messaging");
-const NUDGE_GAP_MS = 60e3;
+const NUDGE_GAP_MS = 10e3;
+const UPDATE = "You have a new update";
+async function pushTo(uid, key) {
+  const db = getFirestore(), ref = db.doc(`pushTokens/${uid}`);
+  const go = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref), d = s.exists ? s.data() : null;
+    if (!d || !Array.isArray(d.tokens) || !d.tokens.length) return null;
+    const last = (d.nudged && d.nudged[key] && d.nudged[key].toMillis && d.nudged[key].toMillis()) || 0;
+    if (Date.now() - last < NUDGE_GAP_MS) return null;
+    tx.set(ref, { nudged: { [key]: Timestamp.now() } }, { merge: true });
+    return d.tokens.slice(0, 5);
+  });
+  if (!go) return 0;
+  if (process.env.FUNCTIONS_EMULATOR === "true") return go.length;   // the emulators have no FCM: everything up to sending is tested
+  let sent = 0;
+  const dead = [];
+  for (const mode of ["b", "s"]) {
+    const list = go.filter((t) => (t.startsWith("s:") ? "s" : "b") === mode);
+    if (!list.length) continue;
+    const tokens = list.map((t) => t.replace(/^[bs]:/, ""));
+    const r = await getMessaging().sendEachForMulticast({
+      tokens,
+      notification: { title: "Akhila Vrutta", body: UPDATE },
+      android: mode === "s"
+        ? { priority: "high", notification: { channelId: "pvalert", tag: "avupdate", notificationCount: 1, visibility: "private", defaultSound: true, defaultVibrateTimings: true } }
+        : { priority: "high", notification: { channelId: "pvquiet", tag: "avupdate", notificationCount: 1, visibility: "secret", defaultSound: false, defaultVibrateTimings: false } },
+    }).catch(() => null);
+    if (!r) continue;
+    sent += r.successCount;
+    list.forEach((t, i) => { if (!r.responses[i].success && /not-registered|invalid-registration/.test((r.responses[i].error && r.responses[i].error.code) || "")) dead.push(t); });
+  }
+  if (dead.length) await ref.set({ tokens: FieldValue.arrayRemove(...dead) }, { merge: true });
+  return sent;
+}
+
+/* After someone writes in a private chat, their app calls this with the chat's id; the others get the update. */
 exports.pvNudge = onCall({ region: "asia-south1", memory: "256MiB", maxInstances: 4 }, async (req) => {
   if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
   genuine(req);
   const home = req.data && req.data.home;
   if (typeof home !== "string" || !/^[A-Za-z0-9]{10,40}$/.test(home)) throw new HttpsError("invalid-argument", "That isn't a chat.");
-  const db = getFirestore(), m = ((await db.doc(`homes/${home}`).get()).data() || {}).members || {};
+  const m = ((await getFirestore().doc(`homes/${home}`).get()).data() || {}).members || {};
   if (!m[req.auth.uid]) throw new HttpsError("permission-denied", "You're not in that chat.");
   let sent = 0;
-  for (const uid of Object.keys(m).filter((u) => u !== req.auth.uid)) {
-    const ref = db.doc(`pushTokens/${uid}`);
-    const go = await db.runTransaction(async (tx) => {
-      const s = await tx.get(ref), d = s.exists ? s.data() : null;
-      if (!d || !Array.isArray(d.tokens) || !d.tokens.length) return null;
-      const last = (d.nudged && d.nudged[home] && d.nudged[home].toMillis && d.nudged[home].toMillis()) || 0;
-      if (Date.now() - last < NUDGE_GAP_MS) return null;
-      tx.set(ref, { nudged: { [home]: Timestamp.now() } }, { merge: true });
-      return d.tokens.slice(0, 5);
-    });
-    if (!go) continue;
-    if (process.env.FUNCTIONS_EMULATOR === "true") continue;   // the emulators have no FCM: everything up to sending is tested
-    const r = await getMessaging().sendEachForMulticast({
-      tokens: go,
-      notification: { title: "Akhila Vrutta" },
-      android: { priority: "normal", notification: { channelId: "dot", tag: "pvdot", notificationCount: 1, visibility: "secret", defaultSound: false, defaultVibrateTimings: false } },
-    }).catch(() => null);
-    if (!r) continue;
-    sent += r.successCount;
-    const dead = go.filter((t, i) => !r.responses[i].success && /not-registered|invalid-registration/.test((r.responses[i].error && r.responses[i].error.code) || ""));
-    if (dead.length) await ref.set({ tokens: FieldValue.arrayRemove(...dead) }, { merge: true });
-  }
+  for (const uid of Object.keys(m).filter((u) => u !== req.auth.uid)) sent += await pushTo(uid, home);
   return { sent };
+});
+
+/* A request was sent (a shared loan, a private chat): the person it's for gets the update. */
+exports.reqNudge = onCall({ region: "asia-south1", memory: "256MiB", maxInstances: 4 }, async (req) => {
+  if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  genuine(req);
+  const id = req.data && req.data.id;
+  if (typeof id !== "string" || !/^[A-Za-z0-9]{10,40}$/.test(id)) throw new HttpsError("invalid-argument", "That isn't a request.");
+  const r = (await getFirestore().doc(`requests/${id}`).get()).data();
+  if (!r || r.from !== req.auth.uid) throw new HttpsError("permission-denied", "That isn't your request.");
+  return { sent: await pushTo(r.to, `req:${id}`) };
+});
+
+/* A test notification to your own phones (private space › Settings › Send test). */
+exports.pushTest = onCall({ region: "asia-south1", memory: "256MiB", maxInstances: 2 }, async (req) => {
+  if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  genuine(req);
+  return { sent: await pushTo(req.auth.uid, "test") };
+});
+
+/* Finding someone by their sign-up email (a shared loan, a private chat): answers only their account id and name,
+   and only if they use the app (they have a public key). Nothing is stored. 30 look-ups a day per account. */
+const LOOKUPS_A_DAY = 30;
+exports.whoIs = onCall({ region: "asia-south1", memory: "256MiB", maxInstances: 2 }, async (req) => {
+  if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  genuine(req);
+  const email = String((req.data && req.data.email) || "").trim().toLowerCase();
+  if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(email)) throw new HttpsError("invalid-argument", "That isn't an email.");
+  const db = getFirestore(), ref = db.doc(`lookups/${req.auth.uid}`), day = istDay();
+  const ok = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref), d = s.exists ? s.data() : {}, n = d.day === day ? d.n || 0 : 0;
+    if (n >= LOOKUPS_A_DAY) return false;
+    tx.set(ref, { day, n: n + 1 });
+    return true;
+  });
+  if (!ok) throw new HttpsError("resource-exhausted", "That's enough looking up for today. Try again tomorrow.");
+  const u = await getAuth().getUserByEmail(email).catch(() => null);
+  if (!u) return null;
+  if (!(await db.doc(`pubkeys/${u.uid}`).get()).exists) return null;
+  return { uid: u.uid, name: u.displayName || "Someone" };
 });
