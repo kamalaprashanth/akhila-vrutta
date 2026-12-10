@@ -49,7 +49,7 @@ async function api(url, opts = {}, token = "owner") {
 await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: "DELETE" });
 await fetch(`${AUTH}/emulator/v1/projects/${PROJECT}/accounts`, { method: "DELETE" });
 for (const [localId, who] of [[OWNER_UID, "owner"], ["intruder-uid", "intruder"], ["visitor-uid", "visitor"], ...[1, 2, 3, 4].map((i) => [`m${i}-uid`, `m${i}`])]) {
-  const r = await api(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts`, { method: "POST", body: JSON.stringify({ localId, email: `${who}@test.local`, password: "test-password-123" }) });
+  const r = await api(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts`, { method: "POST", body: JSON.stringify({ localId, email: `${who}@test.local`, password: "test-password-123", ...(who === "intruder" ? { displayName: "Ira Varma" } : {}) }) });
   if (r.status !== 200) throw new Error(`couldn't create test user ${who}: ${JSON.stringify(r.body)}`);
 }
 async function idToken(who) {
@@ -785,6 +785,8 @@ try {
   check((await api(`${FS}/loanShares/${lnSid}?updateMask.fieldPaths=box`, { method: "PATCH", body: JSON.stringify({ fields: { box } }) }, xTok)).status !== 200, "…the person it's shared with can't change it in the cloud");
   check((await api(`${FS}/loanShares/${lnSid}?updateMask.fieldPaths=${encodeURIComponent("viewers.`visitor-uid`")}&updateMask.fieldPaths=used`, { method: "PATCH", body: JSON.stringify({ fields: { viewers: { mapValue: { fields: { "visitor-uid": { booleanValue: true } } } }, used: { stringValue: lnM?.[2] ?? "" } } }) }, vTok)).status !== 200, "…and the link can't be used a second time");
   await A.page.waitForFunction(() => /Can view/.test(document.querySelector("#moneyView .lnlist")?.textContent ?? ""), null, { timeout: 20000 }).then(() => ok("…your side now says Ravi: Can view"), () => bad("shared loans: the owner's list didn't change to Can view"));
+  await A.page.waitForFunction(() => /Ira Varma/.test(document.querySelector("#moneyView .lnlist")?.textContent ?? ""), null, { timeout: 20000 }).then(() => ok("…by the name they signed up with (Ira Varma), not the one typed"), () => bad("shared loans: the owner's list doesn't show the viewer's sign-up name"));
+  check(!JSON.stringify((await api(`${FS}/loanShares/${lnSid}`)).body).includes("Ira"), "…that name is sealed in the cloud too");
   await A.page.click("#moneyView [data-lnstop]"); await A.page.click("#mvLayer #cy");
   let lnGone = false;
   for (let i = 0; i < 20 && !lnGone; i++) { await A.page.waitForTimeout(500); lnGone = (await api(`${FS}/loanShares/${lnSid}`)).status === 404; }

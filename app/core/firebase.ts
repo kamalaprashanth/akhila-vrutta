@@ -204,6 +204,12 @@ export async function signIn(): Promise<SignedInUser | null> {
 }
 
 /** The signed-in Google account's first name (shown in Settings › Account; never the e-mail address). */
+/** The name the account signed up with, in full ("" when none). */
+export async function fullName(): Promise<string> {
+  const fb = await initFirebase();
+  return ((fb?.auth as { currentUser?: { displayName?: string | null } } | undefined)?.currentUser?.displayName ?? "").trim();
+}
+
 export async function userName(): Promise<string> {
   const fb = await initFirebase();
   const n = (fb?.auth as { currentUser?: { displayName?: string | null } } | undefined)?.currentUser?.displayName ?? "";
