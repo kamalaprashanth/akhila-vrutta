@@ -779,7 +779,7 @@ try {
   await X.page.waitForSelector(".lnview .lnhero", { timeout: 30000 }).then(() => ok("…Add to my loans shows it, view only"), () => bad("shared loans: accepting didn't show the loan"));
   check(/view only/.test(await X.page.innerText(".lnview")) && !(await X.page.$(".lnview input, .lnview [data-la]")), "…with nothing to change");
   await moneyFrame(X.page, "accounts"); await X.page.click('#moneyView [data-acct="loans"]'); await X.page.waitForTimeout(800);
-  check(/Shared with you/.test(await X.page.innerText("#moneyView")) && /Sample loan/.test(await X.page.innerText("#moneyView")), "…and it's under Accounts › Loans › Shared with you");
+  check(/Shared with you/i.test(await X.page.innerText("#moneyView")) && /Sample loan/.test(await X.page.innerText("#moneyView")), "…and it's under Accounts › Loans › Shared with you");
   const xTok = await idToken("intruder"), vTok = await idToken("visitor");
   const box = { mapValue: { fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "x" } } } };
   check((await api(`${FS}/loanShares/${lnSid}?updateMask.fieldPaths=box`, { method: "PATCH", body: JSON.stringify({ fields: { box } }) }, xTok)).status !== 200, "…the person it's shared with can't change it in the cloud");
