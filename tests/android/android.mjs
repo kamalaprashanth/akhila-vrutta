@@ -98,6 +98,9 @@ if (mode === "test") {
   // the form puts the cursor in a field, and Android's first Back only hides the keyboard
   const ime = () => /mInputShown=true|isInputViewShown=true/.test(adb("shell", "dumpsys", "input_method"));
   await sleep(1500);
+  // with the keyboard up, the page shrinks by the keyboard once (not twice: no blank band, the form keeps its size)
+  if (ime()) { const g = await ev(() => ({ ih: innerHeight, sh: screen.height, ah: Math.round(document.querySelector("#mvLayer #f_amount")?.getBoundingClientRect().height ?? 0) }));
+    ok(g.ih >= g.sh * 0.4 && g.ah >= 36, `with the keyboard up the page keeps most of the screen and the amount box its size (page ${g.ih} of ${g.sh}, box ${g.ah}px)`); }
   if (ime()) { back(); await until(async () => !ime(), 5000); await sleep(500); }
   await ev(() => { window.__backs = 0; window.Capacitor.Plugins.App.addListener("backButton", () => { window.__backs++; }); });
   back();
