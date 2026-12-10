@@ -84,6 +84,7 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
   ok(await hash() === "#/money/plan" && await onTab('#subnav [data-sub="money:plan"]'), "…Plan opens from them and shows as the open one");
   await p.click('#subnav [data-sub="money:insights"]'); await p.waitForTimeout(800);
   ok(await hash() === "#/money/insights" && await onTab('#subnav [data-sub="money:insights"]'), "Insights is its own tab");
+  ok(await p.evaluate(() => { const n = document.querySelector("#subnav"), t = n.querySelector(".stab.on").getBoundingClientRect(), r = n.getBoundingClientRect(); return t.left >= r.left - 1 && t.right <= r.right + 1; }), "…and the open tab is fully in view, even when the row is wider than the phone");
   ok(await p.isVisible('#moneyView .advbtn[data-go="advisor"]'), "…with Ask your advisor at its top");
   await p.click('#moneyView .advbtn[data-go="advisor"]'); await p.waitForTimeout(800);
   ok(await hash() === "#/money/advisor" && await onTab('#subnav [data-sub="money:insights"]'), "…the Advisor opens under Insights");

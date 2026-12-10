@@ -192,6 +192,18 @@ const report = await f.evaluate(() => {
     .replace(/(id="(?:w_note|w_tags|w_hist)") hidden=""/g, "$1")
     .replace(/<div class="cpchips tagchips"[^>]*>[\s\S]*?<\/div>/g, "").replace(/<button type="button" class="linkbtn invmore"[^>]*>[^<]*<\/button>/g, "")
     .replace(/>\s+</g, "><");
+  // Add form v2 (approved 9 Dec 2026): Note and Tags up front, the rest behind More/Less, a line on top. Put the
+  // moved parts back where the planner has them, so everything else is still compared as before.
+  const v2back = (h) => {
+    if (typeof h !== "string" || !h.includes('id="txMoreBox"')) return h;
+    const t = document.createElement("template"); t.innerHTML = h; const r = t.content, q = (x) => r.querySelector(x);
+    q("#txSum")?.remove(); q("#txMoreBtn")?.remove();
+    const box = q("#txMoreBox"), bud = q("#w_budgetId"), more = q("#w_more"), swl = box?.querySelector(".swl"), spl = q("#spl"), sv = q("#sv");
+    q("#spNote")?.after(more); q("#w_categoryId")?.after(bud); sv?.closest(".btns")?.before(swl);
+    if (spl) { sv?.insertAdjacentHTML("afterend", `<button class="btn" id="spl" type="button"${spl.hidden ? ' hidden=""' : ""}>Split</button>`); spl.remove(); }
+    box?.remove();
+    return t.innerHTML;
+  };
   const cmpSheet = (label, openOld, openNew) => {
     n++;
     const kid = (h) => h.replace(/data-kidid="([^"]+)"/g, (m, v) => (knownIds.has(v) ? m : 'data-kidid="NEW"'));
@@ -199,7 +211,7 @@ const report = await f.evaluate(() => {
     const calcHint = (h) => h.replace(/<div class="hint">(?:Calculated from your entries|[^<]*?'s balance on [^:<]*): -?₹[\d,.]+\. /, '<div class="hint">');
     openOld(); const a = rp(calcHint(txnorm(moved(kid(sheetHtml("#modal")))))); closeModal();
     // (added on purpose, 1 Dec 2026: the due day's "31 = the last day of every month")
-    openNew(); const b = rp(calcHint(txnorm(kid(sheetHtml("#mvLayer #modal"))))).replace(/<div class="hint">31 = the last day of every month[^<]*<\/div>/, "")
+    openNew(); const b = rp(calcHint(txnorm(v2back(kid(sheetHtml("#mvLayer #modal")))))).replace(/<div class="hint">31 = the last day of every month[^<]*<\/div>/, "")
       // (added on purpose, 7 Dec 2026: parking bills in the reserve's account; the account's switch and rate, the plan item's switch)
       .replace(/<label class="opt" style="grid-column:1\/-1"><input type="checkbox" id="f_park"[\s\S]*?<\/label>/, "")
       // (added on purpose, 9 Dec 2026: a bank account's interest, rate moved here from the reserve's settings)
@@ -321,7 +333,7 @@ const report = await f.evaluate(() => {
   const insPages = (dx, tag) => {
     const K = ["insTab", "homeYr", "hm", "hmTab", "hmOpen", "hmOpen2", "year", "yearTab", "taxFy", "trN", "trP", "trD", "trC"], keep = Object.fromEntries(K.map((k) => [k, S[k]]));
     const nowM = ymOf(today()), y = +today().slice(0, 4), fy = fyOf(today());
-    const run = (label, st) => page(`${tag} insights ${label}`, () => { for (const k of K) S[k] = undefined; Object.assign(S, st); return vInsights(); }, () => N.insights.insightsHtml(dx, { ...st }));
+    const run = (label, st) => page(`${tag} insights ${label}`, () => { for (const k of K) S[k] = undefined; Object.assign(S, st); return vInsights(); }, () => N.insights.insightsHtml(dx, { ...st }).replace(/^<button type="button" class="advbtn"[\s\S]*?<\/button>/, ""));   // Ask your advisor sits on top of Insights since the revamp (10 Dec 2026)
     run("default", {});
     for (const k of [-13, -2, -1, 0, 1, 2]) for (const t of ["expense", "income", "invest"]) run(`month ${addM(nowM, k)} ${t}`, { hm: addM(nowM, k), hmTab: t });
     const T = N.home.expenseTree(dx, nowM);
@@ -355,7 +367,7 @@ const report = await f.evaluate(() => {
     S.advChat = keep;
   };
   advPages(d2, "made-up");
-  const morePages = (dx, tag) => { for (const nOn of [false, true]) { prefSet("notify", nOn); page(`${tag} money settings (notify ${nOn})`, () => vMore(), () => N.more.moreHtml(dx, nOn)); } localStorage.removeItem("kpmp.ui.notify"); };
+  const morePages = (dx, tag) => { for (const nOn of [false, true]) { prefSet("notify", nOn); page(`${tag} money settings (notify ${nOn})`, () => vMore().replace(/\s*<h2>Backup<\/h2>[\s\S]*$/, ""), () => N.more.moreHtml(dx, nOn) .replace(/\s*$/, "")); /* (the Backup part left for Settings, 10 Dec 2026) */ } localStorage.removeItem("kpmp.ui.notify"); };
   morePages(d2, "made-up");
   // Every credit card: billed (this and five earlier statements) and unbilled.
   const cardPages = (dx, tag) => {
