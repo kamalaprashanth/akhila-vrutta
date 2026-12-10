@@ -29,3 +29,11 @@ test("the phone gets no reminder this month for a yearly bill due next year", ()
   assert.ok(!titles.some((t) => /Google One|Amaze/.test(t)), titles.join(", "));
   assert.ok(titles.includes("Netflix due today 20/12") && titles.includes("Broadband due tomorrow 14/1"), titles.join(", "));
 });
+
+test("a reminder's tap finds its item by name (10 Dec 2026)", async () => {
+  const { findOf } = await import("../../app/core/reminders.ts");
+  assert.equal(findOf("AC service due tomorrow"), "AC service");
+  assert.equal(findOf("Sample rent due today"), "Sample rent");
+  assert.equal(findOf("Passport · KP expires in 30 days"), "Passport · KP");
+  assert.equal(findOf("Amma's birthday"), "Amma's birthday");
+});
