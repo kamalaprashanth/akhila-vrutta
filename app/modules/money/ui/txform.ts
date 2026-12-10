@@ -185,19 +185,20 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
   const t: TxIn = { type: "expense", date: todayOf(), ...preset, ...t0 };
   if (S && S._potNext) { if (isNew) t.pot = S._potNext; S._potNext = null; }
   const PA = payersAll(d), P = payers(d) as Payer[];
-  const body = `
+  // form v2 (approved 9 Dec 2026): Note and Tags up front; budget, borrowed money, reserve, already in balances and
+  // split behind More (it turns into Less). An entry that uses any of them opens with More open.
+  const moreStart = !!(t.budgetId || t.funds?.length || t.pot === "reserve" || t.hist);
+  const body = `<div class="txsum" id="txSum" aria-hidden="true" hidden></div>
     <div class="seg" role="group" aria-label="Type" id="tseg">${["expense", "income", "transfer", "investment"].map((k) => `<button type="button" data-k="${k}" aria-pressed="${t.type === k}">${TYPE_LBL[k]}</button>`).join("")}</div><div style="height:12px"></div>
     ${field(["amount", "Amount (₹)", "number", { value: rs(t.amount), step: "0.01", ph: "0.00", neg: 1, hint: "A negative expense, e.g. -500, is a refund or cashback: it reduces that category's spending and adds back to the account." }])}
     ${calcPad()}
     <div class="grid2">${field(["date", "Date", "date", { value: t.date }])}${field(["accountId", "From account", "select", { value: t.paidBy ? "@" + t.paidBy : t.fromLoan ? "~" + t.fromLoan : t.accountId, options: [...accOpts(d, "", t.accountId), ...P.map((p) => ["@" + p.id, p.name] as [string, string]), ...legacyLoanOpt(d, t.fromLoan), ...(t.paidBy && !P.some((p) => p.id === t.paidBy) ? [["@" + t.paidBy, payerLbl(d, t as Tx)] as [string, string]] : [])] }])}</div>
     <p class="note spnote" id="spNote" hidden></p>
-    <details class="txmore" id="w_more" ${t.funds?.length ? "open" : ""}><summary>Paid with borrowed money?</summary>${fundsBox()}</details>
 
     ${field(["atom", "In this account", "select", { value: (t as { atom?: string }).atom || "", options: [["", "Savings"]] }])}
     ${field(["toAccountId", "To account", "select", { value: t.toAccountId, options: accOpts(d, "", t.toAccountId), hint: "Use transfers for card bill payments, moving money to savings, or withdrawing cash. They don't count as spending." }])}
     ${field(["toAtom", "In the account it goes to", "select", { value: (t as { toAtom?: string }).toAtom || "", options: [["", "Savings"]] }])}
     ${field(["categoryId", "Category", "select", { value: t.categoryId, options: catOpts(d, "expense") }])}
-    ${field(["budgetId", "Counts toward budget", "select", { value: t.budgetId || "", options: [] }])}
     ${field(["instrument", "Investment", "text", { value: t.instrument, ph: "e.g. Nifty 50 index fund SIP", list: "instl", hint: "Only for new money leaving your account. For what you'd already invested, use Accounts → Investments → + Add." }])}<datalist id="instl">${instruments(d).map((i) => `<option value="${esc(i)}">`).join("")}</datalist>
     ${field(["invType", "Investment type", "select", { value: t.invType || "", options: [["", "Choose a type"], ...INV_TYPES.map((x) => [x, x] as [string, string])] }])}
     ${field(["units", "Units bought (optional)", "number", { value: t.units ?? "", step: "any", ph: "e.g. 12.345", hint: "Adds to the holding's units for units × price." }])}
@@ -205,8 +206,14 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     <button type="button" class="linkbtn invmore" id="invMore" hidden>› More: note, tags, already in my balances</button>
     ${field(["note", "Note", "text", { value: t.note, ph: "Optional" }])}
     <div class="f" id="w_tags"><label>Tags</label><div class="tagbox"></div><div class="hint">Tap to tag, e.g. Home, Office, Trip. Use as many as you like.</div></div>
+    <button type="button" class="btn txmoreb" id="txMoreBtn" aria-expanded="${moreStart}" aria-controls="txMoreBox">${moreStart ? "Less" : "More"}</button>
+    <div class="txmorebox" id="txMoreBox" ${moreStart ? "" : "hidden"}>
+    ${field(["budgetId", "Counts toward budget", "select", { value: t.budgetId || "", options: [] }])}
+    <details class="txmore" id="w_more" ${t.funds?.length ? "open" : ""}><summary>Paid with borrowed money</summary>${fundsBox()}</details>
     <div class="swl">${swRow("pot", t.pot === "reserve", "Paid from the big-bills reserve", "The reserve pays for this bill (not your emergency fund). Paid by card or from another account? Pay by Tuesday will ask you to move it from the reserve account in the week the card bill is due.", true)}${swRow("hist", !!t.hist, "Already in my balances", "For a past entry you're adding late, when your account balances already include it. It shows in Insights and reports but doesn't change any balance, card bill or loan.")}</div>
-    <div class="btns"><button class="btn pri" id="sv" type="button">${isNew ? "Add" : "Save"}</button><button class="btn" id="spl" type="button">Split</button>${isNew ? "" : '<button class="btn danger" id="dl" type="button">Delete</button>'}<button class="btn" id="cx" type="button">Cancel</button></div>`;
+    <button type="button" class="btn txsplit" id="spl">Split across categories</button>
+    </div>
+    <div class="btns"><button class="btn pri" id="sv" type="button">${isNew ? "Add" : "Save"}</button>${isNew ? "" : '<button class="btn danger" id="dl" type="button">Delete</button>'}<button class="btn" id="cx" type="button">Cancel</button></div>`;
   openSheet(isNew ? "Add transaction" : "Edit transaction", body, (s) => {
     const getTags = tagPicker(d, s, t.tags);
     noteSuggest(d, s);
@@ -294,7 +301,8 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
       el("w_pot").hidden = !(type === "expense" && reserveAcc(d));
       // an investment rarely needs a note, tags or "already in my balances": folded under More (9 Dec 2026)
       { const fold = type === "investment" && !moreOpen && !val("note") && !(t.tags ?? []).length && !el<HTMLInputElement>("f_hist").checked;
-        el("invMore").hidden = !fold; el("w_note").hidden = fold; el("w_tags").hidden = fold; el("w_hist").hidden = fold; }
+        el("invMore").hidden = !fold; el("w_note").hidden = fold; el("w_tags").hidden = fold; el("w_hist").hidden = fold;
+        el("txMoreBtn").hidden = fold; }
       const asel = el<HTMLSelectElement>("f_accountId");
       el("w_funds").hidden = type !== "expense" || asel.value.startsWith("~") || asel.value.startsWith("@");
       el("w_more").hidden = el("w_funds").hidden;
@@ -320,7 +328,16 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     el("f_date").addEventListener("change", sync);
     el("f_accountId").addEventListener("change", sync);
     el("f_toAccountId").addEventListener("change", sync);
-    el("invMore").onclick = () => { moreOpen = true; sync(); };
+    el("invMore").onclick = () => { moreOpen = true; setMore(true); sync(); };
+    // More / Less (form v2)
+    const setMore = (on: boolean): void => { el("txMoreBox").hidden = !on; const b = el("txMoreBtn"); b.textContent = on ? "Less" : "More"; b.setAttribute("aria-expanded", String(on)); };
+    el("txMoreBtn").onclick = () => { const on = el("txMoreBox").hidden === true; setMore(on); if (on) el("txMoreBox").scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+    // a line at the top keeps the amount, category and account in view once the amount scrolls away
+    { const sum = el("txSum"), amt = el("w_amount");
+      const txt = (): string => { const a = val("amount"), c = el<HTMLSelectElement>("f_categoryId"), ac = el<HTMLSelectElement>("f_accountId");
+        const cn = c.value ? catName(d, c.value) : "", an = (ac.selectedOptions[0]?.textContent || "").split(" · ")[0] || "";
+        return [a ? `₹${Number(a).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "", cn, an].filter(Boolean).join(" · "); };
+      if (sum && amt && "IntersectionObserver" in window) new IntersectionObserver(([e]) => { const show = !!e && !e.isIntersecting && e.boundingClientRect.top < 200; sum.hidden = !show || !txt(); if (show) sum.textContent = txt(); }, { threshold: 0 }).observe(amt); }
     el("f_amount").addEventListener("input", () => FU.refresh());
     sync();
     el("cx").onclick = closeModal;

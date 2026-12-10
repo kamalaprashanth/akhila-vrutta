@@ -114,6 +114,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
 
   // Split it into two categories.
   await p.click(`${V} .row[data-tx]:has-text("veg market")`); await settle();
+  if (await p.$eval(`${L} #txMoreBox`, (e) => e.hidden)) { await p.click(`${L} #txMoreBtn`); await settle(); }   // Split is behind More (form v2)
   await p.click(`${L} #spl`); await settle();
   ok((await p.textContent(`${L} h3`)) === "Split ₹250", "Split opens with the full amount");
   await p.fill(`${L} #f_sa0`, "150");

@@ -401,3 +401,25 @@
 .mv .inres .atom{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:4px 0 4px 12px;font:inherit;color:inherit;cursor:pointer}.mv .inres .atom .irr{border:0;padding:0}.mv .inres .atint{font-size:11.5px;color:var(--good)}.mv .inres .atom .pmini{margin-top:4px}
 .mv .invmore,.invmore{display:block;background:none;border:0;padding:6px 0 10px;color:var(--accent);font:inherit;font-size:13.5px;cursor:pointer;text-align:left}
 .tagchips{margin-top:6px}.tagchips .chip.on{background:var(--accent-soft);color:var(--accent)}
+
+/* category picker: groups as an accordion (approved 9 Dec 2026) */
+.mv .cpacc{display:flex;flex-direction:column;max-height:340px;overflow:auto;border-radius:10px;background:var(--sunk)}
+.mv .cpgw+.cpgw,.mv .cpgw+.cpg,.mv .cpg+.cpgw,.mv .cpg+.cpg{border-top:1px solid var(--line)}
+.mv .cpg{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 14px;border:0;background:transparent;color:var(--ink);font:600 15px var(--body);text-align:left;cursor:pointer}
+.mv .cpg.on{color:var(--accent)}
+.mv .cpgn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv .cpgc{font:600 12px var(--body);color:var(--muted);background:var(--surface);border-radius:999px;padding:2px 8px}
+.mv .cpgx{color:var(--muted);font-size:18px;transition:transform .12s}
+.mv .cpgw.open .cpgx{transform:rotate(90deg)}
+.mv .cpgw.open>.cpg{color:var(--accent)}
+.mv .cpsubs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:2px 12px 12px}
+.mv .cpsubs .cpi{min-height:44px;background:var(--surface)}
+
+/* the Add form, v2 (approved 9 Dec 2026): More/Less, the box behind it, and the line that keeps the entry in view */
+.mv .txmoreb{width:100%;min-height:44px;margin:4px 0 14px;background:var(--sunk);border:1px solid var(--line);color:var(--ink);font-weight:700}
+.mv .txmoreb[aria-expanded="true"]{background:transparent}
+.mv .txmorebox{display:block}
+.mv .txmorebox[hidden]{display:none}
+.mv .txsplit{width:100%;min-height:44px;margin:0 0 14px}
+.mv .txsum{position:sticky;top:-1px;z-index:3;margin:0 -16px 8px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line);font:700 14px var(--body);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv .txsum[hidden]{display:none}
