@@ -66,7 +66,36 @@ ok(/Bills and payments · next 30 days/i.test(await p.innerText("#main")) && /Sa
 
 console.log("Add transaction");
 await p.goto(`${base}/shell.html#/money/home`); await settle();
+// (the sample data has no subcategories: two groups get some, the way a person adds them)
+await p.evaluate(() => { const all = FAKE.all("categories"), top = ["Groceries", "Shopping"].map((n) => all.find((c) => c.name === n));
+  FAKE.writeMany(top.flatMap((c, i) => ["One", "Two"].map((x) => ({ c: "categories", id: `sub${i}${x}`, r: { ...c, id: `sub${i}${x}`, name: `${c.name} ${x}`, parentId: c.id, updatedAt: Date.now() } })))); });
+await settle();
 await p.click("#moneyAdd"); await settle();
+// form v2 (approved 9 Dec 2026): Note and Tags up front, the rest behind More, which turns into Less
+ok(await p.$eval("#mvLayer #txMoreBox", (e) => e.hidden) && (await p.innerText("#mvLayer #txMoreBtn")).trim() === "More", "a new entry opens with More closed");
+const order = await p.$$eval("#mvLayer .sheet [id^=w_], #mvLayer .sheet #txMoreBtn", (l) => l.filter((e) => !e.hidden && !e.closest("[hidden]")).map((e) => e.id));
+ok(order.indexOf("w_categoryId") < order.indexOf("w_note") && order.indexOf("w_note") < order.indexOf("w_tags") && order.indexOf("w_tags") < order.indexOf("txMoreBtn"), `Category, Note, Tags, then More (${order.join(" ")})`);
+await p.click("#mvLayer #txMoreBtn"); await settle();
+ok(!(await p.$eval("#mvLayer #txMoreBox", (e) => e.hidden)) && (await p.innerText("#mvLayer #txMoreBtn")).trim() === "Less", "More opens the rest and becomes Less");
+ok(await p.isVisible("#mvLayer #w_hist") && await p.isVisible("#mvLayer #spl"), "…with Already in my balances and Split there");
+// the category picker: groups closed, open on tap, opening one closes the other (accordion, approved 9 Dec 2026)
+await p.click("#mvLayer #cp_btn"); await settle();
+ok(/^Search \d+ categories$/.test(await p.getAttribute("#mvLayer #cp_q", "placeholder")), "the picker's search says how many categories there are");
+ok(await p.locator("#mvLayer .cpgw.open").count() === 0 && await p.locator("#mvLayer .cpg[data-cpar]").count() >= 2, "groups start closed");
+const g = await p.$$eval("#mvLayer .cpg[data-cpar]", (l) => l.map((b) => b.dataset.cpar));
+await p.click(`#mvLayer .cpg[data-cpar="${g[0]}"]`); await settle();
+ok(await p.getAttribute(`#mvLayer .cpg[data-cpar="${g[0]}"]`, "aria-expanded") === "true" && await p.locator("#mvLayer .cpsubs .cpi").count() > 1, "tapping a group opens it, with its (general) and subcategories");
+await p.click(`#mvLayer .cpg[data-cpar="${g[1]}"]`); await settle();
+ok(await p.getAttribute(`#mvLayer .cpg[data-cpar="${g[0]}"]`, "aria-expanded") === "false" && await p.getAttribute(`#mvLayer .cpg[data-cpar="${g[1]}"]`, "aria-expanded") === "true" && await p.locator("#mvLayer .cpgw.open").count() === 1, "opening another closes the first");
+await p.click(`#mvLayer .cpg[data-cpar="${g[1]}"]`); await settle();
+ok(await p.locator("#mvLayer .cpgw.open").count() === 0, "tapping an open group closes it");
+await p.click(`#mvLayer .cpg[data-cpar="${g[1]}"]`); await settle();
+const subId = await p.$eval("#mvLayer .cpsubs .cpi:nth-child(2)", (b) => b.dataset.cpick);
+await p.click("#mvLayer .cpsubs .cpi:nth-child(2)"); await settle();
+ok(await p.inputValue("#mvLayer #f_categoryId") === subId && await p.isHidden("#mvLayer #cp_panel"), "tapping a subcategory chooses it and closes the picker");
+await p.click("#mvLayer #txMoreBtn"); await settle();
+ok(await p.$eval("#mvLayer #txMoreBox", (e) => e.hidden) && (await p.innerText("#mvLayer #txMoreBtn")).trim() === "More", "Less folds it away again");
+await p.click("#mvLayer #txMoreBtn"); await settle();
 ok(await p.$eval("#mvLayer #why_hist", (e) => e.hidden) && /Already in my balances/.test(await p.innerText("#mvLayer #w_hist")), "Already in my balances is one line, its explanation hidden");
 await p.click('#mvLayer [data-swi="hist"]'); await settle();
 ok(await p.$eval("#mvLayer #why_hist", (e) => !e.hidden && /adding late/.test(e.textContent)), "(i) shows the explanation");
