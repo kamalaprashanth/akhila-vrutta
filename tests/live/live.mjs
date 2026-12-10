@@ -68,7 +68,7 @@ for (const [label, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { 
   console.log(`  ${label}: App Check exchange ${appCheck.length ? appCheck.join(", ") : "not seen"}`);
   // (after the screenshot: a late App Check message can arrive while it's taken)
   await page.screenshot({ path: `${SHOTS}/${label}-lock.png` });
-  for (let i = errors.length - 1; i >= 0; i--) if (/recaptcha|csp\.withgoogle\.com|app-?check|AppCheck|requestStorageAccess|exchangeRecaptcha|firebaseappcheck/i.test(errors[i])) { console.log(`  (App Check, not counted) ${errors[i].slice(0, 200)}`); errors.splice(i, 1); }
+  for (let i = errors.length - 1; i >= 0; i--) if (/recaptcha|csp\.withgoogle\.com|Framing 'https:\/\/www\.google\.com\/' violates the following report-only|app-?check|AppCheck|requestStorageAccess|exchangeRecaptcha|firebaseappcheck/i.test(errors[i])) { console.log(`  (App Check, not counted) ${errors[i].slice(0, 200)}`); errors.splice(i, 1); }
 
   check(errors.length === 0, `${label}: no errors in the browser${errors.length ? ":\n    " + errors.join("\n    ") : ""}`);
   await page.close();
