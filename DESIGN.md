@@ -69,6 +69,8 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Private space: full screen (no bar), dark pine top, no previews of content anywhere else.
 - Long explanations fold into one row ("How it works") instead of a wall of text.
 - Calendar: month grid with dots (copper bills, green family days, blue home jobs); tap a day for its list.
+- Settings pages with many parts (Settings, Admin, Money settings) are grouped rows; each row opens its own page.
+- Lock screen: pine top with the lotus, a light sheet below, one big copper Unlock, the passphrase as a link.
 - Admin-only things sit in one "Only you" group in Settings; normal users never see them.
 - Invitations (loans, family, chats) are by sign-up email and accepted in Settings › Requests.
 - Copy is plain and short: say what happens, not how. No owner email in the UI.

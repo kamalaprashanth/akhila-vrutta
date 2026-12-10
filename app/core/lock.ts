@@ -197,8 +197,8 @@ async function unlockDevice(dev0: Device): Promise<Session> {
   if (dev.mode === "bio") {
     const r = await new Promise<CryptoKey | "pass">((resolve) => {
       const e = show(html`${raw(msg(isNative() ? "Unlock with your fingerprint." : "Unlock with your fingerprint or screen lock."))}
-        <div class="lockopts"><button class="btn pri" type="button" id="lk_b">Unlock</button>
-        <button class="btn lockalt" type="button" id="lk_pp">Use passphrase instead</button></div><p class="lockm err" id="lk_e" hidden></p>`);
+        <div class="lockopts"><button class="btn pri lkbig" type="button" id="lk_b"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v4M8.5 8.5a5 5 0 0 1 7 0M6 6a8.5 8.5 0 0 1 12 0M9 12a3 3 0 0 1 6 0v3a6 6 0 0 1-1.5 4M9 15a8 8 0 0 0 1 4"/></svg>${isNative() ? "Unlock with fingerprint" : "Unlock"}</button>
+        <button class="lockalt lklink" type="button" id="lk_pp">Use passphrase instead</button></div><p class="lockm err" id="lk_e" hidden></p>`);
       const go = async () => {
         try { resolve(await unlockBio(dev)); } catch (x) {
           // the phone's fingerprint key is gone (a fingerprint was added): passphrase, then choose again
