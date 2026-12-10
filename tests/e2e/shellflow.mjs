@@ -110,6 +110,13 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
     ok(await p.innerText("#title") === "Habits" && await onTab('#nav [data-sub="main:habits"]') && await p.isHidden("#subnav"), "Habits opens from the bar, lit, without top tabs");
     await p.click('#nav [data-sub="main:docs"]'); await p.waitForTimeout(500);
     ok(await p.innerText("#title") === "Documents" && await onTab('#nav [data-sub="main:docs"]'), "Documents opens from the bar");
+    // Documents (approved mockups, 10 Dec 2026): line icons, a paper's owner as its own page with a back arrow
+    ok(await p.locator("#main .dico svg").count() > 0 && !/[\u{1F3E0}\u{1F697}\u{1F9D1}]/u.test(await p.innerText("#main")), "Documents uses line icons, no emoji");
+    const owner = await p.$("#main [data-owner]"); const oname = (await owner.innerText()).split("\n")[0].split(" · ")[0];
+    await owner.click(); await p.waitForTimeout(600);
+    ok((await p.innerText("#title")).startsWith(oname) && await p.isVisible("#backBtn"), `an owner's page has its name on top and a back arrow (${await p.innerText("#title")})`);
+    await p.click("#backBtn"); await p.waitForTimeout(500);
+    ok(await hash() === "#/docs" && await p.innerText("#title") === "Documents" && await p.isHidden("#backBtn"), "…the arrow returns to Documents");
     await p.click('#nav [data-sub="main:more"]'); await p.waitForTimeout(500);
     const rows = await p.$$eval("#main .morow .t", (l) => l.map((a) => a.textContent.trim()).join(","));
     ok(/^Household,Calendar,(Health,)?Profile and Family,Settings,Help$/.test(rows), `More lists Household, Calendar, Profile and Family, Settings, Help (${rows})`);

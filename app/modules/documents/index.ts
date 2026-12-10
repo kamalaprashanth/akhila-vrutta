@@ -16,7 +16,14 @@ import { startMoney } from "../money/index.ts";
 import { setVehicleDocs } from "../household/vehforms.ts";
 import { docLimit } from "../../core/plan.ts";
 import { attention, checklist, docCount, loadMyTypes, maskNum, myTypes, TYPES_PREF, typesOf, type MyType, type TypePref, docNotes, docsOf, fyLabel, groups, keyScore, ownerInfo, prefId, recentFys, search, taxRemind, typeOf, TYPES, type Doc, type DocOwner, type DocPref, type Owner, type OwnerInfo, type Reader } from "./data.ts";
-import { addPicker, docForm, ownerForm, setNotNeeded } from "./forms.ts";
+import { addPicker, docForm, ICONS, ownerForm, setNotNeeded } from "./forms.ts";
+
+/** Line icons in copper tiles, by what the papers belong to (approved mockup, 10 Dec 2026; was emoji). */
+function kindIcon(info: { kind: string; owner: { c: string } }): string {
+  const k = info.kind === "account" ? (info.owner.c === "loans" ? "loan" : "card") : info.kind;
+  const d = ICONS[k] ?? ICONS.other!;
+  return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+}
 
 export const ICON = "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6";
 /** (Also reads your own document types.) */
@@ -33,6 +40,7 @@ export function docWrite(ops: { c: string; r: Rec | null; id?: string }[]): void
 }
 
 let rootEl: HTMLElement | null = null, query = "";
+let keyAll = false, keyAllFor = "";
 const redraw = (): void => { if (rootEl && document.body.dataset.mod === "docs") draw(rootEl); };
 /** #/docs/o/<collection>/<id>: an owner's page. */
 const pageOwner = (): Owner | null => { const m = location.hash.match(/^#\/docs\/o\/([^/]+)\/(.+)$/); return m ? { c: decodeURIComponent(m[1]!), id: decodeURIComponent(m[2]!) } : null; };
@@ -64,7 +72,7 @@ function mainPage(r: Reader, t: string): string {
   const ownerRow = (o: OwnerInfo, eduOnly = false): string => {
     let [s, side] = summary(o);
     if (eduOnly) { const e = docsOf(r, o.owner).filter((d) => typeOf("person", d.type).edu && !d.na); s = [...new Set(e.map((d) => typeOf("person", d.type).label))].join(", "); side = html`<span class="dpill">${String(e.length)}</span>`; }
-    return html`<div class="row tap" data-owner="${o.owner.c}/${o.owner.id}" role="button" tabindex="0"><span class="dico" aria-hidden="true">${o.icon}</span><div class="main"><div class="t">${o.name}${raw(o.sub ? html` <span class="downsub">· ${o.sub}</span>` : "")}</div><div class="s">${s}</div>${raw(o.kind === "property" ? (() => { const k = keyScore(checklist(r, o.owner, t)); return html`<div class="dbar"><i style="width:${String(k.of ? Math.round((k.have / k.of) * 100) : 0)}%"></i></div>`; })() : "")}</div>${raw(side)}</div>`;
+    return html`<div class="row tap" data-owner="${o.owner.c}/${o.owner.id}" role="button" tabindex="0"><span class="dico" aria-hidden="true">${raw(kindIcon(o))}</span><div class="main"><div class="t">${o.name}${raw(o.sub ? html` <span class="downsub">· ${o.sub}</span>` : "")}</div><div class="s">${s}</div>${raw(o.kind === "property" ? (() => { const k = keyScore(checklist(r, o.owner, t)); return html`<div class="dbar"><i style="width:${String(k.of ? Math.round((k.have / k.of) * 100) : 0)}%"></i></div>`; })() : "")}</div>${raw(side)}</div>`;
   };
   const adds: Record<string, string> = { People: "people", Insurance: "insurance", Other: "other" };
   const groupHtml = groups(r).map(([g, l]) => {
@@ -76,7 +84,7 @@ function mainPage(r: Reader, t: string): string {
   const lim = docLimit(), used = lim === null ? 0 : docCount(r);
   const quota = lim === null ? "" : html`<a class="dquota" href="#/plans"><span class="r"><b>${String(Math.min(used, lim))} of ${String(lim)} free documents</b><span>Unlimited with Web ›</span></span><span class="dbar"><i style="width:${String(Math.min(100, Math.round((used / lim) * 100)))}%"></i></span></a>`;
   return html`${raw(quota)}<div class="dsearch"><input id="dq" type="search" placeholder="Search: khata, passport, RC, 2025…" value="${query}" aria-label="Search documents" autocomplete="off"></div>
-    ${raw(query ? html`<div class="sh"><h3>${hits.length ? `${hits.length} found` : "Nothing found"}</h3></div>${raw(hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}" role="button" tabindex="0"><span class="dico">${h.info.icon}</span><div class="main"><div class="t">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div></div>`).join(""))}</div>` : "")}` : html`
+    ${raw(query ? html`<div class="sh"><h3>${hits.length ? `${hits.length} found` : "Nothing found"}</h3></div>${raw(hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}" role="button" tabindex="0"><span class="dico">${raw(kindIcon(h.info))}</span><div class="main"><div class="t">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div></div>`).join(""))}</div>` : "")}` : html`
     ${raw(att.length ? html`<div class="sh"><h3>Needs attention</h3></div><div class="datt">${raw(att.map((a) => html`<button type="button" class="card" ${raw(a.docId ? `data-doc="${a.docId}"` : `data-owner="${a.owner.c}/${a.owner.id}"`)}><b>${a.title}</b><span class="${a.level}">${a.sub}</span></button>`).join(""))}</div>` : "")}
     ${raw(groupHtml)}
     ${raw(myTypesHtml(r))}`)}`;
@@ -100,14 +108,18 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
   const info = ownerInfo(r, o);
   if (!info) return html`<div class="empty">This was removed.</div><div class="btns"><button class="btn" type="button" id="dBack">Back</button></div>`;
   const ds = docsOf(r, o).filter((d) => !d.na), rows = checklist(r, o, t), k = keyScore(rows);
-  const check = rows.length ? html`<div class="list">${raw(rows.map((x) => {
+  // a long list shows its first five, then Show more (approved mockup, 10 Dec 2026)
+  const okey = `${o.c}/${o.id}`; if (keyAllFor !== okey) { keyAllFor = okey; keyAll = false; }
+  const FIRST = 5, folded = !keyAll && rows.length > FIRST + 1;
+  const check = rows.length ? html`<div class="list">${raw(rows.map((x, i) => {
     const ok = x.years ? x.years[0]!.have : x.docs.length > 0;
     const dot = x.na ? '<span class="ddot na">–</span>' : ok ? '<span class="ddot ok">✓</span>' : '<span class="ddot no"></span>';
     const sub = x.na ? "Not needed" : x.years ? "" : x.docs.length ? docLine(x.docs[0]!, info.kind) + (x.docs.length > 1 ? ` · +${x.docs.length - 1} more` : "") : "Not added yet";
     const years = x.years && !x.na ? html`<div class="dyears">${raw(x.years.map((y) => { const d = x.docs.find((z) => z.year === y.fy); return html`<button type="button" class="${y.have ? "" : "no"}" ${raw(d ? `data-doc="${d.id}"` : `data-add="${x.type.k}" data-year="${y.fy}"`)}>${fyLabel(y.fy)}${y.have ? "" : " ＋"}</button>`; }).join(""))}</div>` : "";
     const act = x.na ? html`<button type="button" class="btn sm" data-need="${x.type.k}">Needed</button>` : ok || x.years ? "" : html`<button type="button" class="btn sm ghost" data-na="${x.type.k}">Not needed</button>`;
-    return html`<div class="row dchk ${ok || x.years ? "tap" : ""}" ${raw(!x.years && x.docs[0] ? `data-doc="${x.docs[0].id}" role="button" tabindex="0"` : !x.years && !x.na ? `data-add="${x.type.k}" role="button" tabindex="0"` : "")}>${raw(dot)}<div class="main"><div class="t">${x.type.label}</div>${raw(sub ? html`<div class="s">${sub}</div>` : "")}${raw(years)}</div>${raw(!x.years && !x.na && x.docs[0] ? numBtns(x.docs[0]) : "")}${raw(act)}</div>`;
-  }).join(""))}</div>` : "";
+    return html`<div class="row dchk ${ok || x.years ? "tap" : ""}" ${raw(folded && i >= FIRST ? "hidden " : "")}${raw(!x.years && x.docs[0] ? `data-doc="${x.docs[0].id}" role="button" tabindex="0"` : !x.years && !x.na ? `data-add="${x.type.k}" role="button" tabindex="0"` : "")}>${raw(dot)}<div class="main"><div class="t">${x.type.label}</div>${raw(sub ? html`<div class="s">${sub}</div>` : "")}${raw(years)}</div>${raw(!x.years && !x.na && x.docs[0] ? numBtns(x.docs[0]) : "")}${raw(act)}</div>`;
+  }).join(""))}</div>${raw(folded ? html`<button type="button" class="lnk dkmore" id="dKeyMore">Show ${String(rows.length - FIRST)} more</button>` : "")}` : "";
+  const nNa = rows.filter((x) => x.na).length;
   const keyTypes = new Set(rows.map((x) => x.type.k));
   const rest = ds.filter((d) => !keyTypes.has(d.type)).sort((a, b) => (b.year ?? b.validTo ?? b.added).localeCompare(a.year ?? a.validTo ?? a.added));
   const list = (l: Doc[]): string => html`<div class="list">${raw(l.map((d) => html`<div class="row tap" data-doc="${d.id}" role="button" tabindex="0"><div class="main"><div class="t">${typeOf(info.kind, d.type).label}</div><div class="s">${docLine(d, info.kind)}</div></div>${raw(numBtns(d))}</div>`).join(""))}</div>`;
@@ -125,7 +137,8 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
   const by = familyOpen() ? sharerOf(o) : undefined;
   const share = !familyOpen() ? "" : by && by !== myUid() ? html`<div class="list"><div class="row"><div class="main"><div class="t">Shared by ${memberName(by)}</div><div class="s">You can see it and add papers; only they can stop sharing it.</div></div></div></div>`
     : html`<div class="list"><label class="row dchk"><div class="main"><div class="t">Share with family</div><div class="s" id="dShareSt">${by ? "Shared: your family sees it and its papers and files, and can add to them. Turn off to take it back." : "Your family will see it, its papers and their files, and can add to them."}</div></div><input type="checkbox" id="dShare" ${by ? "checked" : ""} aria-label="Share with family"></label></div>`;
-  return html`<div class="dhead"><span class="dico big">${info.icon}</span><div><h2>${info.name}</h2><div class="s">${[info.sub, info.kind === "property" ? `${k.have} of ${k.of} key documents` : `${ds.length} document${ds.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</div></div></div>
+  return html`<div class="card dsum"><div class="dhead"><span class="dico big">${raw(kindIcon(info))}</span><div><h2>${info.name}</h2><div class="s">${[info.sub, info.kind === "property" ? "" : `${ds.length} document${ds.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</div></div></div>
+    ${raw(info.kind === "property" ? html`<div class="dsumr"><span>${String(k.have)} of ${String(k.of)} key documents</span>${raw(nNa ? html`<span class="mut">${String(nNa)} not needed</span>` : "")}</div><span class="dbar"><i style="width:${String(k.of ? Math.round((k.have / k.of) * 100) : 0)}%"></i></span>` : "")}</div>
     ${raw(share)}
     ${raw(check ? html`<div class="sh"><h3>${info.kind === "property" ? "Key documents" : "Main documents"}</h3></div>${raw(check)}` : "")}
     ${raw(id.length ? html`<div class="sh"><h3>${info.kind === "person" ? "ID and certificates" : rows.length ? "Other documents" : "Documents"}</h3></div>${raw(list(id))}` : "")}
@@ -166,7 +179,7 @@ function onTap(e: Event): void {
       sh.querySelector<HTMLElement>("#sv")!.onclick = () => { const n = val("mtname"); if (!n) return toast("Give it a name."); closeModal(); setMyType(k, (y) => ({ ...y, label: n })); };
     });
   }
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-owner],[data-doc],[data-add],[data-na],[data-need],[data-addowner],[data-appl],#addDoc,#dBack,#dAddHere,#dEditOwner");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-owner],[data-doc],[data-add],[data-na],[data-need],[data-addowner],[data-appl],#addDoc,#dBack,#dAddHere,#dEditOwner,#dKeyMore");
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "docs") return;
   const d = el.dataset, o = pageOwner();
   if (d.na && o) { e.stopPropagation(); return setNotNeeded(o, d.na, true); }
@@ -179,6 +192,7 @@ function onTap(e: Event): void {
   if (el.id === "addDoc") return addPicker();
   if (el.id === "dAddHere" && o) return docForm(undefined, { owner: o, type: "other" });
   if (el.id === "dBack") { location.hash = "#/docs"; return; }
+  if (el.id === "dKeyMore") { keyAll = true; if (rootEl) draw(rootEl); return; }
   if (el.id === "dEditOwner" && o) { const x = reader().get<DocOwner>("docOwners", o.id); if (x) ownerForm(x.group, x.id); }
 }
 let sharing = false;
@@ -233,6 +247,9 @@ export const documents: Module = {
   label: "Documents",
   tab: "Docs",
   icon: ICON,
+  // a paper's owner (a property, a person…) is a page of its own: its name on top, a back arrow to Documents
+  title: () => { const o = ctx.store ? pageOwner() : null; return (o && ownerInfo(reader(), o)?.name) || "Documents"; },
+  back: () => (ctx.store && pageOwner() ? "#/docs" : ""),
   render(root) {
     ensureLayer();
     startMoney();   // Money's properties, accounts and loans are owners

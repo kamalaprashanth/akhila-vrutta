@@ -110,6 +110,10 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(await p.inputValue(`${L} #f_dyear`) === "2026-27" && await p.isVisible(`${L} #f_dyear`), "the 2026–27 tax chip opens Add document for that year");
   await p.click(`${L} #sv`); await settle();
   // not needed
+  // a long list shows five, then Show more (approved mockup, 10 Dec 2026)
+  ok(await p.isHidden('#dView [data-na="rtc"]') && /Show \d+ more/.test(await p.innerText("#dView #dKeyMore")), "Test Flat shows its first five key documents, then Show more");
+  await p.click("#dView #dKeyMore"); await settle();
+  ok(await p.isVisible('#dView [data-na="rtc"]') && !(await p.$("#dView #dKeyMore")), "…Show more lists the rest");
   await p.click('#dView [data-na="rtc"]'); await settle();
   v = await p.innerText("#dView");
   ok(/1 of 11 key documents/.test(v) && /Not needed/.test(v), "RTC marked not needed: 1 of 11 (the tax receipt doesn't count)");
