@@ -180,7 +180,16 @@ export function attachCatPicker(d: MoneyData, sheet: HTMLElement): void {
     for (const t of newestFirst(d)) { if (t.categoryId && ok.has(t.categoryId) && !out.includes(t.categoryId)) out.push(t.categoryId); if (out.length >= 6) break; }
     return out;
   };
-  const item = (id: string, txt: string, more?: boolean): string => `<button type="button" class="cpi ${id === sel.value ? "on" : ""}" data-cpick="${esc(id)}" ${more ? `data-cpar="${esc(id)}"` : ""}>${esc(txt)}${more ? ' <span class="cpm">›</span>' : ""}</button>`;
+  const item = (id: string, txt: string): string => `<button type="button" class="cpi ${id === sel.value ? "on" : ""}" data-cpick="${esc(id)}">${esc(txt)}</button>`;
+  // groups closed, open on tap; opening one closes the other; a group with nothing inside is chosen at once
+  // (category picker accordion, approved 9 Dec 2026)
+  const group = ({ c, subs }: { c: Category; subs: Category[] }): string => {
+    const on = sel.value === c.id || subs.some((x) => x.id === sel.value);
+    if (!subs.length) return `<button type="button" class="cpg ${on ? "on" : ""}" data-cpick="${esc(c.id)}"><span class="cpgn">${esc(c.name)}</span></button>`;
+    const op = parent === c.id;
+    return `<div class="cpgw ${op ? "open" : ""}"><button type="button" class="cpg ${on ? "on" : ""}" data-cpar="${esc(c.id)}" aria-expanded="${op}"><span class="cpgn">${esc(c.name)}</span><span class="cpgc">${subs.length}</span><span class="cpgx" aria-hidden="true">›</span></button>
+      ${op ? `<div class="cpsubs">${item(c.id, `${c.name} (general)`)}${subs.map((x) => item(x.id, x.name)).join("")}</div>` : ""}</div>`;
+  };
   const draw = (): void => {
     const term = q.value.trim().toLowerCase();
     if (term) {
@@ -192,21 +201,14 @@ export function attachCatPicker(d: MoneyData, sheet: HTMLElement): void {
       body.innerHTML = hits.length ? `<div class="cplist">${hits.slice(0, 40).map(([id, t]) => `<button type="button" class="cprow" data-cpick="${esc(id)}">${esc(t)}</button>`).join("")}</div>` : '<p class="note">No category matches. Add one under Setup.</p>';
       return;
     }
-    if (parent) {
-      const p = tree().find((x) => x.c.id === parent);
-      if (!p) { parent = null; return draw(); }
-      body.innerHTML = `<button type="button" class="btn sm" data-cpback="1" style="margin-bottom:8px">‹ All categories</button>
-        <div class="cpgrid">${item(p.c.id, `${p.c.name} (general)`)}${p.subs.map((x) => item(x.id, x.name)).join("")}</div>`;
-      return;
-    }
     const rec = recent();
     body.innerHTML = `${rec.length ? `<p class="cphd">Recent</p><div class="cpchips">${rec.map((id) => `<button type="button" class="chip mute" data-cpick="${esc(id)}" style="border:0;cursor:pointer">${esc(catName(d, id))}</button>`).join("")}</div>` : ""}
       ${allOpt ? `<div class="cpchips"><button type="button" class="chip ${sel.value ? "mute" : ""}" data-cpick="" style="border:0;cursor:pointer">${esc(allOpt.textContent)}</button></div>` : ""}
-      <p class="cphd">All categories</p><div class="cpgrid">${tree().map(({ c, subs }) => item(c.id, c.name, subs.length > 0)).join("")}</div>`;
+      <p class="cphd">All categories</p><div class="cpacc">${tree().map(group).join("")}</div>`;
   };
   const open = (v: boolean): void => {
     panel.hidden = !v; btn.setAttribute("aria-expanded", String(v));
-    if (v) { parent = null; q.value = ""; draw(); q.focus({ preventScroll: true }); panel.scrollIntoView({ block: "nearest" }); }
+    if (v) { parent = null; q.value = ""; q.placeholder = `Search ${tree().reduce((n, g) => n + 1 + g.subs.length, 0)} categories`; draw(); q.focus({ preventScroll: true }); panel.scrollIntoView({ block: "nearest" }); }
   };
   btn.onclick = () => open(!!panel.hidden);
   q.oninput = draw;
@@ -218,8 +220,7 @@ export function attachCatPicker(d: MoneyData, sheet: HTMLElement): void {
     const b = (e.target as HTMLElement).closest<HTMLElement>("button");
     if (!b) return;
     e.stopPropagation();
-    if (b.dataset.cpback) { parent = null; return draw(); }
-    if (b.dataset.cpar) { parent = b.dataset.cpar; return draw(); }
+    if (b.dataset.cpar) { parent = parent === b.dataset.cpar ? null : b.dataset.cpar; draw(); body.querySelector(".cpgw.open")?.scrollIntoView({ block: "nearest" }); return; }
     if ("cpick" in b.dataset) { sel.value = b.dataset.cpick!; label(); open(false); }
   };
   new MutationObserver(() => { label(); if (!panel.hidden) draw(); }).observe(sel, { childList: true });
