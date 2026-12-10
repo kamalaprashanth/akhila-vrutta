@@ -139,8 +139,10 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
     ok(await p.$eval(`${V} [data-nwn="12"]`, (e) => e.getAttribute("aria-pressed") === "true"), "net worth range: 1 year");
     const hit = await p.$(`${V} svg[data-ch] .hit`);
     await hit.scrollIntoViewIfNeeded(); await p.waitForTimeout(1200);   // (a scroll hides the tooltip: scroll first and let it settle, then point)
-    await hit.hover(); await p.waitForTimeout(200);
-    ok(await p.$eval("#ctip", (e) => !e.hidden && e.textContent.includes("Net worth")), "the chart shows a tooltip");
+    // (a late scroll can hide it again: point again until it holds, up to three times)
+    let tip = false;
+    for (let i = 0; i < 3 && !tip; i++) { await p.mouse.move(0, 0); await hit.hover(); await p.waitForTimeout(300); tip = await p.$eval("#ctip", (e) => !e.hidden && e.textContent.includes("Net worth")).catch(() => false); }
+    ok(tip, "the chart shows a tooltip");
   } else ok(true, "(no net worth history in the sample)");
 
   // Investments: + Add opens the app's holding form; a new fund is saved and listed; tapping it opens it again.
