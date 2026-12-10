@@ -18,6 +18,7 @@
  * member's own Drive (Akhila Vrutta/Library), and the relay is emptied once everyone has a copy. Deleting is for
  * everyone. It closes when you leave the app, or after a minute without a tap (not while a video plays).
  */
+import { nudge } from "./dot.ts";
 import { notePrivate } from "./activity.ts";
 import { frontPhoto } from "./camera.ts";
 import { ctx } from "./app.ts";
@@ -461,6 +462,7 @@ export function sendMsg(text: string, item?: string, re?: string): void {
   const it = item ? own<PvItem>("pvItems").find((x) => x.id === item) : undefined;
   notePrivate(it ? `sent ${kindOf(it)}` : re ? "replied to a message" : "sent a message");
   poke();
+  nudge(active);   // the others' dot (approved mockup BadgeOnly, 10 Dec 2026)
 }
 /** Only your own text, within 15 minutes of sending. */
 export const canEdit = (m: PvMsg): boolean => m.by === me && !!m.text && Date.now() - m.at < EDIT_MS;

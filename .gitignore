@@ -9,3 +9,4 @@ functions/node_modules/
 functions/.secret.local
 build-android-test/
 *.apk
+mobile/android/app/google-services.json
