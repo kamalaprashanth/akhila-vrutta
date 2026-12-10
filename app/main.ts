@@ -1,8 +1,9 @@
 /** The shell: unlock, then header, tab bar and routing between modules. */
 import { startActivity } from "./core/activity.ts";
 import { startLoanShare } from "./modules/loanshare/index.ts";
+import { startRequests } from "./core/requests.ts";
 import { clearDot, registerDot } from "./core/dot.ts";
-import { pvSpace } from "./core/private.ts";
+import { markDelivered, pvRooms, pvSpace } from "./core/private.ts";
 import { focusSoon, installPhone, setRefresh, takePendingRoute } from "./core/phone.ts";
 import { refreshAi } from "./core/ai.ts";
 import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
@@ -177,7 +178,14 @@ async function boot(): Promise<void> {
   // loans shared with you, and those you share (10 Dec 2026)
   void startLoanShare();
   // the chat's dot: this phone's token (when the private space is set up), and opening the app clears it
-  if (pvSpace()) void registerDot();
+  // this phone's notifications (Off / Badge / Sound): for chats and for requests, so every phone app registers
+  void registerDot();
+  // requests to you and from you (a shared loan, a private chat), 10 Dec 2026
+  void startRequests();
+  // private chats: "delivered" (✓✓) for what reached this phone, now, when the app comes back, and every minute
+  void markDelivered();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void markDelivered(); });
+  window.setInterval(() => { if (document.visibilityState === "visible" && pvRooms().length) void markDelivered(); }, config().emulators ? 5_000 : 60_000);
   clearDot();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") clearDot(); });
   // Web & family: a purchase not yet recorded (phone), then what this account has. On the website, an account
