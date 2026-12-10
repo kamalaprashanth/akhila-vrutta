@@ -829,11 +829,13 @@ try {
   await A.page.click("#mvLayer #pvShotKeep");
   // a chat with someone, asked by email: its own space, and a request
   await A.page.click("#pvNewChat");
-  await A.page.fill("#mvLayer #pvChatName", "Ravi");
+  check(!(await A.page.$("#mvLayer #pvChatName")), "…New chat asks only for their email (no name to type)");
   await A.page.fill("#mvLayer #pvEmail", "intruder@test.local");
-  await A.page.click("#mvLayer #pvFindP");
-  await A.page.waitForFunction(() => /Ira Varma/.test(document.querySelector("#mvLayer #pvWho")?.textContent ?? ""), null, { timeout: 30000 }).then(() => ok("…New chat finds them by email (their sign-up name)"), () => bad("private: Find by email didn't show who it is"));
   await A.page.click("#mvLayer #pvGo");
+  await A.page.waitForFunction(() => /Ira Varma/.test(document.querySelector("#mvLayer #pvWho")?.textContent ?? "") && /called Ira Varma/.test(document.querySelector("#mvLayer #pvWho")?.textContent ?? ""), null, { timeout: 30000 }).then(() => ok("…finds them by email; the chat takes their sign-up name"), () => bad("private: Find by email didn't show who it is"));
+  await A.page.click("#mvLayer #pvGo");
+  await A.page.waitForSelector("#pvName", { timeout: 40000 });
+  await A.page.click("#pvName"); await A.page.fill("#mvLayer #pvNewName", "Ravi"); await A.page.click("#mvLayer #pvNameGo"); await A.page.waitForTimeout(500);
   let chatReq = null;
   for (let i = 0; i < 30 && !chatReq; i++) { await A.page.waitForTimeout(500); chatReq = ((await api(`${FS}/requests?pageSize=50`)).body?.documents ?? []).find((d) => d.fields?.kind?.stringValue === "chat" && d.fields?.to?.stringValue === "intruder-uid"); }
   check(!!chatReq && !JSON.stringify(chatReq).includes("Ravi"), "…sends a chat request: a sealed box (no chat name, no key)");
@@ -995,11 +997,12 @@ try {
   // a second chat with the same person, asked by email again
   await A.page.click("#pvBack");
   await A.page.click("#pvNewChat");
-  await A.page.fill("#mvLayer #pvChatName", "Plans");
   await A.page.fill("#mvLayer #pvEmail", "intruder@test.local");
-  await A.page.click("#mvLayer #pvFindP");
+  await A.page.click("#mvLayer #pvGo");
   await A.page.waitForSelector("#mvLayer #pvWho:not([hidden])", { timeout: 30000 });
   await A.page.click("#mvLayer #pvGo");
+  await A.page.waitForSelector("#pvName", { timeout: 40000 });
+  await A.page.click("#pvName"); await A.page.fill("#mvLayer #pvNewName", "Plans"); await A.page.click("#mvLayer #pvNameGo"); await A.page.waitForTimeout(500);
   await A.page.waitForSelector('.pvroom b:has-text("Plans")', { timeout: 40000 }).then(() => ok("the owner starts a second chat with the same person"), async () => bad(`the second chat didn't start: ${(await A.page.locator("#mvLayer").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
   await A.page.fill("#pvText", "second chat");
   await A.page.press("#pvText", "Enter");

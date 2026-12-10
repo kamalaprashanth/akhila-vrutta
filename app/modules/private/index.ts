@@ -14,7 +14,7 @@ import { onBackClose } from "../../core/native.ts";
 import { html, raw, toast } from "../../core/dom.ts";
 import { askConfirm, closeModal, ensureLayer, openSheet } from "../../core/ui.ts";
 import { notePrivate } from "../../core/activity.ts";
-import { dotAvailable, pushMode, pushTest, setPushMode, type PushMode } from "../../core/dot.ts";
+import { askPushPermission, dotAvailable, pushAllowed, pushMode, pushTest, setPushMode, type PushMode } from "../../core/dot.ts";
 import { findPerson, securityCode, type Person } from "../../core/requests.ts";
 import { fileSize, pdfPages, shareCopy, type FileRec } from "../../core/files.ts";
 import {
@@ -192,21 +192,30 @@ const emailHtml = html`<div class="field"><label for="pvEmail">Their email (the 
 /** + New chat (owner): a name and someone found by email; they accept from their app. */
 function newChatSheet(): void {
   let who: Person | null = null;
-  openSheet("New chat", html`
-    <div class="field"><label for="pvChatName">Name</label><input id="pvChatName" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Anu, or Family"></div>
-    ${raw(emailHtml)}
-    <div class="btns"><button type="button" class="btn pri" id="pvGo">Send chat request</button><button type="button" class="btn" id="cx">Cancel</button></div>
-    <p class="note">They get one notification, and accept in Settings › Your account › Requests, choosing their own secret word and PIN.</p>`, (s) => {
-    emailField(s, (p) => { who = p; });
+  // email only (owner, 10 Dec 2026): the chat takes their name; it can be renamed in the chat (approved mockup)
+  openSheet("New chat", html`<p class="note" style="margin-top:0">Who do you want to chat with?</p>
+    <div class="field"><label for="pvEmail">Their email (the one they signed up with)</label><input id="pvEmail" type="email" autocomplete="off" placeholder="name@gmail.com" enterkeyhint="go"></div>
+    <div class="pvfound" id="pvWho" hidden></div>
+    <div class="btns"><button type="button" class="btn pri" id="pvGo">Find</button><button type="button" class="btn" id="cx">Cancel</button></div>
+    <p class="note">They accept from their app, with their own secret word and PIN.</p>`, (s) => {
+    const em = s.querySelector<HTMLInputElement>("#pvEmail")!, box = s.querySelector<HTMLElement>("#pvWho")!, b = s.querySelector<HTMLButtonElement>("#pvGo")!;
+    em.addEventListener("input", () => { who = null; box.hidden = true; b.textContent = "Find"; });
+    em.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); b.click(); } });
     s.querySelector("#cx")!.addEventListener("click", closeModal);
-    s.querySelector("#pvGo")!.addEventListener("click", () => {
-      const name = s.querySelector<HTMLInputElement>("#pvChatName")!.value.trim();
-      if (!name) { toast("Give the chat a name."); return; }
-      if (!who) { toast("Find them by their email first."); return; }
-      const b = s.querySelector<HTMLButtonElement>("#pvGo")!; b.disabled = true; b.textContent = "Sending…";
-      void startChat(name, who).then(() => { closeModal(); tab = "chat"; draw(); toast(`Request sent to ${who!.name}`); },
-        (e) => { b.disabled = false; b.textContent = "Send chat request"; toast(e instanceof Error ? e.message : String(e)); });
-    });
+    b.addEventListener("click", () => void (async () => {
+      b.disabled = true;
+      try {
+        if (!who) {
+          b.textContent = "Looking…"; who = await findPerson(em.value);
+          if (!who) { b.textContent = "Find"; toast("Nobody with that email uses Akhila Vrutta yet."); return; }
+          box.innerHTML = html`<span class="pvav">${who.name.slice(0, 1).toUpperCase()}</span><span class="main"><b>${who.name}</b><small>The chat will be called ${who.name}</small></span><span class="pvok" aria-hidden="true">✓</span>`;
+          box.hidden = false; b.textContent = "Send chat request"; return;
+        }
+        b.textContent = "Sending…";
+        await startChat(who.name, who); closeModal(); tab = "chat"; draw(); toast(`Request sent to ${who.name}`);
+      } catch (e) { b.textContent = who ? "Send chat request" : "Find"; toast(e instanceof Error ? e.message : String(e)); }
+      finally { b.disabled = false; }
+    })());
   });
 }
 /** A chat's people, each with the security code to compare once; the owner also adds, removes and deletes. */
@@ -530,6 +539,8 @@ let setOpen = false;
 function settings(): void { setOpen = true; listShown = ""; draw(); }
 function drawSettings(): void {
   if (!root) return;
+  // Android blocking the app's notifications is shown first, with Turn on
+  if (dotAvailable()) void pushAllowed().then((ok) => { const el = root?.querySelector<HTMLElement>("#pvPerm"); if (el && !ok && pushMode() !== "off") el.innerHTML = html`<div class="list pvpermrow"><div class="row pvsetrow"><div class="main"><div class="t">Android is blocking them</div><div class="s">Nothing can show until you allow notifications</div></div><button type="button" class="lnk" id="pvPermOn">Turn on</button></div></div>`; });
   const sp = pvSpace(); if (!sp) return;
   const shots = pvShots(), bad = shots.filter((x) => !x.ok && Date.now() - x.at < 7 * 864e5).length;
   const ico = (t: string): string => `<span class="pvsic" aria-hidden="true">${t}</span>`;
@@ -540,10 +551,10 @@ function drawSettings(): void {
     <div class="list pvsetlist">
       <div class="row pvsetrow">${raw(ico("Aa"))}<div class="main"><div class="t">Secret word</div><div class="s">Typed in Search · only you use it</div></div><button type="button" class="lnk" id="pvWordCh">Change</button></div>
       <div class="row pvsetrow">${raw(ico("#"))}<div class="main"><div class="t">PIN</div><div class="s">6 digits, every time; no fingerprint</div></div><button type="button" class="lnk" id="pvPin">Change</button></div>
-      <div class="row pvsetrow">${raw(ico("◉"))}<div class="main"><div class="t">Photo at every PIN</div><div class="s">Front camera, kept here, only you see them${bad ? ` · ${String(bad)} wrong PIN${bad === 1 ? "" : "s"} this week` : ""}</div></div><button type="button" class="btn sm" id="pvShots" aria-pressed="${String(shotsOn())}">${shotsOn() ? "On" : "Off"}</button></div>
+      <div class="row pvsetrow">${raw(ico("◉"))}<div class="main"><div class="t">Photo at every PIN</div><div class="s">Front camera, kept here, only you see them${bad ? ` · ${String(bad)} wrong PIN${bad === 1 ? "" : "s"} this week` : ""}</div></div><button type="button" class="pvswitch${shotsOn() ? " on" : ""}" id="pvShots" role="switch" aria-checked="${String(shotsOn())}" aria-pressed="${String(shotsOn())}"><span class="pvsr">${shotsOn() ? "On" : "Off"}</span></button></div>
       ${raw(shots.length ? html`<button type="button" class="row pvsetrow pvlinkrow" id="pvShotsAll">${raw(ico("▦"))}<span class="main"><span class="t">See the photos</span><span class="s">${String(shots.length)} kept</span></span><span aria-hidden="true">›</span></button>` : "")}
     </div>
-    ${raw(dotAvailable() ? html`<h3 class="pvsec">Notifications on this phone</h3><div class="list pvnotif" role="radiogroup" aria-label="Notifications">${raw(([["off", "Off", "Nothing until you open it"], ["badge", "Badge only", "A silent dot on the app icon"], ["sound", "Notification with sound", "Shows “Akhila Vrutta · You have a new update”: never who or what"]] as [PushMode, string, string][]).map(([k, t, d]) => html`<button type="button" class="row pvradio${pushMode() === k ? " on" : ""}" role="radio" aria-checked="${String(pushMode() === k)}" data-push="${k}"><span class="pvrad" aria-hidden="true"></span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span></button>`).join(""))}
+    ${raw(dotAvailable() ? html`<h3 class="pvsec">Notifications on this phone</h3><div id="pvPerm"></div><div class="list pvnotif" role="radiogroup" aria-label="Notifications">${raw(([["off", "Off", "Nothing until you open it"], ["badge", "Badge only", "A silent dot on the app icon"], ["sound", "Notification with sound", "Shows “Akhila Vrutta · You have a new update”: never who or what"]] as [PushMode, string, string][]).map(([k, t, d]) => html`<button type="button" class="row pvradio${pushMode() === k ? " on" : ""}" role="radio" aria-checked="${String(pushMode() === k)}" data-push="${k}"><span class="pvrad" aria-hidden="true"></span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span></button>`).join(""))}
       <div class="row pvsetrow"><div class="main"><div class="t">Check it works</div><div class="s">Sends one to your phones now</div></div><button type="button" class="lnk" id="pvPushTest">Send test</button></div></div>` : "")}
     <p class="note pvlistnote">Leaving the app, or a minute without a tap, closes the private space.</p></div></div>`;
 }
@@ -637,6 +648,7 @@ function onTap(e: Event): void {
   if (t.closest("#pvWordCh")) { wordSheet(); return; }
   const pu = t.closest<HTMLElement>("[data-push]");
   if (pu) { void setPushMode(pu.dataset.push as PushMode).then(() => { draw(); toast("Saved for this phone"); }); return; }
+  if (t.closest("#pvPermOn")) { void askPushPermission(true).then((ok) => { if (ok) { toast("Notifications allowed"); draw(); } else toast("Allow them in the phone's Settings › Apps › Akhila Vrutta › Notifications"); }); return; }
   if (t.closest("#pvPushTest")) { void pushTest().then((n) => toast(n ? "Sent. Close the app to see it." : "Nothing sent: choose Badge or Sound above, then try again."), () => toast("Couldn't send it. Try again.")); return; }
   if (t.closest("#pvPin")) { const cur = pvSpace(); if (cur) { pin = ""; first = ""; changingPin = true; draw2(); } return; }
   if (t.closest("#pvShots")) { setShots(!shotsOn()); draw(); return; }
@@ -711,6 +723,12 @@ export const privateSpace: Module = {
       onBackClose(() => { if (document.body.dataset.mod !== "private" || !pvOpen() || !pvActive()) return false; stopEditing(); stopReply(); finding = false; q = ""; enterRoom(""); return true; });
       r.addEventListener("change", (e) => void onFiles(e));
       r.addEventListener("submit", onSend);
+      // the keyboard opening shrinks the chat: the newest message stays just above the box (owner's report, 10 Dec 2026)
+      const toEnd = (): void => { const b = root?.querySelector<HTMLElement>("#pvMsgs"); if (b) b.scrollTop = b.scrollHeight; };
+      const keepEnd = (): void => { for (const ms of [60, 250, 500, 800]) setTimeout(toEnd, ms); };
+      r.addEventListener("focusin", (ev) => { if ((ev.target as HTMLElement).id === "pvText") keepEnd(); });
+      window.addEventListener("resize", () => { if (document.activeElement?.id === "pvText") keepEnd(); });
+      window.visualViewport?.addEventListener("resize", () => { if (document.activeElement?.id === "pvText") keepEnd(); });
       r.addEventListener("input", (ev) => { poke(); if ((ev.target as HTMLElement).id === "pvQ") { q = (ev.target as HTMLInputElement).value; drawMsgs(); } if ((ev.target as HTMLElement).id === "pvMQ") { mq = (ev.target as HTMLInputElement).value; const b = root?.querySelector("#pvMBody"); if (b) b.innerHTML = mediaBody(); } if ((ev.target as HTMLElement).id === "pvText") { typing(!!(ev.target as HTMLInputElement).value.trim()); sendOrMic(); } });   // typing counts as a tap
       // Enter: a new line on a phone (Send is the button), sends on a computer (Shift+Enter for a new line), like WhatsApp
       r.addEventListener("keydown", (ev) => {

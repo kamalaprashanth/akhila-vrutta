@@ -733,3 +733,24 @@ body.pvchat .pvchatwrap .pvadd{position:absolute;bottom:calc(24px + env(safe-are
 .lockt{font:800 30px/1.15 var(--sans)}.lockh{font:800 22px/1.2 var(--sans)}
 .lkbig{display:flex;align-items:center;justify-content:center;gap:10px}.lkbig svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .lklink{border:0;background:none;color:var(--accent);font:700 15px var(--sans);min-height:44px;cursor:pointer}
+/* sheets (owner's report, 10 Dec 2026): the buttons stayed stuck to the very bottom, under Android's back/home bar;
+   now they stop above the sheet's own bottom padding, which includes the system bar */
+.sheet .btns{bottom:0;padding-bottom:4px}
+.sheet{padding-bottom:calc(28px + env(safe-area-inset-bottom))!important}
+/* New chat by email only (approved mockup, 10 Dec 2026) */
+.pvfound{display:flex;align-items:center;gap:10px;margin:8px 0;padding:10px 12px;border-radius:14px;background:#163A30;color:#EEF2EC}
+.pvfound .main{flex:1;display:grid;min-width:0}.pvfound small{color:#C8D5CE}.pvfound .pvok{color:#5FD39A;font-weight:800}
+/* Private Settings (approved mockup, 10 Dec 2026): a dark pine page, copper tiles, a switch */
+.pvsetpage{background:#0A1210;color:#EEF2EC;min-height:100dvh}
+.pvsetpage .pvhead{background:#0A1210;color:#EEF2EC;border-bottom:1px solid #1d2a26}.pvsetpage .pvhb{color:#E39A6B}
+.pvsetpage .pvsec{color:#9AAAA2;font:700 11px/1.2 var(--sans);letter-spacing:.06em;text-transform:uppercase;margin:18px 6px 8px}
+.pvsetpage .list{background:#121D1A;border:0;border-radius:16px;overflow:hidden}
+.pvsetpage .row{background:transparent;color:#EEF2EC;border-top:1px solid #1d2a26}.pvsetpage .row:first-child{border-top:0}
+.pvsetpage .row .s{color:#9AAAA2}.pvsetpage .lnk{color:#E39A6B}.pvsetpage .note{color:#9AAAA2}
+.pvsetpage .pvsic{background:#2B211B;color:#E39A6B}
+.pvsetpage .pvrad{border-color:#E39A6B}.pvsetpage .pvradio.on .pvrad::after{background:#E39A6B}
+.pvswitch{position:relative;width:46px;height:28px;flex:none;border-radius:14px;border:0;background:#2a3a35;cursor:pointer;transition:background .15s}
+.pvswitch::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#EEF2EC;transition:transform .15s}
+.pvswitch.on{background:#5FD39A}.pvswitch.on::after{transform:translateX(18px)}
+.pvsr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pvpermrow{margin-bottom:8px;border:1px solid #F3BE62}.pvpermrow .t{color:#F3BE62}

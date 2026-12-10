@@ -28,6 +28,21 @@ async function tokens(op: "add" | "remove", entry: string): Promise<void> {
   await fs.setDoc!(fs.doc!(db, "pushTokens", u.uid), { tokens: op === "add" ? fs.arrayUnion!(entry) : fs.arrayRemove!(entry) }, { merge: true });
 }
 
+/** Is Android allowed to show this app's notifications (Android 13+ asks once)? */
+export async function pushAllowed(): Promise<boolean> {
+  if (!dotAvailable()) return false;
+  try { return (await nativeCall<{ display: string }>("LocalNotifications", "checkPermissions")).display === "granted"; } catch { return false; }
+}
+/** Asks Android for permission to show notifications (once by itself; every time when you choose Badge or Sound). */
+export async function askPushPermission(force = false): Promise<boolean> {
+  if (!dotAvailable()) return false;
+  if (await pushAllowed()) return true;
+  const ASKED = "av.push.asked";
+  if (!force && get(ASKED) === "1") return false;
+  set(ASKED, "1");
+  try { return (await nativeCall<{ display: string }>("LocalNotifications", "requestPermissions")).display === "granted"; } catch { return false; }
+}
+
 /** Asks Android for this phone's token and keeps it with this phone's choice (quietly does nothing elsewhere). */
 export async function registerDot(): Promise<void> {
   if (!dotAvailable()) return;
@@ -35,6 +50,8 @@ export async function registerDot(): Promise<void> {
   try {
     const old = get(TOKEN);
     if (mode === "off") { if (old) { await tokens("remove", old).catch(() => {}); set(TOKEN, null); } return; }
+    // without Android's permission the notifications were dropped silently (owner's report: "only sometimes")
+    await askPushPermission();
     const { token } = await nativeCall<{ token: string }>("AkhilaNative", "pushToken");
     if (!token) return;
     const entry = tagged(mode, token);
@@ -47,6 +64,7 @@ export async function registerDot(): Promise<void> {
 /** Changes this phone's choice. */
 export async function setPushMode(mode: PushMode): Promise<void> {
   set(MODE, mode);
+  if (mode !== "off") await askPushPermission(true);
   await registerDot();
 }
 /** Sends one to this account's phones now (Send test). */
@@ -59,9 +77,9 @@ export async function pushTest(): Promise<number> {
 export function clearDot(): void { if (dotAvailable()) void nativeCall("AkhilaNative", "clearDot").catch(() => {}); }
 
 const lastNudge = new Map<string, number>();
-/** After writing in a chat: the others get the update (at most once every 10 seconds per chat from here). */
+/** After writing in a chat: the others get the update (at most once every 3 seconds per chat from here). */
 export function nudge(home: string): void {
-  if (!home || Date.now() - (lastNudge.get(home) ?? 0) < 10e3) return;
+  if (!home || Date.now() - (lastNudge.get(home) ?? 0) < 3e3) return;
   lastNudge.set(home, Date.now());
   void callable("pvNudge", 15000).then((fn) => fn({ home })).catch(() => {});
 }
