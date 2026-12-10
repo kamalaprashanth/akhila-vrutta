@@ -806,7 +806,7 @@ try {
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
   check(!(await A.page.$('.pvkeys [data-k="bio"]')), "the PIN pad has no fingerprint key (the PIN, every time)");
   await pinIn(A.page, "123456"); await pinIn(A.page, "123456");
-  await A.page.waitForSelector("#pvNewChat", { timeout: 30000 }).then(() => ok("the owner starts the private space, chooses a PIN and sees the list of chats"), async () => { bad("the private space didn't open after choosing a PIN"); console.error(`  at ${await A.page.evaluate(() => location.hash)}: ${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1")).slice(-15).join("\n    ")); console.error("  page errors: " + pageErrors.join(" | ") + " · hidden: " + await A.page.evaluate(() => document.hidden)); });
+  await A.page.waitForSelector("#pvNewChat", { state: "attached", timeout: 30000 }).then(() => ok("the owner starts the private space, chooses a PIN and sees the list of chats"), async () => { bad("the private space didn't open after choosing a PIN"); console.error(`  at ${await A.page.evaluate(() => location.hash)}: ${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1")).slice(-15).join("\n    ")); console.error("  page errors: " + pageErrors.join(" | ") + " · hidden: " + await A.page.evaluate(() => document.hidden)); });
   // told once about the photo at every PIN, before any is taken
   await A.page.waitForSelector("#mvLayer #pvShotKeep", { timeout: 10000 }).then(() => ok("…and is told once about the photo at every PIN (Keep on / Turn off)"), () => bad("no notice about the photo at every PIN"));
   await A.page.click("#mvLayer #pvShotKeep");
@@ -1056,7 +1056,9 @@ try {
   await A.page.waitForSelector(".pvm.them .pvvoice", { timeout: 30000 });
   await A.page.click(".pvm.them .pvvoice");
   await A.page.waitForSelector(".pvvoice.on", { timeout: 20000 }).then(() => ok("…and it plays on the other phone"), () => bad("voice notes: it didn't play"));
-  check(/· 0/.test(await A.page.innerText('[data-tab="photos"]')), "…documents and voice notes stay in the chat, not in Photos and videos");
+  await A.page.click('[data-tab="photos"]'); await A.page.waitForSelector("#pvMBody", { timeout: 10000 }).catch(() => {});
+  check(/Photos and videos · 0/i.test(await A.page.innerText("#pvMBody").catch(() => "")) && /Files · 1/i.test(await A.page.innerText("#pvMBody").catch(() => "")), "…a document is under Files, voice notes stay in the chat, and neither is among Photos and videos");
+  await A.page.click('[data-tab="chat"]');
   await A.page.click("#pvClose");
   // the owner's activity log (9 Dec 2026): a photo at the open and what was done, read back from "Drive"
   progress("activity log");
