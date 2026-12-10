@@ -15,12 +15,12 @@ import { html, raw, toast } from "../../core/dom.ts";
 import { askConfirm, closeModal, ensureLayer, openSheet } from "../../core/ui.ts";
 import { notePrivate } from "../../core/activity.ts";
 import { dotAvailable, pushMode, pushTest, setPushMode, type PushMode } from "../../core/dot.ts";
-import { findPerson, type Person } from "../../core/requests.ts";
+import { findPerson, securityCode, type Person } from "../../core/requests.ts";
 import { fileSize, pdfPages, shareCopy, type FileRec } from "../../core/files.ts";
 import {
   addItem, addPerson, canEdit, hideMsgs, tickOf, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, itemUrl,
   markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvRooms,
-  pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, setWord, shotsOn, shotsTold,
+  pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, changeWord, shotsOn, shotsTold,
   startChat, takeShot, unread, renameRoom, type PvItem, type PvMsg,
 } from "../../core/private.ts";
 
@@ -97,7 +97,7 @@ function draw(): void {
   if (!pvOpen()) { document.body.classList.add("pvchat"); root.innerHTML = pinPad("Private", "Enter its PIN"); return; }
   // the list, a chat and its media fill the screen (approved mockups PvList / ChatMain / PvMedia, 10 Dec 2026)
   document.body.classList.add("pvchat");
-  if (!pvActive()) { drawList(); return; }
+  if (!pvActive()) { if (setOpen) drawSettings(); else drawList(); return; }
   const items = pvItems().filter(isMedia), files = pvItems().filter(isFile), ms = pvMembers(), others = ms.filter((m) => m.id !== pvMe());
   const typers = tab === "chat" ? whoTyping() : [];
   const who = typers.length ? `${typers.join(", ")} ${typers.length === 1 ? "is" : "are"} typing…` : others.length ? `You and ${others.map((m) => m.name || "them").join(", ")}` : "Only you so far";
@@ -122,7 +122,7 @@ function draw(): void {
       <button type="button" class="pvhb" id="pvBack" aria-label="Back to your chats">${raw(ic("back"))}</button>
       <span class="pvav" aria-hidden="true">${(info.name || "?").slice(0, 1).toUpperCase()}</span>
       <button type="button" class="pvroom" id="pvName" aria-label="Rename this chat"><b>${info.name}</b><span class="note pvwho${typers.length ? " typing" : ""}">${who}</span></button>
-      ${raw(tab === "chat" ? `<button type="button" class="pvhb" id="pvFind" aria-label="Search in this chat">${ic("find")}</button>` : "")}${raw(info.owner ? `<button type="button" class="pvhb" id="pvRoomSet" aria-label="People">${ic("people")}</button>` : "")}<button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button></div>
+      ${raw(tab === "chat" ? `<button type="button" class="pvhb" id="pvFind" aria-label="Search in this chat">${ic("find")}</button>` : "")}<button type="button" class="pvhb" id="pvRoomSet" aria-label="People">${raw(ic("people"))}</button><button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button></div>
     <div class="pvtabs" id="pvTabs" role="tablist">${raw(tabs)}</div>`;
   if (tab === "chat") {
     root.innerHTML = html`<div class="pvwrap pvchatwrap" data-view="chat" data-room="${pvActive()}">${raw(top)}
@@ -209,16 +209,19 @@ function newChatSheet(): void {
     });
   });
 }
-/** A chat's people (owner): remove, add someone (by email), delete the chat. */
+/** A chat's people, each with the security code to compare once; the owner also adds, removes and deletes. */
 function roomSheet(): void {
-  const ms = pvMembers(), info = roomInfo(pvActive());
+  const ms = pvMembers(), info = roomInfo(pvActive()), owner = info.owner;
   let who: Person | null = null;
-  openSheet(info.name, html`<div class="list">${raw(ms.map((m) => html`<div class="row"><div class="main"><div class="t">${m.id === pvMe() ? "You" : m.name || "Them"}</div></div>${raw(m.id === pvMe() ? `<span class="amt mut">owner</span>` : html`<button type="button" class="btn sm" data-rm="${m.id}" aria-label="Remove ${m.name}">Remove</button>`)}</div>`).join(""))}</div>
-    <h3 class="pvsec">Add someone</h3>${raw(emailHtml)}
+  openSheet(info.name, html`<div class="list">${raw(ms.map((m) => html`<div class="row pvperson"><div class="main"><div class="t">${m.id === pvMe() ? "You" : m.name || "Them"}</div>${raw(m.id === pvMe() ? "" : html`<div class="s">Security code <b class="pvcodeval" data-code="${m.id}">…</b></div>`)}</div>${raw(m.id === pvMe() ? (owner ? `<span class="amt mut">owner</span>` : "") : owner ? html`<button type="button" class="btn sm" data-rm="${m.id}" aria-label="Remove ${m.name}">Remove</button>` : "")}</div>`).join(""))}</div>
+    <p class="note">Compare each security code with that person once, in person or on a call. If it matches, nobody in between can read this chat.</p>
+    ${raw(owner ? html`<h3 class="pvsec">Add someone</h3>${raw(emailHtml)}
     <div class="btns"><button type="button" class="btn pri" id="pvInv">Send request</button><button type="button" class="btn danger" id="pvDelRoom">Delete chat</button><button type="button" class="btn" id="cx">Close</button></div>
-    <p class="note">A chat has 5 people at most.</p>`, (s) => {
-    emailField(s, (p) => { who = p; });
+    <p class="note">A chat has 5 people at most.</p>` : html`<div class="btns"><button type="button" class="btn" id="cx">Close</button></div>`)}`, (s) => {
+    s.querySelectorAll<HTMLElement>("[data-code]").forEach((el) => { void securityCode(pvMe(), el.dataset.code!).then((c) => { el.textContent = c; }, () => { el.textContent = "not available yet"; }); });
     s.querySelector("#cx")!.addEventListener("click", closeModal);
+    if (!owner) return;
+    emailField(s, (p) => { who = p; });
     s.querySelector("#pvInv")!.addEventListener("click", () => { if (!who) { toast("Find them by their email first."); return; } void addPerson(who).then(() => { closeModal(); toast(`Request sent to ${who!.name}`); }, (e) => toast(e instanceof Error ? e.message : String(e))); });
     s.querySelectorAll<HTMLElement>("[data-rm]").forEach((b) => b.addEventListener("click", () => askConfirm("Take them out of this chat? They stop seeing it.", "Remove", () => { void removeMember(b.dataset.rm!).then(() => { closeModal(); toast("Removed"); }); })));
     s.querySelector("#pvDelRoom")!.addEventListener("click", () => askConfirm(`Delete ${info.name} for everyone? Its messages, photos and videos go from every phone and Drive.`, "Delete chat", () => { void deleteRoom().then(() => { closeModal(); toast("Chat deleted"); draw(); }); }));
@@ -325,6 +328,15 @@ async function playVoice(id: string): Promise<void> {
 /** 🎤: records until Send or Cancel (5 minutes at most). */
 async function startRec(): Promise<void> {
   if (rec) return;
+  // why the microphone, before Android asks (Play's permission guidance, 10 Dec 2026): once per phone
+  let told = false; try { told = localStorage.getItem("av.mic.told") === "1"; } catch { /* private mode */ }
+  if (!told) {
+    openSheet("Voice notes", html`<p>To record a voice note, Akhila Vrutta needs the microphone. It records only while you hold the button, and the note is sealed before it leaves this phone.</p><div class="btns"><button type="button" class="btn pri" id="micOk">Continue</button><button type="button" class="btn" id="cx">Not now</button></div>`, (s) => {
+      s.querySelector("#cx")!.addEventListener("click", closeModal);
+      s.querySelector("#micOk")!.addEventListener("click", () => { try { localStorage.setItem("av.mic.told", "1"); } catch { /* private mode */ } closeModal(); void startRec(); });
+    });
+    return;
+  }
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { toast("This phone can't record here."); return; }
   let stream: MediaStream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
@@ -513,25 +525,44 @@ async function showDoc(r: PvItem, u: string, box: HTMLElement): Promise<void> {
 }
 function closeViewer(): void { viewing = null; if (viewUrl) { dropUrl(viewUrl); viewUrl = ""; } closeModal(); }
 
-function settings(): void {
+/** The private space's Settings: a page of its own (approved mockup, 10 Dec 2026; was a sheet). */
+let setOpen = false;
+function settings(): void { setOpen = true; listShown = ""; draw(); }
+function drawSettings(): void {
+  if (!root) return;
   const sp = pvSpace(); if (!sp) return;
-  const shots = pvShots().slice(0, 3);
-  openSheet("Private space", html`
-    ${raw(sp ? html`<div class="field"><label for="pvWord">Your secret word</label><input id="pvWord" type="text" autocomplete="off" placeholder="A new word (at least 6 letters)"></div>
-      <div class="btns"><button type="button" class="btn" id="pvWordGo">Change the word</button></div>` : "")}
-    <div class="row pvsetrow"><div class="main"><div class="t">PIN</div><div class="s">Asked every time; no fingerprint</div></div><button type="button" class="btn sm" id="pvPin">Change</button></div>
-    <div class="row pvsetrow"><div class="main"><div class="t">Photo at every PIN</div><div class="s">Front camera, on this phone, kept locked here: only you see them</div></div><button type="button" class="btn sm" id="pvShots" aria-pressed="${String(shotsOn())}">${shotsOn() ? "On" : "Off"}</button></div>
-    ${raw(shots.length ? html`<div class="pvshotl">${raw(shots.map((x) => html`<div class="${x.ok ? "" : "err"}">${when(x.at)} · ${x.ok ? "right PIN" : "wrong PIN"}</div>`).join(""))}<button type="button" class="lnk" id="pvShotsAll">See all photos ›</button></div>` : "")}
-    ${raw(dotAvailable() ? html`<h3 class="pvsec">Notifications on this phone</h3><div class="list pvnotif" role="radiogroup" aria-label="Notifications">${raw(([["off", "Off", "Nothing until you open it"], ["badge", "Badge only", "A dot on the app icon, silent"], ["sound", "Notification with sound", "Shows “Akhila Vrutta · You have a new update”: never who or what"]] as [PushMode, string, string][]).map(([k, t, d]) => html`<button type="button" class="row pvradio${pushMode() === k ? " on" : ""}" role="radio" aria-checked="${String(pushMode() === k)}" data-push="${k}"><span class="pvrad" aria-hidden="true"></span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span></button>`).join(""))}</div>
-      <div class="row pvsetrow"><div class="main"><div class="t">Test it</div><div class="s">Sends one to your phones now</div></div><button type="button" class="btn sm" id="pvPushTest">Send test</button></div>` : "")}
-    <div class="btns"><button type="button" class="btn" id="cx">Close</button></div>`, (s) => {
+  const shots = pvShots(), bad = shots.filter((x) => !x.ok && Date.now() - x.at < 7 * 864e5).length;
+  const ico = (t: string): string => `<span class="pvsic" aria-hidden="true">${t}</span>`;
+  root.innerHTML = html`<div class="pvwrap pvchatwrap pvsetpage" data-view="settings">
+    <div class="pvhead"><button type="button" class="pvhb" id="pvSetBack" aria-label="Back to your chats">${raw(ic("back"))}</button><span class="pvroom pvlisttitle"><b>Private · Settings</b></span></div>
+    <div class="pvsetbody">
+    <h3 class="pvsec">Opening it</h3>
+    <div class="list pvsetlist">
+      <div class="row pvsetrow">${raw(ico("Aa"))}<div class="main"><div class="t">Secret word</div><div class="s">Typed in Search · only you use it</div></div><button type="button" class="lnk" id="pvWordCh">Change</button></div>
+      <div class="row pvsetrow">${raw(ico("#"))}<div class="main"><div class="t">PIN</div><div class="s">6 digits, every time; no fingerprint</div></div><button type="button" class="lnk" id="pvPin">Change</button></div>
+      <div class="row pvsetrow">${raw(ico("◉"))}<div class="main"><div class="t">Photo at every PIN</div><div class="s">Front camera, kept here, only you see them${bad ? ` · ${String(bad)} wrong PIN${bad === 1 ? "" : "s"} this week` : ""}</div></div><button type="button" class="btn sm" id="pvShots" aria-pressed="${String(shotsOn())}">${shotsOn() ? "On" : "Off"}</button></div>
+      ${raw(shots.length ? html`<button type="button" class="row pvsetrow pvlinkrow" id="pvShotsAll">${raw(ico("▦"))}<span class="main"><span class="t">See the photos</span><span class="s">${String(shots.length)} kept</span></span><span aria-hidden="true">›</span></button>` : "")}
+    </div>
+    ${raw(dotAvailable() ? html`<h3 class="pvsec">Notifications on this phone</h3><div class="list pvnotif" role="radiogroup" aria-label="Notifications">${raw(([["off", "Off", "Nothing until you open it"], ["badge", "Badge only", "A silent dot on the app icon"], ["sound", "Notification with sound", "Shows “Akhila Vrutta · You have a new update”: never who or what"]] as [PushMode, string, string][]).map(([k, t, d]) => html`<button type="button" class="row pvradio${pushMode() === k ? " on" : ""}" role="radio" aria-checked="${String(pushMode() === k)}" data-push="${k}"><span class="pvrad" aria-hidden="true"></span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span></button>`).join(""))}
+      <div class="row pvsetrow"><div class="main"><div class="t">Check it works</div><div class="s">Sends one to your phones now</div></div><button type="button" class="lnk" id="pvPushTest">Send test</button></div></div>` : "")}
+    <p class="note pvlistnote">Leaving the app, or a minute without a tap, closes the private space.</p></div></div>`;
+}
+/** Change the secret word: the current one, then the new one twice (approved mockup, 10 Dec 2026). */
+function wordSheet(): void {
+  openSheet("Change secret word", html`<p class="note">Pick something nobody would search for. Your PIN stays the same.</p>
+    <div class="field"><label for="pvWordCur">Current word</label><input id="pvWordCur" type="password" autocomplete="off"></div>
+    <div class="field"><label for="pvWordNew">New word (at least 6 letters)</label><input id="pvWordNew" type="text" autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label for="pvWordNew2">New word again</label><input id="pvWordNew2" type="text" autocomplete="off" spellcheck="false"></div>
+    <p class="note" id="pvWordMatch"></p>
+    <div class="btns"><button type="button" class="btn pri" id="pvWordGo">Save new word</button><button type="button" class="btn" id="cx">Cancel</button></div>`, (s) => {
+    const v = (id: string): string => s.querySelector<HTMLInputElement>(id)!.value, m = s.querySelector<HTMLElement>("#pvWordMatch")!;
+    const check = (): void => { const a = v("#pvWordNew"), b = v("#pvWordNew2"); m.textContent = a && b ? (a.trim().toLowerCase() === b.trim().toLowerCase() ? "✓ The two match" : "The two don't match yet") : ""; m.classList.toggle("ok", !!a && a.trim().toLowerCase() === b.trim().toLowerCase()); };
+    s.querySelector("#pvWordNew")!.addEventListener("input", check); s.querySelector("#pvWordNew2")!.addEventListener("input", check);
     s.querySelector("#cx")!.addEventListener("click", closeModal);
-    s.querySelectorAll<HTMLElement>("[data-push]").forEach((b) => b.addEventListener("click", () => { void setPushMode(b.dataset.push as PushMode).then(() => { closeModal(); settings(); toast("Saved for this phone"); }); }));
-    s.querySelector("#pvPushTest")?.addEventListener("click", () => { void pushTest().then((n) => toast(n ? "Sent. Close the app to see it." : "Nothing sent: turn notifications on above, then try again."), () => toast("Couldn't send it. Try again.")); });
-    s.querySelector("#pvWordGo")?.addEventListener("click", () => { const w = s.querySelector<HTMLInputElement>("#pvWord")!.value; void setWord(w).then(() => { closeModal(); toast("Secret word changed. Only you use it."); }, (e) => toast(e instanceof Error ? e.message : String(e))); });
-    s.querySelector("#pvPin")!.addEventListener("click", () => { closeModal(); const cur = pvSpace(); if (cur) { pin = ""; first = ""; changingPin = true; draw2(); } });
-    s.querySelector("#pvShots")!.addEventListener("click", () => { setShots(!shotsOn()); closeModal(); settings(); });
-    s.querySelector("#pvShotsAll")?.addEventListener("click", () => { closeModal(); shotsSheet(); });
+    s.querySelector("#pvWordGo")!.addEventListener("click", () => {
+      if (v("#pvWordNew").trim().toLowerCase() !== v("#pvWordNew2").trim().toLowerCase()) { toast("The two new words don't match."); return; }
+      void changeWord(v("#pvWordCur"), v("#pvWordNew")).then(() => { closeModal(); toast("Secret word changed"); }, (e) => toast(e instanceof Error ? e.message : String(e)));
+    });
   });
 }
 let changingPin = false, here = false;
@@ -602,6 +633,14 @@ function onTap(e: Event): void {
   if (picking) { const pm = t.closest<HTMLElement>("[data-msg]"); if (pm) { const id = pm.dataset.msg!; if (picking.has(id)) picking.delete(id); else picking.add(id); draw(); } return; }
   if (mpicking) { const pi = t.closest<HTMLElement>("[data-item]"); if (pi) { const id = pi.dataset.item!; if (mpicking.has(id)) mpicking.delete(id); else mpicking.add(id); draw(); } return; }
   if (t.closest("#pvSet")) { settings(); return; }
+  if (t.closest("#pvSetBack")) { setOpen = false; draw(); return; }
+  if (t.closest("#pvWordCh")) { wordSheet(); return; }
+  const pu = t.closest<HTMLElement>("[data-push]");
+  if (pu) { void setPushMode(pu.dataset.push as PushMode).then(() => { draw(); toast("Saved for this phone"); }); return; }
+  if (t.closest("#pvPushTest")) { void pushTest().then((n) => toast(n ? "Sent. Close the app to see it." : "Nothing sent: choose Badge or Sound above, then try again."), () => toast("Couldn't send it. Try again.")); return; }
+  if (t.closest("#pvPin")) { const cur = pvSpace(); if (cur) { pin = ""; first = ""; changingPin = true; draw2(); } return; }
+  if (t.closest("#pvShots")) { setShots(!shotsOn()); draw(); return; }
+  if (t.closest("#pvShotsAll")) { shotsSheet(); return; }
   if (t.closest("#pvNewChat")) { newChatSheet(); return; }
   if (t.closest("#pvRoomSet")) { roomSheet(); return; }
   if (t.closest("#pvBack")) { picking = null; mpicking = null; stopEditing(); stopReply(); finding = false; q = ""; enterRoom(""); return; }
@@ -719,7 +758,7 @@ export const privateSpace: Module = {
       onPrivate(() => { if (document.body.dataset.mod === "private" && location.hash.startsWith("#/private")) { if (!pvOpen() && viewing) closeViewer(); if (!pvOpen()) { void stopRec(false); if (playing) { root?.querySelector<HTMLAudioElement>("#pvAudio")?.pause(); playing = ""; if (playUrl) { dropUrl(playUrl); playUrl = ""; } } } if (!changingPin) draw(); } });
     }
     // the app redraws pages when anything changes: a PIN half typed stays (only arriving afresh starts again)
-    if (!here) { pin = ""; first = ""; changingPin = false; tab = "chat"; editing = null; picking = null; mpicking = null; here = true; }
+    if (!here) { pin = ""; first = ""; changingPin = false; tab = "chat"; editing = null; picking = null; mpicking = null; setOpen = false; here = true; }
     if (changingPin) draw2(); else draw();
   },
 };

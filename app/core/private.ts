@@ -26,12 +26,12 @@ import { ctx } from "./app.ts";
 import { aesKey, argon2Raw, fromB64, openJSON, rnd, sealJSON, TE, toB64, type Sealed } from "./crypto.ts";
 import { config, initFirebase, userName } from "./firebase.ts";
 import { inviteFor } from "./family.ts";
-import { closeRequest, sendRequest, type Incoming, type Person } from "./requests.ts";
+import { cancelRequest, closeRequest, outgoing, sendRequest, type Incoming, type Person } from "./requests.ts";
 import { pvDrive } from "./files.ts";
 import { awayExpected } from "./native.ts";
 import { PRIVATE, PRIVATE_COLLECTIONS, Store, type Rec } from "./store.ts";
 
-export interface PvSpace extends Rec { role: "owner" | "member"; word: string; pinSalt?: string; pinHash?: string; shots?: 0 | 1; shotsTold?: 1; home?: string; key?: string; bio?: string }
+export interface PvSpace extends Rec { role: "owner" | "member"; word: string; epoch?: number; pinSalt?: string; pinHash?: string; shots?: 0 | 1; shotsTold?: 1; home?: string; key?: string; bio?: string }
 export interface PvRoom extends Rec { home: string; key: string; name: string; role: "owner" | "member"; made: number; v?: 2 }
 export interface PvShot extends Rec { at: number; ok: boolean; img: string }
 type Grant = Rec & { to: string; home: string; key: string; name: string; invite: string };
@@ -276,8 +276,55 @@ export async function createSpace(word: string): Promise<void> {
   if (!ctx.session) throw new Error("Unlock first.");
   if (pvSpace()) throw new Error("There's a private space already.");
   if (normWord(word).length < 6) throw new Error("Make the secret word at least 6 letters.");
-  saveSpace({ id: "space", role: "owner", word: await wordHash(word), shots: 1 });
+  saveSpace({ id: "space", role: "owner", word: await wordHash(word), shots: 1, epoch: EPOCH });
   gate = true;
+}
+/** Changes your secret word: the current one first, then the new one (approved mockup, 10 Dec 2026). */
+export async function changeWord(current: string, next: string): Promise<void> {
+  const sp = pvSpace(); if (!sp) throw new Error("No private space.");
+  if ((await wordHash(current)) !== sp.word) throw new Error("That isn't your current word.");
+  if (normWord(next).length < 6) throw new Error("Make the new word at least 6 letters.");
+  if ((await wordHash(next)) === sp.word) throw new Error("That's the word you have now.");
+  saveSpace({ ...sp, word: await wordHash(next) });
+  notePrivate("changed the secret word");
+}
+
+// the emulator build only: lets the cloud test mark a space as made before the fresh start, then run it
+if (typeof window !== "undefined" && config().emulators) Object.assign(window, { __pvOld: () => { const sp = pvSpace(); if (sp) saveSpace({ ...sp, epoch: 1 }); }, __pvFresh: () => freshStart() });
+/* ---------- a fresh start for everyone (owner, 10 Dec 2026) ---------- */
+/** Private spaces made before this number are emptied on each phone's next unlock, then made again. */
+export const EPOCH = 2;
+let resetting = false;
+/**
+ * Empties the private space on this phone, once: every chat you own is deleted for everyone (its photos, videos,
+ * files and messages, from the relay and Drive); chats you're in are left (your Drive copies removed); your word,
+ * PIN, PIN photos and chat list go. Runs after unlock; nothing shows until you start (or are invited) again.
+ */
+export async function freshStart(): Promise<void> {
+  const sp = pvSpace();
+  if (!sp || sp.epoch === EPOCH || resetting || !ctx.session) return;
+  resetting = true;
+  try {
+    me = ctx.session.uid;
+    await openRooms();
+    const fb = await initFirebase();
+    for (const r of pvRooms()) {
+      const st = stores.get(r.home);
+      if (st && r.role === "owner") { enterRoomQuiet(r.home); await deleteRoom(true).catch((e) => console.warn("fresh: chat", e)); continue; }
+      if (st) {
+        for (const c of ownIn<Copy>(st, "pvCopies").filter((x) => x.uid === me)) await pvDrive.remove(c.drive).catch(() => {});
+        if (fb) await fb.fs.updateDoc!(fb.fs.doc!(fb.db, "homes", r.home), { [`members.${me}`]: fb.fs.deleteField!() }).catch(() => {});
+        st.close(); stores.delete(r.home);
+      }
+      saveRoom(null, r.home);
+    }
+    for (const q of outgoing("chat")) await cancelRequest(q.id).catch(() => {});
+    const mine = ctx.store?.own<Rec>(PRIVATE) ?? [];
+    ctx.store?.writeMany(mine.map((x) => ({ c: PRIVATE, id: x.id, r: null })));   // the space, its PIN, the PIN photos, hidden lists
+    for (const st of stores.values()) st.close();
+    stores.clear(); pv = null; active = ""; open_ = false; gate = false;
+    changed();
+  } finally { resetting = false; }
 }
 const isOwner = (): boolean => pvSpace()?.role === "owner";
 /** A new chat (owner only), with its own lock; returns its home. */
@@ -322,7 +369,7 @@ async function askToJoin(home: string, who: Person): Promise<void> {
   const room = pvRooms().find((r) => r.home === home)!;
   const given = ownIn<Rec & { name?: string }>(stores.get(home), "pvRules").find((x) => x.id === "name")?.name || room.name;
   // the invite lets them add themselves to the chat (as the family space's do); its 6 words are never shown
-  const inv = await inviteFor(me, home, room.key, { kind: "private", name: given });
+  const inv = await inviteFor(me, home, room.key, { kind: "private", name: given }, 7);   // 7 days to accept (owner, 10 Dec 2026)
   await sendRequest(who, "chat", home, { what: given, home, key: room.key, invite: inv.id });
 }
 /** Accepts a chat request: you're in; with no private space yet, it's made with your own secret word (then a PIN). */
@@ -332,7 +379,7 @@ export async function acceptChat(q: Incoming, word?: string): Promise<void> {
   let sp = pvSpace();
   if (!sp) {
     if (!word || normWord(word).length < 6) throw new Error("Choose a secret word of at least 6 letters.");
-    sp = { id: "space", role: "member", word: await wordHash(word), shots: 1 };
+    sp = { id: "space", role: "member", word: await wordHash(word), shots: 1, epoch: EPOCH };
   }
   try { await joinRoom(home, key, String(q.body.what || "Chat"), invite); }
   catch { await closeRequest(q.id).catch(() => {}); throw new Error("This invite isn't open any more. Ask for a new one."); }

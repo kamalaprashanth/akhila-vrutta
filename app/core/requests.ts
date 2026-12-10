@@ -18,7 +18,7 @@ import { callable, config, fullName, initFirebase, type Fb } from "./firebase.ts
 import { MY_KEYS, type Rec } from "./store.ts";
 import { EC, pairKey } from "./pairkey.ts";
 
-export type ReqKind = "loan" | "chat";
+export type ReqKind = "loan" | "chat" | "family";
 export interface Person { uid: string; name: string }
 export interface Incoming { id: string; from: string; kind: ReqKind; at: number; body: Record<string, unknown> & { name: string; what: string } }
 export interface Outgoing { id: string; to: string; kind: ReqKind; ref: string }
@@ -60,6 +60,20 @@ export async function findPerson(email: string): Promise<Person | null> {
   if (!r?.uid) return null;
   if (r.uid === me()) throw new Error("That's you.");
   return { uid: r.uid, name: r.name || "Someone" };
+}
+
+/* ---------- the security code (owner, 10 Dec 2026) ---------- */
+/**
+ * A 12-digit code from the two accounts' public keys, the same on both phones. Compared once (in person, or on a
+ * call), it proves nobody swapped a key in between: if it matches, only the two of you can open what you share.
+ */
+export async function securityCode(a: string, b: string): Promise<string> {
+  const { fs, db } = await fb();
+  const pub = async (u: string): Promise<string> => { const d = await fs.getDoc!(fs.doc!(db, "pubkeys", u)); if (!d.exists()) throw new Error("No key yet."); return (d.data() as { pub: string }).pub; };
+  const [x, y] = [a, b].sort(), all = `${x}:${await pub(x!)}|${y}:${await pub(y!)}`;
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", TE.encode(`akhila-vrutta safety v1|${all}`)));
+  let n = ""; for (let i = 0; n.length < 12; i++) n += String(((h[i]! << 8) | h[i + 1]!) % 10000).padStart(4, "0").slice(0, 4), i++;
+  return `${n.slice(0, 4)} ${n.slice(4, 8)} ${n.slice(8, 12)}`;
 }
 
 /* ---------- sending ---------- */

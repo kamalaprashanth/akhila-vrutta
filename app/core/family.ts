@@ -14,6 +14,7 @@
  * other member's phone its account is "<Name>'s (family)", a hidden account (no balance, not in totals, so only
  * the payer's balance moves), and its category is theirs with the same name. Both count it as spending.
  */
+import { closeRequest, sendRequest, type Incoming, type Person } from "./requests.ts";
 import { aesKey, argon2Raw, fromB64, open, rnd, seal, TD, TE, toB64 } from "./crypto.ts";
 import { callable, initFirebase, type Fb } from "./firebase.ts";
 import { toast } from "./dom.ts";
@@ -252,11 +253,11 @@ export async function fromCode(code: string): Promise<{ id: string; key: CryptoK
 }
 
 /** A one-time 6-word code for any space you own: the words seal { home, key, ...extra } (the private space uses it). */
-export async function inviteFor(by: string, home: string, key: string, extra: Record<string, string> = {}): Promise<{ code: string; id: string }> {
+export async function inviteFor(by: string, home: string, key: string, extra: Record<string, string> = {}, days = 1): Promise<{ code: string; id: string }> {
   const pick = rnd(6), code = [...pick].map((b) => WORDS[b % WORDS.length]!).join(" ");
   const { id, key: k } = await fromCode(code), box = await seal(k, TE.encode(JSON.stringify({ home, key, ...extra })), `invite/${id}`);
   const { fs, db } = await fb();
-  await fs.setDoc!(fs.doc!(db, "invites", id), { home, by, exp: (fs.Timestamp as unknown as { fromMillis(n: number): unknown }).fromMillis(Date.now() + 24 * 3600e3), box });
+  await fs.setDoc!(fs.doc!(db, "invites", id), { home, by, exp: (fs.Timestamp as unknown as { fromMillis(n: number): unknown }).fromMillis(Date.now() + days * 24 * 3600e3), box });
   return { code, id };
 }
 /** Reads an invite's box from its 6 words (null: no such live invite, or the words are wrong). */
@@ -304,6 +305,30 @@ export async function joinFamily(code: string): Promise<void> {
 }
 
 /** Leaves the family space (a member), or removes someone from it (the owner). Their copy of what they saw stays with them. */
+/** Invites someone by their sign-up email (owner, 10 Dec 2026; was 6 words): a request with the family's key sealed
+    for them; they accept in Settings › Your account › Requests. The invite behind it lasts 7 days. */
+export async function inviteByEmail(who: Person): Promise<void> {
+  const sp = space();
+  if (!sp || sp.role !== "owner" || !mine) throw new Error("Only the family space's owner can invite.");
+  if (members().length >= 5) throw new Error("A family space has 5 people at most.");
+  const inv = await inviteFor(me, sp.home, sp.key, { kind: "family" }, 7);
+  await sendRequest(who, "family", sp.home, { what: "family space", home: sp.home, key: sp.key, invite: inv.id });
+}
+/** Accepts a family invitation. */
+export async function acceptFamily(q: Incoming): Promise<void> {
+  if (!mine) throw new Error("Unlock first.");
+  if (space()) throw new Error("You're already in a family space. Leave it first.");
+  const home = String(q.body.home ?? ""), key = String(q.body.key ?? ""), invite = String(q.body.invite ?? "");
+  const { fs, db } = await fb();
+  try { await fs.updateDoc!(fs.doc!(db, "homes", home), { [`members.${me}`]: "member", invite }); }
+  catch { await closeRequest(q.id).catch(() => {}); throw new Error("This invitation isn't open any more. Ask for a new one."); }
+  await fs.deleteDoc!(fs.doc!(db, "invites", invite)).catch(() => {});
+  const sp: Space = { id: "space", home, key, role: "member" };
+  mine.writeMany([{ c: FAMILY, id: "space", r: sp }]);
+  await closeRequest(q.id).catch(() => {});
+  await startFamily(mine, myName, sp);
+  await moveForTags();
+}
 export async function leaveFamily(): Promise<void> {
   const sp = space(); if (!sp || !mine) return;
   const { fs, db } = await fb();
