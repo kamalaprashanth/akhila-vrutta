@@ -96,7 +96,10 @@ function chrome(mod: Module): void {
   document.body.classList.add("hassubs");
   if (nav) nav.innerHTML = renderNav(mod);
   const tabs = $("#subnav"), tabHtml = renderTabs(mod);
-  if (tabs) { tabs.innerHTML = tabHtml; tabs.hidden = !tabHtml; }
+  if (tabs) { tabs.innerHTML = tabHtml; tabs.hidden = !tabHtml;
+    // the open tab is always in view when the row is wider than the phone (Money's five)
+    const on = tabs.querySelector<HTMLElement>(".stab.on");
+    if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft + on.offsetWidth / 2 - tabs.clientWidth / 2); }
   document.body.classList.toggle("hastabs", !!tabHtml);
   const back = $("#backBtn"), to = backOf(mod);
   if (back) { back.hidden = !to; back.dataset.to = to; back.setAttribute("aria-label", to === "#/settings" ? "Back to Settings" : "Back to More"); }
