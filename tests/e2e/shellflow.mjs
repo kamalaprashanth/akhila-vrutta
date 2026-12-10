@@ -1,7 +1,8 @@
 // The shell, used the way a person would on a phone and a laptop (Thursday 26 Nov 2026), over the sample Money
 // data and what the Household, Habits, Documents and Health flows made (test-results/seed): Today lists what's
-// due from every section and ticks medicines and habits in place; the side menu opens (button, edge swipe),
-// closes (scrim, Escape) and moves between sections; a section's own tabs sit at the bottom on a phone.
+// due from every section and ticks medicines and habits in place. Since the revamp shell (10 Dec 2026): the bottom bar
+// is Home, Money, Habits, Documents, More everywhere; a section's own pages are tabs at the top; sections not in the
+// bar open from More with a back arrow; no side menu or edge swipe on a phone; a fixed side list on a laptop.
 import { chromium } from "playwright";
 import { build } from "esbuild";
 import { createServer } from "node:http";
@@ -54,58 +55,64 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
   ok(await p.getAttribute(`.tdtick[data-tk="med"][data-id="${mid}"][data-time="${mt}"]`, "aria-pressed") !== was, "…and ticking a medicine records the dose");
   ok(/\d/.test(await p.innerText("#drawer .dit.on i").catch(() => "")), "the side menu shows how many things today still needs");
 
+  const bar = () => p.$$eval("#nav .tab", (l) => l.map((a) => a.textContent.trim()).join(","));
+  const onTab = (sel) => p.getAttribute(sel, "aria-current").then((v) => v === "page").catch(() => false);
+  const hash = () => p.evaluate(() => location.hash);
   if (touch) {
-    const tb = await p.$$eval("#nav .tab", (l) => l.map((a) => a.textContent.trim()));
-    ok(tb.join(",") === "Dashboard,Money,Household,Health,Menu", `The Dashboard's bottom bar has the main sections and the menu (${tb.join(", ")})`);
-    await p.click("#navMenu"); await p.waitForTimeout(300);
-    ok(await p.evaluate(() => document.body.classList.contains("dopen")), "…Menu there opens the side menu");
-    await p.keyboard.press("Escape"); await p.waitForTimeout(300);
-    ok(!(await p.evaluate(() => document.body.classList.contains("dopen"))), "on a phone the side menu starts closed");
-    await p.click("#menuBtn"); await p.waitForTimeout(300);
-    ok(await p.evaluate(() => document.body.classList.contains("dopen")), "the menu button opens it");
-    await p.click("#scrim", { position: { x: 370, y: 400 } }); await p.waitForTimeout(300);
-    ok(!(await p.evaluate(() => document.body.classList.contains("dopen"))), "…tapping outside closes it");
-    await p.evaluate(() => { const t = (x) => new Touch({ identifier: 1, target: document.body, clientX: x, clientY: 400 }); document.dispatchEvent(new TouchEvent("touchstart", { touches: [t(8)], changedTouches: [t(8)] })); document.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [t(140)] })); });
+    ok(await bar() === "Home,Money,Habits,Documents,More" && await onTab('#nav [data-sub="main:today"]'), `the bottom bar is Home, Money, Habits, Documents, More, Home lit (${await bar()})`);
+    ok(await p.isHidden("#drawer") && !(await p.$("#menuBtn")) && !(await p.$("#navMenu")), "…no side menu and no menu button on a phone");
+    ok(!(await p.$(".tdsearch")) && await p.isVisible("#searchBtn"), "…Home has no Search box; Search is the header icon");
+    ok(await p.isHidden("#subnav") && await p.isHidden("#backBtn"), "…Home has no top tabs and no back arrow");
+    await p.evaluate(() => { const t = (x) => new Touch({ identifier: 1, target: document.body, clientX: x, clientY: 400 }); document.dispatchEvent(new TouchEvent("touchstart", { touches: [t(8)], changedTouches: [t(8)] })); document.dispatchEvent(new TouchEvent("touchmove", { touches: [t(120)], changedTouches: [t(120)] })); document.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [t(120)] })); });
     await p.waitForTimeout(300);
-    ok(await p.evaluate(() => document.body.classList.contains("dopen")), "swiping in from the left edge opens it");
-    await p.keyboard.press("Escape"); await p.waitForTimeout(300);
-    ok(!(await p.evaluate(() => document.body.classList.contains("dopen"))), "…Escape closes it");
-    await p.click("#menuBtn"); await p.waitForTimeout(300);
-  }
-  await p.click('#drawer a.dit[href="#/money"]'); await p.waitForTimeout(1200);
-  ok(await p.innerText("#title") === "Money", "the side menu opens Money");
-  if (touch) {
-    ok(!(await p.evaluate(() => document.body.classList.contains("dopen"))), "…and closes behind itself");
-    const tabs = await p.$$eval("#nav .tab", (l) => l.map((a) => a.textContent.trim()));
-    ok(tabs.join(",") === "Overview,Activity,Plan,Accounts,Menu", `Money's own tabs are at the bottom (${tabs.join(", ")})`);
-    await p.click('#nav [data-sub="money:plan"]'); await p.waitForTimeout(800);
-    ok((await p.evaluate(() => location.hash)) === "#/money/plan" && await p.getAttribute('#nav [data-sub="money:plan"]', "aria-current") === "page", "…Plan opens from them and shows as the open one");
+    ok(await p.isHidden("#drawer") && await hash() === "#/today", "swiping in from the left edge does nothing now");
+    await p.click('#nav [data-sub="main:money"]'); await p.waitForTimeout(1200);
   } else {
-    ok(await p.isHidden("#nav") && await p.isVisible('#drawer [data-sub="money:plan"]'), "on a laptop the tabs are in the side menu, always open");
-    await p.click('#drawer [data-sub="money:plan"]'); await p.waitForTimeout(800);
-    ok((await p.evaluate(() => location.hash)) === "#/money/plan", "…Plan opens from there");
+    ok(await p.isHidden("#nav") && await p.isVisible("#drawer"), "on a laptop the side list is always there, no bottom bar");
+    const items = await p.$$eval("#drawer .dit, #drawer .dgrp", (l) => l.map((a) => a.textContent.trim().replace(/\d+$/, "")).join(","));
+    ok(/^Home,Money,Habits,Documents,More,Household,Calendar,(Health,)?Profile and Family,Settings,Help/.test(items), `…Home, Money, Habits, Documents, then More's sections, Settings, Help (${items})`);
+    await p.click('#drawer a.dit[href="#/money"]'); await p.waitForTimeout(1200);
   }
-  ok(touch || (await p.isVisible('#drawer [data-sub="money:advisor"]') && await p.isVisible('#drawer [data-sub="money:more"]')), "Advisor and Money settings are in the side menu");
+  ok(await p.innerText("#title") === "Money", "Money opens");
+  const tabs = await p.$$eval("#subnav .stab", (l) => l.map((a) => a.textContent.trim()).join(","));
+  ok(/^Overview,Activity,Plan,Accounts/.test(tabs) && await p.isVisible("#subnav"), `Money's own pages are tabs at the top (${tabs})`);
+  ok(/Money settings/.test(tabs), "…Money settings is still reachable there");
+  ok(!touch || await onTab('#nav [data-sub="main:money"]'), "…Money is lit in the bottom bar");
+  const mvTop = await p.evaluate(() => document.querySelector("#moneyView")?.getBoundingClientRect().top ?? 0);
+  const tabsBottom = await p.evaluate(() => document.querySelector("#subnav")?.getBoundingClientRect().bottom ?? 0);
+  ok(Math.abs(mvTop - tabsBottom) <= 2, `…and the Money page starts right under the tabs (${Math.round(mvTop)} vs ${Math.round(tabsBottom)})`);
+  await p.click('#subnav [data-sub="money:plan"]'); await p.waitForTimeout(800);
+  ok(await hash() === "#/money/plan" && await onTab('#subnav [data-sub="money:plan"]'), "…Plan opens from them and shows as the open one");
   await p.evaluate(() => { location.hash = "#/money/activity"; }); await p.waitForTimeout(800);
   ok(await p.isVisible('#mvSw [data-sw="insights"]'), "Activity has Transactions and Insights at the top");
   await p.click('#mvSw [data-sw="insights"]'); await p.waitForTimeout(800);
-  ok((await p.evaluate(() => location.hash)) === "#/money/insights" && (touch ? await p.getAttribute('#nav [data-sub="money:activity"]', "aria-current") === "page" : await p.getAttribute('#drawer [data-sub="money:activity"]', "class") === "on"), "…Insights opens there, still under Activity");
+  ok(await hash() === "#/money/insights" && await onTab('#subnav [data-sub="money:activity"]'), "…Insights opens and Activity stays the open tab");
   await p.evaluate(() => { location.hash = "#/money/home"; }); await p.waitForTimeout(800);
   ok(await p.isHidden("#mvSw"), "…and the switch isn't on other Money pages");
+  if (touch) {
+    await p.click('#nav [data-sub="main:habits"]'); await p.waitForTimeout(500);
+    ok(await p.innerText("#title") === "Habits" && await onTab('#nav [data-sub="main:habits"]') && await p.isHidden("#subnav"), "Habits opens from the bar, lit, without top tabs");
+    await p.click('#nav [data-sub="main:docs"]'); await p.waitForTimeout(500);
+    ok(await p.innerText("#title") === "Documents" && await onTab('#nav [data-sub="main:docs"]'), "Documents opens from the bar");
+    await p.click('#nav [data-sub="main:more"]'); await p.waitForTimeout(500);
+    const rows = await p.$$eval("#main .morow .t", (l) => l.map((a) => a.textContent.trim()).join(","));
+    ok(/^Household,Calendar,(Health,)?Profile and Family,Settings,Help$/.test(rows), `More lists Household, Calendar, Profile and Family, Settings, Help (${rows})`);
+    ok(await p.isHidden("#backBtn"), "…More itself has no back arrow");
+    await p.click('#main [data-more="household"]'); await p.waitForTimeout(500);
+    ok(await p.innerText("#title") === "Household" && await onTab('#nav [data-sub="main:more"]'), "Household opens from More, with More lit");
+    ok(await p.isVisible("#backBtn"), "…and a back arrow in the header");
+    const ht = await p.$$eval("#subnav .stab", (l) => l.map((a) => a.textContent.trim()).join(","));
+    ok(/Appliances/.test(ht) && /Vehicles/.test(ht), `…its own pages are tabs at the top (${ht})`);
+    await p.click("#backBtn"); await p.waitForTimeout(400);
+    ok(await hash() === "#/more", "…the back arrow returns to More");
+    for (const id of ["calendar", "settings", "help", "profile"]) {
+      await p.evaluate((h) => { location.hash = "#/" + h; }, id); await p.waitForTimeout(300);
+      ok(await onTab('#nav [data-sub="main:more"]') && await p.isVisible("#backBtn"), `${id} sits under More (lit, back arrow)`);
+    }
+  }
   await p.evaluate(() => { location.hash = "#/household/veh"; }); await p.waitForTimeout(400);
   ok(await p.innerText("#title") === "Household" && /Add vehicle/.test(await text()), "Household opens on the tab in the address (Vehicles)");
-  if (touch) ok(await p.getAttribute('#nav [data-sub="household:veh"]', "aria-current") === "page", "…with Vehicles shown as the open tab");
-  await p.evaluate(() => { location.hash = "#/health"; }); await p.waitForTimeout(400);
-  if (touch) {
-    const labels = await p.$$eval("#nav .tab", (t) => t.map((x) => x.textContent.trim()));
-    ok(labels.join(",") === "Dashboard,Money,Household,Health,Menu" && await p.getAttribute('#nav [data-sub="main:health"]', "aria-current") === "page", `a section without tabs gets the main bar with itself on (${labels.join(", ")})`);
-    await p.evaluate(() => { location.hash = "#/docs"; }); await p.waitForTimeout(400);
-    const l2 = await p.$$eval("#nav .tab", (t) => t.map((x) => x.textContent.trim()));
-    ok(l2.join(",") === "Dashboard,Money,Household,Docs,Menu", `…Documents (Docs) takes the fourth place (${l2.join(", ")})`);
-    await p.evaluate(() => { location.hash = "#/household/due"; }); await p.waitForTimeout(400);
-    const l3 = await p.$$eval("#nav .tab", (t) => t.map((x) => x.textContent.trim()));
-    ok(l3[l3.length - 1] === "Menu", `…and a section's own tabs end with Menu (${l3.join(", ")})`);
-  }
+  ok(await onTab('#subnav [data-sub="household:veh"]'), "…with Vehicles shown as the open tab");
   ok(errors.length === 0, `no errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   await ctx.close();
 }

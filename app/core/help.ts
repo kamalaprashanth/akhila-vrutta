@@ -17,7 +17,7 @@ export interface Tip { text: string; more: string }
 export const AREAS: { id: string; title: string; sub: string }[] = [
   { id: "start", title: "Start here", sub: "" },
   { id: "money", title: "Money", sub: "Overview, Activity, Plan, Accounts, Insights" },
-  { id: "days", title: "Dashboard and Calendar", sub: "What's due, family days, bills by date" },
+  { id: "days", title: "Home and Calendar", sub: "What's due, family days, bills by date" },
   { id: "things", title: "Documents and Household", sub: "Papers, homes, vehicles, appliances" },
   __HEALTH__ ? { id: "body", title: "Health and Habits", sub: "Readings, medicines, streaks" } : { id: "body", title: "Habits", sub: "Streaks and daily habits" },
   { id: "family", title: "Family", sub: "Invite, what's shared, leaving" },
@@ -26,10 +26,10 @@ export const AREAS: { id: string; title: string; sub: string }[] = [
 export const ARTICLES: Article[] = [
   /* ---------- start here ---------- */
   { id: "how", area: "start", title: "How Akhila Vrutta works", sub: "Your data, the areas, the + button", body: [
-    `Akhila Vrutta keeps the running of a household in one place: money, bills, papers, the home, ${__HEALTH__ ? "health, " : ""}habits and family days. <b>Dashboard</b> gathers what needs you from every area, so most days you only open the Dashboard.`,
+    `Akhila Vrutta keeps the running of a household in one place: money, bills, papers, the home, ${__HEALTH__ ? "health, " : ""}habits and family days. <b>Home</b> gathers what needs you from every area, so most days you only open the Dashboard.`,
     { h: "The areas" },
     { list: [
-      "<b>Dashboard</b>: what's due today, your money at a glance, today's habits, your to-do list, and what's next.",
+      "<b>Home</b>: what's due today, your money at a glance, today's habits, your to-do list, and what's next.",
       "<b>Money</b>: your accounts, what you spend, and a plan for what's coming.",
       "<b>Calendar</b>: birthdays, anniversaries and other family days, with reminders, and the bills due in the next 30 days.",
       "<b>Household</b>: home maintenance, appliances, vehicles, and your to-do and grocery lists.",
@@ -37,7 +37,7 @@ export const ARTICLES: Article[] = [
       __HEALTH__ ? "<b>Health</b> and <b>Habits</b>: readings, lab reports, medicines, and the things you do every day." : "<b>Habits</b>: the things you do every day.",
     ] },
     { h: "Getting around" },
-    "On a phone, each area's own pages are at the bottom; <b>Menu</b> (always last) opens every area. The <b>+</b> button adds the usual thing for the page you're on: a transaction on the Dashboard and in Money, a document in Documents.",
+    "On a phone, the bar at the bottom is always the same: <b>Home</b>, <b>Money</b>, <b>Habits</b>, <b>Documents</b> and <b>More</b>. More has everything else (Household, Calendar, Profile and Family, Settings, Help). A section's own pages are tabs at the top. The <b>+</b> button adds the usual thing for the page you're on: a transaction on Home and in Money, a document in Documents.",
     { h: "Your data" },
     "Everything is encrypted on your device before it's saved, with a key only your passphrase (and Secret Key) can open. Files go to your own Google Drive, also encrypted. See <b>Your passphrase and Secret Key</b>.",
   ] },
@@ -82,7 +82,7 @@ export const ARTICLES: Article[] = [
     ] },
   ] },
   { id: "add", area: "money", title: "Adding transactions", sub: "Spends, income, transfers, investments", body: [
-    "Tap <b>+</b> (on the Dashboard or in Money). Choose the kind: <b>Expense</b> (money out), <b>Income</b> (money in), <b>Transfer</b> (between your own accounts, like paying a card bill), or <b>Investment</b>.",
+    "Tap <b>+</b> (on Home or in Money). Choose the kind: <b>Expense</b> (money out), <b>Income</b> (money in), <b>Transfer</b> (between your own accounts, like paying a card bill), or <b>Investment</b>.",
     "Pick the account it came from and a category. Tags are optional words that group spends across categories, like <b>Home</b> or <b>Trip to Goa</b>.",
     { h: "Paying a bill from the plan" },
     "You don't need + for things in your plan: tap <b>Paid</b> in Plan › Month or <b>Pay</b> on the Overview, and the transaction is recorded for you.",
@@ -137,8 +137,8 @@ export const ARTICLES: Article[] = [
   ] },
 
   /* ---------- today and calendar ---------- */
-  { id: "today", area: "days", title: "Dashboard", sub: "Everything that needs you, on one page", body: [
-    `The Dashboard collects what's due from every area: bills and EMIs, ${__HEALTH__ ? "medicines and check-ups, " : ""}habits to tick, home jobs, warranties and vehicle renewals, and papers that are expiring.`,
+  { id: "today", area: "days", title: "Home", sub: "Everything that needs you, on one page", body: [
+    `Home collects what's due from every area: bills and EMIs, ${__HEALTH__ ? "medicines and check-ups, " : ""}habits to tick, home jobs, warranties and vehicle renewals, and papers that are expiring.`,
     { list: [
       __HEALTH__ ? "<b>Today</b>: what's due today. Medicines can be ticked right here; anything else opens in its own area." : "<b>Today</b>: what's due today. Habits can be ticked right here; anything else opens in its own area.",
       "<b>Money</b>: your main account today and at month-end, what to pay by Tuesday, and what you've spent this month.",
@@ -176,7 +176,7 @@ export const ARTICLES: Article[] = [
   ] }] : []),
   { id: "habits", area: "body", title: "Habits", sub: "Every day, some days, or towards a target", body: [
     "A habit can be something to do (every day, some days, or a few times a week), an amount towards a daily target (glasses of water), something to avoid, or a practice for a set number of days.",
-    "Tick them on the Dashboard or in Habits. Each habit shows its streak and a 6-month calendar.",
+    "Tick them on Home or in Habits. Each habit shows its streak and a 6-month calendar.",
   ] },
 
   /* ---------- family ---------- */
@@ -249,12 +249,12 @@ export const TIPS: Record<string, Tip> = {
   "money:plan:cashflow": { text: "<b>Cash flow</b> looks ahead: will each account have enough when bills are due, and how much to put aside each month for the big yearly ones.", more: "cashflow" },
   "money:plan:goals": { text: "<b>Goals</b> are things you're saving for, like a car or a child's education, with how much a month gets you there.", more: "plan" },
   "money:accounts": { text: "<b>Accounts</b> holds your banks, cards, investments, loans and property, and adds them up into your net worth.", more: "accounts" },
-  today: { text: "<b>Dashboard</b> gathers what needs you from every area, your money at a glance, today's habits, your to-do list and what's next.", more: "today" },
+  today: { text: "<b>Home</b> gathers what needs you from every area, your money at a glance, today's habits, your to-do list and what's next.", more: "today" },
   calendar: { text: "<b>Calendar</b> keeps birthdays, anniversaries and other family days, reminds you before each one, and lists the bills due in the next 30 days.", more: "calendar" },
   household: { text: "<b>Household</b> keeps home jobs that repeat, appliances and warranties, vehicles, and your lists.", more: "household" },
   documents: { text: "<b>Documents</b> keeps every paper with what it belongs to. Tap <b>+</b> and choose what it's for.", more: "documents" },
   ...(__HEALTH__ ? { health: { text: "<b>Health</b> keeps readings, lab reports, medicines and check-ups for each person. It's a record, not medical advice.", more: "health" } } : {}),
-  habits: { text: "<b>Habits</b> are the things you want to do every day or some days. Tick them here or on the Dashboard.", more: "habits" },
+  habits: { text: "<b>Habits</b> are the things you want to do every day or some days. Tick them here or on Home.", more: "habits" },
   family: { text: "<b>Family</b> lets you share chosen things with your spouse or family, end-to-end encrypted.", more: "family" },
 };
 /** The tip for a page: the most specific one that exists ("money:plan:regular", else "money:plan", else "money"). */

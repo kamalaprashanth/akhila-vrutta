@@ -52,7 +52,7 @@ await p.goto(`${base}/shell.html#/today`); await settle();
 
 console.log("Dashboard");
 const dash = await p.innerText("#main");
-ok((await p.innerText("#title")) === "Dashboard" && (await p.textContent('#nav [data-sub="today:today"]'))?.includes("Dashboard"), "Today is called Dashboard (title and bottom bar)");
+ok((await p.innerText("#title")) === "Home" && (await p.textContent('#nav [data-sub="main:today"]'))?.includes("Home"), "Today is called Home (title and bottom bar; was Dashboard until 10 Dec 2026)");
 ok(/Money/.test(dash) && !!(await p.$(".dbmoney")) && /Month-end/.test(await p.innerText(".dbmoney")) && /Spent this month/.test(await p.innerText(".dbmoney")), "a Money card: today, month-end, Pay by Tuesday, spent this month");
 ok(/Habits · 0 of 1 today/i.test(dash) && /Morning walk/.test(dash), "a Habits card with today's habits");
 ok(/To do · 1/i.test(dash) && /Call the plumber/.test(dash), "a To do card from Household › Lists");

@@ -156,7 +156,6 @@ function draw(root: HTMLElement): void {
   root.innerHTML = html`<div class="tdy">
     <p class="tddate">${date}</p>
     <h1 class="tdh">${greet}</h1>
-    <a class="tdsearch" href="#/search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Search everything</a>
     <section class="tdcard" aria-labelledby="tdT"><h2 id="tdT">Today${left ? ` · ${left} to do` : ""}</h2>
       ${raw(today.length ? today.map(row).join("") : html`<p class="tdnone">Nothing due today.</p>`)}</section>
     ${raw(moneyCard())}
@@ -183,18 +182,8 @@ function onTap(e: Event): void {
 const DASH = "M4 13h7V4H4zM13 20h7v-9h-7zM4 20h7v-5H4zM13 9h7V4h-7z";
 export const today: Module = {
   id: "today",
-  label: "Dashboard",
+  label: "Home",
   icon: DASH,
-  // Today's bottom bar: the main sections, and the side menu for the rest
-  subs: () => [
-    { id: "today", label: "Dashboard", icon: DASH, href: "#/today" },
-    { id: "money", label: "Money", icon: "M3 6h18v14H3zM3 10h18M16 15h2", href: "#/money" },
-    { id: "household", label: "Household", icon: "M4 11l8-7 8 7v9H4zM10 20v-5h4v5", href: "#/household" },
-    __HEALTH__ ? { id: "health", label: "Health", icon: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z", href: "#/health" }
-      : { id: "habits", label: "Habits", icon: HABIT_ICON, href: "#/habits" },   // the Play Store app has no Health (2 Dec 2026)
-    { id: "menu", label: "Menu", icon: "M4 7h16M4 12h16M4 17h10", href: "#menu" },
-  ],
-  sub: () => "today",
   render(root) {
     if (ctx.store) { ensureLayer(); startMoney(); }
     if (rootEl !== root) { rootEl = root; root.addEventListener("click", onTap); }

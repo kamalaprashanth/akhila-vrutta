@@ -41,7 +41,7 @@ await p.waitForSelector("#hlpQ", { timeout: 15000 });
 const home = await p.innerText("#main");
 ok(/Start here/i.test(home) && /How Akhila Vrutta works/.test(home) && /Plan, explained/.test(home), "Start here and the areas' articles are listed");
 ok(/Questions people ask/i.test(home), "…and the questions");
-ok(!!(await p.$('a.dit[href="#/help"]')) || (await p.evaluate(() => [...document.querySelectorAll("#drawer a")].some((a) => a.getAttribute("href") === "#/help"))), "Help is in the side menu");
+ok(!!(await p.$('a.dit[href="#/help"]')) || (await p.evaluate(() => [...document.querySelectorAll("#drawer a")].some((a) => a.getAttribute("href") === "#/help"))), "Help is in the side list (laptop) and More");
 await p.fill("#hlpQ", "reserve"); await settle();
 ok(/Words/i.test(await p.innerText("#hlpRes")) && !!(await p.$('#hlpRes [data-term="reserve"]')), "searching “reserve” finds the word");
 ok(await p.evaluate(() => document.activeElement?.id === "hlpQ"), "…and the search box keeps the cursor");
