@@ -2,6 +2,7 @@
  * A loan's page, as in KP Money Planner: where it stands, its actions, then Overview (balance chart and the
  * part-payment calculator, missed EMIs, rate changes, planned repayments), Schedule and History.
  */
+import { moneyExtras } from "./extras.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, mLabel, mShort, ymOf, type YM } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
@@ -138,7 +139,7 @@ const simRead = (box: HTMLElement, d: MoneyData): Omit<LoanSim, "mode"> => {
 export const loanPage: Page = {
   html(d, h) {
     const x = loanHtml(d, h.state() as LoanState);
-    if (x != null) return x;
+    if (x != null) return x + moneyExtras.loanBlock((h.state() as LoanState).loanId ?? "");
     (h.state() as { view: string }).view = "plan";   // the loan is gone: Plan, as the planner does
     return planPage.html(d, h);
   },

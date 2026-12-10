@@ -2,6 +2,7 @@
  * The Accounts page: net worth on top, then one section at a time (Overview · Banks & cards ·
  * Investments · Loans · Property). Same page as KP Money Planner's, built from the stored data (paise).
  */
+import { moneyExtras } from "./extras.ts";
 import { term } from "../../../core/helpview.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, lastDay, mLabel, MN, mShort, ymOf, type Day, type YM } from "../calc/dates.ts";
@@ -402,7 +403,7 @@ export function accountsHtml(d: MoneyData, st: AccState, host: AccHost): string 
     <div class="hrow"><div><div class="lbl">Net worth at the end of ${mLabel(ymOf(d.today))}</div><div class="nwv">${nw.total < 0 ? "−" : ""}${money(Math.abs(nw.total))}</div></div>${nw.excluded + nw.propOff > 50 ? `<div class="flow">Not counted<br>${money(nw.excluded + nw.propOff)} property</div>` : ""}</div>
   </div>`;
   const seg = `<div class="seg accseg" role="group" aria-label="Accounts sections">${ACC_TABS.map(([k, l]) => `<button type="button" data-acct="${k}" aria-pressed="${t === k}">${l}</button>`).join("")}</div>`;
-  const body = t === "banks" || t === "cards" ? accBanks(d, bal, st) : t === "invest" ? investSection(d, host) : t === "loans" ? accLoans(d, host) : t === "props" ? propsBody(d) : accOverview(d, bal, nw, st);
+  const body = t === "banks" || t === "cards" ? accBanks(d, bal, st) : t === "invest" ? investSection(d, host) : t === "loans" ? accLoans(d, host) + moneyExtras.sharedLoans() : t === "props" ? propsBody(d) : accOverview(d, bal, nw, st);
   return hero + seg + `<div class="accb">${body}</div>`;
 }
 

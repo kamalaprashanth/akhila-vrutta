@@ -230,6 +230,8 @@ function start(): void {
 export function startMoney(): void { if (ctx.store) start(); }
 export const moneyWrite = (ops: MoneyWrite[]): void => writeMoney(ops);
 export const moneyNow = () => currentData();
+/** Draws the open Money page again (other areas whose blocks show on it, like shared loans). */
+export const moneyRefresh = (): void => refresh();
 
 const SUBICON: Record<string, string> = {
   home: "M4 11l8-7 8 7v9H4z", activity: "M5 7h14M5 12h14M5 17h9", plan: "M3 5h18v16H3zM3 10h18M8 3v4M16 3v4",
