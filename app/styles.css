@@ -729,3 +729,7 @@ body.pvchat .pvchatwrap .pvadd{position:absolute;bottom:calc(24px + env(safe-are
 /* Home's money card in pine, our hero colour (approved mockup, 10 Dec 2026; was copper) */
 .dbmoney{background:#163A30;color:#EEF2EC}.dbmoney .dbh span:last-child{color:#E39A6B;opacity:1}.dbmoney .dbline{border-top-color:rgba(238,242,236,.18)}
 .dbmoney .dbbig{font:700 28px/1.1 var(--sans)}
+/* lock screen (approved mockup, 10 Dec 2026): one sans font, a big copper Unlock, the passphrase as a link */
+.lockt{font:800 30px/1.15 var(--sans)}.lockh{font:800 22px/1.2 var(--sans)}
+.lkbig{display:flex;align-items:center;justify-content:center;gap:10px}.lkbig svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.lklink{border:0;background:none;color:var(--accent);font:700 15px var(--sans);min-height:44px;cursor:pointer}
