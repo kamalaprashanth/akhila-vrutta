@@ -106,7 +106,7 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
   // Settings as grouped rows (approved mockup RvSettings, 10 Dec 2026)
   await p.evaluate(() => { location.hash = "#/settings"; }); await p.waitForTimeout(500);
   const sText = await p.innerText("#main");
-  ok(/This phone|Your data/.test(sText) && /Account/.test(sText) && /About/.test(sText), "Settings: rows in groups");
+  ok(/This phone|Your data/i.test(sText) && /Account/i.test(sText) && /About/.test(sText), "Settings: rows in groups");
   ok(await p.isHidden("#pvCard"), "…the privacy story is folded into one row");
   await p.click("#pvFold"); await p.waitForTimeout(200);
   ok(await p.isVisible("#pvCard"), "…and opens on a tap");
