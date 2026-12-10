@@ -29,7 +29,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   const p = await ctx.newPage();
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
-  await p.goto(`${base}/harness.html`);
+  await p.goto(`${base}/harness.html#/settings/bk`);   // Settings › Backup (Settings is rows since RvSettings)
   await p.waitForSelector("#bkCard", { timeout: 15000 });
   const C = "#bkCard";
   const toast = () => p.innerText("#toast").catch(() => "");

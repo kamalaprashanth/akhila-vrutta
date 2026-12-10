@@ -448,13 +448,17 @@ body.hlppub{padding:0}
 .hlpback::after,.hlpmore::after,.dbh2 a::after,.btn.sm::after,.lnk::after,.mv .hbtick::after,.hbstep button::after,dd a::after{content:"";position:absolute;inset:-12px -4px}
 
 /* the private space (approved design V-Pin, V-Grid, V-View, 4 Dec 2026) */
-.pvlock{max-width:360px;margin:0 auto;padding:24px 16px;text-align:center;display:grid;gap:10px}
-.pvlock h2{margin:0;font:600 22px/1.2 var(--serif)}.pvic{font-size:30px}
-.pvdots{display:flex;gap:14px;justify-content:center;margin:6px 0}.pvdots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--accent)}.pvdots i.f{background:var(--accent)}
-.pvkeys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:280px;margin:0 auto;width:100%}
-.pvk{height:56px;border-radius:28px;border:0;background:var(--surface-2,var(--line));color:inherit;font:500 22px var(--sans);cursor:pointer}
-.pvk[data-k="bio"],.pvk[data-k="del"]{font-size:14px}
-.pvc{max-width:300px;margin:0 auto}
+.pvlock{max-width:420px;margin:0 auto;padding:0 0 24px;text-align:center;display:grid;gap:14px;min-height:100dvh;align-content:start}
+.pvhero{position:relative;background:#163A30;color:#EEF2EC;padding:calc(40px + env(safe-area-inset-top,0px)) 16px 28px;border-radius:0 0 24px 24px;display:grid;justify-items:center;gap:6px}
+.pvhero h2{margin:6px 0 0;font:800 24px/1.2 var(--sans,Inter,sans-serif);color:#EEF2EC}.pvhero p{margin:0;color:#C8D5CE;font-size:15px}
+.pvx{position:absolute;left:12px;top:calc(10px + env(safe-area-inset-top,0px));color:#C8D5CE;text-decoration:none;font-size:18px;padding:8px}
+.pvic{width:56px;height:56px;border-radius:16px;background:rgba(227,154,107,.18);display:grid;place-items:center}
+.pvic svg{width:28px;height:28px;fill:none;stroke:#E39A6B;stroke-width:2;stroke-linecap:round}
+.pvdots{display:flex;gap:14px;justify-content:center;margin:6px 0}.pvdots{margin:14px 0 8px}.pvdots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--accent)}.pvdots i.f{background:var(--accent)}
+.pvkeys{display:grid;grid-template-columns:repeat(3,72px);justify-content:center;gap:16px 28px;max-width:320px;margin:0 auto;width:100%}
+.pvk{width:72px;height:72px;border-radius:50%;border:0;background:var(--surface-2,var(--line));color:inherit;font:600 26px var(--sans);cursor:pointer}
+.pvk[data-k="bio"],.pvk[data-k="del"]{font-size:14px;background:transparent}
+.pvc{max-width:300px;margin:8px auto 0;padding:0 16px}
 .pvwrap{max-width:720px;margin:0 auto;padding:8px 12px 96px;display:grid;gap:12px}
 .pvtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pvtop .pvroom{margin-right:auto;display:flex;flex-direction:column;min-width:0}.pvtop .pvroom b{font:700 17px var(--sans)}.pvtop .pvback{margin-right:2px}
 /* the list of chats (9 Dec 2026) */
@@ -670,3 +674,19 @@ body.kb .pvchatwrap .pvcomp{padding-bottom:8px}
 .pvfic{width:38px;height:38px;flex:none;border-radius:10px;background:var(--accent-soft);display:grid;place-items:center}
 .pvfic svg{width:19px;height:19px;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 body.pvchat .pvchatwrap .pvadd{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+/* a reminder tapped: its item lit for a moment */
+.flash{animation:avflash 2.4s ease-out}
+@keyframes avflash{0%,40%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
+
+/* Settings (approved mockup RvSettings, 10 Dec 2026): the privacy story folded into one dark row, then grouped rows */
+.setpv{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;border-radius:16px;background:#163A30;color:#EEF2EC;text-align:left;cursor:pointer;font:inherit;margin-bottom:6px}
+.setpv .t{display:block;font-weight:700}.setpv .s{display:block;color:#C8D5CE;font-size:13px}.setpv .main{flex:1}.setpv .chev{color:#C8D5CE}
+.setpv[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.setpv .setic{background:rgba(227,154,107,.18)}.setpv .setic svg{stroke:#E39A6B}
+#pvFoldBody .card{margin-top:8px}
+.setgrp{padding:4px 0}.setgrp .row{padding:12px 16px}.setgrp .row + .row{border-top:1px solid var(--line)}
+.setic{width:36px;height:36px;flex:none;border-radius:10px;background:var(--accent-soft,rgba(227,154,107,.15));display:grid;place-items:center;margin-right:12px}
+.setic svg{width:19px;height:19px;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.setic.warn svg{stroke:var(--warn,#F3BE62)}
+.setoff .t{color:var(--warn,#F3BE62)}
+.setsh{margin:18px 4px 6px}.setsh h3{margin:0;font:700 12px/1.2 var(--sans,Inter,sans-serif);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}

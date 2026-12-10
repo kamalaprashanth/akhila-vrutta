@@ -16,7 +16,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 
-const TABS = [["today", "Good"], ["money", "Money"], ["household", "Household"], ["health", "Health"], ["docs", "Documents"], ["settings", "Help and feedback"]];
+const TABS = [["today", "Good"], ["money", "Money"], ["household", "Household"], ["health", "Health"], ["docs", "Documents"], ["settings", "Encrypted end to end"], ["settings/about", "Help and feedback"]];
 const browser = await chromium.launch();
 let failed = 0;
 for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
@@ -29,7 +29,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
   await page.route(/\/config\.js$/, (r) => r.fulfill({ contentType: "text/javascript", body: 'window.AV_CONFIG={firebase:null,build:"test"};' }));
   for (const [id, text] of TABS) {
     await page.goto(`${base}#/${id}`);
-    await page.waitForSelector(`#drawer a.dit.on[href="#/${id}"]`, { state: "attached" });
+    await page.waitForSelector(`#drawer a.dit.on[href="#/${id.split("/")[0]}"]`, { state: "attached" });
     const ok = (await page.textContent("#main"))?.includes(text);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     if (!ok || overflow) { failed++; console.error(`✗ ${vp.width}px #/${id}: ${!ok ? `missing "${text}"` : "horizontal overflow"}`); }

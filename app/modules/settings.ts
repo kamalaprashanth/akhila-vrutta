@@ -3,7 +3,8 @@ import { privacyCard } from "./privacy.ts";
 import type { Module } from "./types.ts";
 import { isOwner } from "../core/ai.ts";
 import { plan } from "../core/plan.ts";
-import { isNative } from "../core/native.ts";
+import { isNative, nativeCall } from "../core/native.ts";
+import { scheduleReminders } from "../core/reminders.ts";
 import { dlJson, exportExcel } from "./money/ui/dataio.ts";
 import { startMoney } from "./money/index.ts";
 import { html, raw, toast } from "../core/dom.ts";
@@ -47,14 +48,6 @@ function dataCard(): string {
 }
 
 /** Web & family (2 Dec 2026): what this account has, and the page to get it. */
-/** Money's own settings (moved here from Money's tabs in the revamp, owner 9 Dec 2026). */
-function moneyCard(): string {
-  if (!ctx.store) return "";
-  return html`<section class="card" id="moneySetCard">
-    <a class="row morow" href="#/money/more" id="moneySet"><span class="main"><span class="t">Money</span><span class="s">About you, reminders, people, tags, categories, setup checklist</span></span><span class="chev" aria-hidden="true">›</span></a>
-  </section>`;
-}
-
 function planCard(): string {
   if (!ctx.session) return "";
   const p = plan();
@@ -198,21 +191,79 @@ async function wireSecurity(root: HTMLElement): Promise<void> {
   });
 }
 
-export const settings: Module = {
-  id: "settings",
-  label: "Settings",
-  icon: ICON,
-  render(root) {
-    const cfg = config();
-    root.innerHTML = html`${raw(privacyCard())}${raw(accountCard())}${raw(moneyCard())}${raw(planCard())}${raw(adminCard())}${raw(backupCard())}${raw(dataCard())}${raw(securityCard())}${raw(skCard())}
-      <section class="card" id="aboutCard">
+/** The sections behind Settings' rows (approved mockup RvSettings, 10 Dec 2026): #/settings/<key>. */
+const SECTIONS: Record<string, [string, () => string]> = {
+  sec: ["Unlock and sign out", () => securityCard()],
+  bk: ["Backup", () => backupCard()],
+  data: ["Your data", () => dataCard()],
+  sk: ["Passphrase and Secret Key", () => skCard()],
+  plan: ["Web & family", () => planCard()],
+  acc: ["Your account", () => accountCard()],
+  admin: ["Admin", () => adminCard()],
+  about: ["About", () => aboutCard()],
+};
+const sub = (): string => { const k = location.hash.replace(/^#\/?/, "").split("/")[1] ?? ""; return SECTIONS[k] ? k : ""; };
+const SI: Record<string, string> = {
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", lock: "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3", cloud: "M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.5 3.5 0 0 0 7 18z",
+  rupee: "M7 5h10M7 9h10M9 5c5 0 5 8 0 8H7l7 7", down: "M12 4v11M7 10l5 5 5-5M5 20h14", key: "M8 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 12h9M18 12v3M21 12v2",
+  web: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6",
+  star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z", info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5",
+};
+const srow = (href: string, ic: string, t: string, s: string, id = ""): string =>
+  html`<a class="row morow setrow" href="${href}" ${raw(id ? `id="${id}"` : "")}><span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${SI[ic]!}"/></svg></span><span class="main"><span class="t">${t}</span>${raw(s ? html`<span class="s">${s}</span>` : "")}</span><span class="chev" aria-hidden="true">›</span></a>`;
+const group = (h: string, rows: string[]): string => (rows.filter(Boolean).length ? html`<div class="sh setsh"><h3>${h}</h3></div><section class="card setgrp">${raw(rows.filter(Boolean).join(""))}</section>` : "");
+
+function aboutCard(): string {
+  return html`<section class="card" id="aboutCard">
         <h2>About</h2>
         <dl class="kv">
-          <dt>Version</dt><dd>${version(cfg)}</dd>
+          <dt>Version</dt><dd>${version(config())}</dd>
           <dt>Privacy and terms</dt><dd><a href="/privacy" target="_blank" rel="noopener">Privacy policy</a> · <a href="/terms" target="_blank" rel="noopener">Terms</a></dd>
           <dt>Help and feedback</dt><dd>kamalaprashanth2@gmail.com</dd>
         </dl>
       </section>`;
+}
+
+/** The index: the privacy story folded into one row, then the rows in three groups. */
+function indexPage(): string {
+  const s = ctx.session;
+  const pv = html`<button type="button" class="setpv" id="pvFold" aria-expanded="false" aria-controls="pvCard"><span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></svg></span><span class="main"><span class="t">Encrypted end to end</span><span class="s">How it works</span></span><span class="chev" aria-hidden="true">›</span></button><div id="pvFoldBody" hidden>${raw(privacyCard())}</div>`;
+  return html`${raw(pv)}
+    ${raw(group("This phone", [isNative() ? html`<div id="notifRow"></div>` : "", s ? srow("#/settings/sec", "lock", "Unlock", "How this device opens, passphrase, lock, sign out") : ""]))}
+    ${raw(group("Your data", [s ? srow("#/settings/bk", "cloud", "Backup", "A full encrypted copy, weekly or now") : "", ctx.store ? srow("#/money/more", "rupee", "Money", "About you, reminders, people, tags, categories, setup checklist", "moneySet") : "", s ? srow("#/settings/data", "down", "Download my data", isOwner() ? "JSON or Excel, and import" : "JSON or Excel") : ""]))}
+    ${raw(group("Account", [s ? srow("#/settings/sk", "key", "Passphrase and Secret Key", "Your Emergency Kit") : "", s ? srow("#/settings/plan", "web", "Web & family", "What this account has") : "", s ? srow("#/settings/acc", "user", "Your account", "Name, photo, delete account") : "", s && isOwner() ? srow("#/settings/admin", "star", "Admin", "Only you") : "", srow("#/settings/about", "info", "About", `Version ${version(config())}`)]))}`;
+}
+
+/** Android: notifications switched off for the app → one line with Turn on (reminders, the chat dot). */
+async function notifRow(root: HTMLElement): Promise<void> {
+  const box = root.querySelector<HTMLElement>("#notifRow");
+  if (!box) return;
+  try {
+    const p = await nativeCall<{ display: string }>("LocalNotifications", "checkPermissions");
+    if (p.display === "granted") { box.closest(".setgrp")?.querySelector("#notifRow")?.remove(); return; }
+    box.outerHTML = html`<div class="row setrow setoff" id="notifRow"><span class="setic warn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${SI.bell!}"/></svg></span><span class="main"><span class="t">Notifications are off</span><span class="s">Reminders won't show on this phone</span></span><button type="button" class="btn sm" id="notifOn">Turn on</button></div>`;
+    root.querySelector("#notifOn")?.addEventListener("click", async () => {
+      const r = await nativeCall<{ display: string }>("LocalNotifications", "requestPermissions").catch(() => ({ display: "denied" }));
+      if (r.display === "granted") { root.querySelector("#notifRow")?.remove(); scheduleReminders(0); }
+      else toast("Turn them on in the phone's Settings › Apps › Akhila Vrutta › Notifications");
+    });
+  } catch { box.remove(); }
+}
+
+export const settings: Module = {
+  id: "settings",
+  label: "Settings",
+  icon: ICON,
+  title: () => (sub() ? SECTIONS[sub()]![0] : "Settings"),
+  back: () => (sub() ? "#/settings" : ""),
+  render(root) {
+    const k = sub();
+    root.innerHTML = k ? SECTIONS[k]![1]() || html`<p class="note">Nothing here.</p>` : indexPage();
+    root.querySelector("#pvFold")?.addEventListener("click", (e) => {
+      const b = e.currentTarget as HTMLElement, body = root.querySelector<HTMLElement>("#pvFoldBody")!;
+      body.hidden = !body.hidden; b.setAttribute("aria-expanded", String(!body.hidden));
+    });
+    void notifRow(root);
     // Download my data: the Money data as JSON, or as Excel (the planner's own exports)
     root.querySelector("#dlMine")?.addEventListener("click", () => { startMoney(); dlJson(); });
     root.querySelector("#dlMineX")?.addEventListener("click", () => { startMoney(); exportExcel(); });
