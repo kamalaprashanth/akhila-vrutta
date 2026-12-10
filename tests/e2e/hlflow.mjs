@@ -120,6 +120,15 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.click(`${L} #sv`); await settle();
   ok(/Dr Rao/.test(await text()) && (await recs("txns")).length === t0 + 1, "a doctor's visit is saved, and its ₹800 fee added to Money");
 
+  // the same person added twice (10 Dec 2026): one tap merges them
+  { const first = await p.evaluate(() => [...window.FAKE.data.get("docOwners").values()].find((o) => o.group === "people" && !o.deleted));
+    await p.evaluate((f) => window.FAKE.writeMany([{ c: "docOwners", id: "dupP", r: { ...f, id: "dupP" } }, { c: "hlReadings", id: "dupR", r: { id: "dupR", person: "dupP", kind: "weight", value: 70, date: "2026-11-20" } }]), first);
+    await settle();
+    ok(!!(await p.$(`${V} .hldup [data-merge]`)), "the same person twice: Health offers to merge them");
+    await p.click(`${V} .hldup [data-merge]`); await p.click("#mvLayer #cy"); await settle();
+    const ppl = (await recs("docOwners")).filter((o) => o.group === "people" && !o.deleted && o.name === first.name);
+    const rd = (await recs("hlReadings")).find((x) => x.id === "dupR");
+    ok(ppl.length === 1 && !(await p.$(`${V} .hldup`)) && rd && rd.person === ppl[0].id, "…Merge leaves one, and the other's records move to it"); }
   ok(!/<(span|div|b|button)\b/.test(await text()), "no markup shows as text");
   if (name === "phone") { await p.screenshot({ path: "test-results/health-phone.png", fullPage: true }); await p.click(`${V} [data-lab]`); await settle(); await p.screenshot({ path: "test-results/health-lab.png", fullPage: true }); await p.click(`${V} #hlBack`); await settle(); }
   ok(!errors.length, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
