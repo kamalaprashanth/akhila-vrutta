@@ -10,6 +10,7 @@
  */
 import type { Module } from "../types.ts";
 import { config } from "../../core/firebase.ts";
+import { onBackClose } from "../../core/native.ts";
 import { html, raw, toast } from "../../core/dom.ts";
 import { askConfirm, closeModal, openSheet } from "../../core/ui.ts";
 import { notePrivate } from "../../core/activity.ts";
@@ -530,6 +531,8 @@ export const privateSpace: Module = {
     if (root !== r) {
       root = r;
       r.addEventListener("click", onTap);
+      // Back inside a chat goes to the list of chats; from the list it leaves (and the space closes)
+      onBackClose(() => { if (document.body.dataset.mod !== "private" || !pvOpen() || !pvActive()) return false; stopEditing(); stopReply(); finding = false; q = ""; enterRoom(""); return true; });
       r.addEventListener("change", (e) => void onFiles(e));
       r.addEventListener("submit", onSend);
       r.addEventListener("input", (ev) => { poke(); if ((ev.target as HTMLElement).id === "pvQ") { q = (ev.target as HTMLInputElement).value; drawMsgs(); } if ((ev.target as HTMLElement).id === "pvText") typing(!!(ev.target as HTMLInputElement).value.trim()); });   // typing counts as a tap
