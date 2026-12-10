@@ -578,3 +578,54 @@ body.kb #moneyView{bottom:0}
   box-shadow:0 4px 14px rgba(0,0,0,.12);pointer-events:none;transition:opacity .15s}
 .ptr.on{opacity:1}
 html,body{overscroll-behavior-y:contain}
+
+/* ---------- the chat, like WhatsApp (approved mockups ChatMain / ChatHold, 10 Dec 2026) ----------
+   The chat fills the screen: a fixed header, the messages scrolling between, the box at the bottom. */
+body[data-mod="private"].pvchat .top,body[data-mod="private"].pvchat #nav,body[data-mod="private"].pvchat #subnav{display:none}
+body[data-mod="private"].pvchat{padding-bottom:0}
+body[data-mod="private"].pvchat .pvchatwrap{position:fixed;inset:0;z-index:12;max-width:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0;background:var(--bg)}
+html:not(.native) body.kb[data-mod="private"].pvchat .pvchatwrap{bottom:var(--kb,0px)}
+@media (min-width:900px){body[data-mod="private"].pvchat .pvchatwrap{left:260px}}
+.pvhead{flex:none;display:flex;align-items:center;gap:6px;padding:calc(6px + env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px)) 6px max(4px,env(safe-area-inset-left,0px));background:var(--surface);border-bottom:1px solid var(--line)}
+.pvhb{width:42px;height:42px;flex:none;border:0;border-radius:10px;background:none;color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.pvhb svg,.pvin svg,.pvround svg,.pvdown svg,.pvhi svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.pvhead .pvav{width:38px;height:38px;font-weight:800}
+.pvhead .pvroom{flex:1;min-width:0;display:flex;flex-direction:column}
+.pvhead .pvroom b{font:700 16px/1.2 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvhead .pvwho{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+.pvhead .pvwho.typing{color:var(--pos);font-style:normal}
+.pvchatwrap .pvtabs{flex:none;padding:6px 12px 0}
+.pvchatwrap .pvfind{position:static;flex:none;padding:6px 12px}
+.pvchatwrap #pvMsgs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:8px 12px 12px;gap:4px}
+.pvmw{min-width:0;touch-action:pan-y;transition:transform .15s;position:relative}
+.pvmw.pvswipe{transition:none}
+.pvmw.pvswipe::before{content:"";position:absolute;left:-34px;top:50%;width:26px;height:26px;margin-top:-13px;border-radius:50%;background:var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A34E1C' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 9V5l-7 7 7 7v-4c5 0 8 1 11 5-1-6-4-11-11-11'/%3E%3C/svg%3E") center/16px no-repeat;opacity:.6}
+.pvmw.pvswiped::before{opacity:1}
+.pvm{min-width:0}
+.pvm.me{background:var(--accent-soft);color:var(--ink);border:1px solid var(--line)}
+.pvm.me small{color:var(--muted)}
+.pvm.me .pvtk.seen{color:var(--pos)}
+.pvchatwrap .pvediting{flex:none;margin:0 8px 6px;border-radius:8px;border-left:3px solid var(--accent);background:var(--surface);color:var(--ink)}
+.pvdown{position:absolute;right:14px;bottom:calc(76px + env(safe-area-inset-bottom,0px));width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);display:grid;place-items:center;cursor:pointer;z-index:2;box-shadow:0 4px 12px rgba(0,0,0,.12)}
+.pvdown[hidden]{display:none}
+.pvchatwrap .pvcomp{position:static;flex:none;display:flex;align-items:flex-end;gap:8px;padding:6px max(8px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));background:var(--bg)}
+body.kb .pvchatwrap .pvcomp{padding-bottom:8px}
+.pvbox{flex:1;min-width:0;display:flex;align-items:flex-end;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:23px;padding:3px 10px 3px 3px}
+.pvin{width:40px;height:40px;flex:none;border:0;border-radius:50%;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+#pvText{flex:1;min-width:0;border:0;background:transparent;resize:none;font:16px/1.35 var(--sans);color:var(--ink);padding:9px 2px;max-height:124px;outline:none;overflow-y:auto}
+.pvround{width:46px;height:46px;flex:none;border:0;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;cursor:pointer}
+.pvround[hidden]{display:none}
+.pvchatwrap .pvrec{position:static;flex:none;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+/* hold a message */
+.pvhold{position:fixed;inset:0;z-index:40;background:rgba(10,18,16,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+.pvhcopy{position:absolute;display:flex;flex-direction:column}
+.pvhcopy.me{align-items:flex-end}.pvhcopy.them{align-items:flex-start}
+.pvhcopy .pvm{max-width:100%;box-shadow:0 0 0 2px var(--accent)}
+.pvhold .pvemo{position:absolute;display:flex;gap:2px;margin:0;padding:4px 6px;border-radius:999px;background:var(--surface);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.pvhold .pvemo button{flex:none;min-height:0;width:42px;height:42px;border:0;border-radius:50%;background:none;font-size:24px;padding:0;cursor:pointer}
+.pvhold .pvemo button.on{background:var(--accent-soft)}
+.pvhmenu{position:absolute;width:220px;padding:4px 0;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.pvhnote{margin:0;padding:8px 14px 6px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+.pvhi{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:0 16px;border:0;background:none;color:var(--ink);font:500 15px var(--sans);cursor:pointer;text-align:left}
+.pvhi.bad{color:var(--neg)}
+.pvhi svg{width:19px;height:19px}

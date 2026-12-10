@@ -879,7 +879,10 @@ try {
   await A.page.click(".pvm.them", { button: "right" });
   await A.page.waitForSelector("#mvLayer #pvMCopy", { timeout: 5000 });
   check(!(await A.page.$("#mvLayer #pvMEdit")) && !(await A.page.$("#mvLayer #pvMDel")), "…someone else's message can only be copied, not edited or deleted");
-  await A.page.click("#mvLayer #cx");
+  check(await A.page.isVisible("#mvLayer .pvhold .pvemo") && await A.page.isVisible("#mvLayer .pvhold .pvhcopy .pvm"), "…holding a message dims the chat, with the reactions and the message lifted above it (approved mockup)");
+  await shot(A.page, "chat-hold");
+  await A.page.mouse.click(5, 5); await A.page.waitForTimeout(300);
+  check(!(await A.page.$("#mvLayer .pvhold")), "…a tap outside closes it");
   // a second chat with the same person, without new words: its key goes through the chat of the two of them
   await A.page.click("#pvBack");
   await A.page.click("#pvNewChat");
@@ -923,6 +926,29 @@ try {
   await X.page.press("#pvText", "Enter");
   await X.page.waitForSelector(".pvm.me .pvre", { timeout: 10000 }).then(async () => check(/second chat/.test(await X.page.innerText(".pvm.me .pvre")) && /sounds good/.test(await X.page.innerText(".pvm.me")), "…the reply carries the quoted message"), () => bad("chat: the reply has no quote"));
   check(!(await X.page.isVisible("#pvReplying")), "…and the reply bar goes after sending");
+  // like WhatsApp (approved mockups ChatMain / ChatHold, 10 Dec 2026)
+  check(await X.page.isVisible("#pvMic") && await X.page.isHidden("#pvSend"), "chat: with the box empty the round button is the mic");
+  await X.page.fill("#pvText", "x"); await X.page.waitForTimeout(100);
+  check(await X.page.isVisible("#pvSend") && await X.page.isHidden("#pvMic"), "…with text it turns into Send");
+  await X.page.fill("#pvText", "first line"); await X.page.press("#pvText", "Shift+Enter"); await X.page.type("#pvText", "second line");
+  check((await X.page.inputValue("#pvText")) === "first line\nsecond line", "…Shift+Enter adds a new line on a computer (on a phone Enter does)");
+  await X.page.click("#pvSend");
+  await X.page.waitForFunction(() => [...document.querySelectorAll(".pvm.me .pvtxt")].some((m) => m.textContent === "first line\nsecond line"), null, { timeout: 10000 }).then(() => ok("…Send sends both lines as one message"), () => bad("chat: the two-line message didn't arrive as one"));
+  check(await X.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && (() => { const b = document.querySelector("#pvMsgs"); return b.scrollWidth <= b.clientWidth + 1; })()), "…nothing scrolls sideways");
+  await shot(X.page, "chat-whatsapp");
+  await X.page.evaluate(() => { document.querySelector("#pvMsgs").scrollTop = 0; }); await X.page.waitForTimeout(300);
+  check(await X.page.evaluate(() => Math.abs(document.querySelector(".pvhead").getBoundingClientRect().top) < 2 && !!document.querySelector(".pvhead .pvroom b")?.textContent), "…the header with the chat's name stays at the top while scrolling");
+  if (await X.page.evaluate(() => { const b = document.querySelector("#pvMsgs"); return b.scrollHeight > b.clientHeight + 160; })) {
+    check(await X.page.isVisible("#pvDown"), "…scrolled up, a ↓ button shows");
+    await X.page.click("#pvDown"); await X.page.waitForTimeout(800);
+    check(await X.page.isHidden("#pvDown"), "…and takes you back to the newest message");
+  } else { await X.page.evaluate(() => { const b = document.querySelector("#pvMsgs"); b.scrollTop = b.scrollHeight; }); }
+  await X.page.evaluate(() => { const el = document.querySelector(".pvm.them .pvtxt"), r = el.getBoundingClientRect(), y = r.top + r.height / 2;
+    const ev = (t, x) => el.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerType: "touch", clientX: x, clientY: y, pointerId: 7 }));
+    ev("pointerdown", r.left + 10); for (const d of [20, 40, 60, 75]) ev("pointermove", r.left + 10 + d); ev("pointerup", r.left + 85); });
+  await X.page.waitForTimeout(300);
+  check(await X.page.isVisible("#pvReplying") && /second chat/.test(await X.page.innerText("#pvReplying")), "…swiping a message right starts a reply to it");
+  await X.page.click("#pvReX");
   await X.page.click("#pvFind");
   await X.page.fill("#pvQ", "SOUNDS");
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 1 && !!document.querySelector("#pvMsgs .pvm mark"), null, { timeout: 5000 }).then(() => ok("chat: search shows only matching messages, the words marked (any case)"), async () => bad(`chat: search didn't filter (${await X.page.locator("#pvMsgs").innerText()})`));
