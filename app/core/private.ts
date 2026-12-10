@@ -237,7 +237,7 @@ let wanted = "";   // a chat tapped a moment before it finished opening: it open
 export function enterRoom(home: string): void {
   pv = home ? stores.get(home) ?? null : null;
   wanted = home && !pv ? home : "";
-  if (home && home !== active) notePrivate(`opened the chat "${pvRooms().find((r) => r.home === home)?.name ?? "?"}"`);
+  if (home && home !== active) notePrivate(`opened the chat "${roomInfo(home).name}"`);   // its current name (renamed or not)
   if (config().emulators) console.info(`private space: enter ${home ? `a chat (${pv ? "open" : "not open"}; ${String(stores.size)} open)` : "the list"}`);
   active = pv ? home : "";
   changed();
