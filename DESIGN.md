@@ -1,0 +1,67 @@
+# Akhila Vrutta design
+
+The look is **pine & copper** (owner-approved, Dec 2026). Every new screen follows this page.
+Mockups live on the design canvas; nothing is built before the owner says yes to one (see CLAUDE.md).
+
+## Colour tokens
+
+Use the CSS variables, never a literal colour, except for the dark "hero" surfaces, which are the same in both themes.
+
+| Token | Dark | Light | Use |
+|---|---|---|---|
+| `--bg` | `#0A1210` | `#F4F5F0` | page |
+| `--surface` | `#121D1A` | `#FFFFFF` | cards, rows, sheets |
+| `--ink` | `#EEF2EC` | `#10201B` | text |
+| `--muted` | `#9AAAA2` | `#56635E` | second line, notes |
+| `--accent` | `#E39A6B` | `#A34E1C` | copper: the one action colour, links, the FAB |
+| `--accent-soft` | `#2B211B` | `#F6E8DF` | icon tiles, chips |
+| hero | `#163A30` | `#163A30` | dark pine top cards (Home total, PIN screen, "Encrypted end to end") |
+| `--good` | `#5FD39A` | `#17784A` | money in, done, ticks |
+| `--bad` | `#FF8F7E` | `#B3361F` | money out, overdue |
+| `--warn` | `#F3BE62` | `#8A5600` | due soon, "needs attention", notifications off |
+
+Dark is the default; light follows the phone. Check both before showing a mockup.
+
+## Type
+
+Inter everywhere. Page title 22–24 px / 800. Card title 16 px / 700–800. Row title 15–16 px / 600.
+Second line 13 px, `--muted`. Amounts use tabular figures and `formatINR` / `formatShort` (Indian grouping).
+
+## Shape and spacing
+
+- Radius: cards 16 px, icon tiles 10–12 px, buttons 12 px, chips and badges full round, FAB 16 px.
+- Spacing steps 4 · 8 · 12 · 16 · 24. Side gutter 16 px on the phone.
+- Touch targets at least 44 px (small links get an invisible `::after` hit area).
+- Motion: 150–250 ms ease-out; a found item flashes (`.flash`) for 2.4 s. Nothing loops.
+
+## Icons
+
+Line icons, 24 px grid, 1.8–2 px stroke, round caps, in `--accent` on an `--accent-soft` tile.
+No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copper tile.
+
+## The shell
+
+- Bottom bar: **Home, Money, Habits, Documents, More**. Laptop: the same places in the side list.
+- A module says where it lives with `place()`, its back arrow with `back()` and its title with `title()` (app/modules/types.ts).
+- Top tabs (`#subnav`) only when a module has sections (Money's five). The open tab scrolls into view.
+- Sub-pages get a back arrow and their own title; the bar keeps the parent place lit.
+
+## Components
+
+- **Card**: `--surface`, 16 px radius, 16 px padding. One idea per card.
+- **Row** (`.row`): icon tile · title + second line · right side (amount, badge or chevron). Rows in a card are split by a 1 px `--line`.
+- **Grouped rows** (Settings, More): a small heading (`.sh h3`) above a card of rows; each row opens its own page.
+- **Badge** (`.due`): small round label; `warn` for due soon, `bad` for overdue.
+- **FAB**: the one "add" on a list page: 56 px, copper, bottom right above the bar. No "+ Add …" buttons under lists.
+- **Sheet**: forms open as a bottom sheet (`openSheet`), primary button first, Cancel second.
+- **Hero card**: dark pine (`#163A30`) for the one headline per page (a total, a lock, the privacy promise).
+- **Ring / progress**: copper on `--accent-soft`; `--good` when complete.
+- **Empty state**: one sentence on what goes here, and the FAB.
+
+## Patterns
+
+- Money: green for in, coral for out; amounts right-aligned.
+- Due things: badge on the right; what's due now also gets an outlined **Done**.
+- Private space: full screen (no bar), dark pine top, no previews of content anywhere else.
+- Long explanations fold into one row ("How it works") instead of a wall of text.
+- Copy is plain and short: say what happens, not how. No owner email in the UI.
