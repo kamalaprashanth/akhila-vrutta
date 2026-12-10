@@ -103,6 +103,11 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
   ok(!touch || (await onTab('#nav [data-sub="main:more"]') && await p.isVisible("#backBtn")), "…More lit and a back arrow (phone)");
   ok(touch || (await p.getAttribute('#drawer a.dit[href="#/settings"]', "class"))?.includes("on"), "…Settings lit in the side list (laptop)");
   if (touch) { await p.click("#backBtn"); await p.waitForTimeout(500); ok(await hash() === "#/settings", "…the back arrow returns to Settings"); }
+  // the bar comes back when Android never said the keyboard closed (10 Dec 2026 bug: no bottom bar on Home)
+  if (touch) {
+    await p.evaluate(() => { document.body.classList.add("kb"); location.hash = "#/today"; }); await p.waitForTimeout(900);
+    ok(await p.isVisible("#nav"), "…the bottom bar is back after a missed keyboard-closed");
+  }
   // Settings as grouped rows (approved mockup RvSettings, 10 Dec 2026)
   await p.evaluate(() => { location.hash = "#/settings"; }); await p.waitForTimeout(500);
   const sText = await p.innerText("#main");
