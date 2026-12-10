@@ -5,6 +5,8 @@
  */
 import { actAvailable, actOn } from "../core/activity.ts";
 import { createSpace, pvAvailable, pvSpace } from "../core/private.ts";
+import { findPerson } from "../core/requests.ts";
+import { lastStarts } from "../core/startup.ts";
 import { html, raw } from "../core/dom.ts";
 import { ctx } from "../core/app.ts";
 import { appCheckError, callable, signOutNow, userName } from "../core/firebase.ts";
@@ -71,30 +73,37 @@ export function wireAccount(root: HTMLElement): void {
   });
 }
 
+/** Admin's own page (approved mockup, 10 Dec 2026): counts, then grouped rows; each row opens its part
+    (#/settings/admin/<part>). People are added by their sign-up email. */
+const ADMIN_PARTS: [string, string, string, string][] = [
+  ["claude", "Claude access", "Who can ask Claude · add by email", "✦"], ["free", "Free Web & family", "Given without payment · add by email", "◎"],
+  ["pv", "Private space", "Your hidden chats", "🔒︎"], ["act", "Activity log", "Each open of the app on this phone", "◷"],
+  ["err", "Errors", "When the app breaks for someone", "!"], ["health", "App Check, trash and speed", "Is this device genuine; the daily clean-up; start-up time", "✓"],
+];
+export const adminPart = (): string => { const p = location.hash.replace(/^#\/?/, "").split("/")[2] ?? ""; return ADMIN_PARTS.some(([k]) => k === p) ? p : ""; };
+export const adminTitle = (): string => ADMIN_PARTS.find(([k]) => k === adminPart())?.[1] ?? "Admin";
 export function adminCard(): string {
   if (!ctx.session || !isOwner()) return "";
-  return html`<section class="card" id="adCard">
-    <h2>Admin <span class="chip">Only you</span></h2>
-    <div class="adstats" id="adStats"><span><span class="note">Accounts</span><b>…</b></span><span><span class="note">Active this week</span><b>…</b></span><span><span class="note">Claude today</span><b>…</b></span></div>
-    <p class="note" id="adTrash">Trash emptied: …</p>
-    <p class="note" id="adAc">${appCheckSeen === null ? "App Check on this device: not checked yet (reopen the app)" : appCheckSeen ? "App Check on this device: verified ✓ (this device would keep working when it's enforced)" : "App Check on this device: NOT verified ✗ (this device would be blocked if it were enforced)"}${appCheckSeen === false ? appCheckError ? ` · ${isNative() ? "Play" : "reCAPTCHA"} said: ${appCheckError}` : " · this device got no error (its token didn't reach the server)" : ""}</p>
-    <h3>Claude access</h3>
-    <div id="adList"><p class="note">Loading…</p></div>
-    <div class="adadd"><input class="skin" id="adUid" placeholder="Paste a user ID" aria-label="User ID" autocomplete="off"><input class="skin" id="adName" placeholder="Name" aria-label="A name only you see" autocomplete="off"><button class="btn pri" type="button" id="adAdd">Add</button></div>
-    <p class="note">People find their user ID in Profile. Claude costs you per question, so it's off for everyone you don't add. You see counts only, never anyone's data.</p>
-    <h3>Free Web &amp; family</h3>
-    <p class="note">For family, friends and colleagues. No payment; you can take it back any time. Your wife needs nothing here: your family space covers her.</p>
-    <div id="gfList"><p class="note">Loading…</p></div>
-    <div class="gfadd"><input class="skin" id="gfUid" placeholder="Paste their user ID" aria-label="Their user ID" autocomplete="off"><input class="skin" id="gfName" placeholder="Name (only you see it)" aria-label="A name only you see" autocomplete="off">
+  const part = adminPart(), sec = (k: string, body: string): string => html`<div class="adsec" data-sec="${k}" ${part === k ? "" : "hidden"}>${raw(body)}</div>`;
+  const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d, ic] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}><span class="setic adic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
+  return html`<section class="adpage" id="adCard">
+    <div class="adstats" id="adStats" ${part ? "hidden" : ""}><span><span class="note">Accounts</span><b>…</b></span><span><span class="note">Active this week</span><b>…</b></span><span><span class="note">Claude today</span><b>…</b></span></div>
+    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3>People</h3></div>${raw(rows(["claude", "free"]))}<div class="sh setsh"><h3>Private</h3></div>${raw(rows(["pv", ...(actAvailable() ? ["act"] : [])]))}<div class="sh setsh"><h3>Health of the app</h3></div>${raw(rows(["err", "health"]))}</div>
+    ${raw(sec("claude", html`<section class="card"><div id="adList"><p class="note">Loading…</p></div>
+      <div class="adadd"><input class="skin" id="adEmail" type="email" placeholder="Their sign-up email" aria-label="Their email" autocomplete="off"><input class="skin" id="adName" placeholder="Name (only you see it)" aria-label="A name only you see" autocomplete="off"><button class="btn pri" type="button" id="adAdd">Add</button></div>
+      <p class="note">Claude costs you per question, so it's off for everyone you don't add. You see counts only, never anyone's data.</p></section>`))}
+    ${raw(sec("free", html`<section class="card"><div id="gfList"><p class="note">Loading…</p></div>
+      <div class="gfadd"><input class="skin" id="gfEmail" type="email" placeholder="Their sign-up email" aria-label="Their email" autocomplete="off"><input class="skin" id="gfName" placeholder="Name (only you see it)" aria-label="A name only you see" autocomplete="off">
       <div class="seg gfseg" role="radiogroup" aria-label="What to give"><button type="button" class="on" data-gfp="web" aria-pressed="true">Web</button><button type="button" data-gfp="web_family" aria-pressed="false">Web + Family</button></div>
       <button class="btn pri" type="button" id="gfAdd">Give free</button></div>
-    <p class="note">They find their user ID in Profile and send it to you. Taking it back: their data stays; only the web, inviting and extra documents stop.</p>
-    ${raw(pvAvailable() ? html`<h3>Private space</h3>${raw(pvSpace() ? html`<p class="note">Open it by typing its secret word in Search. Start chats with + New chat (each has its own lock); change the word and your PIN in its Settings.</p>` : html`<p class="note">Hidden from everyone: a place for photos and videos only you and the people you add can see. It opens by typing a secret word in Search.</p>
-      <form class="gfadd" id="pvNew"><input class="skin" id="pvNewWord" type="text" placeholder="Secret word (at least 6 letters)" aria-label="Secret word" autocomplete="off"><button class="btn pri" type="submit" id="pvStart">Start the private space</button></form>`)}` : "")}
-    ${raw(actAvailable() ? html`<h3>Activity log</h3><p class="note">A photo at each open of the app on this phone, and what was done, sealed in your Google Drive. ${actOn() ? "On" : "Off"} on this phone. <a class="lnk" href="#/activity" id="acOpen">See the activity log ›</a></p>` : "")}
-    <h3>Errors</h3>
-    <div id="erList"><p class="note">Loading…</p></div>
-    <p class="note">When the app breaks for someone, what broke shows here: the message and where in the code, never their data. <button class="lnk" type="button" id="erClear">Clear</button></p>
+      <p class="note">For family, friends and colleagues. No payment; you can take it back any time (their data stays; only the web, inviting and extra documents stop). Your wife needs nothing here: your family space covers her.</p></section>`))}
+    ${raw(sec("pv", html`<section class="card">${raw(pvAvailable() ? (pvSpace() ? html`<p class="note">Open it by typing its secret word in Search. Start chats with + (each has its own lock); change your word and PIN in its Settings.</p>` : html`<p class="note">Hidden from everyone: chats, photos and videos only you and the people you invite see. Choose a secret word (typed in Search, it opens the space), then a PIN.</p>
+      <form class="gfadd" id="pvNew"><input class="skin" id="pvNewWord" type="text" placeholder="Secret word (at least 6 letters)" aria-label="Secret word" autocomplete="off"><button class="btn pri" type="submit" id="pvStart">Start the private space</button></form>`) : "")}</section>`))}
+    ${raw(sec("err", html`<section class="card"><div id="erList"><p class="note">Loading…</p></div>
+      <p class="note">What broke, and where in the code: never anyone's data. <button class="lnk" type="button" id="erClear">Clear</button></p></section>`))}
+    ${raw(sec("health", html`<section class="card"><p class="note" id="adAc">${appCheckSeen === null ? "App Check on this device: not checked yet (reopen the app)" : appCheckSeen ? "App Check on this device: verified ✓ (this device would keep working when it's enforced)" : "App Check on this device: NOT verified ✗ (this device would be blocked if it were enforced)"}</p><p class="note" id="adTrash">Trash emptied: …</p></section>
+      <section class="card"><h3>Start-up on this device</h3>${raw(lastStarts().length ? html`<div class="list">${raw(lastStarts().map((r) => html`<div class="row"><div class="main"><div class="t">${(r.steps.find(([k]) => k === "first-page")?.[1] ?? 0) / 1000}s to the first page</div><div class="s">${new Date(r.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} · ${r.steps.map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}s`).join(" · ")}</div></div></div>`).join(""))}</div>` : html`<p class="note">Nothing measured yet: lock and open the app once.</p>`)}
+      <p class="note">From the fingerprint (or passphrase) to the first page: opening your data from this phone, then the cloud's latest.</p></section>`))}
   </section>`;
 }
 
@@ -163,17 +172,21 @@ export function wireAdmin(root: HTMLElement): void {
       askConfirm(`Take back Web & family from ${who}? Their data stays; the web, inviting and adding documents over 10 stop until they buy.`, "Take back", () => { void give({ uid: grm.dataset.gfrm, remove: true }, `Taken back from ${who}`); });
       return;
     }
+    // people are added by their sign-up email (10 Dec 2026; was a pasted user ID)
+    const byEmail = async (id: string): Promise<{ uid: string; name: string } | null> => {
+      const p = await findPerson(card.querySelector<HTMLInputElement>(id)!.value).catch((x) => { toast(err(x)); return undefined; });
+      if (p === null) toast("Nobody with that email uses Akhila Vrutta yet.");
+      return p ?? null;
+    };
     if (t.closest("#gfAdd")) {
-      const uid = card.querySelector<HTMLInputElement>("#gfUid")!.value.trim(), name = card.querySelector<HTMLInputElement>("#gfName")!.value.trim();
       const plan = card.querySelector<HTMLElement>("[data-gfp].on")?.dataset.gfp ?? "web";
-      if (!uid) { toast("Paste their user ID"); return; }
-      void give({ uid, name, plan }, `${plan === "web_family" ? "Web + Family" : "Web"} given to ${name || "them"}`).then((done) => { if (done) { card.querySelector<HTMLInputElement>("#gfUid")!.value = ""; card.querySelector<HTMLInputElement>("#gfName")!.value = ""; } });
+      void byEmail("#gfEmail").then((p) => { if (!p) return; const name = card.querySelector<HTMLInputElement>("#gfName")!.value.trim() || p.name;
+        void give({ uid: p.uid, name, plan }, `${plan === "web_family" ? "Web + Family" : "Web"} given to ${name}`).then((done) => { if (done) { card.querySelector<HTMLInputElement>("#gfEmail")!.value = ""; card.querySelector<HTMLInputElement>("#gfName")!.value = ""; } }); });
       return;
     }
     if (t.closest("#adAdd")) {
-      const uid = card.querySelector<HTMLInputElement>("#adUid")!.value.trim(), name = card.querySelector<HTMLInputElement>("#adName")!.value.trim();
-      if (!uid) { toast("Paste their user ID"); return; }
-      void set({ uid, name, on: true }, `Claude switched on for ${name || "them"}`).then(() => { card.querySelector<HTMLInputElement>("#adUid")!.value = ""; card.querySelector<HTMLInputElement>("#adName")!.value = ""; });
+      void byEmail("#adEmail").then((p) => { if (!p) return; const name = card.querySelector<HTMLInputElement>("#adName")!.value.trim() || p.name;
+        void set({ uid: p.uid, name, on: true }, `Claude switched on for ${name}`).then(() => { card.querySelector<HTMLInputElement>("#adEmail")!.value = ""; card.querySelector<HTMLInputElement>("#adName")!.value = ""; }); });
     }
   });
 }
