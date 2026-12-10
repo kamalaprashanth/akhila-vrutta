@@ -3,11 +3,12 @@
  * wants shown; after any change the whole set is replaced. Notifications name the thing only, never an
  * amount, as they can show on the lock screen. In a browser this does nothing.
  */
+import "./features.ts";   // __HEALTH__
 import { isNative, nativeCall } from "./native.ts";
 
 export interface Note { title: string; body?: string; at: Date; route?: string }
 /** The page a tapped reminder opens (after unlocking), by the section that made it. */
-const ROUTE: Record<string, string> = { money: "#/money/plan", household: "#/household/due", health: "#/health", habits: "#/habits", calendar: "#/calendar", documents: "#/docs" };
+const ROUTE: Record<string, string> = { money: "#/money/plan", household: "#/household/due", habits: "#/habits", calendar: "#/calendar", documents: "#/docs", ...(__HEALTH__ ? { health: "#/health" } : {}) };   // the Play app has no Health
 const sources = new Map<string, () => Note[]>();
 export const setReminderSource = (name: string, fn: () => Note[]): void => { sources.set(name, fn); };
 
