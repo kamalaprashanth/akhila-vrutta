@@ -3,7 +3,7 @@ import { startActivity } from "./core/activity.ts";
 import { startLoanShare } from "./modules/loanshare/index.ts";
 import { clearDot, registerDot } from "./core/dot.ts";
 import { pvSpace } from "./core/private.ts";
-import { installPhone, setRefresh, takePendingRoute } from "./core/phone.ts";
+import { focusSoon, installPhone, setRefresh, takePendingRoute } from "./core/phone.ts";
 import { refreshAi } from "./core/ai.ts";
 import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
 import { installErrorReports } from "./core/errlog.ts";
@@ -168,7 +168,7 @@ async function boot(): Promise<void> {
   render();
   closeLock();
   document.body.classList.add("unlocked");
-  { const r = takePendingRoute(); if (r) location.hash = r; }   // a reminder tapped while locked
+  { const r = takePendingRoute(); if (r) { location.hash = r; focusSoon(); } }   // a reminder tapped while locked
 
   // Claude (Advisor, Read with Claude): on for this account? Redraw if that changed.
   void refreshAi().then((changed) => { if (changed) render(); void startActivity(); });

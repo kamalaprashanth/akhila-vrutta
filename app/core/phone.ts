@@ -32,6 +32,24 @@ const PENDING = "av.route";
 export function takePendingRoute(): string {
   try { const r = sessionStorage.getItem(PENDING) ?? ""; sessionStorage.removeItem(PENDING); return r; } catch { return ""; }
 }
+const FIND = "av.find";
+/**
+ * A reminder tapped: once its page is drawn, the item it's about is scrolled to and lit for a moment (the row whose
+ * text holds the reminder's name: a bill, a job, a paper, a habit, a family day).
+ */
+export function focusSoon(): void {
+  let f = ""; try { f = sessionStorage.getItem(FIND) ?? ""; sessionStorage.removeItem(FIND); } catch { return; }
+  if (!f) return;
+  const want = f.toLowerCase();
+  let tries = 0;
+  const look = (): void => {
+    const rows = [...document.querySelectorAll<HTMLElement>("#main .row, #main .card, #moneyView .row, #main .tdrow, #main [data-hb], #main [data-doc]")];
+    const hit = rows.find((x) => x.offsetParent && (x.textContent ?? "").toLowerCase().includes(want));
+    if (hit) { hit.scrollIntoView({ block: "center", behavior: "smooth" }); hit.classList.add("flash"); setTimeout(() => hit.classList.remove("flash"), 2400); return; }
+    if (++tries < 12) setTimeout(look, 250);
+  };
+  setTimeout(look, 300);
+}
 const safeRoute = (r: unknown): string => (typeof r === "string" && /^#\/[a-z][\w/-]*$/.test(r) ? r : "");
 
 /* ---------- pull to refresh ---------- */
@@ -73,9 +91,11 @@ export function installPhone(): void {
     void nativeOn("Keyboard", "keyboardDidShow", (d) => keyboard(true, (d as { keyboardHeight?: number })?.keyboardHeight ?? 0));
     void nativeOn("Keyboard", "keyboardDidHide", () => keyboard(false));
     void nativeOn("LocalNotifications", "localNotificationActionPerformed", (d) => {
-      const r = safeRoute((d as { notification?: { extra?: { route?: unknown } } })?.notification?.extra?.route);
+      const ex = (d as { notification?: { extra?: { route?: unknown; find?: unknown } } })?.notification?.extra;
+      const r = safeRoute(ex?.route), f = typeof ex?.find === "string" ? ex.find.slice(0, 80) : "";
       if (!r) return;
-      if (document.body.classList.contains("unlocked")) location.hash = r;
+      try { if (f) sessionStorage.setItem(FIND, f); } catch { /* private mode */ }
+      if (document.body.classList.contains("unlocked")) { location.hash = r; focusSoon(); }
       else try { sessionStorage.setItem(PENDING, r); } catch { /* private mode */ }
     });
   } else if (window.visualViewport) {
