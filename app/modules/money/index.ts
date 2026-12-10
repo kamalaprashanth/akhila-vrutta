@@ -261,9 +261,8 @@ export const money: Module = {
     // a new user: set up Money (the main account and starting categories)
     if (!meta) { freshPage(root, () => money.render(root)); return; }
     if (meta.amounts !== AMOUNTS_VERSION) {
-      root.innerHTML = html`<section class="card"><h2>Bring in your money data</h2>
-        <p>${meta ? "This version stores a few more amounts in paise. Import your KP Money Planner export once more to open the planner." : "Import your KP Money Planner export to start."}</p>
-        <div class="btns"><a class="btn pri" href="#/settings/data">Go to Settings › Import</a></div></section>`;
+      root.innerHTML = html`<section class="card"><h2>Money is updating</h2>
+        <p>This version stores a few more amounts in paise and couldn't convert them here. Close the app and open it again; if this stays, tell us from Help.</p></section>`;
       return;
     }
     const want = location.hash.split("/")[2];
@@ -272,7 +271,8 @@ export const money: Module = {
     // + : the add form, into the main account, from every money page.
     root.querySelector("#moneyAdd")!.addEventListener("click", addTxn);
     start();
-    go(want && want !== S.view ? want : S.view);
+    // the bottom bar's Money (#/money) never reopens Money settings: that's a Settings page (owner, 10 Dec 2026)
+    go(want && want !== S.view ? want : S.view === "more" ? "home" : S.view);
   },
 };
 

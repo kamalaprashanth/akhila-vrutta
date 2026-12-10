@@ -27,7 +27,7 @@ export function freshRecords(name: string, balancePaise: number): { c: string; i
 
 let step = 1;
 export function freshPage(root: HTMLElement, done: () => void): void {
-  const own = isOwner() ? html`<p class="note" style="text-align:center"><a href="#/settings/data">Import from KP Money Planner</a> (only you see this)</p>` : "";
+  const own = "";   // importing from KP Money Planner was removed (owner, 10 Dec 2026)
   if (step === 1) {
     root.innerHTML = html`<div class="mv frv"><div class="wrap">
       <p class="frstep">Set up Money · 1 of 2</p>

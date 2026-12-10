@@ -55,7 +55,8 @@ export const txPage: Page = {
     if (d.ccm !== undefined) { f.period = "month"; f.from = f.to = ""; s.month = d.ccm as typeof s.month; s.cv = { ...s.cv, open: true }; return reset(); }
     if (d.fclear !== undefined) {
       const k = d.fclear;
-      if (k === "all") s.f = blankFilter(f.type);
+      if (k === "all") s.f = blankFilter("all");
+      else if (k === "type") f.type = "all";
       else if (k === "period") { f.period = "month"; f.from = f.to = ""; }
       else if (k === "amt") { f.min = f.max = ""; }
       else if (k === "uncat") f.uncat = false;

@@ -60,16 +60,16 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(/Steps · from Habits[\s\S]*7,230/.test(await text()), "the Steps habit shows as a tile (7,230 a day over the last 7 days)");
 
   // readings
-  await p.click(`${V} #hlRead`); await settle();
+  await p.click(`${V} #hlPlus`); await p.click(`${V} #hlRead`); await settle();
   await p.fill(`${L} #f_rv`, "80"); await p.fill(`${L} #f_rdate`, "2026-10-26"); await p.click(`${L} #sv`); await settle();
-  await p.click(`${V} #hlRead`); await settle();
+  await p.click(`${V} #hlPlus`); await p.click(`${V} #hlRead`); await settle();
   await p.fill(`${L} #f_rv`, "78.4"); await p.click(`${L} #sv`); await settle();
   ok((await recs("habitLog")).some((l) => l.h === "hw" && l.d === "2026-11-26"), "a weight reading ticks the Weigh in habit for the day");
   await p.click(`${V} [data-kind="weight"]`); await settle();
   await p.click(`${L} #hgt`); await settle();
   await p.fill(`${L} #f_hh`, "175"); await p.click(`${L} #sv`); await settle();
   ok(/78\.4 kg[\s\S]*−1\.6 kg in 30 days · BMI 25\.6, a little high/.test(await text()), `the weight tile: 78.4 kg, −1.6 kg in 30 days, BMI 25.6 (${(await text()).match(/Weight[^\n]*\n[^\n]*\n[^\n]*/)?.[0]?.replace(/\n/g, " ")})`);
-  await p.click(`${V} #hlRead`); await settle();
+  await p.click(`${V} #hlPlus`); await p.click(`${V} #hlRead`); await settle();
   await p.selectOption(`${L} #f_rkind`, "bp"); await settle();
   await p.fill(`${L} #f_rv`, "134"); await p.fill(`${L} #f_rv2`, "86"); await p.click(`${L} #sv`); await settle();
   ok(/134\/86[\s\S]*a little high/.test(await text()), "blood pressure 134/86: a little high");
@@ -77,7 +77,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   // an earlier lab report, typed
   await p.evaluate(() => window.FAKE.writeMany([{ c: "hlLabs", id: "old", r: { id: "old", person: [...window.FAKE.data.get("docOwners").values()][0].id, date: "2026-05-10", values: [{ group: "Lipid profile", name: "LDL Cholesterol", value: 156, unit: "mg/dL", high: 100 }] } }]));
   // a new one from a PDF, read by Claude
-  await p.click(`${V} #hlLab`); await settle();
+  await p.click(`${V} #hlPlus`); await p.click(`${V} #hlLab`); await settle();
   await p.setInputFiles(`${L} #lFilesPick`, "test-results/lab-report.pdf");
   await p.waitForSelector(`${L} #lFiles [data-file]`);
   await p.click(`${L} #lread`);
@@ -97,7 +97,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(/Latest lab report · 12 Nov/i.test(v) && /[\s\S]*LDL Cholesterol[\s\S]*High[\s\S]*Vitamin D[\s\S]*Low[\s\S]*All 4 values/i.test(v), "Health shows the latest report's flagged values first, and All 4 values");
 
   // medicines
-  await p.click(`${V} #hlMed`); await settle();
+  await p.click(`${V} #hlPlus`); await p.click(`${V} #hlMed`); await settle();
   await p.fill(`${L} #f_mname`, "Multivitamin"); await p.fill(`${L} #f_mt1`, "09:00"); await p.fill(`${L} #f_mstock`, "8");
   await p.click(`${L} #sv`); await settle();
   await p.click(`${V} [data-take]`); await settle();
@@ -107,7 +107,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok((await recs("hlMedLog")).length === 0 && (await recs("hlMeds"))[0].stock === 8, "…unticking puts it back");
 
   // a check-up, done
-  await p.click(`${V} #hlCk`); await settle();
+  await p.click(`${V} #hlPlus`); await p.click(`${V} #hlCk`); await settle();
   await p.click(`${L} [data-st="Dentist"]`); await p.fill(`${L} #f_cdue`, "2026-11-20"); await p.click(`${L} #sv`); await settle();
   ok(/Dentist[\s\S]*overdue/.test(await text()), `a dentist check-up due on 20 Nov shows overdue (${JSON.stringify(await recs("hlCheckups"))})`);
   await p.click(`${V} [data-ck]`); await settle(); await p.click(`${L} #done`); await settle();
@@ -115,7 +115,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
 
   // a doctor's visit with its fee into Money
   const t0 = (await recs("txns")).length;
-  await p.click(`${V} #hlVisit`); await settle();
+  await p.click(`${V} #hlPlus`); await p.click(`${V} #hlVisit`); await settle();
   await p.fill(`${L} #f_vdoc`, "Dr Rao"); await p.fill(`${L} #f_vwhy`, "annual review"); await p.fill(`${L} #f_dcost`, "800");
   await p.click(`${L} #sv`); await settle();
   ok(/Dr Rao/.test(await text()) && (await recs("txns")).length === t0 + 1, "a doctor's visit is saved, and its ₹800 fee added to Money");

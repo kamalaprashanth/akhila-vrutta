@@ -47,10 +47,13 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(!(await frameShown()), "the page is drawn by the app; the planner frame is hidden");
   ok((await rows()).length === 5, "this month's 5 entries are listed");
 
-  await p.click(`${V} [data-ftype="expense"]`); await settle();
-  ok((await rows()).every((t) => /expense/.test(t)) && (await rows()).length === 3, "Expense chip: only the 3 expenses");
-  ok(await f.evaluate(() => S.f.type === "expense"), "…and the planner's filter follows (shared with its pages)");
-  await p.click(`${V} [data-ftype="all"]`); await settle();
+  ok(!(await p.$(`${V} [data-ftype]`)), "the type chips moved into Filters (approved mockup, 10 Dec 2026)");
+  await p.click(`${V} #txFilters`); await settle();
+  await p.selectOption("#mvLayer #f_ftype", "expense"); await p.click("#mvLayer #sv"); await settle();
+  ok((await rows()).every((t) => /expense/.test(t)) && (await rows()).length === 3, "Filters › Type Expense: only the 3 expenses");
+  ok(await f.evaluate(() => S.f.type === "expense") && /1/.test(await p.innerText(`${V} #txFilters`)), "…the filter button shows 1 on, and the planner's filter follows");
+  await p.click(`${V} [data-fclear="type"]`); await settle();
+  ok(await f.evaluate(() => S.f.type === "all"), "…its chip clears it");
 
   await p.fill(`${V} #txq`, "18000"); await p.waitForTimeout(600);
   ok((await rows()).length === 1, "search by amount finds one entry");
