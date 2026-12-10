@@ -66,12 +66,13 @@ export const ARTICLES: Article[] = [
 
   /* ---------- money ---------- */
   { id: "money", area: "money", title: "Money, in one page", sub: "What each tab is for", body: [
-    "Money has four tabs at the bottom, and Settings in the menu.",
+    "Money has five tabs at the top. Its settings are in Settings › Money.",
     { list: [
       "<b>Overview</b>: your balance, what to pay this week (<b>Pay by Tuesday</b>), what needs you, and recent spends.",
-      "<b>Activity</b>: every transaction, with filters, and <b>Insights</b> (where the money went) at the top.",
+      "<b>Transactions</b>: every transaction, with filters.",
       "<b>Plan</b>: what repeats, this month's checklist, and whether you'll have enough later.",
       "<b>Accounts</b>: banks, cards, investments, loans and property, and your net worth.",
+      "<b>Insights</b>: where the money went, month by month and over the year, and <b>Ask your advisor</b>.",
     ] },
     { h: "Where to start" },
     { list: [
@@ -210,8 +211,8 @@ export const FAQS: Faq[] = [
   { id: "tuesday", q: "Why Tuesday?", a: "One fixed day a week for paying bills means nothing is forgotten and you don't have to think about due dates every day. Anything due before next Tuesday is on this week's list.", more: "paytue" },
   { id: "card", q: "How do I record a credit card spend and paying the card bill?", a: "A spend on the card is an Expense from the card account. Paying the card bill is a Transfer from your bank account to the card. That way the spend is counted once, when it happened.", more: "add" },
   { id: "budget", q: "How do budgets work?", a: "Make a regular item a budget (for example ₹8,000 a month for groceries). Spends you tag to it use it up, and the plan counts only what's left. What's unused at the end of the month is dropped.", more: "plan" },
-  { id: "cats", q: "Can I change the categories?", a: "Yes. Money settings › Expense categories and Income categories: add new ones or change the ones there. Each person's categories are their own.", more: "money" },
-  { id: "remind", q: "Why didn't a reminder come?", a: "On the Android app, check that notifications are allowed for Akhila Vrutta and battery saving doesn't stop it. The website can only remind you while it's open; for reminders on a computer, add your bills to Google Calendar from Money settings › Reminders.", more: "devices" },
+  { id: "cats", q: "Can I change the categories?", a: "Yes. Settings › Money › Expense categories and Income categories: add new ones or change the ones there. Each person's categories are their own.", more: "money" },
+  { id: "remind", q: "Why didn't a reminder come?", a: "On the Android app, check that notifications are allowed for Akhila Vrutta and battery saving doesn't stop it. The website can only remind you while it's open; for reminders on a computer, add your bills to Google Calendar from Settings › Money › Reminders.", more: "devices" },
   { id: "family", q: "Can my family see my money?", a: "Only what you share. In a family space, transactions with a shared tag (Home, unless you change it) are visible to both of you; everything else stays yours.", more: "family" },
   { id: "invite", q: "The invite words don't work.", a: "Invites last a day and work once. Make a new one in Profile › Family and type the 6 words exactly, in order.", more: "family" },
   { id: "files", q: "Where do my document files go?", a: "Into a folder called Akhila Vrutta in your own Google Drive, encrypted. They can only be opened through the app.", more: "documents" },
@@ -242,7 +243,7 @@ export const WORDS: Record<string, Word> = {
 /** The note on top of a page, for new users: "<area>:<page>[:<tab>]". */
 export const TIPS: Record<string, Tip> = {
   "money:home": { text: "<b>Overview</b> is your money at a glance: the balance, what to pay this week, and what needs you.", more: "money" },
-  "money:activity": { text: "<b>Activity</b> is every transaction. Filter by account, category, tag or dates; <b>Insights</b> at the top shows where it went.", more: "add" },
+  "money:activity": { text: "<b>Transactions</b> is every transaction. Filter by account, category, tag or dates; the <b>Insights</b> tab shows where it went.", more: "add" },
   "money:insights": { text: "<b>Insights</b> shows where your money went: by category, compared with earlier months, and over the year.", more: "insights" },
   "money:plan:month": { text: "<b>Month</b> is this month's checklist of bills and income, made from your regular items. Tap <b>Paid</b> as each one goes.", more: "plan" },
   "money:plan:regular": { text: "<b>Regular</b> is everything that repeats: salary, rent, EMIs, SIPs, subscriptions. Add each one once; the app then builds your month's checklist, reminders and forecast from it.", more: "plan" },

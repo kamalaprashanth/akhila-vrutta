@@ -8,12 +8,18 @@ export interface Module {
   tab?: string;
   /** Inline SVG path data for the tab icon (24×24, stroked) */
   icon: string;
-  /** The section's own tabs: at the bottom on a phone, under the section in the side menu */
+  /** The section's own pages: tabs at the top */
   subs?(): Sub[];
-  /** Extra entries for the side menu only */
+  /** Extra entries after the tabs (none since the revamp) */
   more?(): Sub[];
   /** The tab open now */
   sub?(): string;
+  /** The bottom-bar place this page belongs to now, when it isn't the module's own (Money settings: "more") */
+  place?(): string;
+  /** Where the header's back arrow goes now ("" = none, or the default: More for sections under More) */
+  back?(): string;
+  /** The page title now, when it isn't the label */
+  title?(): string;
   /** Not listed in the side menu (reached another way, like Search) */
   hidden?: boolean;
   /** Renders the module's page into the main area */
