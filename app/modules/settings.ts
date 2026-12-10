@@ -1,12 +1,13 @@
-import { accountCard, adminCard, wireAccount, wireAdmin } from "./account.ts";
+import { accountCard, adminCard, adminPart, adminTitle, wireAccount, wireAdmin } from "./account.ts";
 import { privacyCard } from "./privacy.ts";
 import type { Module } from "./types.ts";
 import { isOwner } from "../core/ai.ts";
 import { plan } from "../core/plan.ts";
 import { isNative, nativeCall } from "../core/native.ts";
 import { scheduleReminders } from "../core/reminders.ts";
-import { closeRequest, incoming, onRequests } from "../core/requests.ts";
+import { closeRequest, incoming, onRequests, securityCode } from "../core/requests.ts";
 import { acceptChat, pvSpace } from "../core/private.ts";
+import { acceptFamily } from "../core/family.ts";
 import { askConfirm, closeModal, openSheet } from "../core/ui.ts";
 import { dlJson, exportExcel } from "./money/ui/dataio.ts";
 import { startMoney } from "./money/index.ts";
@@ -42,9 +43,9 @@ function dataCard(): string {
   const main = ["txns", "accounts", "holdings", "categories"].map((c) => `${n(s.count(c))} ${LABELS[c]}`).join(" · ");
   return html`<section class="card" id="dataCard">
     <h2>Your data</h2>
-    ${raw(meta ? html`<p>${main}</p>${raw(isOwner() ? html`<p class="note">${meta.source === "Fresh start" ? "Set up" : "Imported"} ${when(meta.imported)}${meta.exported ? `, from an export made ${when(meta.exported)}` : ""}.</p>` : "")}` : html`<p>Nothing in Money yet. Open Money to set it up.</p>`)}
+    ${raw(meta ? html`<p>${main}</p>` : html`<p>Nothing in Money yet. Open Money to set it up.</p>`)}
     <p class="note">${s.pending ? `Saving ${n(s.pending)} change${s.pending === 1 ? "" : "s"}…` : "Everything is saved, encrypted, in your cloud."}</p>
-    <div class="btns">${raw(meta ? html`<button type="button" class="btn" id="dlMine">Download my data</button><button type="button" class="btn" id="dlMineX">Excel</button>` : "")}${raw(isOwner() ? html`<label class="btn ${meta ? "" : "pri"}" for="impFile">Import from KP Money Planner</label>
+    <div class="btns">${raw(meta ? html`<button type="button" class="btn" id="dlMine">Download my data</button><button type="button" class="btn" id="dlMineX">Excel</button>` : "")}${raw(config().emulators ? html`<label class="btn ${meta ? "" : "pri"}" for="impFile">Import (test servers only)</label>
     <input id="impFile" type="file" accept=".json,application/json" hidden>` : "")}</div>
     <div id="impArea"></div>
   </section>`;
@@ -224,7 +225,9 @@ function aboutCard(): string {
           <dt>Version</dt><dd>${version(config())}</dd>
           <dt>Privacy and terms</dt><dd><a href="/privacy" target="_blank" rel="noopener">Privacy policy</a> · <a href="/terms" target="_blank" rel="noopener">Terms</a></dd>
           <dt>Help and feedback</dt><dd>kamalaprashanth2@gmail.com</dd>
+          <dt>Deleting your account</dt><dd><a href="/delete-account" target="_blank" rel="noopener">How it works</a></dd>
         </dl>
+        <div class="btns"><a class="btn" id="fbSend" href="mailto:kamalaprashanth2@gmail.com?subject=${encodeURIComponent(`Akhila Vrutta feedback (${version(config())})`)}">Send feedback</a></div>
       </section>`;
 }
 
@@ -233,11 +236,26 @@ function requestsCard(): string {
   const l = incoming();
   if (!l.length) return html`<section class="card" id="reqCard"><p class="note">No requests. When someone asks to share a loan or a private chat with you, it shows here.</p></section>`;
   return html`<section class="card" id="reqCard">${raw(l.map((q) => q.kind === "chat"
-    ? html`<div class="reqrow"><b>${q.body.name} invited you to a private chat</b><p class="note">${pvSpace() ? "It joins your private chats." : "To accept, choose a secret word and a PIN: the word, typed in Search, opens it."}</p><div class="btns"><button type="button" class="btn pri" data-reqok="${q.id}">Accept</button><button type="button" class="btn" data-reqno="${q.id}">Decline</button></div></div>`
+    ? html`<div class="reqrow"><b>You have an invitation</b><p class="note">From ${q.body.name}. Tap to see it.</p><div class="btns"><button type="button" class="btn pri" data-reqsee="${q.id}">See</button></div></div>`
+    : q.kind === "family" ? html`<div class="reqrow"><b>${q.body.name} invited you to their family space</b><p class="note">You'll see what's shared with the family (like transactions tagged Home); nothing else of yours is shared.</p><div class="btns"><button type="button" class="btn pri" data-famok="${q.id}">Accept</button><button type="button" class="btn" data-reqno="${q.id}">Decline</button></div></div>`
     : html`<div class="reqrow"><b>${q.body.name} wants to share a loan</b><p class="note">“${q.body.what}” · view only</p><div class="btns"><a class="btn pri" href="#/money/accounts">Open in Money</a></div></div>`).join(""))}</section>`;
 }
 function wireRequests(root: HTMLElement): void {
-  root.querySelectorAll<HTMLElement>("[data-reqno]").forEach((b) => b.addEventListener("click", () => askConfirm("Decline this invitation?", "Decline", () => { void closeRequest(b.dataset.reqno!).catch(() => toast("Couldn't decline it. Try again.")); })));
+  root.querySelectorAll<HTMLElement>("[data-reqno]").forEach((b) => b.addEventListener("click", () => askConfirm("Decline this invitation?", "Decline", () => { closeModal(); void closeRequest(b.dataset.reqno!).catch(() => toast("Couldn't decline it. Try again.")); })));
+  root.querySelectorAll<HTMLButtonElement>("[data-famok]").forEach((b) => b.addEventListener("click", () => {
+    const q = incoming("family").find((x) => x.id === b.dataset.famok); if (!q) return;
+    b.disabled = true; void acceptFamily(q).then(() => { toast("You've joined the family space"); location.hash = "#/family"; }, (e) => { b.disabled = false; toast(e instanceof Error ? e.message : String(e)); });
+  }));
+  // a chat invitation says what it is only once opened (owner, 10 Dec 2026), with the security code to compare
+  root.querySelectorAll<HTMLButtonElement>("[data-reqsee]").forEach((b) => b.addEventListener("click", () => {
+    const q = incoming("chat").find((x) => x.id === b.dataset.reqsee); if (!q) return;
+    openSheet("Invitation", html`<p><b>${q.body.name}</b> invited you to a private chat.</p>
+      <div class="seccode"><span class="note">Security code</span><b id="reqCode">…</b><span class="note">Compare it with ${q.body.name} once, in person or on a call. If it matches, only the two of you can read the chat.</span></div>
+      <div class="btns"><button type="button" class="btn pri" data-reqok="${q.id}">Accept</button><button type="button" class="btn" data-reqno="${q.id}">Decline</button></div>`, (sh) => {
+      void securityCode(ctx.session?.uid ?? "", q.from).then((c) => { const el = sh.querySelector("#reqCode"); if (el) el.textContent = c; }, () => { const el = sh.querySelector("#reqCode"); if (el) el.textContent = "not available"; });
+      wireRequests(sh);
+    });
+  }));
   root.querySelectorAll<HTMLButtonElement>("[data-reqok]").forEach((b) => b.addEventListener("click", () => {
     const q = incoming("chat").find((x) => x.id === b.dataset.reqok); if (!q) return;
     const go = (word?: string): void => { b.disabled = true; void acceptChat(q, word).then(() => { closeModal(); location.hash = "#/private"; }, (e) => { b.disabled = false; toast(e instanceof Error ? e.message : String(e)); }); };
@@ -258,7 +276,8 @@ function indexPage(): string {
   return html`${raw(pv)}
     ${raw(group("This phone", [isNative() ? html`<div id="notifRow"></div>` : "", s ? srow("#/settings/sec", "lock", "Unlock", "How this device opens, passphrase, lock, sign out") : ""]))}
     ${raw(group("Your data", [s ? srow("#/settings/bk", "cloud", "Backup", "A full encrypted copy, weekly or now") : "", ctx.store ? srow("#/money/more", "rupee", "Money", "About you, reminders, people, tags, categories, setup checklist", "moneySet") : "", s ? srow("#/settings/data", "down", "Download my data", isOwner() ? "JSON or Excel, and import" : "JSON or Excel") : ""]))}
-    ${raw(group("Account", [incoming().length ? srow("#/settings/req", "bell", `Requests · ${String(incoming().length)}`, "Someone asked to share with you") : "", s ? srow("#/settings/sk", "key", "Passphrase and Secret Key", "Your Emergency Kit") : "", s ? srow("#/settings/plan", "web", "Web & family", "What this account has") : "", s ? srow("#/settings/acc", "user", "Your account", "Name, photo, delete account") : "", s && isOwner() ? srow("#/settings/admin", "star", "Admin", "Only you") : "", srow("#/settings/about", "info", "About", `Version ${version(config())}`)]))}`;
+    ${raw(group("Account", [incoming().length ? srow("#/settings/req", "bell", `Requests · ${String(incoming().length)}`, "Someone asked to share with you") : "", s ? srow("#/settings/sk", "key", "Passphrase and Secret Key", "Your Emergency Kit") : "", s ? srow("#/settings/plan", "web", "Web & family", "What this account has") : "", s ? srow("#/settings/acc", "user", "Your account", "Name, photo, delete account") : "", srow("#/settings/about", "info", "About", `Version ${version(config())}`)]))}
+    ${raw(s && isOwner() ? group("Only you", [srow("#/settings/admin", "star", "Admin", "People, private space, errors")]) : "")}`;
 }
 
 /** Android: notifications switched off for the app → one line with Turn on (reminders, the chat dot). */
@@ -282,8 +301,8 @@ export const settings: Module = {
   id: "settings",
   label: "Settings",
   icon: ICON,
-  title: () => (sub() ? SECTIONS[sub()]![0] : "Settings"),
-  back: () => (sub() ? "#/settings" : ""),
+  title: () => (sub() === "admin" ? adminTitle() : sub() ? SECTIONS[sub()]![0] : "Settings"),
+  back: () => (sub() === "admin" && adminPart() ? "#/settings/admin" : sub() ? "#/settings" : ""),
   render(root) {
     const k = sub();
     root.innerHTML = k ? SECTIONS[k]![1]() || html`<p class="note">Nothing here.</p>` : indexPage();

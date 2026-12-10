@@ -22,13 +22,15 @@ function draw(root: HTMLElement): void {
   if (!ctx.store) { root.innerHTML = html`<section class="card"><h2>Profile</h2><p>Your profile opens once the app is unlocked.</p></section>`; return; }
   let about = "";
   try { about = profileSection(moneyNow()); } catch { about = ""; }
+  // how much of About you is filled in (approved mockup, 10 Dec 2026)
+  if (about) { const all = (about.match(/data-prof=/g) ?? []).length, todo = (about.match(/Not filled in/g) ?? []).length;
+    if (all) about = about.replace(/(<h2>About you[\s\S]*?<\/h2>)/, `$1<div class="pfprog"><span>${all - todo} of ${all} filled in</span><i style="--w:${Math.round(((all - todo) / all) * 100)}%"></i></div>`); }
   root.innerHTML = html`<div class="mv pfv"><div class="wrap">
     ${raw(s ? html`<div class="list">
       <div class="row"><span class="acav" aria-hidden="true">${(name || "·")[0]!.toUpperCase()}</span><div class="main"><div class="t">${name || "You"}</div><div class="s">Signed in with Google</div></div></div>
-      <div class="row"><div class="main"><div class="t">Your user ID</div><div class="s"><code>${short(s.uid)}</code> · share it with the app's owner to switch Claude on for you</div></div><button class="btn sm" type="button" id="pfCopy">Copy</button></div>
     </div>` : "")}
     <h2>Family</h2>
-    <div class="list"><a class="row tap" href="#/family" style="text-decoration:none;color:inherit"><div class="main"><div class="t">${space() ? `Family space · ${members().length} member${members().length === 1 ? "" : "s"}` : "Share with your family"}</div><div class="s">${space() ? `Sharing transactions tagged ${sharedTags().join(", ")}` : "Start a family space, or join one with a code"}</div></div><span class="amt mut">›</span></a></div>
+    <div class="list"><a class="row tap" href="#/family" style="text-decoration:none;color:inherit"><div class="main"><div class="t">${space() ? `Family space · ${members().length} member${members().length === 1 ? "" : "s"}` : "Share with your family"}</div><div class="s">${space() ? `Sharing transactions tagged ${sharedTags().join(", ")}` : "Start a family space, or accept an invitation"}</div></div><span class="amt mut">›</span></a></div>
     ${raw(about || html`<h2>About you</h2><p class="note">Set up Money first; then your age, family, income and goals go here.</p>`)}
   </div></div>`;
 }
