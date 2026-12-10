@@ -546,3 +546,10 @@
 #hlPlus.fab{display:grid;place-items:center}#hlPlus.fab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
 /* Profile (approved mockup, 10 Dec 2026): how much is filled in; each row with a copper tile */
 .mv.pfv .pfprog{display:grid;gap:6px;margin:0 4px 10px;font-size:13px;color:var(--muted)}.mv.pfv .pfprog i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--w),var(--accent-soft) var(--w))}
+/* Money settings as grouped rows (approved mockup, 10 Dec 2026) */
+.mv .mshero{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;background:#163A30;color:#EEF2EC;text-decoration:none;margin-bottom:4px}
+.mv .mshero div{flex:1;display:grid;gap:2px;min-width:0}.mv .mshero span{font-size:13px;color:#C8D5CE;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mv .mshero em{font-style:normal;color:#E39A6B;font-weight:600;flex:none}
+.mv .msrow{text-decoration:none;color:inherit}.mv .msic{width:34px;height:34px;flex:none;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700}
+.mv .setsh{margin:16px 4px 6px}.mv .setsh h3{margin:0;font:700 12px/1.2 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.mv .mschev{color:var(--muted);font-size:20px;flex:none}
+.mv .hldup{border:1px solid var(--accent);margin-bottom:10px}.mv .hldup .note{margin:4px 0 8px}

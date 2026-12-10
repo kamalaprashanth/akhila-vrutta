@@ -110,21 +110,47 @@ export function moreHtml(d: MoneyData, nOn: boolean): string {
   const crow = (c: C): string => `<div class="row tap" data-cat="${esc(c.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(c.name)}</div>${num(c.limit) > 0 ? `<div class="s">Limit ${money(num(c.limit))} a month</div>` : ""}</div></div>`;
   const tree = (k: string): string => catTree(d, k).map(({ c, subs }) => `${crow(c as C)}${subs.length ? `<div class="row" style="padding-left:28px;min-height:0;border-top:0;padding-top:0"><div class="main"><div class="s">${subs.map((s) => `<button class="chip mute" type="button" data-cat="${esc(s.id)}" style="border:0;cursor:pointer;margin:2px 4px 2px 0">${esc(s.name)}</button>`).join("")}</div></div></div>` : ""}`).join("");
   const CK = setupChecks(d), tags = allTags(d);
-  return `
-  <h2>Setup checklist<span class="sp"></span>${CK.length ? `<span class="chip warn">${CK.length} to do</span>` : '<span class="chip">All set ✓</span>'}</h2>
+  // Money settings as grouped rows, each opening its own page (approved mockup, 10 Dec 2026): #/money/more/<part>
+  const part = morePart();
+  const P: Record<string, () => string> = {
+    setup: () => `<h2>Setup checklist<span class="sp"></span>${CK.length ? `<span class="chip warn">${CK.length} to do</span>` : '<span class="chip">All set ✓</span>'}</h2>
   ${CK.length ? `<div class="list">${CK.map((x) => `<div class="row tap" ${x.at} role="button" tabindex="0"><div class="main"><div class="t">${esc(x.t)}</div><div class="s">${esc(x.s)}</div></div><span class="mut" aria-hidden="true" style="font-size:18px">›</span></div>`).join("")}</div>` : '<p class="note">Everything the planner needs is set up.</p>'}
-  <h2>People &amp; other payers<span class="sp"></span><button class="btn sm" type="button" id="addPayer">Add</button></h2>
+`,
+    payers: () => `  <h2>People &amp; other payers<span class="sp"></span><button class="btn sm" type="button" id="addPayer">Add</button></h2>
   <p class="note">For money you don't track a balance for, like cash, a meal card or your spouse paying. Entries never change a balance and stay out of your totals, but show in Transactions and under their tags.</p>
   <div class="list">${payers(d).map((p) => { const n = d.live<Rec & { paidBy?: string }>("txns").filter((t) => t.paidBy === p.id).length; return `<div class="row tap" data-payer="${esc(p.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(p.name)}</div><div class="s">${p.own ? "Your money" : "Someone else's money"}${p.tag ? ` · tagged ${esc(p.tag)}` : ""}</div></div><div class="amt mut" style="font-size:13px">${n} entr${n === 1 ? "y" : "ies"}</div></div>`; }).join("") || '<div class="empty">None yet.</div>'}</div>
-  ${remindersCard(d, nOn)}
-  <h2>Tags</h2>
+`,
+    reminders: () => remindersCard(d, nOn),
+    tags: () => `  <h2>Tags</h2>
   <div class="list">${tags.length ? tags.map((g) => { const n = d.live<Rec & { tags?: string[] }>("txns").filter((t) => (t.tags ?? []).includes(g)).length; return `<div class="row tap" data-tagedit="${esc(g)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(g)}</div></div><div class="amt mut" style="font-size:13px">${n} transaction${n === 1 ? "" : "s"}</div></div>`; }).join("") : '<div class="empty">No tags yet. Add one when you record a transaction.</div>'}</div>
-  <h2>Expense categories<span class="sp"></span><button class="btn sm" type="button" id="addCat">Add</button></h2>
-  <details class="fm"><summary><span class="mn">${catTree(d, "expense").length} expense categories</span><span class="sub" style="text-align:right">tap to show</span></summary><div class="list" style="border-radius:0">${tree("expense")}</div></details>
-  <h2>Income categories</h2>
-  <details class="fm"><summary><span class="mn">${catTree(d, "income").length} income categories</span><span class="sub" style="text-align:right">tap to show</span></summary><div class="list" style="border-radius:0">${tree("income")}</div></details>
-  ${hostedCard()}`;   // the Backup part left with the revamp (owner, 9 Dec 2026): Settings › Backup and Your data have it
+`,
+    expense: () => `  <h2>Expense categories<span class="sp"></span><button class="btn sm" type="button" id="addCat">Add</button></h2>
+  <details class="fm" open><summary><span class="mn">${catTree(d, "expense").length} expense categories</span><span class="sub" style="text-align:right">tap to show</span></summary><div class="list" style="border-radius:0">${tree("expense")}</div></details>
+`,
+    income: () => `  <h2>Income categories</h2>
+  <details class="fm" open><summary><span class="mn">${catTree(d, "income").length} income categories</span><span class="sub" style="text-align:right">tap to show</span></summary><div class="list" style="border-radius:0">${tree("income")}</div></details>
+`,
+    safety: () => hostedCard(),
+  };
+  if (part && P[part]) return P[part]!();
+  const row = (k: string, ic: string, t: string, sub: string, side = ""): string => `<a class="row msrow" href="${k.startsWith("#") ? k : `#/money/more/${k}`}"><span class="msic" aria-hidden="true">${ic}</span><div class="main"><div class="t">${t}</div><div class="s">${esc(sub)}</div></div>${side || '<span class="mschev" aria-hidden="true">›</span>'}</a>`;
+  const pys = payers(d), exps = catTree(d, "expense"), incs = catTree(d, "income"), subs = exps.filter((x) => x.subs.length).length;
+  return `
+  <a class="mshero" href="#/money/more/setup"><div><b>Setup checklist</b><span>${CK.length ? esc(CK[0]!.t) : "Everything is set up"}</span></div><em>${CK.length ? `${CK.length} to do ›` : "All set ✓"}</em></a>
+  <div class="sh setsh"><h3>You and your money</h3></div><div class="list">
+    ${row("#/profile", "◎", "About you", "Income, goals, insurance, nominees (in Profile)")}
+    ${row("payers", "⚇", "People and other payers", pys.length ? pys.map((p) => p.name).join(", ") : "Cash, a meal card, your spouse paying")}
+    ${row("reminders", "🔔︎", "Reminders", "Bills, EMIs and SIPs on your phone and Google Calendar")}</div>
+  <div class="sh setsh"><h3>Sorting</h3></div><div class="list">
+    ${row("expense", "▤", "Expense categories", `${exps.length}${subs ? ` · ${subs} with subcategories` : ""}`)}
+    ${row("income", "▥", "Income categories", String(incs.length))}
+    ${row("tags", "#", "Tags", tags.length ? tags.slice(0, 4).join(", ") : "None yet")}</div>
+  <div class="sh setsh"><h3>Safety</h3></div><div class="list">
+    ${row("safety", "⛨", "Security and saving", "Where your money data is kept")}</div>`;
 }
+/** Which part of Money settings is open (#/money/more/<part>), "" for the list. */
+export const morePart = (): string => { const p = location.hash.replace(/^#\/?/, "").split("/"); return p[0] === "money" && p[1] === "more" ? p[2] ?? "" : ""; };
+export const MORE_TITLE: Record<string, string> = { setup: "Setup checklist", payers: "People and other payers", reminders: "Reminders", tags: "Tags", expense: "Expense categories", income: "Income categories", safety: "Security and saving" };
 
 export const morePage: Page = {
   html(d, h) { return moreHtml(d, h.pref("notify", false)); },

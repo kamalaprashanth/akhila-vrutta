@@ -4,6 +4,7 @@
  * or card is open) lives here too. Writes go straight to the store, then the automatic entries are made
  * and the page is drawn again; other devices' changes redraw it as well.
  */
+import { morePart, MORE_TITLE } from "./views/more.ts";
 import { aiOn } from "../../core/ai.ts";
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
@@ -87,7 +88,7 @@ function go(v0: string): void {
   // the shell follows: Money settings sits under Settings (More lit, back to Settings, no Money tabs)
   window.dispatchEvent(new Event("av:shell"));
   const want = `#/money/${v}`;
-  if (location.hash.startsWith("#/money") && location.hash !== want) history.replaceState(null, "", want);
+  if (location.hash.startsWith("#/money") && location.hash !== want && !(v === "more" && location.hash.startsWith("#/money/more/"))) history.replaceState(null, "", want);
   notePage(want);
   show();
 }
@@ -247,8 +248,8 @@ export const money: Module = {
   sub: () => tabOf(S.view),
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
   place: () => (S.view === "more" ? "more" : "money"),
-  back: () => (S.view === "more" ? "#/settings" : ""),
-  title: () => (S.view === "more" ? "Money settings" : "Money"),
+  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : ""),
+  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : "Money"),
   render(root) {
     const s = ctx.store;
     if (!s) {
@@ -272,7 +273,7 @@ export const money: Module = {
     root.querySelector("#moneyAdd")!.addEventListener("click", addTxn);
     start();
     // the bottom bar's Money (#/money) never reopens Money settings: that's a Settings page (owner, 10 Dec 2026)
-    go(want && want !== S.view ? want : S.view === "more" ? "home" : S.view);
+    go(want ? want : S.view === "more" ? "home" : S.view);
   },
 };
 
