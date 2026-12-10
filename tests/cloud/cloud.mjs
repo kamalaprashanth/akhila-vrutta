@@ -779,8 +779,8 @@ try {
   const lnShares = (await api(`${FS}/loanShares?pageSize=50`)).body?.documents ?? [];
   const lnDocA = lnShares.find((d) => d.fields?.invited?.stringValue === "intruder-uid"), lnSid = lnDocA?.name.split("/").pop() ?? "";
   check(!!lnDocA && !JSON.stringify(lnDocA).includes("Sample loan"), "…the cloud holds only a sealed box: no loan name");
-  const reqs = (await api(`${FS}/requests?pageSize=50`)).body?.documents ?? [];
-  const lnReq = reqs.find((d) => d.fields?.kind?.stringValue === "loan" && d.fields?.to?.stringValue === "intruder-uid");
+  let lnReq = null;   // the app shows it waiting at once; the cloud has it a moment later
+  for (let i = 0; i < 30 && !lnReq; i++) { lnReq = ((await api(`${FS}/requests?pageSize=50`)).body?.documents ?? []).find((d) => d.fields?.kind?.stringValue === "loan" && d.fields?.to?.stringValue === "intruder-uid"); if (!lnReq) await A.page.waitForTimeout(500); }
   check(!!lnReq && !JSON.stringify(lnReq).includes("Sample loan") && !!lnReq.fields?.box?.mapValue?.fields?.ct, "…the request is a sealed box too (the loan's name and key only the two of them can open)");
   { const vT = await idToken("visitor"), xT = await idToken("intruder"), rid = lnReq?.name.split("/").pop();
     check((await api(`${FS}/requests/${rid}`, {}, vT)).status !== 200, "…nobody else can read the request");
