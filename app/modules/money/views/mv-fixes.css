@@ -513,3 +513,6 @@
 .mv .hhfab{position:fixed;z-index:6;right:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:16px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.2);cursor:pointer}
 .mv .hhbody{padding-bottom:84px}
 @media (min-width:900px){.mv .hbadd,.mv .hhfab{bottom:24px;right:24px}}
+/* Bank EMIs on a hybrid loan (approved 10 Dec 2026): one list; a month not recorded yet has its two buttons below */
+.mv .ccgood{color:var(--good);font-weight:600}.mv .ccwarn{color:var(--warn);font-weight:600}
+.mv .emirow{flex-wrap:wrap}.mv .emibtns{flex-basis:100%;display:flex;gap:8px;margin-top:8px}.mv .emibtns .btn{flex:1}
