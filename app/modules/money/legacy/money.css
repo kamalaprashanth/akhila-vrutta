@@ -2,57 +2,57 @@
    KP Money Planner — visual system (Nov 2026 redesign)
    Warm paper background, one emerald accent, muted sage/terracotta for money
    in/out, soft layered shadows instead of borders. 8px spacing grid.
-   Manrope for the interface, Fraunces for the big numbers.
+   Pine & copper and Inter since the revamp (10 Dec 2026); the rest of the restyle comes with the Money step.
    ========================================================================== */
 :root{
   /* surfaces */
-  --bg:#f6f4ef; --bg2:#efece4; --surface:#fffdf9; --sunk:#f1eee7; --raised:#ffffff;
-  --ink:#1c1f1b; --muted:#6a6d65; --faint:#9c9d94; --line:#ece8df; --line2:#e2ddd2;
-  /* signature accent: deep emerald */
-  --accent:#0e5e4c; --accent-2:#13785f; --accent-ink:#f7f4ea; --accent-soft:#e3eee8; --ring:color-mix(in srgb,var(--accent) 38%,transparent);
+  --bg:#F4F5F0; --bg2:#ECEEE7; --surface:#FFFFFF; --sunk:#EEF0EA; --raised:#FFFFFF;
+  --ink:#10201B; --muted:#56635E; --faint:#7D8A84; --line:#DFE3DA; --line2:#C9CFC4;
+  /* signature accent: copper */
+  --accent:#A34E1C; --accent-2:#8A4016; --accent-ink:#FFFFFF; --accent-soft:#F6E8DF; --ring:color-mix(in srgb,var(--accent) 38%,transparent);
   /* meaning — muted, never pure red/green */
-  --good:#2e7a5a; --good-soft:#e4f0e8; --bad:#b0533c; --bad-soft:#f8e8e1; --warn:#a2701c; --warn-soft:#f7ecd6;
+  --good:#17784A; --good-soft:#E3F1E8; --bad:#B3361F; --bad-soft:#F8E4E0; --warn:#8A5600; --warn-soft:#F6EBD7;
   /* pastel tiles for categories */
   --t-green:#e2efe6; --t-green-i:#2f7a55; --t-amber:#f6ead2; --t-amber-i:#9b6a17; --t-blue:#e3e9f6; --t-blue-i:#4561a8;
   --t-rose:#f6e3e6; --t-rose-i:#a8475c; --t-violet:#ebe5f5; --t-violet-i:#6a50a3; --t-teal:#ddefee; --t-teal-i:#1f7472;
   --t-sand:#efe9de; --t-sand-i:#7a6a4c; --t-coral:#f8e4dc; --t-coral-i:#b05a3a;
-  --c1:#0e5e4c; --c2:#c88a33; --c3:#5b6fb8; --c4:#b05a78; --c5:#7c8f40;
+  --c1:#163A30; --c2:#c88a33; --c3:#5b6fb8; --c4:#b05a78; --c5:#7c8f40;
   /* type */
-  --body:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --display:"Fraunces",Georgia,"Times New Roman",serif;
+  --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --display:var(--body);
   --mono:var(--body);
   /* shape & depth */
   --r:16px; --r-sm:12px; --r-lg:24px;
   --sh1:0 1px 2px rgba(40,34,20,.04),0 2px 6px rgba(40,34,20,.04);
   --sh2:0 1px 2px rgba(40,34,20,.05),0 6px 16px rgba(40,34,20,.06);
   --sh3:0 2px 4px rgba(40,34,20,.06),0 14px 32px rgba(40,34,20,.10);
-  --hero:radial-gradient(120% 140% at 100% 0%,rgba(255,255,255,.14) 0%,rgba(255,255,255,0) 46%),linear-gradient(140deg,#11654f 0%,#0e5444 48%,#173f37 100%);
+  --hero:linear-gradient(140deg,#1B4639 0%,#163A30 55%,#11302A 100%);
   --ease:cubic-bezier(.2,.7,.2,1);
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#111311; --bg2:#161916; --surface:#1a1d1a; --sunk:#222622; --raised:#1f231f;
-  --ink:#ecebe4; --muted:#a3a59b; --faint:#71746b; --line:#272b27; --line2:#30352f;
-  --accent:#62c4a0; --accent-2:#7fd3b2; --accent-ink:#0b231b; --accent-soft:#1b3129;
-  --good:#7cc6a0; --good-soft:#1b2e24; --bad:#e3907a; --bad-soft:#36211b; --warn:#e2b764; --warn-soft:#33291a;
+  --bg:#0A1210; --bg2:#0E1714; --surface:#121D1A; --sunk:#0F1916; --raised:#182621;
+  --ink:#EEF2EC; --muted:#9AAAA2; --faint:#6F7F78; --line:#22302B; --line2:#33443D;
+  --accent:#E39A6B; --accent-2:#EDB08A; --accent-ink:#0A1210; --accent-soft:#2B211B;
+  --good:#5FD39A; --good-soft:#14302A; --bad:#FF8F7E; --bad-soft:#3A1E1A; --warn:#F3BE62; --warn-soft:#33291A;
   --t-green:#1d2f25; --t-green-i:#86cba3; --t-amber:#33291a; --t-amber-i:#e2b764; --t-blue:#1e2537; --t-blue-i:#98acec;
   --t-rose:#33202a; --t-rose-i:#e597ab; --t-violet:#272137; --t-violet-i:#b7a1e8; --t-teal:#183030; --t-teal-i:#79cfcb;
   --t-sand:#2a261f; --t-sand-i:#c9b78f; --t-coral:#35231c; --t-coral-i:#ec9f80;
-  --c1:#62c4a0; --c2:#e2a956; --c3:#8fa2ea; --c4:#e08aa9; --c5:#b2c766;
+  --c1:#5FD39A; --c2:#e2a956; --c3:#8fa2ea; --c4:#e08aa9; --c5:#b2c766;
   --sh1:0 1px 2px rgba(0,0,0,.30); --sh2:0 1px 2px rgba(0,0,0,.30),0 6px 16px rgba(0,0,0,.25); --sh3:0 2px 4px rgba(0,0,0,.35),0 14px 32px rgba(0,0,0,.4);
-  --hero:radial-gradient(120% 140% at 100% 0%,rgba(255,255,255,.10) 0%,rgba(255,255,255,0) 46%),linear-gradient(140deg,#0f4a3d 0%,#0d3b31 50%,#14282a 100%);
+  --hero:linear-gradient(140deg,#1B4639 0%,#163A30 55%,#11302A 100%);
   color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#111311; --bg2:#161916; --surface:#1a1d1a; --sunk:#222622; --raised:#1f231f;
-  --ink:#ecebe4; --muted:#a3a59b; --faint:#71746b; --line:#272b27; --line2:#30352f;
-  --accent:#62c4a0; --accent-2:#7fd3b2; --accent-ink:#0b231b; --accent-soft:#1b3129;
-  --good:#7cc6a0; --good-soft:#1b2e24; --bad:#e3907a; --bad-soft:#36211b; --warn:#e2b764; --warn-soft:#33291a;
+  --bg:#0A1210; --bg2:#0E1714; --surface:#121D1A; --sunk:#0F1916; --raised:#182621;
+  --ink:#EEF2EC; --muted:#9AAAA2; --faint:#6F7F78; --line:#22302B; --line2:#33443D;
+  --accent:#E39A6B; --accent-2:#EDB08A; --accent-ink:#0A1210; --accent-soft:#2B211B;
+  --good:#5FD39A; --good-soft:#14302A; --bad:#FF8F7E; --bad-soft:#3A1E1A; --warn:#F3BE62; --warn-soft:#33291A;
   --t-green:#1d2f25; --t-green-i:#86cba3; --t-amber:#33291a; --t-amber-i:#e2b764; --t-blue:#1e2537; --t-blue-i:#98acec;
   --t-rose:#33202a; --t-rose-i:#e597ab; --t-violet:#272137; --t-violet-i:#b7a1e8; --t-teal:#183030; --t-teal-i:#79cfcb;
   --t-sand:#2a261f; --t-sand-i:#c9b78f; --t-coral:#35231c; --t-coral-i:#ec9f80;
-  --c1:#62c4a0; --c2:#e2a956; --c3:#8fa2ea; --c4:#e08aa9; --c5:#b2c766;
+  --c1:#5FD39A; --c2:#e2a956; --c3:#8fa2ea; --c4:#e08aa9; --c5:#b2c766;
   --sh1:0 1px 2px rgba(0,0,0,.30); --sh2:0 1px 2px rgba(0,0,0,.30),0 6px 16px rgba(0,0,0,.25); --sh3:0 2px 4px rgba(0,0,0,.35),0 14px 32px rgba(0,0,0,.4);
-  --hero:radial-gradient(120% 140% at 100% 0%,rgba(255,255,255,.10) 0%,rgba(255,255,255,0) 46%),linear-gradient(140deg,#0f4a3d 0%,#0d3b31 50%,#14282a 100%);
+  --hero:linear-gradient(140deg,#1B4639 0%,#163A30 55%,#11302A 100%);
   color-scheme:dark}
 
 /* ---------- base ---------- */
