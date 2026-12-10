@@ -198,11 +198,11 @@ type Cat = { k: string; label: string; icon: string; list: () => { owner: Owner;
 const live = (c: string): (Rec & Record<string, unknown>)[] => reader().all<Rec & Record<string, unknown>>(c).filter((x) => !x.deleted);
 const named = (c: string, pred: (x: Record<string, unknown>) => boolean = () => true) => live(c).filter(pred).map((x) => { const o = { c, id: x.id }, i = ownerInfo(reader(), o); return { owner: o, name: i?.name ?? String(x.name ?? ""), sub: i?.sub }; }).sort((a, b) => a.name.localeCompare(b.name));
 const people = () => named("docOwners", (x) => x.group === "people");
-const ICONS: Record<string, string> = {
+export const ICONS: Record<string, string> = {
   property: "M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6", vehicle: "M5 16l1.5-5h11l1.5 5M4 16h16v3H4z", account: "M3 10l9-6 9 6M5 10v9M19 10v9M9 10v9M15 10v9M3 21h18",
   loan: "M4 20h16M6 16V9M10 16V9M14 16V9M18 16V9M3 9l9-5 9 5", card: "M3 6h18v12H3zM3 10h18", appliance: "M6 3h12v18H6zM12 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
   id: "M4 5h16v14H4zM6 16c1-2 5-2 6 0M14 10h4M14 14h3", insurance: "M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z", tax: "M7 3h10v18l-2.5-1.5L12 21l-2.5-1.5L7 21zM10 8h4M10 12h4",
-  medical: "M9 3h6v6h6v6h-6v6H9v-6H3V9h6z", edu: "M3 9l9-5 9 5-9 5zM7 11v5c3 2 7 2 10 0v-5", other: "M5 12h.01M12 12h.01M19 12h.01",
+  medical: "M9 3h6v6h6v6h-6v6H9v-6H3V9h6z", person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0", edu: "M3 9l9-5 9 5-9 5zM7 11v5c3 2 7 2 10 0v-5", other: "M5 12h.01M12 12h.01M19 12h.01",
 };
 const CATS: Cat[] = [
   { k: "property", label: "Property", icon: ICONS.property!, list: () => named("props"), type: "sale_deed", empty: "Add the property in Money › Accounts first." },
