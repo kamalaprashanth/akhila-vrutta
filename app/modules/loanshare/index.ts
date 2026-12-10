@@ -13,7 +13,7 @@ import type { Module } from "../types.ts";
 import { ctx } from "../../core/app.ts";
 import { html, raw } from "../../core/dom.ts";
 import { aesKey, fromB64, open, rnd, seal, TD, TE, toB64, type Sealed } from "../../core/crypto.ts";
-import { config, currentUser, initFirebase, userName, type Fb } from "../../core/firebase.ts";
+import { config, currentUser, fullName, initFirebase, type Fb } from "../../core/firebase.ts";
 import { isNative, nativeCall } from "../../core/native.ts";
 import type { Rec } from "../../core/store.ts";
 import { askConfirm, closeModal, field, openSheet, toast } from "../../core/ui.ts";
@@ -26,7 +26,7 @@ import { incomeTxn, newPays, parseLink, repayCategory, shareState, snapKey, snap
 export const OWN = "lnShares", SEEN = "lnSeen";
 interface OwnRec extends Rec { loan: string; name: string; key: string; at: number; deleted?: boolean }
 interface SeenRec extends Rec { key: string; acc: string; got: string[]; who?: string; name?: string; deleted?: boolean }
-interface ShareDoc { owner: string; viewers?: Record<string, boolean>; inv?: string | null; exp?: { toMillis(): number } | null; box: Sealed }
+interface ShareDoc { owner: string; viewers?: Record<string, boolean>; inv?: string | null; exp?: { toMillis(): number } | null; box: Sealed; vname?: Sealed }
 
 const LINK_DAYS = 7;
 const b64u = (u: Uint8Array): string => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -40,6 +40,7 @@ let me = "", started = false, myName = "";
 const mine = new Map<string, ShareDoc>();   // shares I made, as the cloud has them
 const theirs = new Map<string, { snap: LoanSnap | null; gone: boolean }>();   // shares made with me
 const sent = new Map<string, string>();   // what each of my shares last carried
+const vnames = new Map<string, string>();   // the name each of my shares' viewer signed up with (10 Dec 2026)
 let pubTimer = 0;
 
 const store = () => ctx.store;
@@ -51,6 +52,15 @@ async function sealSnap(sid: string, keyB64u: string, s: LoanSnap): Promise<Seal
 }
 async function openSnap(sid: string, keyB64u: string, box: Sealed): Promise<LoanSnap | null> {
   try { return JSON.parse(TD.decode(await open(await aesKey(unb64u(keyB64u)), box, aad(sid)))) as LoanSnap; } catch { return null; }
+}
+
+/** The viewer's sign-up name, sealed with the share's key (only the owner, who has the key, can read it). */
+const vAad = (sid: string): string => `lnshare/${sid}/vname`;
+async function sealName(sid: string, keyB64u: string, n: string): Promise<Sealed> {
+  return seal(await aesKey(unb64u(keyB64u)), TE.encode(JSON.stringify({ n })), vAad(sid));
+}
+async function openName(sid: string, keyB64u: string, box: Sealed): Promise<string> {
+  try { const x = JSON.parse(TD.decode(await open(await aesKey(unb64u(keyB64u)), box, vAad(sid)))) as { n?: unknown }; return typeof x.n === "string" ? x.n.slice(0, 80) : ""; } catch { return ""; }
 }
 
 /* ---------- your side: share, keep it up to date, stop ---------- */
@@ -110,7 +120,7 @@ export async function readLink(sid: string, inv: string, key: string): Promise<{
 /** Accepts a share: you're added once (the link stops working), and repayments from now on go to `acc`. */
 export async function acceptLink(sid: string, inv: string, key: string, acc: string, s: LoanSnap): Promise<void> {
   const { fs, db } = await fb();
-  await fs.updateDoc!(fs.doc!(db, "loanShares", sid), { [`viewers.${me}`]: true, inv: null, exp: null, used: inv });
+  await fs.updateDoc!(fs.doc!(db, "loanShares", sid), { [`viewers.${me}`]: true, inv: null, exp: null, used: inv, ...(myName ? { vname: await sealName(sid, key, myName) } : {}) });
   store()!.writeMany([{ c: SEEN, id: sid, r: { id: sid, key, acc, got: s.pays.map((p) => p.id), who: s.who, name: s.name } }]);
   theirs.set(sid, { snap: s, gone: false });
 }
@@ -118,7 +128,7 @@ export async function acceptLink(sid: string, inv: string, key: string, acc: str
 /** Takes a shared loan off your list. */
 export async function leaveShare(sid: string): Promise<void> {
   const { fs, db } = await fb();
-  if (!theirs.get(sid)?.gone) await fs.updateDoc!(fs.doc!(db, "loanShares", sid), { [`viewers.${me}`]: fs.deleteField!() }).catch(() => {});
+  if (!theirs.get(sid)?.gone) await fs.updateDoc!(fs.doc!(db, "loanShares", sid), { [`viewers.${me}`]: fs.deleteField!(), vname: fs.deleteField!() }).catch(() => {});
   store()?.writeMany([{ c: SEEN, id: sid, r: null }]);
   theirs.delete(sid);
 }
@@ -144,7 +154,7 @@ export async function startLoanShare(): Promise<void> {
   const u = await currentUser().catch(() => null);
   if (!u) return;
   started = true; me = u.uid;
-  myName = (await userName().catch(() => "")).split(" ")[0] || "";
+  myName = await fullName().catch(() => "");   // their sign-up name, in full (10 Dec 2026)
   startMoney();
   moneyExtras.loanBlock = loanBlock;
   moneyExtras.sharedLoans = sharedLoans;
@@ -153,6 +163,11 @@ export async function startLoanShare(): Promise<void> {
   fs.onSnapshot!(fs.query!(col, fs.where!("owner", "==", me)), (qs: { docs: { id: string; data(): unknown }[] }) => {
     mine.clear();
     for (const x of qs.docs) mine.set(x.id, x.data() as ShareDoc);
+    void (async () => {   // who joined each share, by the name they signed up with
+      let changed = false;
+      for (const r of ownRecs()) { const v = mine.get(r.id)?.vname; if (!v) continue; const n = await openName(r.id, r.key, v); if (n && vnames.get(r.id) !== n) { vnames.set(r.id, n); changed = true; } }
+      if (changed) redraw();
+    })();
     publishSoon(); redraw();
   }, () => {});
   fs.onSnapshot!(fs.query!(col, fs.where!(`viewers.${me}`, "==", true)), async (qs: { docs: { id: string; data(): unknown }[] }) => {
@@ -184,7 +199,7 @@ function loanBlock(loanId: string): string {
   const now = Date.now(), list = ownRecs().filter((r) => r.loan === loanId);
   const row = (r: OwnRec): string => {
     const d = mine.get(r.id), st = shareState(d ? { viewers: d.viewers, inv: d.inv, exp: d.exp?.toMillis() ?? null } : undefined, now);
-    return html`<div class="row"><span class="lnav" aria-hidden="true">${(r.name || "?").slice(0, 1).toUpperCase()}</span><div class="main"><div class="t">${r.name}</div><div class="s">${st.t}</div></div><button class="btn sm ${st.t === "Can view" ? "danger" : ""}" type="button" data-lnstop="${r.id}">${st.t === "Can view" ? "Stop" : st.live ? "Cancel" : "Remove"}</button></div>`;
+    return html`<div class="row"><span class="lnav" aria-hidden="true">${(vnames.get(r.id) || r.name || "?").slice(0, 1).toUpperCase()}</span><div class="main"><div class="t">${vnames.get(r.id) || r.name}</div><div class="s">${st.t}</div></div><button class="btn sm ${st.t === "Can view" ? "danger" : ""}" type="button" data-lnstop="${r.id}">${st.t === "Can view" ? "Stop" : st.live ? "Cancel" : "Remove"}</button></div>`;
   };
   return html`<h2>Shared with<span class="sp"></span><button class="btn sm" type="button" data-lnshare="${loanId}">+ Share</button></h2>
     <div class="list lnlist">${raw(list.length ? list.map(row).join("") : html`<div class="empty">Not shared. + Share sends a private link: they see this loan as you do, and can't change anything.</div>`)}</div>`;

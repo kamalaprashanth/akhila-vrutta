@@ -80,14 +80,16 @@ service cloud.firestore {
         && sealed(request.resource.data.box) && request.resource.data.at == request.time;
       allow update: if allowed() && resource.data.owner != request.auth.uid
         && resource.data.inv is string && resource.data.exp is timestamp && resource.data.exp > request.time
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewers', 'inv', 'exp', 'used'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewers', 'inv', 'exp', 'used', 'vname'])
+        && (!('vname' in request.resource.data) || sealed(request.resource.data.vname))
         && request.resource.data.used == resource.data.inv
         && request.resource.data.inv == null && request.resource.data.exp == null
         && request.resource.data.viewers.diff(resource.data.viewers).addedKeys() == [request.auth.uid].toSet()
         && request.resource.data.viewers.diff(resource.data.viewers).removedKeys().size() == 0
         && request.resource.data.viewers[request.auth.uid] == true;
       allow update: if allowed() && resource.data.viewers.get(request.auth.uid, false) == true
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewers'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewers', 'vname'])
+        && !('vname' in request.resource.data)
         && request.resource.data.viewers.diff(resource.data.viewers).removedKeys() == [request.auth.uid].toSet()
         && request.resource.data.viewers.diff(resource.data.viewers).addedKeys().size() == 0;
       allow delete: if allowed() && resource.data.owner == request.auth.uid;
