@@ -516,3 +516,33 @@
 /* Bank EMIs on a hybrid loan (approved 10 Dec 2026): one list; a month not recorded yet has its two buttons below */
 .mv .ccgood{color:var(--good);font-weight:600}.mv .ccwarn{color:var(--warn);font-weight:600}
 .mv .emirow{flex-wrap:wrap}.mv .emibtns{flex-basis:100%;display:flex;gap:8px;margin-top:8px}.mv .emibtns .btn{flex:1}
+.mv .pktag{font-size:11px;padding:1px 8px;margin-left:4px;background:var(--accent-soft);color:var(--accent);border:0;vertical-align:1px}
+/* Family (approved mockup, 10 Dec 2026): pine top, names on one line, ⋯ for the owner's actions */
+.mv.fmv .fmhero{display:grid;gap:2px;padding:14px 16px;border-radius:16px;background:#163A30;color:#EEF2EC;margin-bottom:6px}.mv.fmv .fmhero b{font-size:17px}.mv.fmv .fmhero span{font-size:13px;color:#C8D5CE}
+.mv.fmv .fmpeople .row .main{flex:1;min-width:0}.mv.fmv .fmpeople .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv.fmv .fmmore{flex:none;width:40px;padding:0}.mv.fmv .fminvrow{width:100%;text-align:left;border:0;background:none;color:var(--accent);cursor:pointer}
+.mv.fmv .fmplus{background:transparent;border:1.5px dashed var(--accent);color:var(--accent)}
+/* Calendar month (approved mockup, 10 Dec 2026) */
+.mv.calv .caltabs{margin-bottom:10px}
+.mv .calmonth{padding:12px}.mv .cmhead{display:flex;align-items:center;margin-bottom:8px}.mv .cmhead b{flex:1;text-align:center;font-size:16px}.mv .cmhead .lnk{font-size:22px;padding:2px 12px}
+.mv .cmgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}.mv .cmwd span{font-size:12px;color:var(--muted);padding:2px 0}
+.mv .cmd{border:0;background:none;color:inherit;font:500 14px var(--body);padding:6px 0 4px;border-radius:12px;cursor:pointer;min-height:44px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.mv .cmd.today{color:var(--accent);font-weight:800}.mv .cmd.sel{background:#163A30;color:#EEF2EC}
+.mv .cmdots{display:flex;gap:2px;height:5px}.mv .cmdots i,.mv .cmkey i{width:5px;height:5px;border-radius:50%;display:inline-block}
+.mv .k-bill{background:var(--accent)}.mv .k-fam{background:var(--good)}.mv .k-job{background:#2F6FB0}
+.mv .cmkey{display:flex;gap:12px;justify-content:center;margin-top:8px;font-size:12px;color:var(--muted)}.mv .cmkey i{margin-right:3px;vertical-align:1px}
+.mv .cmday{display:flex;align-items:baseline;gap:8px;margin:14px 4px 6px}.mv .cmday .note{margin-left:auto;margin-top:0}
+.mv .cmic{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:700;margin-right:12px}
+/* Transactions, simpler top (approved mockup, 10 Dec 2026): search + one filter button; a compact summary */
+.mv .txfbtn{position:relative;width:42px;padding:0;display:grid;place-items:center}.mv .txfbtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.mv .txfbtn i{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:var(--accent);color:var(--accent-ink,#fff);font:700 11px/18px var(--body);font-style:normal;text-align:center;padding:0 4px}
+.mv .cols.tx .sumcard{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px;padding:10px 12px}
+.mv .cols.tx .sumcard .sr{display:grid;gap:2px;border:0;padding:0;text-align:center}.mv .cols.tx .sumcard .sr span{font-size:12px;color:var(--muted)}
+.mv .cols.tx .sumcard .sr.cnt{grid-column:1/-1;text-align:center}
+/* Health: one + (approved mockup, 10 Dec 2026); its five choices open above it */
+.hlmenu{position:fixed;z-index:7;right:16px;bottom:calc(144px + env(safe-area-inset-bottom,0px));display:grid;gap:8px;padding:10px;border-radius:16px;background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.hlmenu .btn{justify-content:flex-start;min-width:160px}
+@media (min-width:900px){.hlmenu{bottom:92px;right:24px}}
+#hlPlus.fab{display:grid;place-items:center}#hlPlus.fab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+/* Profile (approved mockup, 10 Dec 2026): how much is filled in; each row with a copper tile */
+.mv.pfv .pfprog{display:grid;gap:6px;margin:0 4px 10px;font-size:13px;color:var(--muted)}.mv.pfv .pfprog i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--w),var(--accent-soft) var(--w))}

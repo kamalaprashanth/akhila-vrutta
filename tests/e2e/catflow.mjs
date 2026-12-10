@@ -58,7 +58,7 @@ const card = () => p.innerText(`${V} #catCard`).catch(() => "");
 let c = "";
 
 console.log("Spending by category");
-await p.click(`${V} [data-ftag="Home"]`); await settle();
+await p.click(`${V} #txFilters`); await settle(); await p.selectOption("#mvLayer #f_tag", "Home"); await p.click("#mvLayer #sv"); await settle();
 await p.click(`${V} #catCard summary`); await settle();
 ok(/Utilities/.test(await card()) && /Garden/.test(await card()), "under the Home tag, the card lists the main categories");
 await p.click(`${V} #catCard [data-fcat="cU"]`); await settle();

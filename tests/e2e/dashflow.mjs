@@ -62,7 +62,11 @@ ok(!!(await p.evaluate(() => FAKE.get("hhItems", "td1").doneOn)) && !/Call the p
 
 console.log("Calendar");
 await p.goto(`${base}/shell.html#/calendar`); await settle();
-ok(/Bills and payments · next 30 days/i.test(await p.innerText("#main")) && /Sample rent/.test(await p.innerText("#main")), "the Calendar page lists the bills due in the next 30 days");
+ok(!!(await p.$("#main .calmonth")) && (await p.$$("#main .cmd .k-bill")).length >= 1, "the Calendar opens on the month, with a dot on days that have bills (approved mockup, 10 Dec 2026)");
+{ const billDay = await p.$("#main .cmd:has(.k-bill)"); if (billDay) { await billDay.click(); await settle(); } }
+ok(/₹/.test(await p.innerText("#main .cmday + .list").catch(() => "")), "…tapping such a day lists its bills");
+await p.click('#main [data-ctab="days"]'); await settle();
+ok(/Bills and payments · next 30 days/i.test(await p.innerText("#main")) && /Sample rent/.test(await p.innerText("#main")), "…and Family days still lists the bills due in the next 30 days");
 
 console.log("Add transaction");
 await p.goto(`${base}/shell.html#/money/home`); await settle();

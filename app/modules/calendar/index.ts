@@ -12,6 +12,7 @@ import { askConfirm, closeModal, ensureLayer, field, openSheet, toast, val } fro
 import { MONTHS, PLACE, TITHIS, addDays, panchang } from "./panchang.ts";
 import { moneyNow, startMoney } from "../money/index.ts";
 import { obligations } from "../money/calc/reserve.ts";
+import { dueRows } from "../household/data.ts";
 import { formatINR } from "../../core/money.ts";
 import { famDays, famTitle, KINDS, occurrences, tithiLabel, upcoming, type FamDay, type Kind, type Occ } from "./data.ts";
 
@@ -42,8 +43,53 @@ function billsHtml(t: string): string {
   const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   return html`<h2>Bills and payments · next 30 days</h2><div class="list">${raw(L.map((o) => { const dt = new Date(`${o.date}T00:00`); return html`<a class="row tap" href="#/money/plan"><span class="dbday"><small>${o.date === t ? "Today" : wd[dt.getDay()]!}</small><b>${String(dt.getDate())}</b><small>${dt.toLocaleString("en-IN", { month: "short" })}</small></span><div class="main"><div class="t">${o.name}</div><div class="s">${o.auto ? "Auto-debit" : o.type === "investment" ? "Investment" : o.budget ? "Budget" : "To pay"}${o.date < t ? " · was due" : ""}</div></div><span class="amt">${formatINR(o.amount)}</span></a>`; }).join(""))}</div>`;
 }
+/* ---------- the month (approved mockup, 10 Dec 2026) ---------- */
+type Ev = { k: "bill" | "fam" | "job"; title: string; sub: string; amt?: number; fam?: string; href?: string };
+let tab: "month" | "days" = "month", vym = "", sel = "";
+const ymAdd = (ym: string, n: number): string => { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+const daysIn = (ym: string): number => new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
+/** Everything on each day of a month: bills and planned payments (from today on), family days, home jobs. */
+function monthEvents(ym: string, t: string): Map<string, Ev[]> {
+  const out = new Map<string, Ev[]>(), add = (d: string, e: Ev): void => { if (d.slice(0, 7) !== ym) return; const l = out.get(d) ?? []; l.push(e); out.set(d, l); };
+  const first = `${ym}-01`, last = `${ym}-${pad(daysIn(ym))}`;
+  const ahead = Math.round((+new Date(`${last}T00:00`) - +new Date(`${t}T00:00`)) / 864e5);
+  if (ahead >= 0) { try { startMoney(); for (const o of obligations(moneyNow(), Math.min(ahead, 400)).filter((x) => x.type !== "income" && !x.anyDay)) add(o.date, { k: "bill", title: o.name, sub: o.auto ? "Auto-debit" : o.type === "investment" ? "Investment" : o.budget ? "Budget" : "To pay", amt: o.amount, href: "#/money/plan" }); } catch { /* Money not set up */ } }
+  const r = reader(), byId = new Map(famDays(r).map((f) => [f.id, f]));
+  for (const o of upcoming(r, first, daysIn(ym))) add(o.date, { k: "fam", title: o.title, sub: how(o, byId.get(o.id)), fam: o.id });
+  try { for (const x of dueRows(r, t)) if (x.kind === "job" || x.kind === "todo") add(x.date, { k: "job", title: x.title, sub: x.sub, href: "#/household/due" }); } catch { /* no Household */ }
+  return out;
+}
+function monthHtml(t: string): string {
+  if (!vym) vym = t.slice(0, 7);
+  if (!sel || sel.slice(0, 7) !== vym) sel = vym === t.slice(0, 7) ? t : `${vym}-01`;
+  const ev = monthEvents(vym, t), n = daysIn(vym), lead = new Date(+vym.slice(0, 4), +vym.slice(5, 7) - 1, 1).getDay();
+  const cells: string[] = [];
+  for (let i = 0; i < lead; i++) cells.push(`<span class="cmd out"></span>`);
+  for (let d = 1; d <= n; d++) {
+    const day = `${vym}-${pad(d)}`, l = ev.get(day) ?? [], ks = [...new Set(l.map((e) => e.k))];
+    cells.push(html`<button type="button" class="cmd${day === sel ? " sel" : ""}${day === t ? " today" : ""}" data-cday="${day}" aria-pressed="${String(day === sel)}" aria-label="${dLbl(day)}${l.length ? `, ${String(l.length)} thing${l.length === 1 ? "" : "s"}` : ""}">${String(d)}<span class="cmdots">${raw(ks.map((k) => `<i class="k-${k}"></i>`).join(""))}</span></button>`);
+  }
+  const p = panchang(sel), list = ev.get(sel) ?? [];
+  const IC: Record<Ev["k"], string> = { bill: "₹", fam: "★", job: "⚒" };
+  const rows = list.map((e) => e.fam ? html`<div class="row tap" data-fam="${e.fam}" role="button" tabindex="0"><span class="cmic k-${e.k}">${IC[e.k]}</span><div class="main"><div class="t">${e.title}</div><div class="s">${e.sub}</div></div></div>`
+    : html`<a class="row tap" href="${e.href ?? "#/calendar"}"><span class="cmic k-${e.k}">${IC[e.k]}</span><div class="main"><div class="t">${e.title}</div><div class="s">${e.sub}</div></div>${raw(e.amt != null ? html`<span class="amt">${formatINR(e.amt)}</span>` : "")}</a>`).join("");
+  const wdS = new Date(`${sel}T00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  return html`<div class="card calmonth"><div class="cmhead"><button type="button" class="lnk" id="cmPrev" aria-label="Last month">‹</button><b>${new Date(`${vym}-01T00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</b><button type="button" class="lnk" id="cmNext" aria-label="Next month">›</button></div>
+    <div class="cmgrid cmwd" aria-hidden="true">${raw(["S", "M", "T", "W", "T", "F", "S"].map((x) => `<span>${x}</span>`).join(""))}</div>
+    <div class="cmgrid">${raw(cells.join(""))}</div>
+    <div class="cmkey"><span><i class="k-bill"></i> Bills</span><span><i class="k-fam"></i> Family days</span><span><i class="k-job"></i> Home jobs</span></div></div>
+    <div class="cmday"><b>${wdS}</b><span class="note">${p.adhika ? "Adhika " : ""}${MONTHS[p.month]!} ${p.tithi === 14 || p.tithi === 29 ? "" : `${p.paksha} `}${p.name}</span></div>
+    ${raw(rows ? html`<div class="list">${raw(rows)}</div>` : html`<p class="note">Nothing on this day.</p>`)}`;
+}
+
 function draw(root: HTMLElement): void {
   if (!ctx.store) { root.innerHTML = html`<section class="card"><h2>Calendar</h2><p>Family days open once the app is unlocked.</p></section>`; return; }
+  const tabs = html`<div class="seg caltabs" role="group"><button type="button" data-ctab="month" aria-pressed="${String(tab === "month")}">Month</button><button type="button" data-ctab="days" aria-pressed="${String(tab === "days")}">Family days</button></div>`;
+  if (tab === "month") {
+    root.innerHTML = html`<div class="mv calv"><div class="wrap">${raw(tabs)}${raw(monthHtml(today()))}</div></div>
+    <button class="fab" type="button" id="calAdd" aria-label="Add a family day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
+    return;
+  }
   const r = reader(), t = today(), all = famDays(r), byId = new Map(all.map((f) => [f.id, f]));
   const soon = upcoming(r, t, 60), p = panchang(t);
   const row = (o: Occ): string => html`<div class="row tap" data-fam="${o.id}" role="button" tabindex="0"><div class="main"><div class="t">${o.title}</div><div class="s">${how(o, byId.get(o.id))}</div></div><span class="calwhen ${o.date === t ? "on" : ""}">${when(o.date, t)}</span></div>`;
@@ -53,7 +99,7 @@ function draw(root: HTMLElement): void {
     const nd = nx.find((x) => x.by === "date"), nt = nx.find((x) => x.by === "tithi");
     return html`<div class="row tap" data-fam="${f.id}" role="button" tabindex="0"><div class="main"><div class="t">${famTitle(f)}</div><div class="s">${bits}</div><div class="calnext">${raw([nd ? html`<span>Date · ${when(nd.date, t)}</span>` : "", nt ? html`<span>Tithi · ${when(nt.date, t)}</span>` : ""].join(""))}</div></div></div>`;
   };
-  root.innerHTML = html`<div class="mv calv"><div class="wrap">
+  root.innerHTML = html`<div class="mv calv"><div class="wrap">${raw(tabs)}
     <p class="calday">${dLbl(t)} · <b>${p.adhika ? "Adhika " : ""}${MONTHS[p.month]!} ${p.tithi === 14 || p.tithi === 29 ? "" : `${p.paksha} `}${p.name}</b></p>
     <h2>Family days</h2>
     <p class="note">Birthdays, anniversaries and other days come round on their date; a shraddha on its tithi (the one at sunrise in ${PLACE.name}). You're reminded on the day.</p>
@@ -127,8 +173,11 @@ export function famForm(id?: string): void {
 
 function onTap(e: Event): void {
   if (document.body.dataset.mod !== "calendar") return;
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-fam],#calAdd");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-fam],#calAdd,[data-ctab],[data-cday],#cmPrev,#cmNext");
   if (!el || !rootEl?.contains(el)) return;
+  if (el.dataset.ctab) { tab = el.dataset.ctab as "month" | "days"; draw(rootEl); return; }
+  if (el.dataset.cday) { sel = el.dataset.cday; draw(rootEl); return; }
+  if (el.id === "cmPrev" || el.id === "cmNext") { vym = ymAdd(vym || today().slice(0, 7), el.id === "cmNext" ? 1 : -1); sel = ""; draw(rootEl); return; }
   if (el.id === "calAdd") return famForm();
   famForm(el.dataset.fam);
 }

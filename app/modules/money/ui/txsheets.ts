@@ -6,7 +6,7 @@
 import { esc } from "../../../core/dom.ts";
 import { num, type MoneyData, type Rec } from "../calc/data.ts";
 import { accName, catName, fmtD } from "../calc/plan.ts";
-import { allTags, blankFilter, money, payers, PERIODS, txMatches, viewOf, type TxFilter, type Tx } from "../views/txlist.ts";
+import { allTags, blankFilter, money, payers, PERIODS, TX_TYPES, txMatches, viewOf, type TxFilter, type Tx } from "../views/txlist.ts";
 import { $, askConfirm, attachPickers, attachTagChips, catOpts, closeModal, field, openSheet, toast, val } from "./kit.ts";
 import { E, prefGet, prefSet, uid, upsert, del } from "./env.ts";
 
@@ -18,6 +18,7 @@ export function txFilterSheet(): void {
   const d = E().data(), f = st().f;
   const views = d.live<SavedView>("views");
   openSheet("Filter transactions", `
+    ${field(["ftype", "Type", "select", { value: f.type, options: TX_TYPES.map(([k, l]) => [k, l] as [string, string]) }])}
     ${field(["categoryId", "Category (includes its subcategories)", "select", { value: f.cat, options: [["", "All categories"], ...catOpts(d)] }])}
     ${field(["accountId", "Account, card or paid by", "select", { value: f.acc, options: [["", "All accounts"], ...d.live<Rec & { name: string; hidden?: boolean }>("accounts").filter((a) => !a.hidden || a.id === f.acc).map((a) => [a.id, a.name] as [string, string]), ...payers(d).map((p) => ["@" + p.id, "Paid by " + p.name] as [string, string])] }])}
     <div class="grid2">${field(["min", "Amount from (₹)", "number", { value: f.min || "", step: "1" }])}${field(["max", "Amount up to (₹)", "number", { value: f.max || "", step: "1" }])}</div>
@@ -33,7 +34,7 @@ export function txFilterSheet(): void {
     const sync = (): void => { $("#mvLayer #w_range")!.hidden = val("period") !== "custom"; };
     $<HTMLSelectElement>("#mvLayer #f_period")!.onchange = sync;
     sync();
-    const read = (): Partial<TxFilter> => ({ tag: val("tag"), cat: val("categoryId"), acc: val("accountId"), period: val("period"), from: val("from"), to: val("to"), min: val("min"), max: val("max"), hist: val("hist"), uncat: $<HTMLInputElement>("#mvLayer #f_uncat")!.checked });
+    const read = (): Partial<TxFilter> => ({ type: (val("ftype") || "all") as TxFilter["type"], tag: val("tag"), cat: val("categoryId"), acc: val("accountId"), period: val("period"), from: val("from"), to: val("to"), min: val("min"), max: val("max"), hist: val("hist"), uncat: $<HTMLInputElement>("#mvLayer #f_uncat")!.checked });
     s.querySelector<HTMLElement>("#vsave")!.onclick = () => {
       const n = val("vname");
       if (!n) { toast("Name the view."); return; }
