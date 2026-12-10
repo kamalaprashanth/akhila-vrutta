@@ -67,6 +67,8 @@ function installPull(): void {
 export function installPhone(): void {
   document.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.(HAPTIC)) haptic(); }, true);
   installPull();
+  // the phone app resizes the page for the keyboard itself; only the website lifts things by --kb (the chat)
+  document.documentElement.classList.toggle("native", isNative());
   if (isNative()) {
     void nativeOn("Keyboard", "keyboardDidShow", (d) => keyboard(true, (d as { keyboardHeight?: number })?.keyboardHeight ?? 0));
     void nativeOn("Keyboard", "keyboardDidHide", () => keyboard(false));

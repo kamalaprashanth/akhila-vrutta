@@ -25,7 +25,7 @@ import { aesKey, argon2Raw, fromB64, rnd, TE, toB64, type Sealed } from "./crypt
 import { config, initFirebase, userName } from "./firebase.ts";
 import { inviteFor, normCode, readInvite } from "./family.ts";
 import { pvDrive } from "./files.ts";
-import { awayExpected, isNative } from "./native.ts";
+import { awayExpected } from "./native.ts";
 import { PRIVATE, PRIVATE_COLLECTIONS, Store, type Rec } from "./store.ts";
 
 export interface PvSpace extends Rec { role: "owner" | "member"; word: string; pinSalt?: string; pinHash?: string; shots?: 0 | 1; shotsTold?: 1; home?: string; key?: string; bio?: string }
@@ -48,7 +48,8 @@ const aad = (id: string): string => `pv/${id}`;
 const newId = (): string => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /** Phone app only (and the local test servers). */
-export const pvAvailable = (): boolean => isNative() || !!config().emulators;
+/** The private space works on the phone and, since 10 Dec 2026 (owner), on the website too: the same sealing. */
+export const pvAvailable = (): boolean => true;
 
 /** Every chat's store while the space is open; pv is the chat on screen (null: the list of chats). */
 const stores = new Map<string, Store>();
