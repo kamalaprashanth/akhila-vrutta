@@ -114,7 +114,11 @@ jobs:
         run: |
           if [ -n "$SA" ]; then
             echo "$SA" > "$RUNNER_TEMP/sa0.json"; gcloud auth activate-service-account --key-file "$RUNNER_TEMP/sa0.json" -q; rm "$RUNNER_TEMP/sa0.json"
-            K=$(curl -sS -H "Authorization: Bearer $(gcloud auth print-access-token)" "https://firebase.googleapis.com/v1beta1/projects/$PROJECT/androidApps/$ANDROID_APP_ID/config" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const c=JSON.parse(Buffer.from(JSON.parse(s).configFileContents,"base64"));process.stdout.write(c.client[0].api_key[0].current_key)}catch{}})')
+            curl -sS -H "Authorization: Bearer $(gcloud auth print-access-token)" "https://firebase.googleapis.com/v1beta1/projects/$PROJECT/androidApps/$ANDROID_APP_ID/config" > "$RUNNER_TEMP/gsvc.json" || true
+            K=$(node -e 'try{const c=JSON.parse(Buffer.from(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).configFileContents,"base64"));process.stdout.write(c.client[0].api_key[0].current_key)}catch{}' "$RUNNER_TEMP/gsvc.json")
+            # the chat's dot (10 Dec 2026): the app's own Firebase file, for push; written here, never kept in the repo
+            node -e 'try{const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));require("fs").writeFileSync("mobile/android/app/google-services.json",Buffer.from(s.configFileContents,"base64"))}catch{console.log("::warning title=Push::Couldn\x27t write google-services.json; the app is built without the chat\x27s dot")}' "$RUNNER_TEMP/gsvc.json"
+            rm -f "$RUNNER_TEMP/gsvc.json"
             [ -n "$K" ] && echo "::add-mask::$K" && export ANDROID_API_KEY="$K" || echo "::warning title=App Check::Couldn't read the Android app's key; the app runs without App Check"
           fi
           AV_MOBILE=1 GOOGLE_WEB_CLIENT_ID="$(node -p 'require("./mobile/google-client.json").webClientId')" node scripts/build.mjs

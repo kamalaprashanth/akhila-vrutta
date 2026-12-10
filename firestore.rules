@@ -50,6 +50,49 @@ service cloud.firestore {
         && request.resource.data.us is list && request.resource.data.us.size() <= 30;
     }
 
+    // The chat's dot (10 Dec 2026): each person's own phones' push tokens (at most 5). Only they write them; the
+    // server's pvNudge reads them (it notes when it last nudged, which the app never writes).
+    match /pushTokens/{uid} {
+      allow read, delete: if allowed() && request.auth.uid == uid;
+      allow create: if allowed() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['tokens'])
+        && request.resource.data.tokens is list && request.resource.data.tokens.size() <= 5;
+      allow update: if allowed() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tokens'])
+        && request.resource.data.tokens is list && request.resource.data.tokens.size() <= 5;
+    }
+
+    // Shared loans (10 Dec 2026): one loan's figures for one person, sealed with a key that travels only in the
+    // link (never stored here). The owner writes it; whoever opens the link adds themselves once, before it
+    // expires, proving they have it; they can only read it, or take themselves off. The owner can delete it.
+    match /loanShares/{sid} {
+      allow get: if allowed();   // by its id only (random, in the link); the box can't be read without the key
+      allow list: if allowed() && (resource.data.owner == request.auth.uid || resource.data.viewers.get(request.auth.uid, false) == true);
+      allow create: if allowed() && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner', 'viewers', 'inv', 'exp', 'box', 'at'])
+        && request.resource.data.viewers is map && request.resource.data.viewers.size() == 0
+        && request.resource.data.inv is string && request.resource.data.inv.size() >= 20
+        && request.resource.data.exp is timestamp && request.resource.data.exp < request.time + duration.value(8, 'd')
+        && sealed(request.resource.data.box) && request.resource.data.at == request.time;
+      allow update: if allowed() && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['box', 'at'])
+        && sealed(request.resource.data.box) && request.resource.data.at == request.time;
+      allow update: if allowed() && resource.data.owner != request.auth.uid
+        && resource.data.inv is string && resource.data.exp is timestamp && resource.data.exp > request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewers', 'inv', 'exp', 'used'])
+        && request.resource.data.used == resource.data.inv
+        && request.resource.data.inv == null && request.resource.data.exp == null
+        && request.resource.data.viewers.diff(resource.data.viewers).addedKeys() == [request.auth.uid].toSet()
+        && request.resource.data.viewers.diff(resource.data.viewers).removedKeys().size() == 0
+        && request.resource.data.viewers[request.auth.uid] == true;
+      allow update: if allowed() && resource.data.viewers.get(request.auth.uid, false) == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewers'])
+        && request.resource.data.viewers.diff(resource.data.viewers).removedKeys() == [request.auth.uid].toSet()
+        && request.resource.data.viewers.diff(resource.data.viewers).addedKeys().size() == 0;
+      allow delete: if allowed() && resource.data.owner == request.auth.uid;
+    }
+
     // Family invites: made by a family space's owner, read by whoever has the 6 words (the id comes from them),
     // removed once used (or by the owner). They hold the family key sealed with a key from the same words.
     match /invites/{id} {
@@ -137,7 +180,8 @@ service cloud.firestore {
                       'habits', 'habitLog', 'habitPrefs', 'backupLog', 'docs', 'docOwners', 'docPrefs', 'famDays',
                       'family', 'famMembers', 'famRules', 'famOwners', 'famBlobs', 'famCopies', 'famNeeds',
                       'hlProfiles', 'hlReadings', 'hlLabs', 'hlMeds', 'hlMedLog', 'hlVisits', 'hlCheckups',
-                      'pvSpace', 'pvItems', 'pvMembers', 'pvRules', 'pvCopies', 'pvNeeds', 'pvMsgs', 'pvSeen', 'pvGrants', 'pvReacts', 'pvOpened', 'pvTyping']
+                      'pvSpace', 'pvItems', 'pvMembers', 'pvRules', 'pvCopies', 'pvNeeds', 'pvMsgs', 'pvSeen', 'pvGrants', 'pvReacts', 'pvOpened', 'pvTyping',
+                      'lnShares', 'lnSeen']
           && request.resource.data.keys().hasOnly(['iv', 'ct', 'z', 'at', 'by', 'del'])
           && sealed(request.resource.data)
           // a record is small (the biggest real one is under 25,000 characters); pieces of a file on its way to

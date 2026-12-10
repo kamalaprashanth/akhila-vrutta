@@ -35,7 +35,7 @@ if (typeof document !== "undefined") document.addEventListener("click", (e) => {
   const t = e.target as HTMLInputElement | null;
   if (t?.tagName === "INPUT" && t.type === "file") { const end = expectAway(); const off = (): void => { setTimeout(end, 1500); window.removeEventListener("focus", off); }; t.addEventListener("change", () => setTimeout(end, 1500), { once: true }); t.addEventListener("cancel", () => setTimeout(end, 1500), { once: true }); window.addEventListener("focus", off); }
 }, true);
-const AWAY_METHODS = new Set(["billingBuy", "googleSignIn", "googleAccess", "shareFile"]);
+const AWAY_METHODS = new Set(["billingBuy", "googleSignIn", "googleAccess", "shareFile", "shareText"]);
 
 /** Calls a native plugin method. Rejects with { code, message } as the plugin does. */
 export async function nativeCall<T = unknown>(plugin: string, method: string, opts: object = {}): Promise<T> {

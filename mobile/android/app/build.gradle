@@ -61,6 +61,8 @@ dependencies {
     // Firebase App Check with Play Integrity (the web code gets its tokens through our plugin)
     implementation platform("com.google.firebase:firebase-bom:33.7.0")
     implementation "com.google.firebase:firebase-appcheck-playintegrity"
+    // the chat's dot (10 Dec 2026): Firebase Cloud Messaging; google-services.json is written at build time
+    implementation "com.google.firebase:firebase-messaging"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

@@ -1,5 +1,8 @@
 /** The shell: unlock, then header, tab bar and routing between modules. */
 import { startActivity } from "./core/activity.ts";
+import { startLoanShare } from "./modules/loanshare/index.ts";
+import { clearDot, registerDot } from "./core/dot.ts";
+import { pvSpace } from "./core/private.ts";
 import { installPhone, setRefresh, takePendingRoute } from "./core/phone.ts";
 import { refreshAi } from "./core/ai.ts";
 import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
@@ -171,6 +174,12 @@ async function boot(): Promise<void> {
   void refreshAi().then((changed) => { if (changed) render(); void startActivity(); });
   // the owner's activity log (9 Dec 2026): a photo at each open and what's done, sealed into their Drive
   void startActivity();
+  // loans shared with you, and those you share (10 Dec 2026)
+  void startLoanShare();
+  // the chat's dot: this phone's token (when the private space is set up), and opening the app clears it
+  if (pvSpace()) void registerDot();
+  clearDot();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") clearDot(); });
   // Web & family: a purchase not yet recorded (phone), then what this account has. On the website, an account
   // that no longer has the web (refunded, or taken out of the family) goes back to the lock screen, which says why.
   void syncPurchases().then(() => refreshPlan()).then((changed) => {

@@ -386,6 +386,59 @@ public class AkhilaNativePlugin extends Plugin {
         }
     }
 
+    /* ---------- the chat's dot (approved mockup BadgeOnly, 10 Dec 2026) ---------- */
+
+    private static final String DOT = "dot";
+
+    /** The quiet channel the dot's line goes in: lowest importance, no sound, hidden on the lock screen, with the dot. */
+    private void dotChannel() {
+        if (Build.VERSION.SDK_INT < 26) return;
+        android.app.NotificationManager nm = (android.app.NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null || nm.getNotificationChannel(DOT) != null) return;
+        android.app.NotificationChannel ch = new android.app.NotificationChannel(DOT, "Something new in a chat", android.app.NotificationManager.IMPORTANCE_MIN);
+        ch.setShowBadge(true);
+        ch.setSound(null, null);
+        ch.enableVibration(false);
+        ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_SECRET);
+        nm.createNotificationChannel(ch);
+    }
+
+    /** This phone's push token, for the dot (null when the build has no push set up). */
+    @PluginMethod
+    public void pushToken(PluginCall call) {
+        boolean ready = false;
+        for (FirebaseApp a : FirebaseApp.getApps(getContext())) if (FirebaseApp.DEFAULT_APP_NAME.equals(a.getName())) ready = true;
+        if (!ready) { call.reject("Push isn't set up in this build", "unavailable"); return; }
+        dotChannel();
+        com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken().addOnCompleteListener(t -> {
+            if (!t.isSuccessful() || t.getResult() == null) { call.reject("No push token", "error"); return; }
+            JSObject r = new JSObject(); r.put("token", t.getResult()); call.resolve(r);
+        });
+    }
+
+    /** Opening the app takes the dot and its line away (reminders stay). */
+    @PluginMethod
+    public void clearDot(PluginCall call) {
+        android.app.NotificationManager nm = (android.app.NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null && Build.VERSION.SDK_INT >= 26) {
+            for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications())
+                if (DOT.equals(n.getNotification().getChannelId()) || "pvdot".equals(n.getTag())) nm.cancel(n.getTag(), n.getId());
+        }
+        call.resolve();
+    }
+
+    /** Android's share sheet with a line of text (a shared loan's link, 10 Dec 2026). */
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        String text = call.getString("text");
+        if (text == null || text.isEmpty()) { call.reject("No text", "error"); return; }
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, text);
+        getActivity().startActivity(Intent.createChooser(send, "Share the link"));
+        call.resolve();
+    }
+
     @PluginMethod
     public void shareFile(PluginCall call) {
         String name = safeName(call.getString("name")), mime = call.getString("mime", "application/octet-stream"), data = call.getString("data");

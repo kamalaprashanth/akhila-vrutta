@@ -14,6 +14,8 @@ import { onBackClose } from "../../core/native.ts";
 import { html, raw, toast } from "../../core/dom.ts";
 import { askConfirm, closeModal, ensureLayer, openSheet } from "../../core/ui.ts";
 import { notePrivate } from "../../core/activity.ts";
+import { dotAvailable, dotOn, registerDot, setDot } from "../../core/dot.ts";
+let dotAsked = false;
 import { fileSize, pdfPages, shareCopy, type FileRec } from "../../core/files.ts";
 import {
   addItem, allSeen, canEdit, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, invite, itemUrl,
@@ -466,8 +468,10 @@ function settings(): void {
     <div class="row pvsetrow"><div class="main"><div class="t">PIN</div><div class="s">Asked every time; no fingerprint</div></div><button type="button" class="btn sm" id="pvPin">Change</button></div>
     <div class="row pvsetrow"><div class="main"><div class="t">Photo at every PIN</div><div class="s">Front camera, on this phone, kept locked here: only you see them</div></div><button type="button" class="btn sm" id="pvShots" aria-pressed="${String(shotsOn())}">${shotsOn() ? "On" : "Off"}</button></div>
     ${raw(shots.length ? html`<div class="pvshotl">${raw(shots.map((x) => html`<div class="${x.ok ? "" : "err"}">${when(x.at)} · ${x.ok ? "right PIN" : "wrong PIN"}</div>`).join(""))}<button type="button" class="lnk" id="pvShotsAll">See all photos ›</button></div>` : "")}
+    ${raw(dotAvailable() ? html`<div class="row pvsetrow"><div class="main"><div class="t">Dot on the app icon</div><div class="s">When someone writes while the app is closed. No sound, no pop-up, no name or text.</div></div><button type="button" class="btn sm" id="pvDot" aria-pressed="${String(dotOn())}">${dotOn() ? "On" : "Off"}</button></div>` : "")}
     <div class="btns"><button type="button" class="btn" id="cx">Close</button></div>`, (s) => {
     s.querySelector("#cx")!.addEventListener("click", closeModal);
+    s.querySelector("#pvDot")?.addEventListener("click", () => { void setDot(!dotOn()).then(() => { closeModal(); settings(); }); });
     s.querySelector("#pvWordGo")?.addEventListener("click", () => { const w = s.querySelector<HTMLInputElement>("#pvWord")!.value; void setWord(w).then(() => { closeModal(); toast("Secret word changed. Tell the others the new word."); }, (e) => toast(e instanceof Error ? e.message : String(e))); });
     s.querySelector("#pvPin")!.addEventListener("click", () => { closeModal(); const cur = pvSpace(); if (cur) { pin = ""; first = ""; changingPin = true; draw2(); } });
     s.querySelector("#pvShots")!.addEventListener("click", () => { setShots(!shotsOn()); closeModal(); settings(); });
@@ -631,6 +635,7 @@ export const privateSpace: Module = {
     }
     // the app redraws pages when anything changes: a PIN half typed stays (only arriving afresh starts again)
     if (!here) { pin = ""; first = ""; changingPin = false; tab = "chat"; editing = null; here = true; }
+    if (!dotAsked) { dotAsked = true; void registerDot(); }   // this phone can get the chat's dot
     if (changingPin) draw2(); else draw();
   },
 };

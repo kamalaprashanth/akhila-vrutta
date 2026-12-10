@@ -231,3 +231,42 @@ exports._test = { checkMessages, istDay };
 Object.assign(exports, require("./prices")(OWNER_UID));
 Object.assign(exports, require("./billing")({ OWNER_UID, genuine }));
 Object.assign(exports, require("./errors")({ OWNER_UID }));
+
+/* The chat's dot (approved mockup BadgeOnly, 10 Dec 2026): after someone writes in a private chat, their app calls
+   this with the chat's id; the other people in it whose Android app asked for the dot get a push that shows only
+   a dot on the icon and one silent line, "Akhila Vrutta" (no sound, nothing on the lock screen, no name, no text).
+   This sees only that a chat has something new: never who wrote what. At most one per person per chat a minute. */
+const { getMessaging } = require("firebase-admin/messaging");
+const NUDGE_GAP_MS = 60e3;
+exports.pvNudge = onCall({ region: "asia-south1", memory: "256MiB", maxInstances: 4 }, async (req) => {
+  if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  genuine(req);
+  const home = req.data && req.data.home;
+  if (typeof home !== "string" || !/^[A-Za-z0-9]{10,40}$/.test(home)) throw new HttpsError("invalid-argument", "That isn't a chat.");
+  const db = getFirestore(), m = ((await db.doc(`homes/${home}`).get()).data() || {}).members || {};
+  if (!m[req.auth.uid]) throw new HttpsError("permission-denied", "You're not in that chat.");
+  let sent = 0;
+  for (const uid of Object.keys(m).filter((u) => u !== req.auth.uid)) {
+    const ref = db.doc(`pushTokens/${uid}`);
+    const go = await db.runTransaction(async (tx) => {
+      const s = await tx.get(ref), d = s.exists ? s.data() : null;
+      if (!d || !Array.isArray(d.tokens) || !d.tokens.length) return null;
+      const last = (d.nudged && d.nudged[home] && d.nudged[home].toMillis && d.nudged[home].toMillis()) || 0;
+      if (Date.now() - last < NUDGE_GAP_MS) return null;
+      tx.set(ref, { nudged: { [home]: Timestamp.now() } }, { merge: true });
+      return d.tokens.slice(0, 5);
+    });
+    if (!go) continue;
+    if (process.env.FUNCTIONS_EMULATOR === "true") continue;   // the emulators have no FCM: everything up to sending is tested
+    const r = await getMessaging().sendEachForMulticast({
+      tokens: go,
+      notification: { title: "Akhila Vrutta" },
+      android: { priority: "normal", notification: { channelId: "dot", tag: "pvdot", notificationCount: 1, visibility: "secret", defaultSound: false, defaultVibrateTimings: false } },
+    }).catch(() => null);
+    if (!r) continue;
+    sent += r.successCount;
+    const dead = go.filter((t, i) => !r.responses[i].success && /not-registered|invalid-registration/.test((r.responses[i].error && r.responses[i].error.code) || ""));
+    if (dead.length) await ref.set({ tokens: FieldValue.arrayRemove(...dead) }, { merge: true });
+  }
+  return { sent };
+});
