@@ -5,7 +5,7 @@ import { addFile, connectDrive, fileSize, filesOf, isPopupBlocked, needsDriveTap
 import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
 import { viewFile } from "../household/forms.ts";
 import { docLimit } from "../../core/plan.ts";
-import { cleanNum, docCount, fyLabel, fyOf, groups, myTypes, ownerInfo, ownerKind, recentFys, TYPES, TYPES_PREF, typeOf, typesOf, type Doc, type DocOwner, type DocType, type Owner, type TypePref } from "./data.ts";
+import { cleanNum, docCount, mergePlan, fyLabel, fyOf, groups, myTypes, ownerInfo, ownerKind, recentFys, TYPES, TYPES_PREF, typeOf, typesOf, type Doc, type DocOwner, type DocType, type Owner, type TypePref } from "./data.ts";
 import { ctx } from "../../core/app.ts";
 import { FILES } from "../../core/store.ts";
 import { docWrite, reader, today } from "./index.ts";
@@ -180,7 +180,8 @@ export function ownerForm(group: DocOwner["group"], id?: string, then?: (o: Owne
   openSheet(o0 ? o0.name : `Add ${what.toLowerCase()}`, html`${raw(field(["oname", "Name", "text", { value: o0?.name, ph }]))}
     ${raw(group === "people" ? field(["orel", "Who (optional)", "text", { value: o0?.rel, ph: "e.g. me, wife, mother, son" }]) : "")}
     ${raw(group === "insurance" ? html`<div class="grid2">${raw(field(["okind", "Kind", "select", { value: o0?.kind ?? "health", options: POLICY_KINDS }]))}${raw(field(["oins", "Insurer", "text", { value: o0?.insurer, ph: "e.g. Star Health" }]))}</div>` : "")}
-    <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button>${raw(o0 ? '<button class="btn danger" id="dl" type="button">Delete</button>' : "")}</div>`, (s) => {
+    <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button>${raw(o0 && group === "people" && people().some((x) => x.owner.id !== o0.id) ? '<button class="btn" id="mg" type="button">Merge into…</button>' : "")}${raw(o0 ? '<button class="btn danger" id="dl" type="button">Delete</button>' : "")}</div>`, (s) => {
+    s.querySelector<HTMLElement>("#mg")?.addEventListener("click", () => mergeSheet(o0!));
     $(s, "cx").onclick = closeModal;
     $(s, "sv").onclick = () => {
       const name = val("oname"); if (!name) return toast("Give it a name.");
@@ -190,6 +191,23 @@ export function ownerForm(group: DocOwner["group"], id?: string, then?: (o: Owne
       then?.({ c: "docOwners", id: o.id });
     };
     s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${o0!.name}"? Its documents stay, without an owner, until you delete them.`, "Delete", () => { docWrite([{ c: "docOwners", id: o0!.id, r: null }]); location.hash = "#/docs"; }));
+  });
+}
+
+/** Merges a person into another (the same person added twice): papers and files (and health records, where Health is in the app) move over. */
+function mergeSheet(o0: DocOwner): void {
+  const others = people().filter((x) => x.owner.id !== o0.id);
+  openSheet(`Merge ${o0.name}`, html`<p class="note">For the same person added twice. Everything of “${o0.name}” moves to the one you choose: papers and their files${__HEALTH__ ? ", and health records" : ""}. Then “${o0.name}” is removed. Nothing is lost.</p>
+    ${raw(field(["mgTo", "Merge into", "select", { value: others[0]?.owner.id ?? "", options: others.map((x) => [x.owner.id, x.sub ? `${x.name} · ${x.sub}` : x.name] as [string, string]) }]))}
+    <div class="btns"><button class="btn pri" id="mgGo" type="button">Merge</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
+    $(s, "cx").onclick = closeModal;
+    $(s, "mgGo").onclick = () => {
+      const to = val("mgTo"), toName = others.find((x) => x.owner.id === to)?.name ?? "them";
+      const ops = mergePlan(reader(), o0.id, to);
+      askConfirm(`Move ${ops.length - 1} item${ops.length === 2 ? "" : "s"} from “${o0.name}” to “${toName}”, and remove “${o0.name}”?`, "Merge", () => {
+        docWrite(ops); toast("Merged"); location.hash = `#/docs/o/docOwners/${encodeURIComponent(to)}`;
+      });
+    };
   });
 }
 

@@ -275,3 +275,24 @@ export const last4 = (s: string): string => s.replace(/[\s-]/g, "").slice(-4).to
 export const cleanNum = (s: string): string => s.trim().replace(/\s+/g, " ").toUpperCase();
 /** A number with all but the last 4 hidden: "•••• •••• 9012". */
 export const maskNum = (s: string): string => { const t = s.replace(/\s/g, ""); return t.length <= 4 ? t : "•".repeat(Math.min(8, t.length - 4)).replace(/(.{4})(?=.)/g, "$1 ") + " " + t.slice(-4); };
+
+/** Health records that belong to a person (by `person`), moved along when two people are merged. */
+const PERSON_COLLECTIONS = ["hlReadings", "hlLabs", "hlMeds", "hlVisits", "hlCheckups"] as const;
+/**
+ * Merging one person into another (owner's decision, 10 Dec 2026: the duplicate "me"): every paper, file and health
+ * record of `from` moves to `to`, then `from` is removed. Nothing is lost; the kept person's own details stay.
+ */
+export function mergePlan(r: Reader, from: string, to: string): { c: string; id: string; r: Rec | null }[] {
+  if (!from || !to || from === to) return [];
+  const live = <T extends Rec>(c: string): T[] => r.all<T>(c).filter((x) => !(x as { deleted?: boolean }).deleted);
+  const ops: { c: string; id: string; r: Rec | null }[] = [];
+  const is = (o: unknown): boolean => !!o && (o as Owner).c === "docOwners" && (o as Owner).id === from;
+  for (const d of live<Rec & { owner?: Owner }>("docs")) if (is(d.owner)) ops.push({ c: "docs", id: d.id, r: { ...d, owner: { c: "docOwners", id: to } } });
+  for (const f of live<Rec & { owner?: Owner }>("files")) if (is(f.owner)) ops.push({ c: "files", id: f.id, r: { ...f, owner: { c: "docOwners", id: to } } });
+  for (const c of PERSON_COLLECTIONS) for (const x of live<Rec & { person?: string }>(c)) if (x.person === from) ops.push({ c, id: x.id, r: { ...x, person: to } });
+  // a height kept for the one going over, when the kept one has none
+  const pf = r.get<Rec & { height?: number }>("hlProfiles", from), pt = r.get<Rec & { height?: number }>("hlProfiles", to);
+  if (pf && !(pf as { deleted?: boolean }).deleted && !pt?.height && pf.height) ops.push({ c: "hlProfiles", id: to, r: { ...(pt ?? {}), id: to, height: pf.height } });
+  ops.push({ c: "docOwners", id: from, r: null });
+  return ops;
+}
