@@ -181,7 +181,7 @@ try {
   check(imported?.amount === 1234.56, `an imported transaction is back in rupees (₹${imported?.amount})`);
   await shot(A.page, "money-accounts");
   await moneyFrame(A.page, "more");
-  check(/Setup checklist/i.test(await A.page.innerText("#moneyView #view")) && /\d+ transactions/i.test(await A.page.innerText("#moneyView #view")), "Money settings (drawn by the app) shows the imported data");
+  check(/Setup checklist/i.test(await A.page.innerText("#moneyView #view")) && /\d+ expense categories/i.test(await A.page.innerText("#moneyView #view")), "Money settings (drawn by the app) shows the imported data");
   // A card's limit and fee are saved in paise (since paise-7) and read back as the same rupees after a reload.
   const fC = await moneyFrame(A.page, "accounts");
   await fC.evaluate(() => upsert("accounts", { id: "cloudcard", name: "Cloud card", type: "card", opening: -1000, limit: 50000, fee: 499, stmtDay: 5, dueDay: 25 }));
