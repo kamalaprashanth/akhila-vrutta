@@ -5,6 +5,7 @@
  * Sync is incremental: on open, decrypt what this device has cached, then listen for
  * anything newer than the latest change it has seen ("at" is the server time of each write).
  */
+import { mark } from "./startup.ts";
 import { open, openJSON, seal, sealJSON, type Sealed } from "./crypto.ts";
 import { initFirebase, type Fb } from "./firebase.ts";
 
@@ -133,7 +134,8 @@ export class Store {
     const { fs } = this.fb;
     // 1. What this device already has (ciphertext in Firestore's cache).
     const cursors = new Map<string, number>();
-    for (const c of this.colls) {
+    // all collections at once (start-up speed, 10 Dec 2026: one after another took seconds on a phone)
+    await Promise.all(this.colls.map(async (c) => {
       const snap = await fs.getDocsFromCache!(this.col(c)).catch(() => null);
       let max = 0;
       if (snap) {
@@ -154,7 +156,8 @@ export class Store {
       }
       cursors.set(c, max);
       onProgress?.(`Opening… ${this.count()} items`);
-    }
+    }));
+    mark("data-cached");
     // 2. Anything newer from the cloud, now and as it happens.
     const first: Promise<void>[] = [];
     for (const c of this.colls) {
@@ -179,6 +182,7 @@ export class Store {
     }
     // Wait for the first answer, but don't hang forever when offline.
     await Promise.race([Promise.all(first), new Promise((r) => setTimeout(r, navigator.onLine ? 15000 : 1500))]);
+    mark("data-live");
   }
 
   /** When this device last heard from the cloud about a collection (kept per home on the device). */
