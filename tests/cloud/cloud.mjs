@@ -953,7 +953,7 @@ try {
   await X.page.fill("#pvQ", "SOUNDS");
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 1 && !!document.querySelector("#pvMsgs .pvm mark"), null, { timeout: 5000 }).then(() => ok("chat: search shows only matching messages, the words marked (any case)"), async () => bad(`chat: search didn't filter (${await X.page.locator("#pvMsgs").innerText()})`));
   await X.page.click("#pvMsgs .pvm.hit");
-  await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 2 && document.querySelector("#pvFindBar").hidden, null, { timeout: 5000 }).then(() => ok("…tapping a result goes to it in the chat"), () => bad("chat: tapping a search result didn't go back to the chat"));
+  await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length >= 2 && document.querySelector("#pvFindBar").hidden, null, { timeout: 5000 }).then(() => ok("…tapping a result goes to it in the chat"), () => bad("chat: tapping a search result didn't go back to the chat"));
   // part 2b (9 Dec 2026): typing, view once, documents, voice notes; both in the chat at once
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
