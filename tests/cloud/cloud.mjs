@@ -153,7 +153,7 @@ try {
 
   progress("import");
   /* 2. Import the sample export */
-  await A.page.goto(`${BASE}/#/settings`);
+  await A.page.goto(`${BASE}/#/settings/data`);
   await A.page.setInputFiles("#impFile", SAMPLE);
   await A.page.click("#impGo");
   await A.page.waitForFunction(() => /Imported|up to date/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 30000 });
@@ -340,7 +340,7 @@ try {
   const calPlain = calDocs.filter((d) => ["Cloud Amma", "1958", "birthday"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
   check(calDocs.length >= 1 && calPlain === 0 && calDocs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `a family day is in the cloud as ciphertext only (${calDocs.length} records)`);
   /* Backup: a full backup downloads (made from the key the cloud keeps), and the weekly switch is saved encrypted */
-  await A.page.goto(`${BASE}/#/settings`);
+  await A.page.goto(`${BASE}/#/settings/bk`);
   await A.page.waitForSelector("#bkCard #bkDown", { timeout: 20000 });
   const [bk] = await Promise.all([A.page.waitForEvent("download", { timeout: 30000 }), A.page.click("#bkCard #bkDown")]);
   const bkText = (await readFile(await bk.path())).toString("utf8");
@@ -351,7 +351,7 @@ try {
   check(bkDocs.length >= 2 && bkDocs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `the backup log and the weekly switch are in the cloud as ciphertext (${bkDocs.length} records)`);
   await A.page.click("#bkCard #bkWeekly");
   await A.page.waitForTimeout(2000);   // its save redraws Settings
-  await A.page.goto(`${BASE}/#/settings`);
+  await A.page.goto(`${BASE}/#/settings/data`);
   await A.page.setInputFiles("#impFile", SAMPLE);
   await A.page.click("#impGo");
   await A.page.waitForFunction(() => /Imported|up to date/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 30000 });
@@ -403,7 +403,7 @@ try {
 
   progress("passphrase change");
   /* 6. Change the passphrase on device 1; device 2 must use the new one */
-  await A.page.goto(`${BASE}/#/settings`);
+  await A.page.goto(`${BASE}/#/settings/sec`);
   await A.page.click("#secPass");
   await A.page.fill("#op", PASS1); await A.page.fill("#np", PASS2); await A.page.fill("#np2", PASS2);
   await A.page.click("#passF .btn.pri");
@@ -419,7 +419,7 @@ try {
   progress("secret key");
   /* 6b. The Secret Key: turned on on device 1 (Emergency Kit downloaded), the key in the cloud needs it; device 2
      is asked for it once, then remembers it */
-  await A.page.goto(`${BASE}/#/settings`);
+  await A.page.goto(`${BASE}/#/settings/sk`);
   await A.page.waitForSelector("#skCard #skOn", { timeout: 20000 });
   await A.page.click("#skCard #skOn");
   const SK = (await A.page.innerText("#skCard #skKey")).trim();
@@ -799,7 +799,7 @@ try {
      the owner adds someone already in to a new chat without new words (its key goes through their chat of two) */
   progress("private space");
   const pinIn = async (pg, digits) => { for (const d of digits) await pg.click(`.pvkeys [data-k="${d}"]`); await pg.waitForTimeout(300); };
-  await A.page.goto(`${BASE}/#/settings`);
+  await A.page.goto(`${BASE}/#/settings/admin`);
   await A.page.waitForSelector("#pvStart", { timeout: 30000 });
   await A.page.fill("#pvNewWord", "mango rain");
   await A.page.click("#pvStart");
@@ -1063,6 +1063,8 @@ try {
   // the owner's activity log (9 Dec 2026): a photo at the open and what was done, read back from "Drive"
   progress("activity log");
   await A.page.evaluate(() => { location.hash = "#/settings"; });   // the same open (a reload would be a new one)
+  await A.page.waitForTimeout(600);
+  await A.page.evaluate(() => { location.hash = "#/settings/admin"; });
   await A.page.waitForSelector("#acOpen", { timeout: 30000 }).then(() => ok("activity log: Admin links to it (the owner)"), () => bad("activity log: no link in Admin"));
   await A.page.click("#acOpen");
   await A.page.waitForSelector(".acrow", { timeout: 30000 }).then(async () => ok(`activity log: the opens are listed (${(await A.page.$$(".acrow")).length})`), async () => bad(`activity log: nothing listed (${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)})`));

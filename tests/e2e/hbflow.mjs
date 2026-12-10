@@ -40,6 +40,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   const recs = (c) => p.evaluate((c) => [...(window.FAKE.data.get(c)?.values() ?? [])], c);
   const text = () => p.innerText(V);
   const row = (n) => p.locator(`${V} .hbrow`, { hasText: n });
+  ok(await p.getAttribute(`${V} #addHabit`, "aria-label") === "Add habit" && await p.isVisible(`${V} #addHabit`), "adding a habit is the round + button (approved mockup RvHabits)");
   const habitId = async (n) => (await recs("habits")).find((h) => h.name === n)?.id;
 
   // the usual ones

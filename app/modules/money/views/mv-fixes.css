@@ -495,3 +495,21 @@
 .mv .dchk .main .s{color:var(--muted)}
 .mv .dkmore{display:block;margin:10px 2px 0;font:700 14px var(--body);color:var(--accent);text-decoration:none}
 .mv .dsum .dhead h2{color:var(--ink);font-weight:800}
+
+/* Habits (approved mockup RvHabits, 10 Dec 2026): copper tiles, a green tick when done, + as a round button */
+.mv .hbico{background:var(--accent-soft)}
+.mv .hbtick{border:2px solid var(--line2);color:#fff}
+.mv .hbtick.on{background:var(--good);border-color:var(--good)}
+.mv .hbadd{position:fixed;z-index:6;right:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px));width:56px;height:56px;margin:0;border-radius:16px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.2);cursor:pointer}
+.mv .hbadd svg,.mv .hhfab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.mv .hbnudge{display:flex;align-items:center;justify-content:center;gap:6px}
+.mv .hbnudge svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mv .hbscore .t{font-size:16px;font-weight:800}
+/* Household (approved mockup RvHousehold): line icons, due badges, Done on what's due now, + as a round button */
+.mv .hhic{width:40px;height:40px;flex:none;border-radius:10px;background:var(--accent-soft);display:grid;place-items:center;margin-right:12px}
+.mv .hhic svg{width:20px;height:20px;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mv .hhside{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.mv .hhgo{padding:5px 10px;border-radius:10px;border:1px solid var(--accent);color:var(--accent);font:700 13px var(--body)}
+.mv .hhfab{position:fixed;z-index:6;right:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:16px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.2);cursor:pointer}
+.mv .hhbody{padding-bottom:84px}
+@media (min-width:900px){.mv .hbadd,.mv .hhfab{bottom:24px;right:24px}}

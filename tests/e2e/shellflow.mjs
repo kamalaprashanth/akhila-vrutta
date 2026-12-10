@@ -103,6 +103,16 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
   ok(!touch || (await onTab('#nav [data-sub="main:more"]') && await p.isVisible("#backBtn")), "…More lit and a back arrow (phone)");
   ok(touch || (await p.getAttribute('#drawer a.dit[href="#/settings"]', "class"))?.includes("on"), "…Settings lit in the side list (laptop)");
   if (touch) { await p.click("#backBtn"); await p.waitForTimeout(500); ok(await hash() === "#/settings", "…the back arrow returns to Settings"); }
+  // Settings as grouped rows (approved mockup RvSettings, 10 Dec 2026)
+  await p.evaluate(() => { location.hash = "#/settings"; }); await p.waitForTimeout(500);
+  const sText = await p.innerText("#main");
+  ok(/This phone|Your data/.test(sText) && /Account/.test(sText) && /About/.test(sText), "Settings: rows in groups");
+  ok(await p.isHidden("#pvCard"), "…the privacy story is folded into one row");
+  await p.click("#pvFold"); await p.waitForTimeout(200);
+  ok(await p.isVisible("#pvCard"), "…and opens on a tap");
+  await p.click('a.setrow[href="#/settings/about"]'); await p.waitForTimeout(600);
+  ok(await p.innerText("#title") === "About" && await p.isVisible("#aboutCard"), "…a row opens its section (About)");
+  if (touch) { await p.click("#backBtn"); await p.waitForTimeout(500); ok(await hash() === "#/settings", "…and the back arrow returns to Settings"); }
   await p.evaluate(() => { location.hash = "#/money/home"; }); await p.waitForTimeout(800);
   ok(await p.innerText("#title") === "Money" && await p.isVisible("#subnav"), "back in Money, its title and tabs return");
   if (touch) {
@@ -134,7 +144,7 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
     }
   }
   await p.evaluate(() => { location.hash = "#/household/veh"; }); await p.waitForTimeout(400);
-  ok(await p.innerText("#title") === "Household" && /Add vehicle/.test(await text()), "Household opens on the tab in the address (Vehicles)");
+  ok(await p.innerText("#title") === "Household" && !!(await p.$("#hhView #addVeh")), "Household opens on the tab in the address (Vehicles)");
   ok(await onTab('#subnav [data-sub="household:veh"]'), "…with Vehicles shown as the open tab");
   ok(errors.length === 0, `no errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   await ctx.close();

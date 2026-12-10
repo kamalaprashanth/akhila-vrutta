@@ -51,8 +51,18 @@ const redraw = (): void => { if (rootEl && document.body.dataset.mod === "househ
 
 const seg = (items: [string, string, number?][], on: string, attr: string): string =>
   html`<div class="seg" role="group">${items.map(([k, l, n]) => raw(html`<button type="button" data-${raw(attr)}="${k}" aria-pressed="${String(k === on)}">${l}${n != null ? ` · ${n}` : ""}</button>`))}</div>`;
-const row = (attrs: string, t: string, s: string, side: string, cls = "tap"): string =>
-  html`<div class="row ${cls}" ${raw(attrs)} role="button" tabindex="0"><div class="main"><div class="t">${t}</div>${raw(s ? html`<div class="s">${s}</div>` : "")}</div>${raw(side)}</div>`;
+/** Line icons for rows (approved mockup RvHousehold, 10 Dec 2026). */
+const HIC: Record<string, string> = {
+  car: "M5 16h14v-4l-2-5H7l-2 5zM7 16v2M17 16v2M5 12h14", tool: "M14 6a4 4 0 0 0-5 5l-6 6 2 2 6-6a4 4 0 0 0 5-5l-2 2-2-2z",
+  bug: "M8 8a4 4 0 0 1 8 0v8a4 4 0 0 1-8 0zM4 12h4M16 12h4M5 7l3 2M19 7l-3 2M5 17l3-2M19 17l-3-2", snow: "M12 3v18M4 7.5l16 9M4 16.5l16-9",
+  appl: "M6 3h12v18H6zM12 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", todo: "M5 12l4 4 10-10", water: "M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z",
+  clean: "M4 20h16M7 20l2-10h6l2 10M10 10V4h4v6",
+};
+/** Which icon a job gets, from its name. */
+const jobIcon = (name: string): string => /\b(ac|a\.c\.|air ?con|cooler|chimney)/i.test(name) ? "snow" : /pest|termite|mosquito/i.test(name) ? "bug" : /tank|water|purifier|ro\b|filter/i.test(name) ? "water" : /clean|paint|wash/i.test(name) ? "clean" : "tool";
+const hic = (k: string): string => html`<span class="hhic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${HIC[k] ?? HIC.tool!}"/></svg></span>`;
+const row = (attrs: string, t: string, s: string, side: string, cls = "tap", ic = ""): string =>
+  html`<div class="row ${cls}" ${raw(attrs)} role="button" tabindex="0">${raw(ic ? hic(ic) : "")}<div class="main"><div class="t">${t}</div>${raw(s ? html`<div class="s">${s}</div>` : "")}</div>${raw(side)}</div>`;
 const chip = ([t, c]: [string, string]): string => html`<span class="due ${c}">${t}</span>`;
 
 function dueTab(r: Reader, t: string): string {
@@ -62,10 +72,13 @@ function dueTab(r: Reader, t: string): string {
   const hs = view.home ? homes(r).filter((h) => h.id === view.home) : homes(r);
   const noJobs = hs.filter((h) => !live<{ home: string } & Rec>(r, "hhJobs").some((j) => j.home === h.id));
   const attr = (x: (typeof rows)[number]): string => (x.kind === "job" ? `data-job="${x.id}"` : x.kind === "todo" ? `data-item="${x.id}"` : x.kind === "vehicle" ? `data-veh="${x.id}"` : `data-appl="${x.id}"`);
-  return html`${raw(groups.map(([g, l]) => html`<div class="sh"><h3>${g}</h3></div><div class="list">${l.map((x) => raw(row(attr(x), x.title, x.sub, chip(dueChip(x, t)))))}</div>`).join(""))}
+  const icOf = (x: (typeof rows)[number]): string => (x.kind === "vehicle" ? "car" : x.kind === "todo" ? "todo" : x.kind === "job" ? jobIcon(x.title) : "appl");
+  // what's due now gets a Done (the row's own tap: Mark done)
+  const side = (x: (typeof rows)[number], g: string): string => html`<span class="hhside">${raw(chip(dueChip(x, t)))}${raw(x.kind === "job" && !/coming/i.test(g) ? html`<span class="hhgo">Done</span>` : "")}</span>`;
+  return html`${raw(groups.map(([g, l]) => html`<div class="sh"><h3>${g}</h3></div><div class="list">${l.map((x) => raw(row(attr(x), x.title, x.sub, side(x, g), "tap", icOf(x))))}</div>`).join(""))}
     ${raw(!rows.length ? html`<div class="empty">Nothing due${view.home ? " for this home" : ""}. Add the jobs that repeat, like AC service or pest control.</div>` : "")}
     ${raw(noJobs.length ? html`<div class="card hhsuggest"><b>Usual jobs</b><p class="note" style="margin:4px 0 8px">${noJobs.length === 1 ? `${noJobs[0]!.name} has no jobs yet.` : `${noJobs.length} homes have no jobs yet.`} Pick the ones that apply.</p><div class="btns">${noJobs.slice(0, 4).map((h) => raw(html`<button class="btn sm" type="button" data-starter="${h.id}">${h.name}</button>`))}</div></div>` : "")}
-    <div class="btns" style="margin-top:12px"><button class="btn pri" type="button" id="addJob">+ Add a job</button></div>`;
+    <button class="hhfab" type="button" id="addJob" aria-label="Add a job"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
 }
 
 function applTab(r: Reader, t: string): string {
@@ -79,10 +92,10 @@ function applTab(r: Reader, t: string): string {
     if (c) { const n = Math.round((+new Date(c) - +new Date(t)) / 864e5); return chip([n <= 60 ? `ends ${dayLabel(c, t)}` : `to ${dayLabel(c, t)}`, n <= 60 ? "warn" : ""]); }
     return w ? chip([`ended ${dayLabel(w, t)}`, ""]) : "";
   };
-  const block = (h: string, l: Appliance[]): string => (l.length ? html`<div class="sh"><h3>${h}</h3></div><div class="list">${l.map((a) => raw(row(`data-appl="${a.id}"`, a.name, sub(a), side(a))))}</div>` : "");
+  const block = (h: string, l: Appliance[]): string => (l.length ? html`<div class="sh"><h3>${h}</h3></div><div class="list">${l.map((a) => raw(row(`data-appl="${a.id}"`, a.name, sub(a), side(a), "tap", "appl")))}</div>` : "");
   return html`${raw(block("Under warranty or AMC", under))}${raw(block("Out of warranty", out))}
     ${raw(!list.length ? html`<div class="empty">No appliances yet. Add the washing machine, ACs, fridge… with their warranty, bill and warranty card.</div>` : "")}
-    <div class="btns" style="margin-top:12px"><button class="btn pri" type="button" id="addAppl">+ Add appliance</button></div>`;
+    <button class="hhfab" type="button" id="addAppl" aria-label="Add appliance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
 }
 
 function vehTab(r: Reader, t: string): string {
@@ -94,8 +107,8 @@ function vehTab(r: Reader, t: string): string {
     return chip([n < 0 ? "renew" : n <= 60 ? `renew ${dayLabel(next, t)}` : `ok to ${dayLabel(next, t)}`, n < 0 ? "bad" : n <= 60 ? "warn" : ""]);
   };
   const sub = (v: (typeof list)[number]): string => { const odo = odometer(r, v), m = mileage(fuelOf(r, v.id)); return [v.reg, v.model, odo ? `${odo.toLocaleString("en-IN")} km` : "", m ? `${m} km/${v.fuel === "ev" ? "kWh" : "l"}` : ""].filter(Boolean).join(" · "); };
-  return html`${raw(list.length ? html`<div class="list">${list.map((v) => raw(row(`data-veh="${v.id}"`, `${icon(v)} ${v.name}`, sub(v), side(v))))}</div>` : html`<div class="empty">No vehicles yet. Add the car or bike with its insurance, PUC and service schedule; log fuel to see the mileage.</div>`)}
-    <div class="btns" style="margin-top:12px"><button class="btn pri" type="button" id="addVeh">+ Add vehicle</button></div>`;
+  return html`${raw(list.length ? html`<div class="list">${list.map((v) => raw(row(`data-veh="${v.id}"`, v.name, sub(v), side(v), "tap", "car")))}</div>` : html`<div class="empty">No vehicles yet. Add the car or bike with its insurance, PUC and service schedule; log fuel to see the mileage.</div>`)}
+    <button class="hhfab" type="button" id="addVeh" aria-label="Add vehicle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
 }
 
 function listsTab(r: Reader, t: string): string {

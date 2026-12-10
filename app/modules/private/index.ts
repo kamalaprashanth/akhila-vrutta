@@ -48,8 +48,9 @@ const isVideo = (r: PvItem): boolean => r.mime.startsWith("video/");
 function pinPad(title: string, sub: string): string {
   const dots = Array.from({ length: 6 }, (_, i) => `<i class="${i < pin.length ? "f" : ""}"></i>`).join("");
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"].map((k) =>
-    k === "" ? "<span></span>" : html`<button type="button" class="pvk" data-k="${k}" ${busy ? "disabled" : ""} aria-label="${k === "del" ? "Delete" : k}">${k === "del" ? "⌫" : k}</button>`).join("");
-  return html`<div class="pvlock"><div class="pvic" aria-hidden="true">🔒</div><h2>${title}</h2><p class="note">${sub}</p>
+    k === "" ? "<span></span>" : html`<button type="button" class="pvk" data-k="${k}" ${busy ? "disabled" : ""} aria-label="${k === "del" ? "Delete" : k}">${k === "del" ? "Delete" : k}</button>`).join("");
+  // approved mockup RvPin (10 Dec 2026): a dark top with a lock tile, big round keys, full screen
+  return html`<div class="pvlock"><div class="pvhero"><a class="pvx" href="#/" aria-label="Close">✕</a><div class="pvic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><h2>${title}</h2><p>${sub}</p></div>
     <div class="pvdots" aria-label="${String(pin.length)} of 6">${raw(dots)}</div><div class="pvkeys">${raw(keys)}</div>
     <p class="note pvc">${pvWait() ? `Too many wrong tries. Wait ${pvWait()} minute${pvWait() === 1 ? "" : "s"}.` : "5 wrong tries: it closes, and Search stops answering the word for 30 minutes."}</p></div>`;
 }
@@ -92,7 +93,7 @@ function draw(): void {
     root.innerHTML = pinPad(first ? "Once more" : "Choose a PIN", first ? "The same 6 digits again" : "6 digits, only for this. Not your phone's PIN.");
     return;
   }
-  if (!pvOpen()) { document.body.classList.remove("pvchat"); root.innerHTML = pinPad("Private", "Enter its PIN"); return; }
+  if (!pvOpen()) { document.body.classList.add("pvchat"); root.innerHTML = pinPad("Private", "Enter its PIN"); return; }
   // the list, a chat and its media fill the screen (approved mockups PvList / ChatMain / PvMedia, 10 Dec 2026)
   document.body.classList.add("pvchat");
   if (!pvActive()) { drawList(); return; }
@@ -170,7 +171,7 @@ function drawList(): void {
 }
 let listShown = "";
 function wordsSheet(code: string, who: string): void {
-  openSheet("6 words, once", html`<p class="pvcode">${code}</p><p class="note">Give these to ${who} (in person is best). Within 24 hours, they type them into Search in their Akhila Vrutta Android app, then choose their own PIN.</p><div class="btns"><button type="button" class="btn" id="cx">Done</button></div>`, (t) => t.querySelector("#cx")!.addEventListener("click", closeModal));
+  openSheet("6 words, once", html`<p class="pvcode">${code}</p><p class="note">Give these to ${who} (in person is best). Within 24 hours, they type them into Search in Akhila Vrutta (the app or the website), then choose their own PIN.</p><div class="btns"><button type="button" class="btn" id="cx">Done</button></div>`, (t) => t.querySelector("#cx")!.addEventListener("click", closeModal));
 }
 /** + New chat (owner): a name, people already in, and/or someone new with 6 words. */
 function newChatSheet(): void {
@@ -310,7 +311,7 @@ async function startRec(): Promise<void> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { toast("This phone can't record here."); return; }
   let stream: MediaStream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch { toast("The microphone isn't allowed. Allow it for Akhila Vrutta in the phone's settings."); return; }
+  catch { toast("The microphone isn't allowed. Allow it for Akhila Vrutta in the phone's or the browser's settings."); return; }
   const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported?.(t)) ?? "";
   const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined), chunks: Blob[] = [];
   mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };

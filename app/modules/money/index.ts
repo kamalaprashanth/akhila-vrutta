@@ -263,7 +263,7 @@ export const money: Module = {
     if (meta.amounts !== AMOUNTS_VERSION) {
       root.innerHTML = html`<section class="card"><h2>Bring in your money data</h2>
         <p>${meta ? "This version stores a few more amounts in paise. Import your KP Money Planner export once more to open the planner." : "Import your KP Money Planner export to start."}</p>
-        <div class="btns"><a class="btn pri" href="#/settings">Go to Settings › Import</a></div></section>`;
+        <div class="btns"><a class="btn pri" href="#/settings/data">Go to Settings › Import</a></div></section>`;
       return;
     }
     const want = location.hash.split("/")[2];
