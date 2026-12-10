@@ -80,7 +80,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok((await p.inputValue(`${L} #f_tag`)) === "Trip", "…and a chip fills the tag");
   await p.click(`${L} #cx`); await settle();
   await p.click(`${V} .txdots>summary`).catch(() => {}); await p.click(`${V} #txSel`).catch(() => {}); await settle();
-  await p.evaluate(() => { location.hash = "#/money/more"; }); await settle();
+  await p.evaluate(() => { location.hash = "#/money/more/payers"; }); await settle();
   if (await p.$(`${V} #addPayer`)) {
     await p.click(`${V} #addPayer`); await settle();
     ok(await p.isVisible(`${L} #tc_f_tag`), "a payer's Always tag with shows your tags as chips");

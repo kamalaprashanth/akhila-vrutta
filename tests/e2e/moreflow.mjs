@@ -34,17 +34,22 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.goto(`${base}/harness.html#/money/more`);
   const f = p;   // the planner's names (S, go, upsert, byId…) are test hooks on the app's page; there is no frame
   const V = "#moneyView #view";
-  await p.waitForSelector(`${V} #addPayer`, { timeout: 15000 });
+  await p.waitForSelector(`${V} .msrow`, { timeout: 15000 });
   await f.waitForFunction(() => typeof S === "object" && !!S.data);
   const settle = () => p.waitForTimeout(500);
   const frameShown = async () => !!(await p.$("#moneyFrame"));   // never: the planner frame is gone
   const plannerSheet = () => f.evaluate(() => !!document.querySelector("#modal .sheet, #modal h3"));
   const closeIt = async () => { await f.evaluate(() => closeModal()); await settle(); };
   ok(!(await frameShown()), "Money settings is drawn by the app");
+  ok((await p.$$(`${V} .msrow`)).length >= 6 && !!(await p.$(`${V} .mshero`)), "…as grouped rows with the setup checklist on top (approved mockup, 10 Dec 2026)");
+  const part = async (k) => { await p.evaluate((k) => { location.hash = `#/money/more/${k}`; }, k); await settle(); };
+  await p.click(`${V} .msrow[href="#/money/more/tags"]`); await settle();
+  ok(await p.evaluate(() => location.hash) === "#/money/more/tags" && /^tags/i.test((await p.innerText(V)).trim()) && !(await p.$(`${V} .msrow`)), "…a row opens its own page");
   ok(!(await p.$(`${V} [data-prof]`)), "the profile isn't here any more (it's the Profile page)");
   ok(!(await p.$(`${V} #syncNow`)) && !(await p.$(`${V} #imp25`)), "no Drive or old import sections here");
   const appSheet = () => p.$eval("#mvLayer #modal", (e) => !!e.querySelector(".sheet")).catch(() => false);
-  for (const [sel, what] of [[`${V} #addPayer`, "Add payer"], [`${V} [data-payer]`, "a payer"], [`${V} #addCat`, "Add category"]]) {
+  for (const [sel, what, k] of [[`${V} #addPayer`, "Add payer", "payers"], [`${V} [data-payer]`, "a payer", "payers"], [`${V} #addCat`, "Add category", "expense"]]) {
+    await part(k);
     if (!(await p.$(sel))) { ok(false, `${what}: not on the page`); continue; }
     await p.evaluate((s) => { const el = document.querySelector(s); el.closest("details")?.setAttribute("open", ""); el.scrollIntoView(); }, sel);
     await p.click(sel); await settle();
@@ -56,10 +61,12 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   // Settings › Backup and Settings › Your data (Download my data, Excel) have them.
   ok(!(await p.$(`${V} #restore`)) && !(await p.$(`${V} #xlsx`)) && !/Restore from backup/.test(await p.innerText(V)), "Money settings no longer has its own Backup part");
   // A category from the list.
+  await part("expense");
   await p.evaluate(() => document.querySelectorAll("#moneyView details.fm").forEach((d) => d.setAttribute("open", "")));
   await p.click(`${V} .row[data-cat]`); await settle();
   ok(await appSheet() && /Edit category/.test(await p.textContent("#mvLayer #modal h3")), "a category opens its form"); await p.click("#mvLayer #modal #cx"); await settle();
   // Something the app saves elsewhere, drawn again here: a new payer saved through the planner shows up.
+  await part("payers");
   const before = (await p.$$(`${V} [data-payer]`)).length;
   await p.click(`${V} #addPayer`); await settle();
   await p.fill("#mvLayer #modal #f_name", "Test payer"); await p.click('#mvLayer #modal input[name="own"][value="0"]'); await p.fill("#mvLayer #modal #f_tag", "Home");
