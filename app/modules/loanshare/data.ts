@@ -71,16 +71,10 @@ export function repayCategory(d: MoneyData): string | undefined {
   return (cats.find((c) => /loan|repay|lent/i.test(c.name ?? "")) ?? cats.find((c) => /other income/i.test(c.name ?? "")))?.id;
 }
 
-/** A link's three parts: #/lnjoin/<share id>/<one-time code>/<key> (the key never reaches the cloud). */
-export function parseLink(s: string): { sid: string; inv: string; key: string } | null {
-  const m = /#\/lnjoin\/([A-Za-z0-9_-]{16,})\/([A-Za-z0-9_-]{16,})\/([A-Za-z0-9_-]{40,})/.exec(s.trim());
-  return m ? { sid: m[1]!, inv: m[2]!, key: m[3]! } : null;
-}
-
-/** "Link sent · 3 days left" and the like, for a share you made. */
-export function shareState(doc: { viewers?: Record<string, boolean>; inv?: string | null; exp?: number | null } | undefined, now: number): { t: string; live: boolean } {
+/** What a share you made is at: "Can view", "Waiting for them to accept", "Declined", or "Stopped". */
+export function shareState(doc: { viewers?: Record<string, boolean>; invited?: string | null } | undefined, waiting: boolean): { t: string; live: boolean } {
   if (!doc) return { t: "Stopped", live: false };
   if (Object.keys(doc.viewers ?? {}).length) return { t: "Can view", live: true };
-  if (doc.inv && doc.exp && doc.exp > now) { const d = Math.ceil((doc.exp - now) / 86400e3); return { t: `Link sent · ${d} day${d === 1 ? "" : "s"} left`, live: true }; }
-  return { t: "Link expired", live: false };
+  if (doc.invited && waiting) return { t: "Waiting for them to accept", live: true };
+  return { t: "Declined", live: false };
 }

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
-import { incomeTxn, newPays, parseLink, repayCategory, shareState, snapKey, snapOf } from "../../app/modules/loanshare/data.ts";
+import { incomeTxn, newPays, repayCategory, shareState, snapKey, snapOf } from "../../app/modules/loanshare/data.ts";
 
 const data = (): MoneyData => new MoneyData({
   loans: [{ id: "L1", name: "Amma's loan", kind: "family", lender: "Amma" }],
@@ -43,16 +43,9 @@ test("a new snapshot is sent only when something but the date changed", () => {
   assert.equal(snapKey(a), snapKey(b));
 });
 
-test("links: their three parts are read from anything pasted, and nothing else is taken for one", () => {
-  const sid = "A".repeat(22), inv = "B".repeat(24), key = "C".repeat(43);
-  assert.deepEqual(parseLink(`see https://kp-akhila-vrutta.web.app/#/lnjoin/${sid}/${inv}/${key} thanks`), { sid, inv, key });
-  assert.equal(parseLink("https://kp-akhila-vrutta.web.app/#/money"), null);
-});
-
 test("what the share list says", () => {
-  const now = Date.parse("2026-12-10T10:00:00Z");
-  assert.deepEqual(shareState({ viewers: { u: true } }, now), { t: "Can view", live: true });
-  assert.deepEqual(shareState({ viewers: {}, inv: "x", exp: now + 2.5 * 86400e3 }, now), { t: "Link sent · 3 days left", live: true });
-  assert.deepEqual(shareState({ viewers: {}, inv: "x", exp: now - 1 }, now), { t: "Link expired", live: false });
-  assert.deepEqual(shareState(undefined, now), { t: "Stopped", live: false });
+  assert.deepEqual(shareState({ viewers: { u: true } }, false), { t: "Can view", live: true });
+  assert.deepEqual(shareState({ viewers: {}, invited: "u" }, true), { t: "Waiting for them to accept", live: true });
+  assert.deepEqual(shareState({ viewers: {}, invited: "u" }, false), { t: "Declined", live: false });
+  assert.deepEqual(shareState(undefined, false), { t: "Stopped", live: false });
 });
