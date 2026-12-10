@@ -13,7 +13,7 @@ import { plans } from "./plans/index.ts";
 import { privateSpace } from "./private/index.ts";
 import { activity } from "./activity/index.ts";
 import { more } from "./more/index.ts";
-import { lnjoin, lnview } from "./loanshare/index.ts";
+import { lnview } from "./loanshare/index.ts";
 
 import { health } from "./health/index.ts";
 export { health };
@@ -24,4 +24,4 @@ export { docs };
 
 export { today };
 /** In the side menu's order. */
-export const MODULES: Module[] = [today, money, household, ...(__HEALTH__ ? [health] : []), habits, docs, calendar, profile, help, settings, search, family, plans, privateSpace, activity, more, lnjoin, lnview];   // Calendar just above Profile (27 Nov 2026)
+export const MODULES: Module[] = [today, money, household, ...(__HEALTH__ ? [health] : []), habits, docs, calendar, profile, help, settings, search, family, plans, privateSpace, activity, more, lnview];   // Calendar just above Profile (27 Nov 2026)
