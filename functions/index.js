@@ -237,7 +237,7 @@ Object.assign(exports, require("./errors")({ OWNER_UID }));
    "Akhila Vrutta · You have a new update": never who, what or which chat. High priority, so Android delivers it
    at once (normal priority waited for the phone to wake, which is why it came late or not at all). */
 const { getMessaging } = require("firebase-admin/messaging");
-const NUDGE_GAP_MS = 10e3;
+const NUDGE_GAP_MS = 3e3;   // was 10 s: a quick second message after the first was read got no notification
 const UPDATE = "You have a new update";
 async function pushTo(uid, key) {
   const db = getFirestore(), ref = db.doc(`pushTokens/${uid}`);
