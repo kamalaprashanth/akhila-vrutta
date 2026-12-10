@@ -89,7 +89,8 @@ function mainPage(r: Reader, t: string): string {
     ${raw(tiles || habitTiles ? html`<div class="hltiles">${raw(tiles + habitTiles)}</div>` : "")}
     ${raw(empty ? html`<div class="empty dempty">Nothing yet. Add a reading (weight, BP, sugar…), a lab report, or the medicines you take.</div>` : "")}
     ${raw(labHtml)}${raw(medHtml)}${raw(ckHtml)}${raw(vHtml)}
-    <div class="hlbtns"><button class="btn pri" type="button" id="hlRead">＋ Reading</button><button class="btn pri" type="button" id="hlLab">＋ Lab report</button><button class="btn" type="button" id="hlMed">＋ Medicine</button><button class="btn" type="button" id="hlCk">＋ Check-up</button><button class="btn" type="button" id="hlVisit">＋ Doctor visit</button></div>
+    <div class="hlmenu" id="hlMenu" hidden><button class="btn" type="button" id="hlRead">Reading</button><button class="btn" type="button" id="hlLab">Lab report</button><button class="btn" type="button" id="hlMed">Medicine</button><button class="btn" type="button" id="hlCk">Check-up</button><button class="btn" type="button" id="hlVisit">Doctor visit</button></div>
+    <button class="fab" type="button" id="hlPlus" aria-label="Add a reading, lab report, medicine, check-up or visit" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     <p class="note hlnote">The ranges are the usual adult ones, as a guide. This isn't medical advice: talk to your doctor about results.</p>`;
 }
 
@@ -126,6 +127,8 @@ function draw(root: HTMLElement): void {
 
 function onTap(e: Event): void {
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-person],[data-kind],[data-lab],[data-med],[data-take],[data-ck],[data-visit],#hlAddP,#hlRead,#hlLab,#hlMed,#hlCk,#hlVisit,#hlBack,#hlEditLab");
+  const plus = (e.target as HTMLElement).closest<HTMLElement>("#hlPlus");
+  if (plus && rootEl?.contains(plus)) { const m = rootEl.querySelector<HTMLElement>("#hlMenu"); if (m) { m.hidden = !m.hidden; plus.setAttribute("aria-expanded", String(!m.hidden)); } return; }
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "health") return;
   const d = el.dataset, r = reader();
   if (d.person) { person = d.person; keep(); return redraw(); }

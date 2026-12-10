@@ -2,8 +2,9 @@
 import { startActivity } from "./core/activity.ts";
 import { startLoanShare } from "./modules/loanshare/index.ts";
 import { startRequests } from "./core/requests.ts";
+import { markDone, markStart } from "./core/startup.ts";
 import { clearDot, registerDot } from "./core/dot.ts";
-import { markDelivered, pvRooms, pvSpace } from "./core/private.ts";
+import { freshStart, markDelivered, pvRooms, pvSpace } from "./core/private.ts";
 import { focusSoon, installPhone, setRefresh, takePendingRoute } from "./core/phone.ts";
 import { refreshAi } from "./core/ai.ts";
 import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
@@ -141,6 +142,7 @@ async function boot(): Promise<void> {
   window.addEventListener("hashchange", render);
   if (!config().firebase) { render(); return; } // local and test builds run without the cloud
   const session = await unlock();
+  markStart();
   lockProgress("Opening your data…");
   try {
     ctx.store = await Store.open(session.home, session.uid, session.dek, lockProgress);
@@ -168,24 +170,29 @@ async function boot(): Promise<void> {
   });
   render();
   closeLock();
+  requestAnimationFrame(() => markDone());
   document.body.classList.add("unlocked");
   { const r = takePendingRoute(); if (r) { location.hash = r; focusSoon(); } }   // a reminder tapped while locked
 
   // Claude (Advisor, Read with Claude): on for this account? Redraw if that changed.
   void refreshAi().then((changed) => { if (changed) render(); void startActivity(); });
-  // the owner's activity log (9 Dec 2026): a photo at each open and what's done, sealed into their Drive
-  void startActivity();
-  // loans shared with you, and those you share (10 Dec 2026)
-  void startLoanShare();
-  // the chat's dot: this phone's token (when the private space is set up), and opening the app clears it
-  // this phone's notifications (Off / Badge / Sound): for chats and for requests, so every phone app registers
-  void registerDot();
-  // requests to you and from you (a shared loan, a private chat), 10 Dec 2026
-  void startRequests();
-  // private chats: "delivered" (✓✓) for what reached this phone, now, when the app comes back, and every minute
-  void markDelivered();
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void markDelivered(); });
-  window.setInterval(() => { if (document.visibilityState === "visible" && pvRooms().length) void markDelivered(); }, config().emulators ? 5_000 : 60_000);
+  // the extras wait until the first page is on screen (start-up speed, 10 Dec 2026)
+  window.setTimeout(() => {
+    // the owner's activity log (9 Dec 2026): a photo at each open and what's done, sealed into their Drive
+    void startActivity();
+    // loans shared with you, and those you share (10 Dec 2026)
+    void startLoanShare();
+    // the chat's dot: this phone's token (when the private space is set up), and opening the app clears it
+    // this phone's notifications (Off / Badge / Sound): for chats and for requests, so every phone app registers
+    void registerDot();
+    // requests to you and from you (a shared loan, a private chat), 10 Dec 2026
+    void startRequests();
+    // private chats: "delivered" (✓✓) for what reached this phone, now, when the app comes back, and every minute
+    // the private space starts fresh for everyone once (owner, 10 Dec 2026), then "delivered" ticks
+    void freshStart().then(() => markDelivered());
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void markDelivered(); });
+    window.setInterval(() => { if (document.visibilityState === "visible" && pvRooms().length) void markDelivered(); }, config().emulators ? 5_000 : 60_000);
+  }, 800);
   clearDot();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") clearDot(); });
   // Web & family: a purchase not yet recorded (phone), then what this account has. On the website, an account

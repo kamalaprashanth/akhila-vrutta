@@ -717,3 +717,15 @@ body.pvchat .pvchatwrap .pvadd{position:absolute;bottom:calc(24px + env(safe-are
 .acck{width:20px;height:20px;flex:none;margin-right:10px;border-radius:6px;border:2px solid var(--accent);display:grid;place-items:center;font-size:12px;color:#fff}.acck.on{background:var(--accent)}
 .acdelall{color:var(--neg,#B3361F)}.acnote{text-align:center}
 .pvquote[hidden]{display:none}
+.seccode{display:grid;gap:4px;justify-items:center;text-align:center;margin:12px 0;padding:12px;border-radius:14px;background:#163A30;color:#EEF2EC}.seccode b{font-size:22px;letter-spacing:.12em;font-variant-numeric:tabular-nums}.seccode .note{color:#C8D5CE}
+/* private Settings as a page, security codes (approved 10 Dec 2026) */
+.pvsetbody{padding:4px 4px 24px}.pvsetlist .pvsetrow{gap:12px}.pvsic{width:32px;height:32px;flex:none;border-radius:9px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:13px}
+.pvlinkrow{width:100%;text-align:left;border:0;background:none;color:inherit;cursor:pointer}
+#pvWordMatch.ok{color:var(--good,#17784A)}
+.pvcodeval{letter-spacing:.08em;font-variant-numeric:tabular-nums}
+/* Admin as its own page (approved mockup, 10 Dec 2026) */
+.adpage .adstats{display:flex;gap:8px;margin-bottom:4px}.adpage .adstats>span{flex:1;background:var(--surface);border-radius:12px;padding:10px;text-align:center;display:grid}
+.adic{font-size:14px;font-weight:700}
+/* Home's money card in pine, our hero colour (approved mockup, 10 Dec 2026; was copper) */
+.dbmoney{background:#163A30;color:#EEF2EC}.dbmoney .dbh span:last-child{color:#E39A6B;opacity:1}.dbmoney .dbline{border-top-color:rgba(238,242,236,.18)}
+.dbmoney .dbbig{font:700 28px/1.1 var(--sans)}
