@@ -386,21 +386,32 @@ public class AkhilaNativePlugin extends Plugin {
         }
     }
 
-    /* ---------- the chat's dot (approved mockup BadgeOnly, 10 Dec 2026) ---------- */
+    /* ---------- notifications from the cloud (owner, 10 Dec 2026; was the chat's dot) ---------- */
 
-    private static final String DOT = "dot";
+    private static final String DOT = "dot", QUIET = "pvquiet", ALERT = "pvalert";
 
-    /** The quiet channel the dot's line goes in: lowest importance, no sound, hidden on the lock screen, with the dot. */
+    /** Two channels: Badge (low: silent, a dot on the icon, hidden on the lock screen) and Sound (high: sound and a
+        heads-up line). The old lowest-importance channel is removed: some phones (ColorOS) showed nothing from it. */
     private void dotChannel() {
         if (Build.VERSION.SDK_INT < 26) return;
         android.app.NotificationManager nm = (android.app.NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null || nm.getNotificationChannel(DOT) != null) return;
-        android.app.NotificationChannel ch = new android.app.NotificationChannel(DOT, "Something new in a chat", android.app.NotificationManager.IMPORTANCE_MIN);
-        ch.setShowBadge(true);
-        ch.setSound(null, null);
-        ch.enableVibration(false);
-        ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_SECRET);
-        nm.createNotificationChannel(ch);
+        if (nm == null) return;
+        if (nm.getNotificationChannel(DOT) != null) nm.deleteNotificationChannel(DOT);
+        if (nm.getNotificationChannel(QUIET) == null) {
+            android.app.NotificationChannel ch = new android.app.NotificationChannel(QUIET, "Updates (badge only)", android.app.NotificationManager.IMPORTANCE_LOW);
+            ch.setShowBadge(true);
+            ch.setSound(null, null);
+            ch.enableVibration(false);
+            ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_SECRET);
+            nm.createNotificationChannel(ch);
+        }
+        if (nm.getNotificationChannel(ALERT) == null) {
+            android.app.NotificationChannel ch = new android.app.NotificationChannel(ALERT, "Updates (with sound)", android.app.NotificationManager.IMPORTANCE_HIGH);
+            ch.setShowBadge(true);
+            ch.enableVibration(true);
+            ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PRIVATE);
+            nm.createNotificationChannel(ch);
+        }
     }
 
     /** This phone's push token, for the dot (null when the build has no push set up). */
@@ -422,7 +433,8 @@ public class AkhilaNativePlugin extends Plugin {
         android.app.NotificationManager nm = (android.app.NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null && Build.VERSION.SDK_INT >= 26) {
             for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications())
-                if (DOT.equals(n.getNotification().getChannelId()) || "pvdot".equals(n.getTag())) nm.cancel(n.getTag(), n.getId());
+                if (DOT.equals(n.getNotification().getChannelId()) || QUIET.equals(n.getNotification().getChannelId()) || ALERT.equals(n.getNotification().getChannelId())
+                    || "pvdot".equals(n.getTag()) || "avupdate".equals(n.getTag())) nm.cancel(n.getTag(), n.getId());
         }
         call.resolve();
     }

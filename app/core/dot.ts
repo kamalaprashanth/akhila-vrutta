@@ -1,55 +1,67 @@
 /**
- * The chat's dot (approved mockup BadgeOnly, 10 Dec 2026): when someone writes in a private chat, the others'
- * Android apps get a dot on the icon and one silent line, "Akhila Vrutta" (no sound, nothing on the lock screen,
- * no name, no text). The server learns only that a chat has something new. Per phone, on by default; the switch is
- * in the private space's Settings. Opening the app takes the dot away.
+ * Notifications from the cloud (owner, 10 Dec 2026; was the chat's dot): when someone writes in a private chat, or
+ * sends you a request (a shared loan, a private chat), each of your Android phones does what you chose for it:
+ *   Off        nothing (the phone keeps no token in the cloud)
+ *   Badge      a dot on the app icon and one silent line, hidden on the lock screen
+ *   Sound      a notification with sound
+ * The words are always "Akhila Vrutta · You have a new update" (never who, what or which chat). The server learns
+ * only that something is new. Opening the app takes the notification away.
  */
 import { callable, currentUser, initFirebase } from "./firebase.ts";
 import { isNative, nativeCall } from "./native.ts";
 
-const ON = "av.pvdot", TOKEN = "av.pvdot.token";
+export type PushMode = "off" | "badge" | "sound";
+const MODE = "av.push.mode", OLD_ON = "av.pvdot", TOKEN = "av.pvdot.token";
 const get = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k: string, v: string | null): void => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } };
 
-/** Can this phone show the dot at all (the Android app). */
+/** Can this phone get them at all (the Android app). */
 export const dotAvailable = (): boolean => isNative();
-export const dotOn = (): boolean => get(ON) !== "0";
+/** This phone's choice (Badge unless changed; the old "dot off" switch counts as Off). */
+export const pushMode = (): PushMode => { const m = get(MODE); return m === "off" || m === "badge" || m === "sound" ? m : get(OLD_ON) === "0" ? "off" : "badge"; };
+const tagged = (mode: PushMode, token: string): string => `${mode === "sound" ? "s" : "b"}:${token}`;
 
-async function tokens(op: "add" | "remove", token: string): Promise<void> {
+async function tokens(op: "add" | "remove", entry: string): Promise<void> {
   const f = await initFirebase(), u = await currentUser().catch(() => null);
   if (!f || !u) return;
   const { fs, db } = f;
-  await fs.setDoc!(fs.doc!(db, "pushTokens", u.uid), { tokens: op === "add" ? fs.arrayUnion!(token) : fs.arrayRemove!(token) }, { merge: true });
+  await fs.setDoc!(fs.doc!(db, "pushTokens", u.uid), { tokens: op === "add" ? fs.arrayUnion!(entry) : fs.arrayRemove!(entry) }, { merge: true });
 }
 
-/** Asks Android for this phone's token and keeps it, so the dot can come (quietly does nothing elsewhere). */
+/** Asks Android for this phone's token and keeps it with this phone's choice (quietly does nothing elsewhere). */
 export async function registerDot(): Promise<void> {
-  if (!dotAvailable() || !dotOn()) return;
+  if (!dotAvailable()) return;
+  const mode = pushMode();
   try {
+    const old = get(TOKEN);
+    if (mode === "off") { if (old) { await tokens("remove", old).catch(() => {}); set(TOKEN, null); } return; }
     const { token } = await nativeCall<{ token: string }>("AkhilaNative", "pushToken");
     if (!token) return;
-    const old = get(TOKEN);
-    if (old && old !== token) await tokens("remove", old).catch(() => {});
-    await tokens("add", token);
-    set(TOKEN, token);
+    const entry = tagged(mode, token);
+    if (old && old !== entry) await tokens("remove", old).catch(() => {});
+    if (old !== entry) await tokens("add", entry);
+    set(TOKEN, entry);
   } catch { /* this build has no push, or no network: try again next time */ }
 }
 
-/** Turns the dot on or off for this phone. */
-export async function setDot(on: boolean): Promise<void> {
-  set(ON, on ? "1" : "0");
-  if (on) { await registerDot(); return; }
-  const t = get(TOKEN);
-  if (t) { await tokens("remove", t).catch(() => {}); set(TOKEN, null); }
+/** Changes this phone's choice. */
+export async function setPushMode(mode: PushMode): Promise<void> {
+  set(MODE, mode);
+  await registerDot();
+}
+/** Sends one to this account's phones now (Send test). */
+export async function pushTest(): Promise<number> {
+  const fn = await callable("pushTest", 15000);
+  return ((await fn({})).data as { sent?: number } | null)?.sent ?? 0;
 }
 
-/** Opening the app takes the dot and its line away. */
+/** Opening the app takes the notification away. */
 export function clearDot(): void { if (dotAvailable()) void nativeCall("AkhilaNative", "clearDot").catch(() => {}); }
 
 const lastNudge = new Map<string, number>();
-/** After writing in a chat: the others may get their dot (at most once a minute per chat from here). */
+/** After writing in a chat: the others get the update (at most once every 10 seconds per chat from here). */
 export function nudge(home: string): void {
-  if (!home || Date.now() - (lastNudge.get(home) ?? 0) < 60e3) return;
+  if (!home || Date.now() - (lastNudge.get(home) ?? 0) < 10e3) return;
   lastNudge.set(home, Date.now());
   void callable("pvNudge", 15000).then((fn) => fn({ home })).catch(() => {});
 }
