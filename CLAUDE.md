@@ -13,8 +13,8 @@
 - New area = new folder in `app/modules/` exporting a `Module`, added to `MODULES`.
 - Firebase SDK comes from the gstatic CDN by dynamic import (pinned version in `app/core/firebase.ts`);
   keep runtime npm dependencies at zero.
-- Before pushing: `npm run check` (typecheck, unit, build, page checks). With the owner's export at hand also
-  `AV_EXPORT=… OLD_APP=… npm run test:parity` (every money page vs the old app). Never commit real data.
+- Before pushing: `npm run check` (typecheck, unit, build, page checks). Never commit real data. The old KP Money
+  Planner is no longer a reference (owner, 10 Dec 2026): don't compare against it or run `test:parity` with real data.
 - Work on a branch; CI runs the cloud tests (`tests/cloud`, Firebase emulators with the real firebase.json and
   rules) on every push. Merge to `main` only when green.
 - `main` releases itself: preview channel → `tests/live` on the preview → that exact build cloned to live →

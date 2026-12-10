@@ -109,7 +109,7 @@ service cloud.firestore {
       allow create: if allowed() && request.resource.data.from == request.auth.uid
         && request.resource.data.keys().hasOnly(['from', 'to', 'kind', 'ref', 'at', 'epk', 'box'])
         && request.resource.data.to is string && request.resource.data.to != request.auth.uid
-        && request.resource.data.kind in ['loan', 'chat']
+        && request.resource.data.kind in ['loan', 'chat', 'family']
         && request.resource.data.ref is string && request.resource.data.ref.size() < 100
         && request.resource.data.epk is string && request.resource.data.epk.size() < 400
         && sealed(request.resource.data.box) && request.resource.data.at == request.time
@@ -129,7 +129,7 @@ service cloud.firestore {
         // only with Web + Family, and while there's a place left (5 people at most)
         && hasFamily()
         && get(/databases/$(database)/documents/homes/$(request.resource.data.home)).data.members.size() < 5
-        && request.resource.data.exp is timestamp && request.resource.data.exp < request.time + duration.value(25, 'h')
+        && request.resource.data.exp is timestamp && request.resource.data.exp < request.time + duration.value(8, 'd')
         && sealed(request.resource.data.box);
       allow delete: if allowed() && request.auth.uid in get(/databases/$(database)/documents/homes/$(resource.data.home)).data.members;
     }

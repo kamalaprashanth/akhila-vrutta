@@ -58,10 +58,17 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - **Ring / progress**: copper on `--accent-soft`; `--good` when complete.
 - **Empty state**: one sentence on what goes here, and the FAB.
 
+- **FAB with choices**: when a page adds several kinds of thing (Health), the one + opens a small menu above it.
+- **Select mode**: long-press to pick, a bar with "N selected · Select all · Delete"; swipe left deletes one row.
+- **Security code**: 12 digits in groups of 4 on a pine card, compared once between two people.
+
 ## Patterns
 
 - Money: green for in, coral for out; amounts right-aligned.
 - Due things: badge on the right; what's due now also gets an outlined **Done**.
 - Private space: full screen (no bar), dark pine top, no previews of content anywhere else.
 - Long explanations fold into one row ("How it works") instead of a wall of text.
+- Calendar: month grid with dots (copper bills, green family days, blue home jobs); tap a day for its list.
+- Admin-only things sit in one "Only you" group in Settings; normal users never see them.
+- Invitations (loans, family, chats) are by sign-up email and accepted in Settings › Requests.
 - Copy is plain and short: say what happens, not how. No owner email in the UI.

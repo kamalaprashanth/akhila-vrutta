@@ -316,11 +316,11 @@ try {
   check(dcDocs.length >= 3 && dcPlain === 0 && dcDocs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `a vehicle, a person and their Aadhaar are in the cloud as ciphertext only (${dcDocs.length} records)`);
   /* Health: a reading and a medicine for the person added above, saved encrypted */
   await A.page.goto(`${BASE}/#/health`);
-  await A.page.waitForSelector("#hlView #hlRead", { timeout: 20000 });
-  await tap("#hlView #hlRead");
+  await A.page.waitForSelector("#hlView #hlPlus", { timeout: 20000 });
+  await tap("#hlView #hlPlus"); await tap("#hlView #hlRead");
   await A.page.fill("#mvLayer #f_rv", "70.5");
   await tap("#mvLayer #sv");
-  await tap("#hlView #hlMed");
+  await tap("#hlView #hlPlus"); await tap("#hlView #hlMed");
   await A.page.fill("#mvLayer #f_mname", "Cloud vitamin");
   await tap("#mvLayer #sv");
   await A.page.waitForTimeout(3000);
@@ -588,7 +588,7 @@ try {
   check(on2.body?.result?.on === true && lst.body?.result?.people?.some((p) => p.uid === "intruder-uid" && p.name === "Test" && p.on), "admin: the owner switches Claude on for another account, and it's on for them");
   await fnAs("adminAiSet", owner, { uid: "intruder-uid", remove: true });
   check((await fnAs("aiStatus", intr, {})).body?.result?.on === false, "…and off again");
-  /* Family space: the owner starts one and invites; the other account joins with the 6 words; a transaction tagged
+  /* Family space: the owner starts one and invites by email; the other account accepts in Settings › Requests; a transaction tagged
      Home is shared (sealed with the family key), and the rules hold */
   progress("family");
   await A.page.goto(`${BASE}/#/family`);
@@ -596,23 +596,22 @@ try {
   await A.page.click("#fmNew");
   await A.page.waitForSelector("#fmInvite:not([disabled])", { timeout: 45000 }).catch(async (e) => { throw new Error(`no Invite button after starting a family space | toast: ${await A.page.innerText("#toast").catch(() => "")} | page: ${(await A.page.innerText("main").catch(() => "")).replace(/\s+/g, " ").slice(0, 300)} | ${e.message.split("\n")[0]}`); });
   await A.page.click("#fmInvite");
-  await A.page.waitForSelector("#mvLayer .fmcode span", { timeout: 30000 }).catch(async (e) => { throw new Error(`no invite code | toast: ${await A.page.innerText("#toast").catch(() => "")} | ${e.message.split("\n")[0]}`); });
-  const code = (await A.page.$$eval("#mvLayer .fmcode span", (l) => l.map((x) => x.textContent.trim()))).join(" ");
-  check(code.split(" ").length === 6, "the owner starts a family space and gets a 6-word invite code");
-  await A.page.click("#mvLayer #cx");
+  await A.page.fill("#mvLayer #f_fmEmail", "intruder@test.local");
+  await A.page.click("#mvLayer #fmGo");
+  await A.page.waitForFunction(() => /Ira Varma/.test(document.querySelector("#mvLayer #fmWho")?.textContent ?? ""), null, { timeout: 30000 }).catch(() => {});
+  await A.page.click("#mvLayer #fmGo");
+  await A.page.waitForFunction(() => !document.querySelector("#mvLayer #fmGo"), null, { timeout: 30000 }).then(() => ok("the owner starts a family space and invites by email"), () => bad("family: the email invitation didn't send"));
   const homesOf = async (uid) => ((await api(`${FS}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "homes" }], where: { fieldFilter: { field: { fieldPath: `members.\`${uid}\`` }, op: "EQUAL", value: { stringValue: "owner" } } } } }) })).body ?? []).map((x) => x.document?.name?.split("/").pop()).filter(Boolean);
   const famHome = (await homesOf(OWNER_UID)).find((h) => h !== home);
   check(!!famHome, `…a second home, the family space (${famHome})`);
   check((await api(`${FS}/homes/${famHome}`, {}, intr)).status === 403, "rules: before joining, the other account can't read the family space");
   check((await api(`${FS}/invites?pageSize=5`, {}, intr)).status === 403, "rules: invites can't be listed");
-  await X.page.goto(`${BASE}/#/family`);
-  await X.page.waitForSelector("#fmJoin", { timeout: 20000 });
-  await X.page.click("#fmJoin");
-  await X.page.fill("#mvLayer #f_fmcode", code.toUpperCase());
-  await X.page.click("#mvLayer #sv");
+  await X.page.goto(`${BASE}/#/settings/req`);
+  await X.page.waitForSelector("#reqCard [data-famok]", { timeout: 40000 }).then(() => ok("…the other account sees the invitation in Settings › Requests"), () => bad("family: no invitation in Requests"));
+  await X.page.click("#reqCard [data-famok]");
   await X.page.waitForSelector("#fmLeave", { timeout: 60000 }).catch(() => {});
   const fh = await api(`${FS}/homes/${famHome}`);
-  check(fh.body?.fields?.members?.mapValue?.fields?.["intruder-uid"]?.stringValue === "member", "the other account joins with the 6 words, as a member");
+  check(fh.body?.fields?.members?.mapValue?.fields?.["intruder-uid"]?.stringValue === "member", "the other account accepts and joins, as a member");
   check(((await api(`${FS}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "invites" }] } }) })).body ?? []).filter((x) => x.document).length === 0, "…and the invite is used up");
   // Web & family: invites need Web + Family, and a family space has 5 people at most (the rules)
   await denied("an account with Web only can't invite anyone", inviteDoc("inv-x0", xHome, "intruder-uid", intr));
@@ -706,7 +705,7 @@ try {
   const famDPlain = famD.filter((d) => ["Cloud Amma", "1958"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
   check(famD.length >= 1 && famDPlain === 0, `family days, once shared, are in the family space as ciphertext only (${famD.length})`);
   let cal = "";
-  for (let i = 0; i < 20 && !/Cloud Amma/.test(cal); i++) { await X.page.goto(`${BASE}/#/calendar`); await X.page.waitForTimeout(1000); cal = await X.page.innerText("main").catch(() => ""); }
+  for (let i = 0; i < 20 && !/Cloud Amma/.test(cal); i++) { await X.page.goto(`${BASE}/#/calendar`); await X.page.waitForTimeout(1000); await X.page.click('[data-ctab="days"]').catch(() => {}); await X.page.waitForTimeout(300); cal = await X.page.innerText("main").catch(() => ""); }
   check(/Cloud Amma/.test(cal), "…and the member sees the owner's family day in their Calendar");
   // one item shared: the owner shares a person (with their Aadhaar); the member sees it and adds a file to it,
   // which goes into the family space in pieces sealed with the family key (no Drive needed)
@@ -817,7 +816,7 @@ try {
      the PIN, every time, and a photo is kept of every PIN typed; photos travel sealed per chat */
   progress("private space");
   const pinIn = async (pg, digits) => { for (const d of digits) await pg.click(`.pvkeys [data-k="${d}"]`); await pg.waitForTimeout(300); };
-  await A.page.goto(`${BASE}/#/settings/admin`);
+  await A.page.goto(`${BASE}/#/settings/admin/pv`);
   await A.page.waitForSelector("#pvStart", { timeout: 30000 });
   await A.page.fill("#pvNewWord", "mango rain");
   await A.page.click("#pvStart");
@@ -854,9 +853,12 @@ try {
   await X.page.goto(`${BASE}/#/settings`);
   await X.page.waitForSelector('a.setrow[href="#/settings/req"]', { timeout: 40000 }).then(() => ok("…Settings shows them a Requests row"), () => bad("private: no Requests row in the other account's Settings"));
   await X.page.click('a.setrow[href="#/settings/req"]');
-  await X.page.waitForSelector("#reqCard [data-reqok]", { timeout: 20000 });
-  check(/invited you to a private chat/.test(await X.page.innerText("#reqCard")) && !/Ravi/.test(await X.page.innerText("#reqCard")), "…an invitation to a private chat (its name shows only inside)");
-  await X.page.click("#reqCard [data-reqok]");
+  await X.page.waitForSelector("#reqCard [data-reqsee]", { timeout: 20000 });
+  check(/You have an invitation/.test(await X.page.innerText("#reqCard")) && !/private chat|Ravi/i.test(await X.page.innerText("#reqCard")), "…it says only \"You have an invitation\" until opened (neutral wording)");
+  await X.page.click("#reqCard [data-reqsee]");
+  await X.page.waitForFunction(() => /^\d{4} \d{4} \d{4}$/.test(document.querySelector("#mvLayer #reqCode")?.textContent ?? ""), null, { timeout: 20000 }).then(() => ok("…opened: a private chat, with a 12-digit security code to compare"), () => bad("private: no security code on the invitation"));
+  const xCode = await X.page.innerText("#mvLayer #reqCode");
+  await X.page.click("#mvLayer [data-reqok]");
   await X.page.fill("#mvLayer #reqWord", "lotus pond");
   await X.page.click("#mvLayer #reqGo");
   await X.page.waitForSelector(".pvkeys", { timeout: 60000 }).then(() => ok("…Accept: they choose their own secret word, then a PIN"), async () => bad(`accepting didn't open the PIN: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
@@ -882,7 +884,12 @@ try {
   await X.page.press("#pvText", "Enter");
   await X.page.waitForSelector(".pvm.me .pvtxt", { timeout: 10000 }).then(() => ok("chat: the member sends a message"), () => bad("chat: the member's message didn't appear"));
   check(!(await X.page.$(".pvm.me .pvtk.seen")), "…one tick (sent): the owner hasn't seen it yet");
-  check(!(await X.page.$("#pvNewChat")) && !(await X.page.$("#pvRoomSet")), "…a member can't start chats or change who's in one");
+  check(!(await X.page.$("#pvNewChat")), "…a member can't start chats");
+  await X.page.click("#pvRoomSet");
+  await X.page.waitForFunction(() => /^\d{4} \d{4} \d{4}$/.test(document.querySelector("#mvLayer [data-code]")?.textContent ?? ""), null, { timeout: 20000 }).catch(() => {});
+  const xCode2 = await X.page.innerText("#mvLayer [data-code]").catch(() => "");
+  check(!(await X.page.$("#mvLayer #pvInv")) && !(await X.page.$("#mvLayer [data-rm]")) && xCode2 === xCode, `…or change who's in one; People shows the same security code (${xCode2})`);
+  await X.page.click("#mvLayer #cx");
   await X.page.click("#pvClose");
   await X.page.goto(`${BASE}/#/private`); await X.page.waitForTimeout(1500);
   check(!(await X.page.$(".pvkeys, .pvgrid, #pvClose")), "typing the page's address doesn't open it (only Search does)");
@@ -901,12 +908,16 @@ try {
   for (let i = 0; i < 8 && !(/wrong PIN/.test(shotList) && /right PIN/.test(shotList)); i++) {   // the camera takes a moment
     await A.page.waitForTimeout(1000);
     await A.page.click("#pvSet");
-    await A.page.waitForSelector("#mvLayer #pvShots", { timeout: 10000 });
-    shotList = await A.page.innerText("#mvLayer").catch(() => "");
-    if (!(/wrong PIN/.test(shotList) && /right PIN/.test(shotList))) await A.page.click("#mvLayer #cx");
+    await A.page.waitForSelector("#pvShots", { timeout: 10000 });
+    if (await A.page.$("#pvShotsAll")) { await A.page.click("#pvShotsAll"); shotList = await A.page.innerText("#mvLayer").catch(() => ""); await A.page.click("#mvLayer #cx"); }
+    await A.page.click("#pvSetBack");
   }
   check(/wrong PIN/.test(shotList) && /right PIN/.test(shotList), `…a photo was kept of the wrong PIN and of the right one (${(shotList.match(/(right|wrong) PIN/g) ?? []).join(", ")})`);
-  await A.page.click("#mvLayer #cx");
+  // the owner sees the same security code for the member as the member saw on the invitation
+  await A.page.click('.pvroomrow:has-text("Ravi")'); await A.page.click("#pvRoomSet");
+  await A.page.waitForFunction(() => /^\d{4} \d{4} \d{4}$/.test(document.querySelector("#mvLayer [data-code]")?.textContent ?? ""), null, { timeout: 20000 }).catch(() => {});
+  check(await A.page.innerText("#mvLayer [data-code]").catch(() => "") === xCode, "security code: the same 12 digits on both phones");
+  await A.page.click("#mvLayer #cx"); await A.page.click("#pvBack");
   const pvHome = (await api(`${FS}/homes?pageSize=100`)).body?.documents?.find((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome));
   check(!!pvHome, "rules: the chat is a space of its own with both members");
   await A.page.click('.pvroomrow:has-text("Ravi")');
@@ -995,8 +1006,8 @@ try {
   await A.page.waitForSelector(".pvm.me .pvtxt", { timeout: 10000 });
   await A.page.click("#pvClose");
   await X.page.goto(`${BASE}/#/settings/req`);
-  await X.page.waitForSelector("#reqCard [data-reqok]", { timeout: 40000 }).then(() => ok("…the second chat's request arrives too"), () => bad("private: no request for the second chat"));
-  await X.page.click("#reqCard [data-reqok]");
+  await X.page.waitForSelector("#reqCard [data-reqsee]", { timeout: 40000 }).then(() => ok("…the second chat's request arrives too"), () => bad("private: no request for the second chat"));
+  await X.page.click("#reqCard [data-reqsee]"); await X.page.click("#mvLayer [data-reqok]");
   await X.page.waitForTimeout(1500);
   await X.page.goto(`${BASE}/#/search`); await X.page.waitForSelector("#srIn");
   await X.page.fill("#srIn", "lotus pond");
@@ -1010,9 +1021,16 @@ try {
   check(homesBoth.length === 2, `…each chat is a space of its own with its own lock (${homesBoth.length})`);
   await X.page.click("#pvBack");
   await X.page.click("#pvSet");
-  await X.page.waitForSelector("#mvLayer #pvShots", { timeout: 10000 });
-  check(await X.page.innerText("#mvLayer #pvShots") === "Off" && !/right PIN|wrong PIN/.test(await X.page.innerText("#mvLayer")), "…turned off, no photo is taken at the PIN");
-  await X.page.click("#mvLayer #cx");
+  await X.page.waitForSelector("#pvShots", { timeout: 10000 });
+  check(await X.page.innerText("#pvShots") === "Off" && !(await X.page.$("#pvShotsAll")), "…turned off, no photo is taken at the PIN (Settings is a page of its own)");
+  // change the secret word: the current one first, then the new one twice
+  await X.page.click("#pvWordCh");
+  await X.page.fill("#mvLayer #pvWordCur", "wrong word"); await X.page.fill("#mvLayer #pvWordNew", "river song"); await X.page.fill("#mvLayer #pvWordNew2", "river song");
+  await X.page.click("#mvLayer #pvWordGo"); await X.page.waitForTimeout(800);
+  check(!!(await X.page.$("#mvLayer #pvWordCur")), "…changing the word needs the current one (a wrong one is refused)");
+  await X.page.fill("#mvLayer #pvWordCur", "lotus pond"); await X.page.click("#mvLayer #pvWordGo");
+  await X.page.waitForFunction(() => !document.querySelector("#mvLayer #pvWordCur"), null, { timeout: 15000 }).then(() => ok("…with the right one, the new word is saved"), () => bad("private: changing the word failed"));
+  await X.page.click("#pvSetBack");
   await X.page.click('.pvroomrow:has-text("Plans")');
   await X.page.waitForSelector(".pvm.them .pvtxt", { timeout: 20000 });
   // part 2 (9 Dec 2026): react, reply, search
@@ -1134,6 +1152,14 @@ try {
   await X.page.goto(`${BASE}/#/activity`);
   await X.page.waitForSelector("#main .card", { timeout: 15000 }).catch(() => {});
   check(/Only for the app's owner/.test(await X.page.innerText("#main").catch(() => "")) && !(await X.page.$(".acrow")), "activity log: not for anyone else");
+  // the fresh start (10 Dec 2026): a private space made before it is emptied once, everywhere
+  progress("private space: fresh start");
+  await A.page.evaluate(async () => { window.__pvOld(); await window.__pvFresh(); });
+  let pvLeft = 1;
+  for (let i = 0; i < 30 && pvLeft; i++) { await A.page.waitForTimeout(500); pvLeft = ((await api(`${FS}/homes?pageSize=100`)).body?.documents ?? []).filter((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome)).length; }
+  check(pvLeft === 0, "fresh start: every chat the owner made is emptied, the others taken out");
+  await A.page.goto(`${BASE}/#/settings/admin/pv`);
+  await A.page.waitForSelector("#pvStart", { timeout: 30000 }).then(() => ok("…and the owner's space is gone: Admin offers to start it again"), () => bad("fresh start: the owner's space is still there"));
   // Storage cap: a home marked full by the daily job can't add records, only remove them
   await api(`${FS}/homes/${xHome}?updateMask.fieldPaths=full`, { method: "PATCH", body: JSON.stringify({ fields: { full: { booleanValue: true } } }) });
   const rec = { fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "abc" }, by: { stringValue: "intruder-uid" }, at: { timestampValue: new Date().toISOString() } } };

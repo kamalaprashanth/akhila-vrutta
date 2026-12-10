@@ -72,7 +72,7 @@ export const ARTICLES: Article[] = [
       "<b>Transactions</b>: every transaction, with filters.",
       "<b>Plan</b>: what repeats, this month's checklist, and whether you'll have enough later.",
       "<b>Accounts</b>: banks, cards, investments, loans and property, and your net worth.",
-      "<b>Insights</b>: where the money went, month by month and over the year, and <b>Ask your advisor</b>.",
+      "<b>Insights</b>: where the money went, month by month and over the year.",
     ] },
     { h: "Where to start" },
     { list: [
