@@ -72,14 +72,14 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   // bulk Tag and a payer's "Always tag with": tag chips
   await p.evaluate(() => upsert("txns", { id: "tg1", type: "expense", amount: 10, date: today(), accountId: live("accounts")[0].id, categoryId: live("categories").find((c) => c.kind === "expense").id, tags: ["Trip"] }));
   await p.evaluate(() => { location.hash = "#/money/activity"; }); await settle();
-  await p.click(`${V} #txSel`); await settle();
+  await p.click(`${V} .txdots>summary`); await p.click(`${V} #txSel`); await settle();   // Select is behind ⋯ (approved 10 Dec 2026)
   await p.click(`${V} .row[data-tx]`); await settle();
   await p.click(`${V} [data-bulk="tag"]`); await settle();
   ok(await p.isVisible(`${L} #tc_f_tag`) && !(await p.$(`${L} datalist`)), "bulk Tag shows your tags as chips");
   await p.click(`${L} #tc_f_tag [data-tchip="Trip"]`); await settle();
   ok((await p.inputValue(`${L} #f_tag`)) === "Trip", "…and a chip fills the tag");
   await p.click(`${L} #cx`); await settle();
-  await p.click(`${V} #txSel`).catch(() => {}); await settle();
+  await p.click(`${V} .txdots>summary`).catch(() => {}); await p.click(`${V} #txSel`).catch(() => {}); await settle();
   await p.evaluate(() => { location.hash = "#/money/more"; }); await settle();
   if (await p.$(`${V} #addPayer`)) {
     await p.click(`${V} #addPayer`); await settle();

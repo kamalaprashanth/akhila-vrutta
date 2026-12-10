@@ -134,7 +134,9 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
 
   // Select two and tag them (back in the sample's month).
   await f.evaluate(() => { S.month = "2026-11"; go("activity"); }); await settle();
-  await p.click(`${V} #txSel`); await settle();
+  ok(await p.isHidden(`${V} #txSel`) && await p.isHidden(`${V} #txClean`), "Select and Clean up wait behind ⋯ next to Filters");
+  ok(await p.evaluate(() => { const t = [...document.querySelectorAll("#moneyView .cols.tx .sumcard .sr:not(.cnt)")].map((e) => Math.round(e.getBoundingClientRect().top)); return t.length >= 2 && new Set(t).size === 1; }), "the month's totals sit side by side");
+  await p.click(`${V} .txdots>summary`); await p.click(`${V} #txSel`); await settle();   // Select is behind ⋯ (approved 10 Dec 2026)
   await p.click(`${V} .row[data-tx]:has-text("sample expense 499")`);
   await p.click(`${V} .row[data-tx]:has-text("sample income 85000")`); await settle();
   ok((await p.textContent(`${V} .bulkbar b`)) === "2 selected", "selecting picks rows instead of opening them");
@@ -164,7 +166,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(await p.$eval(V, (e) => e.textContent.includes("All time ✕")), "tapping the saved view brings its filter back");
   await p.click(`${V} [data-fclear="all"]`); await settle();
 
-  await p.click(`${V} #txClean`); await settle();
+  await p.click(`${V} .txdots>summary`); await p.click(`${V} #txClean`); await settle();   // Clean up is behind ⋯
   ok((await p.textContent(`${L} h3`)) === "Clean up", "Clean up opens");
   await p.click(`${L} #cx`); await settle();
   ok(!(await sheetUp()), "…and closes");

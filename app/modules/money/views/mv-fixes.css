@@ -423,3 +423,23 @@
 .mv .txsplit{width:100%;min-height:44px;margin:0 0 14px}
 .mv .txsum{position:sticky;top:-1px;z-index:3;margin:0 -16px 8px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line);font:700 14px var(--body);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mv .txsum[hidden]{display:none}
+
+/* Transactions (mockup approved 10 Dec 2026): Select and Clean up behind ⋯; Spent, Income, Invested side by side;
+   days as "Thu 10 Dec" with the day's total */
+.mv .txsearch{align-items:stretch}
+.mv .txdots{position:relative;flex:none}
+.mv .txdots>summary{list-style:none;min-width:44px;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;cursor:pointer}
+.mv .txdots>summary::-webkit-details-marker{display:none}
+.mv .txpop{position:absolute;right:0;top:calc(100% + 6px);z-index:5;display:flex;flex-direction:column;gap:6px;min-width:160px;padding:8px;border-radius:12px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh3)}
+.mv .txpop .btn{justify-content:flex-start;width:100%}
+.mv .cols.tx .sumcard{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));padding:0}
+.mv .cols.tx .sumcard .sr{flex-direction:column;align-items:flex-start;gap:4px;padding:10px 12px;border-top:0;border-left:1px solid var(--line)}
+.mv .cols.tx .sumcard .sr:first-child{border-left:0}
+.mv .cols.tx .sumcard .sr span{font-size:12px}
+.mv .cols.tx .sumcard .sr.tot b{font:700 16px var(--body)}
+.mv .cols.tx .sumcard .sr.cnt{grid-column:1/-1;border-left:0;border-top:1px solid var(--line);padding:8px 12px}
+.mv .dayhd{margin:18px 4px 6px;align-items:baseline}
+.mv .dayhd .dw{order:0;background:none;padding:0;font:700 13px var(--body);color:var(--muted);text-transform:none;letter-spacing:0}
+.mv .dayhd .dd{order:1;font:700 13px var(--body);color:var(--muted)}
+.mv .dayhd .dm{order:2;font:700 13px var(--body);color:var(--muted)}
+.mv .dayhd .sp{order:3}.mv .dayhd .amt{order:4;font-weight:600}
