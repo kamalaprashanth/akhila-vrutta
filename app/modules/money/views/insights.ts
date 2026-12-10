@@ -13,6 +13,8 @@ import { reserveAcc } from "../calc/properties.ts";
 import { epfCalc, fyOf, invTypeOf, type Holding } from "../calc/invest.ts";
 import { isEmiLike, kindOf, schedule } from "../calc/loans.ts";
 import { allTags, money, payers, type Tx } from "./txlist.ts";
+import { advButton } from "./home.ts";
+import { aiOn } from "../../../core/ai.ts";
 import { AX, barChart, chartCard, donutChart, fmtMoney, legendHtml, lineChart, mTick, tableHtml, tipRows, topN, VC } from "./charts.ts";
 import { KIND_LBL, lastMonths, short } from "./accounts.ts";
 import { expenseTree, limitRows } from "./home.ts";
@@ -379,7 +381,8 @@ function trendsPanel(d: MoneyData, st: InsState): string {
 export function insightsHtml(d: MoneyData, st: InsState): string {
   const t = st.insTab || "month";
   const seg = `<div class="seg" role="group" aria-label="Insights" style="margin-top:4px">${[["month", "Month"], ["trends", "Trends"], ["year", "Year"], ["home", esc(homeTag(d))]].map(([k, l]) => `<button type="button" data-ins="${k}" aria-pressed="${t === k}">${l}</button>`).join("")}</div>`;
-  return seg + (t === "year" ? vYear(d, st) : t === "home" ? homePanel(d, st) : t === "trends" ? trendsPanel(d, st) : monthView(d, st));
+  // Advisor lives here since the revamp (owner, 10 Dec 2026); it was a tab of its own
+  return (aiOn() ? advButton(d) : "") + seg + (t === "year" ? vYear(d, st) : t === "home" ? homePanel(d, st) : t === "trends" ? trendsPanel(d, st) : monthView(d, st));
 }
 
 export const insightsPage: Page = {

@@ -1,6 +1,6 @@
 /**
  * Money for a new user (approved design, 26 Nov 2026): what it does, then the main bank account and its balance
- * today; a starting set of categories (each user's own, changed any time in Money settings). The KP Money
+ * today; a starting set of categories (each user's own, changed any time in Settings › Money). The KP Money
  * Planner import is offered only to the app's owner.
  */
 import { html, raw } from "../../core/dom.ts";
@@ -50,7 +50,7 @@ export function freshPage(root: HTMLElement, done: () => void): void {
     <div class="f"><label for="frName">Name</label><input id="frName" type="text" autocomplete="off" placeholder="e.g. HDFC Savings"></div>
     <div class="f"><label for="frBal">Balance today (₹)</label><input id="frBal" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 45,000"></div>
     <p class="note frerr" id="frErr" role="alert"></p>
-    <p class="note" style="margin-top:6px"><b>Categories to start with</b> (yours to change any time, in Money settings)</p>
+    <p class="note" style="margin-top:6px"><b>Categories to start with</b> (yours to change any time, in Settings › Money)</p>
     <div class="frcats">${raw(START_EXPENSE.map((n) => html`<span>${n}</span>`).join(""))}</div>
     <div class="frcats">${raw(START_INCOME.map((n) => html`<span>${n}</span>`).join(""))}</div>
     <div class="btns"><button type="button" class="btn pri" id="frDone">Finish</button><button type="button" class="btn" id="frBack">Back</button></div>

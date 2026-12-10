@@ -123,15 +123,7 @@ export function moreHtml(d: MoneyData, nOn: boolean): string {
   <details class="fm"><summary><span class="mn">${catTree(d, "expense").length} expense categories</span><span class="sub" style="text-align:right">tap to show</span></summary><div class="list" style="border-radius:0">${tree("expense")}</div></details>
   <h2>Income categories</h2>
   <details class="fm"><summary><span class="mn">${catTree(d, "income").length} income categories</span><span class="sub" style="text-align:right">tap to show</span></summary><div class="list" style="border-radius:0">${tree("income")}</div></details>
-  ${hostedCard()}
-  
-  
-  <h2>Backup</h2>
-  
-  <div class="card"><div class="btns"><button class="btn pri" type="button" id="xlsx">Download Excel (readable)</button><button class="btn" type="button" id="copyJson">Copy data as JSON</button><button class="btn" type="button" id="dlJson">Download data (.json)</button><button class="btn" type="button" id="restore">Restore from backup</button></div>
-  <p class="note">To copy everything to your other KP Money Planner (Claude version ↔ Firebase app): Download data here, then Restore from backup there and choose the file. Restore normally merges (the newer copy of each entry wins, deletions carry across); tick <b>Replace everything</b> to make the other copy an exact copy of this one. The file is readable, so keep it somewhere safe.</p>
-  <p class="note">The Excel file has every transaction, month totals, accounts, regular items, loans, investments and net worth.</p>
-  <p class="note" style="margin-bottom:0">${d.live("txns").length} transactions · ${d.live("recurring").length} regular items · ${d.live("loans").length} loans · ${d.live("accounts").length} accounts</p></div>`;
+  ${hostedCard()}`;   // the Backup part left with the revamp (owner, 9 Dec 2026): Settings › Backup and Your data have it
 }
 
 export const morePage: Page = {

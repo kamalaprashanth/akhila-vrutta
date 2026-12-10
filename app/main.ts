@@ -41,13 +41,15 @@ const LOCK = "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3";
 const BAR = ["today", "money", "habits", "docs", "more"] as const;
 const BAR_LABEL: Record<string, string> = { today: "Home", money: "Money", habits: "Habits", docs: "Documents", more: "More" };
 /** The place in the bar a page belongs to: its own, or More. */
-const placeOf = (mod: Module): string => ((BAR as readonly string[]).includes(mod.id) ? mod.id : "more");
+const placeOf = (mod: Module): string => mod.place?.() ?? ((BAR as readonly string[]).includes(mod.id) ? mod.id : "more");
+/** Where the header's back arrow goes ("" = no arrow): sections under More go back to More. */
+const backOf = (mod: Module): string => mod.back?.() || (placeOf(mod) === "more" && mod.id !== "more" ? "#/more" : "");
 
 /** The side list on a laptop: the bar's places, More's sections, then Settings, Help and Lock now. */
 function renderDrawer(mod: Module): string {
   const item = (m: Module | undefined, label?: string): string => {
     if (!m) return "";
-    const on = m.id === mod.id, n = m.id === "today" ? todayCount() : 0;
+    const on = m.id === mod.id && placeOf(mod) !== "more" || m.id === "settings" && mod.back?.() === "#/settings", n = m.id === "today" ? todayCount() : 0;
     return html`<a href="#/${m.id}" class="dit${on ? " on" : ""}" ${raw(on ? 'aria-current="page"' : "")}>${raw(svg(m.icon))}<span>${label ?? m.label}</span>${raw(n ? html`<i>${String(n)}</i>` : "")}</a>`;
   };
   const by = (id: string): Module | undefined => MODULES.find((m) => m.id === id);
@@ -66,21 +68,17 @@ function renderNav(mod: Module): string {
 }
 /** A section's own pages, as tabs at the top. */
 function renderTabs(mod: Module): string {
-  // Money's Advisor and Money settings stay reachable here until the Money step moves them (they were in the side menu)
+    if (mod.place?.() === "more") return "";
   const subs = [...(mod.subs?.() ?? []), ...(mod.more?.() ?? [])].filter((x) => x.href !== "#menu"), cur = mod.sub?.() ?? "";
   return subs.map((x) => html`<a href="${x.href}" data-sub="${mod.id}:${x.id}" class="stab${x.id === cur ? " on" : ""}" ${raw(x.id === cur ? 'aria-current="page"' : "")}>${x.label}</a>`).join("");
 }
 
-let lastHash = "";
 function render(): void {
   const mod = MODULES.find((m) => m.id === routeId()) ?? MODULES[0];
   if (!mod) return;
-  // a new page starts at the top of its tabs (a redraw after a change keeps the place)
-  lastHash = location.hash;
-  const nav = $("#nav"), main = $("#main"), title = $("#title"), drawer = $("#drawer");
+  const main = $("#main");
   document.body.dataset.mod = mod.id;
   if (mod.id !== "money") hideMoney();
-  if (title) title.textContent = mod.label;
   const sb = $("#searchBtn"); if (sb) sb.hidden = mod.id === "search";
   if (main) {
     mod.render(main);
@@ -89,21 +87,32 @@ function render(): void {
     main.focus({ preventScroll: true });
   }
   // after the page: a section may pick its tab while rendering (Money, Household)
+  chrome(mod);
+}
+
+/** The bar, the top tabs, the back arrow, the side list and the title, for the page shown now. */
+function chrome(mod: Module): void {
+  const nav = $("#nav"), drawer = $("#drawer"), title = $("#title");
   document.body.classList.add("hassubs");
   if (nav) nav.innerHTML = renderNav(mod);
   const tabs = $("#subnav"), tabHtml = renderTabs(mod);
   if (tabs) { tabs.innerHTML = tabHtml; tabs.hidden = !tabHtml; }
   document.body.classList.toggle("hastabs", !!tabHtml);
-  const back = $("#backBtn"); if (back) back.hidden = placeOf(mod) !== "more" || mod.id === "more";
+  const back = $("#backBtn"), to = backOf(mod);
+  if (back) { back.hidden = !to; back.dataset.to = to; back.setAttribute("aria-label", to === "#/settings" ? "Back to Settings" : "Back to More"); }
   if (drawer) drawer.innerHTML = renderDrawer(mod);
-  document.title = mod.id === "today" ? "Akhila Vrutta" : `${mod.label} · Akhila Vrutta`;
+  const name = mod.title?.() ?? mod.label;
+  if (title) title.textContent = name;
+  document.title = mod.id === "today" ? "Akhila Vrutta" : `${name} · Akhila Vrutta`;
 }
+// a page that changes inside itself (Money's pages) asks for the chrome to follow
+window.addEventListener("av:shell", () => { const mod = MODULES.find((m) => m.id === routeId()); if (mod) chrome(mod); });
 
 function installShell(): void {
   // the laptop side list's Lock now (on a phone it's on More)
   $("#drawer")?.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("#lockNow")) location.reload(); });
   // the header's back arrow on a section under More
-  $("#backBtn")?.addEventListener("click", () => { location.hash = "#/more"; });
+  $("#backBtn")?.addEventListener("click", (e) => { location.hash = (e.currentTarget as HTMLElement).dataset.to || "#/more"; });
   // the left-edge swipe and the side menu on a phone are gone: More is in the bottom bar (owner, 10 Dec 2026)
 }
 

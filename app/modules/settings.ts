@@ -47,6 +47,14 @@ function dataCard(): string {
 }
 
 /** Web & family (2 Dec 2026): what this account has, and the page to get it. */
+/** Money's own settings (moved here from Money's tabs in the revamp, owner 9 Dec 2026). */
+function moneyCard(): string {
+  if (!ctx.store) return "";
+  return html`<section class="card" id="moneySetCard">
+    <a class="row morow" href="#/money/more" id="moneySet"><span class="main"><span class="t">Money</span><span class="s">About you, reminders, people, tags, categories, setup checklist</span></span><span class="chev" aria-hidden="true">›</span></a>
+  </section>`;
+}
+
 function planCard(): string {
   if (!ctx.session) return "";
   const p = plan();
@@ -196,7 +204,7 @@ export const settings: Module = {
   icon: ICON,
   render(root) {
     const cfg = config();
-    root.innerHTML = html`${raw(privacyCard())}${raw(accountCard())}${raw(planCard())}${raw(adminCard())}${raw(backupCard())}${raw(dataCard())}${raw(securityCard())}${raw(skCard())}
+    root.innerHTML = html`${raw(privacyCard())}${raw(accountCard())}${raw(moneyCard())}${raw(planCard())}${raw(adminCard())}${raw(backupCard())}${raw(dataCard())}${raw(securityCard())}${raw(skCard())}
       <section class="card" id="aboutCard">
         <h2>About</h2>
         <dl class="kv">

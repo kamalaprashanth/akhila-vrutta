@@ -53,12 +53,12 @@ const ICON = "M3 7h18v12H3zM3 11h18M7 15h3";
 
 /** Money's own tabs: [page, label]. */
 export const SUBTABS: [string, string][] = [
-  ["home", "Overview"], ["activity", "Activity"], ["plan", "Plan"], ["accounts", "Accounts"],
-];
+  ["home", "Overview"], ["activity", "Transactions"], ["plan", "Plan"], ["accounts", "Accounts"], ["insights", "Insights"],
+];   // revamp (approved 9 Dec 2026): Activity is Transactions, Insights its own tab; Money settings is under Settings
 /** Pages that belong under a tab. */
 const PARENT: Record<string, string> = {
   forecast: "plan", loan: "accounts", card: "accounts", epf: "accounts", ppf: "accounts",
-  nps: "accounts", props: "accounts", prop: "accounts", more: "more", insights: "activity", advisor: "home",
+  nps: "accounts", props: "accounts", prop: "accounts", more: "more", advisor: "insights",
 };
 const tabOf = (v: string) => PARENT[v] ?? v;
 
@@ -84,9 +84,8 @@ function go(v0: string): void {
     b.classList.toggle("on", on);
     if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  // Activity: transactions and insights, switched at the top
-  const sw = document.getElementById("mvSw");
-  if (sw) { sw.hidden = t !== "activity"; sw.querySelectorAll<HTMLElement>("[data-sw]").forEach((a) => { const on = a.dataset.sw === v; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }); }
+  // the shell follows: Money settings sits under Settings (More lit, back to Settings, no Money tabs)
+  window.dispatchEvent(new Event("av:shell"));
   const want = `#/money/${v}`;
   if (location.hash.startsWith("#/money") && location.hash !== want) history.replaceState(null, "", want);
   notePage(want);
@@ -105,7 +104,7 @@ function ensureBox(): HTMLElement {
   box = document.createElement("div");
   box.id = "moneyView";
   box.hidden = true;
-  box.innerHTML = '<div class="mv"><nav class="mvsw" id="mvSw" aria-label="Activity" hidden><a href="#/money/activity" data-sw="activity">Transactions</a><a href="#/money/insights" data-sw="insights">Insights</a></nav><div class="wrap" id="view" role="main"></div></div>';
+  box.innerHTML = '<div class="mv"><div class="wrap" id="view" role="main"></div></div>';
   document.body.appendChild(box);
   pages = mountPages(box, PAGES, {
     data: currentData,
@@ -243,8 +242,11 @@ export const money: Module = {
   label: "Money",
   icon: ICON,
   subs: () => SUBTABS.map(sub),
-  more: () => ([...(aiOn() ? [["advisor", "Advisor"]] : []), ["more", "Money settings"]] as [string, string][]).map(sub),
   sub: () => tabOf(S.view),
+  // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
+  place: () => (S.view === "more" ? "more" : "money"),
+  back: () => (S.view === "more" ? "#/settings" : ""),
+  title: () => (S.view === "more" ? "Money settings" : "Money"),
   render(root) {
     const s = ctx.store;
     if (!s) {

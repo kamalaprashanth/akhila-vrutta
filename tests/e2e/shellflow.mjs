@@ -75,20 +75,30 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
   }
   ok(await p.innerText("#title") === "Money", "Money opens");
   const tabs = await p.$$eval("#subnav .stab", (l) => l.map((a) => a.textContent.trim()).join(","));
-  ok(/^Overview,Activity,Plan,Accounts/.test(tabs) && await p.isVisible("#subnav"), `Money's own pages are tabs at the top (${tabs})`);
-  ok(/Money settings/.test(tabs), "…Money settings is still reachable there");
+  ok(tabs === "Overview,Transactions,Plan,Accounts,Insights" && await p.isVisible("#subnav"), `Money's own pages are tabs at the top: Overview, Transactions, Plan, Accounts, Insights (${tabs})`);
   ok(!touch || await onTab('#nav [data-sub="main:money"]'), "…Money is lit in the bottom bar");
   const mvTop = await p.evaluate(() => document.querySelector("#moneyView")?.getBoundingClientRect().top ?? 0);
   const tabsBottom = await p.evaluate(() => document.querySelector("#subnav")?.getBoundingClientRect().bottom ?? 0);
   ok(Math.abs(mvTop - tabsBottom) <= 2, `…and the Money page starts right under the tabs (${Math.round(mvTop)} vs ${Math.round(tabsBottom)})`);
   await p.click('#subnav [data-sub="money:plan"]'); await p.waitForTimeout(800);
   ok(await hash() === "#/money/plan" && await onTab('#subnav [data-sub="money:plan"]'), "…Plan opens from them and shows as the open one");
-  await p.evaluate(() => { location.hash = "#/money/activity"; }); await p.waitForTimeout(800);
-  ok(await p.isVisible('#mvSw [data-sw="insights"]'), "Activity has Transactions and Insights at the top");
-  await p.click('#mvSw [data-sw="insights"]'); await p.waitForTimeout(800);
-  ok(await hash() === "#/money/insights" && await onTab('#subnav [data-sub="money:activity"]'), "…Insights opens and Activity stays the open tab");
+  await p.click('#subnav [data-sub="money:insights"]'); await p.waitForTimeout(800);
+  ok(await hash() === "#/money/insights" && await onTab('#subnav [data-sub="money:insights"]'), "Insights is its own tab");
+  ok(await p.isVisible('#moneyView .advbtn[data-go="advisor"]'), "…with Ask your advisor at its top");
+  await p.click('#moneyView .advbtn[data-go="advisor"]'); await p.waitForTimeout(800);
+  ok(await hash() === "#/money/advisor" && await onTab('#subnav [data-sub="money:insights"]'), "…the Advisor opens under Insights");
+  await p.click('#subnav [data-sub="money:activity"]'); await p.waitForTimeout(800);
+  ok(await hash() === "#/money/activity" && /Transactions/.test(await p.innerText('#subnav [data-sub="money:activity"]')), "Transactions opens from its tab");
+  // Money settings is a Settings page now
+  await p.evaluate(() => { location.hash = "#/settings"; }); await p.waitForTimeout(500);
+  ok(await p.isVisible("#moneySet"), "Settings has a Money row");
+  await p.click("#moneySet"); await p.waitForTimeout(1000);
+  ok(await p.innerText("#title") === "Money settings" && await p.isHidden("#subnav"), "…it opens Money settings, without Money's tabs");
+  ok(!touch || (await onTab('#nav [data-sub="main:more"]') && await p.isVisible("#backBtn")), "…More lit and a back arrow (phone)");
+  ok(touch || (await p.getAttribute('#drawer a.dit[href="#/settings"]', "class"))?.includes("on"), "…Settings lit in the side list (laptop)");
+  if (touch) { await p.click("#backBtn"); await p.waitForTimeout(500); ok(await hash() === "#/settings", "…the back arrow returns to Settings"); }
   await p.evaluate(() => { location.hash = "#/money/home"; }); await p.waitForTimeout(800);
-  ok(await p.isHidden("#mvSw"), "…and the switch isn't on other Money pages");
+  ok(await p.innerText("#title") === "Money" && await p.isVisible("#subnav"), "back in Money, its title and tabs return");
   if (touch) {
     await p.click('#nav [data-sub="main:habits"]'); await p.waitForTimeout(500);
     ok(await p.innerText("#title") === "Habits" && await onTab('#nav [data-sub="main:habits"]') && await p.isHidden("#subnav"), "Habits opens from the bar, lit, without top tabs");
