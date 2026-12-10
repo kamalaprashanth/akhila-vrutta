@@ -5,6 +5,9 @@ import { isOwner } from "../core/ai.ts";
 import { plan } from "../core/plan.ts";
 import { isNative, nativeCall } from "../core/native.ts";
 import { scheduleReminders } from "../core/reminders.ts";
+import { closeRequest, incoming, onRequests } from "../core/requests.ts";
+import { acceptChat, pvSpace } from "../core/private.ts";
+import { askConfirm, closeModal, openSheet } from "../core/ui.ts";
 import { dlJson, exportExcel } from "./money/ui/dataio.ts";
 import { startMoney } from "./money/index.ts";
 import { html, raw, toast } from "../core/dom.ts";
@@ -201,6 +204,7 @@ const SECTIONS: Record<string, [string, () => string]> = {
   acc: ["Your account", () => accountCard()],
   admin: ["Admin", () => adminCard()],
   about: ["About", () => aboutCard()],
+  req: ["Requests", () => requestsCard()],
 };
 const sub = (): string => { const k = location.hash.replace(/^#\/?/, "").split("/")[1] ?? ""; return SECTIONS[k] ? k : ""; };
 const SI: Record<string, string> = {
@@ -224,6 +228,29 @@ function aboutCard(): string {
       </section>`;
 }
 
+/** Requests to you (10 Dec 2026): a private chat (accept here), or a shared loan (accepted under Loans). */
+function requestsCard(): string {
+  const l = incoming();
+  if (!l.length) return html`<section class="card" id="reqCard"><p class="note">No requests. When someone asks to share a loan or a private chat with you, it shows here.</p></section>`;
+  return html`<section class="card" id="reqCard">${raw(l.map((q) => q.kind === "chat"
+    ? html`<div class="reqrow"><b>${q.body.name} invited you to a private chat</b><p class="note">${pvSpace() ? "It joins your private chats." : "To accept, choose a secret word and a PIN: the word, typed in Search, opens it."}</p><div class="btns"><button type="button" class="btn pri" data-reqok="${q.id}">Accept</button><button type="button" class="btn" data-reqno="${q.id}">Decline</button></div></div>`
+    : html`<div class="reqrow"><b>${q.body.name} wants to share a loan</b><p class="note">“${q.body.what}” · view only</p><div class="btns"><a class="btn pri" href="#/money/accounts">Open in Money</a></div></div>`).join(""))}</section>`;
+}
+function wireRequests(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>("[data-reqno]").forEach((b) => b.addEventListener("click", () => askConfirm("Decline this invitation?", "Decline", () => { void closeRequest(b.dataset.reqno!).catch(() => toast("Couldn't decline it. Try again.")); })));
+  root.querySelectorAll<HTMLButtonElement>("[data-reqok]").forEach((b) => b.addEventListener("click", () => {
+    const q = incoming("chat").find((x) => x.id === b.dataset.reqok); if (!q) return;
+    const go = (word?: string): void => { b.disabled = true; void acceptChat(q, word).then(() => { closeModal(); location.hash = "#/private"; }, (e) => { b.disabled = false; toast(e instanceof Error ? e.message : String(e)); }); };
+    if (pvSpace()) { go(); return; }
+    openSheet("Your secret word", html`<p class="note">Typed in Search, it opens your private chats (then your PIN). Pick something nobody would search for: at least 6 letters. Only you use it.</p>
+      <div class="field"><label for="reqWord">Secret word</label><input id="reqWord" type="text" autocomplete="off" spellcheck="false"></div>
+      <div class="btns"><button type="button" class="btn pri" id="reqGo">Next: choose a PIN</button><button type="button" class="btn" id="cx">Cancel</button></div>`, (sh) => {
+      sh.querySelector("#cx")!.addEventListener("click", closeModal);
+      sh.querySelector("#reqGo")!.addEventListener("click", () => go(sh.querySelector<HTMLInputElement>("#reqWord")!.value));
+    });
+  }));
+}
+
 /** The index: the privacy story folded into one row, then the rows in three groups. */
 function indexPage(): string {
   const s = ctx.session;
@@ -231,7 +258,7 @@ function indexPage(): string {
   return html`${raw(pv)}
     ${raw(group("This phone", [isNative() ? html`<div id="notifRow"></div>` : "", s ? srow("#/settings/sec", "lock", "Unlock", "How this device opens, passphrase, lock, sign out") : ""]))}
     ${raw(group("Your data", [s ? srow("#/settings/bk", "cloud", "Backup", "A full encrypted copy, weekly or now") : "", ctx.store ? srow("#/money/more", "rupee", "Money", "About you, reminders, people, tags, categories, setup checklist", "moneySet") : "", s ? srow("#/settings/data", "down", "Download my data", isOwner() ? "JSON or Excel, and import" : "JSON or Excel") : ""]))}
-    ${raw(group("Account", [s ? srow("#/settings/sk", "key", "Passphrase and Secret Key", "Your Emergency Kit") : "", s ? srow("#/settings/plan", "web", "Web & family", "What this account has") : "", s ? srow("#/settings/acc", "user", "Your account", "Name, photo, delete account") : "", s && isOwner() ? srow("#/settings/admin", "star", "Admin", "Only you") : "", srow("#/settings/about", "info", "About", `Version ${version(config())}`)]))}`;
+    ${raw(group("Account", [incoming().length ? srow("#/settings/req", "bell", `Requests · ${String(incoming().length)}`, "Someone asked to share with you") : "", s ? srow("#/settings/sk", "key", "Passphrase and Secret Key", "Your Emergency Kit") : "", s ? srow("#/settings/plan", "web", "Web & family", "What this account has") : "", s ? srow("#/settings/acc", "user", "Your account", "Name, photo, delete account") : "", s && isOwner() ? srow("#/settings/admin", "star", "Admin", "Only you") : "", srow("#/settings/about", "info", "About", `Version ${version(config())}`)]))}`;
 }
 
 /** Android: notifications switched off for the app → one line with Turn on (reminders, the chat dot). */
@@ -250,6 +277,7 @@ async function notifRow(root: HTMLElement): Promise<void> {
   } catch { box.remove(); }
 }
 
+let reqHooked = false;
 export const settings: Module = {
   id: "settings",
   label: "Settings",
@@ -264,6 +292,8 @@ export const settings: Module = {
       body.hidden = !body.hidden; b.setAttribute("aria-expanded", String(!body.hidden));
     });
     void notifRow(root);
+    wireRequests(root);
+    if (!reqHooked) { reqHooked = true; onRequests(() => { if (document.body.dataset.mod === "settings") ctx.rerender(); }); }
     // Download my data: the Money data as JSON, or as Excel (the planner's own exports)
     root.querySelector("#dlMine")?.addEventListener("click", () => { startMoney(); dlJson(); });
     root.querySelector("#dlMineX")?.addEventListener("click", () => { startMoney(); exportExcel(); });

@@ -14,12 +14,12 @@ import { onBackClose } from "../../core/native.ts";
 import { html, raw, toast } from "../../core/dom.ts";
 import { askConfirm, closeModal, ensureLayer, openSheet } from "../../core/ui.ts";
 import { notePrivate } from "../../core/activity.ts";
-import { dotAvailable, dotOn, registerDot, setDot } from "../../core/dot.ts";
-let dotAsked = false;
+import { dotAvailable, pushMode, pushTest, setPushMode, type PushMode } from "../../core/dot.ts";
+import { findPerson, type Person } from "../../core/requests.ts";
 import { fileSize, pdfPages, shareCopy, type FileRec } from "../../core/files.ts";
 import {
-  addItem, allSeen, canEdit, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, invite, itemUrl,
-  markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvPeople, pvRooms,
+  addItem, addPerson, canEdit, hideMsgs, tickOf, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, itemUrl,
+  markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvRooms,
   pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, setWord, shotsOn, shotsTold,
   startChat, takeShot, unread, renameRoom, type PvItem, type PvMsg,
 } from "../../core/private.ts";
@@ -28,6 +28,7 @@ const ICON = "M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5z";
 let root: HTMLElement | null = null, pin = "", first = "", busy = false, viewing: PvItem | null = null, viewUrl = "";
 let tab: "photos" | "chat" = "chat", editing: PvMsg | null = null, replyTo: PvMsg | null = null, menuAt = 0, pressed = false;
 let finding = false, q = "";   // search in chat
+let picking: Set<string> | null = null, mpicking: Set<string> | null = null;   // select mode: messages, media (10 Dec 2026)
 let typingTimer = 0, playing = "", playUrl = "";
 // the chat like WhatsApp (approved mockups ChatMain / ChatHold, 10 Dec 2026): line icons
 const IC = {
@@ -62,9 +63,9 @@ let mq = "";   // the search on Media & files
 function mediaBody(): string {
   const words = mq.toLowerCase().split(/\s+/).filter(Boolean), hit = (r: PvItem): boolean => !words.length || words.every((w) => `${r.name} ${pvName(r.by)}`.toLowerCase().includes(w));
   const items = pvItems().filter(isMedia).filter(hit), files = pvItems().filter(isFile).filter(hit);
-  const grid = items.length ? html`<div class="pvgrid">${raw(items.map((r) => html`<button type="button" class="pvtile" data-item="${r.id}" aria-label="${isVideo(r) ? "Video" : "Photo"} from ${pvName(r.by)}, ${when(r.added)}">${raw(r.thumb ? html`<img src="${r.thumb}" alt="">` : html`<span class="pvfile">${r.name}</span>`)}${raw(isVideo(r) ? html`<span class="pvdur">▶ ${dur(r.dur)}</span>` : "")}${raw(r.chat ? `<span class="pvfrom">from chat</span>` : "")}</button>`).join(""))}</div>`
+  const grid = items.length ? html`<div class="pvgrid">${raw(items.map((r) => html`<button type="button" class="pvtile${mpicking?.has(r.id) ? " picked" : ""}" data-item="${r.id}" aria-label="${isVideo(r) ? "Video" : "Photo"} from ${pvName(r.by)}, ${when(r.added)}">${raw(r.thumb ? html`<img src="${r.thumb}" alt="">` : html`<span class="pvfile">${r.name}</span>`)}${raw(isVideo(r) ? html`<span class="pvdur">▶ ${dur(r.dur)}</span>` : "")}${raw(r.chat ? `<span class="pvfrom">from chat</span>` : "")}</button>`).join(""))}</div>`
     : html`<p class="note">${words.length ? "No photo or video matches." : "No photos or videos yet. Tap + to add some."}</p>`;
-  const list = files.length ? html`<div class="list pvfiles">${raw(files.map((r) => html`<button type="button" class="row pvfilerow" data-item="${r.id}"><span class="pvfic" aria-hidden="true">${raw(FILE_IC)}</span><span class="main"><span class="t">${r.name}</span><span class="s">${r.mime === "application/pdf" ? "PDF · " : ""}${fileSize(r.size)} · ${r.by === pvMe() ? "You" : pvName(r.by)} · ${when(r.added)}</span></span></button>`).join(""))}</div>`
+  const list = files.length ? html`<div class="list pvfiles">${raw(files.map((r) => html`<button type="button" class="row pvfilerow${mpicking?.has(r.id) ? " picked" : ""}" data-item="${r.id}"><span class="pvfic" aria-hidden="true">${raw(FILE_IC)}</span><span class="main"><span class="t">${r.name}</span><span class="s">${r.mime === "application/pdf" ? "PDF · " : ""}${fileSize(r.size)} · ${r.by === pvMe() ? "You" : pvName(r.by)} · ${when(r.added)}</span></span></button>`).join(""))}</div>`
     : html`<p class="note">${words.length ? "No file matches." : "No files yet. Send one in the chat with the paperclip."}</p>`;
   return html`<h3 class="pvsec">Photos and videos · ${String(items.length)}</h3>${raw(grid)}<h3 class="pvsec">Files · ${String(files.length)}</h3>${raw(list)}
     <p class="note">Only the people in this chat see these. Leaving this page or the app, or a minute without a tap, closes it.</p>`;
@@ -106,7 +107,7 @@ function draw(): void {
   const tabs = html`<button type="button" role="tab" class="${tab === "chat" ? "on" : ""}" aria-selected="${String(tab === "chat")}" data-tab="chat">Chat${raw(n && tab !== "chat" ? html`<span class="pvdot" aria-label="${String(n)} unread">${String(n)}</span>` : "")}</button><button type="button" role="tab" class="${tab === "photos" ? "on" : ""}" aria-selected="${String(tab === "photos")}" data-tab="photos">Media &amp; files · ${String(items.length + files.length)}</button>`;
   // while chatting, only the messages are redrawn: what's being typed stays
   const shown = root.querySelector<HTMLElement>(".pvwrap");
-  if (shown && shown.dataset.view === tab && tab === "chat" && shown.dataset.room === pvActive()) {
+  if (shown && shown.dataset.view === tab && tab === "chat" && shown.dataset.room === pvActive() && !picking && !shown.querySelector(".pvsel")) {
     root.querySelector("#pvTabs")!.innerHTML = tabs;
     root.querySelector(".pvwho")!.textContent = who;
     { const nb = root.querySelector("#pvName b"); const nm = roomInfo(pvActive()).name; if (nb && nb.textContent !== nm) nb.textContent = nm; }
@@ -115,7 +116,9 @@ function draw(): void {
     return;
   }
   const info = roomInfo(pvActive());
-  const top = html`<div class="pvhead">
+  const selBar = picking ? html`<div class="pvhead pvsel"><button type="button" class="pvhb" id="pvSelX" aria-label="Stop selecting">✕</button><b class="pvselN">${String(picking.size)} selected</b><button type="button" class="lnk" id="pvSelAll">Select all</button><button type="button" class="btn sm danger" id="pvSelDel" ${picking.size ? "" : "disabled"}>Delete</button></div>`
+    : mpicking ? html`<div class="pvhead pvsel"><button type="button" class="pvhb" id="pvMSelX" aria-label="Stop selecting">✕</button><b class="pvselN">${String(mpicking.size)} selected</b><button type="button" class="lnk" id="pvMSelAll">Select all</button><button type="button" class="btn sm danger" id="pvMSelDel" ${mpicking.size ? "" : "disabled"}>Delete</button></div>` : "";
+  const top = selBar || html`<div class="pvhead">
       <button type="button" class="pvhb" id="pvBack" aria-label="Back to your chats">${raw(ic("back"))}</button>
       <span class="pvav" aria-hidden="true">${(info.name || "?").slice(0, 1).toUpperCase()}</span>
       <button type="button" class="pvroom" id="pvName" aria-label="Rename this chat"><b>${info.name}</b><span class="note pvwho${typers.length ? " typing" : ""}">${who}</span></button>
@@ -126,7 +129,7 @@ function draw(): void {
       <div class="pvfind" id="pvFindBar" ${finding ? "" : "hidden"}><input id="pvQ" type="search" placeholder="Search this chat" aria-label="Search this chat" autocomplete="off" value="${q}"><span class="note" id="pvQn"></span><button type="button" class="lnk" id="pvFindX">Done</button></div>
       <div class="pvmsgs" id="pvMsgs" aria-live="polite"></div>
       <div class="pvediting" id="pvEditing" hidden><span>Editing message</span><button type="button" class="lnk" id="pvEdX">Cancel</button></div>
-      <div class="pvediting pvreplying" id="pvReplying" ${replyTo ? "" : "hidden"}><span id="pvReTxt">${replyTo ? `Replying to ${replyTo.by === pvMe() ? "yourself" : pvName(replyTo.by)}: ${snippet(replyTo)}` : ""}</span><button type="button" class="lnk" id="pvReX">Cancel</button></div>
+      <div class="pvquote" id="pvReplying" ${replyTo ? "" : "hidden"}><div class="pvqin"><b id="pvReWho">${replyTo ? (replyTo.by === pvMe() ? "You" : pvName(replyTo.by)) : ""}</b><span id="pvReTxt">${replyTo ? snippet(replyTo) : ""}</span></div><button type="button" class="pvqx" id="pvReX" aria-label="Don't reply">✕</button></div>
       <button type="button" class="pvdown" id="pvDown" aria-label="Go to the newest message" hidden>${raw(ic("down"))}</button>
       <form class="pvcomp" id="pvComp" autocomplete="off">
         <input type="file" id="pvChatFile" accept="image/*,video/*" multiple hidden><input type="file" id="pvOnceFile" accept="image/*,video/*" hidden><input type="file" id="pvDocFile" multiple hidden>
@@ -170,41 +173,53 @@ function drawList(): void {
   listShown = markup; root.innerHTML = markup;
 }
 let listShown = "";
-function wordsSheet(code: string, who: string): void {
-  openSheet("6 words, once", html`<p class="pvcode">${code}</p><p class="note">Give these to ${who} (in person is best). Within 24 hours, they type them into Search in Akhila Vrutta (the app or the website), then choose their own PIN.</p><div class="btns"><button type="button" class="btn" id="cx">Done</button></div>`, (t) => t.querySelector("#cx")!.addEventListener("click", closeModal));
+/** Finds someone by their sign-up email, then `go` with them (New chat, Add someone): approved 10 Dec 2026. */
+function emailField(s: HTMLElement, onFound: (p: Person | null) => void): void {
+  const em = s.querySelector<HTMLInputElement>("#pvEmail")!, who = s.querySelector<HTMLElement>("#pvWho")!;
+  em.addEventListener("input", () => { who.hidden = true; onFound(null); });
+  s.querySelector("#pvFindP")!.addEventListener("click", async (e) => {
+    const b = e.currentTarget as HTMLButtonElement; b.disabled = true; b.textContent = "Looking…";
+    try {
+      const p = await findPerson(em.value);
+      if (!p) { toast("Nobody with that email uses Akhila Vrutta yet."); onFound(null); return; }
+      who.innerHTML = html`<span class="pvav">${p.name.slice(0, 1).toUpperCase()}</span><span><b>${p.name}</b><small>They'll be asked to accept</small></span>`;
+      who.hidden = false; onFound(p);
+    } catch (x) { toast(x instanceof Error ? x.message : String(x)); onFound(null); }
+    finally { b.disabled = false; b.textContent = "Find"; }
+  });
 }
-/** + New chat (owner): a name, people already in, and/or someone new with 6 words. */
+const emailHtml = html`<div class="field"><label for="pvEmail">Their email (the one they signed up with)</label><div class="pvemrow"><input id="pvEmail" type="email" autocomplete="off" placeholder="name@gmail.com"><button type="button" class="btn sm" id="pvFindP">Find</button></div></div><div class="pvwhofound" id="pvWho" hidden></div>`;
+/** + New chat (owner): a name and someone found by email; they accept from their app. */
 function newChatSheet(): void {
-  const ppl = pvPeople(), picked = new Set<string>();
-  let fresh = !ppl.length;
+  let who: Person | null = null;
   openSheet("New chat", html`
     <div class="field"><label for="pvChatName">Name</label><input id="pvChatName" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Anu, or Family"></div>
-    <p class="note" style="margin-bottom:6px">People</p>
-    <div class="pvppl">${raw(ppl.map((p) => html`<button type="button" class="chip mute" data-pp="${p.id}" ${p.direct ? "" : "disabled"} aria-pressed="false">${p.name}</button>`).join(""))}<button type="button" class="chip mute" id="pvFresh" aria-pressed="${String(fresh)}">+ Someone new (6 words)</button></div>
-    ${raw(ppl.some((p) => !p.direct) ? `<p class="note">Greyed out: you don't have a chat of just the two of you, so add them with new words.</p>` : "")}
-    <div class="btns"><button type="button" class="btn pri" id="pvGo">Start chat</button><button type="button" class="btn" id="cx">Cancel</button></div>`, (s) => {
-    const mark = (): void => { s.querySelectorAll<HTMLElement>("[data-pp]").forEach((b) => { b.setAttribute("aria-pressed", String(picked.has(b.dataset.pp!))); b.classList.toggle("on", picked.has(b.dataset.pp!)); }); const f = s.querySelector<HTMLElement>("#pvFresh")!; f.setAttribute("aria-pressed", String(fresh)); f.classList.toggle("on", fresh); };
-    s.querySelectorAll<HTMLElement>("[data-pp]").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.pp!; if (picked.has(id)) picked.delete(id); else picked.add(id); mark(); }));
-    s.querySelector("#pvFresh")!.addEventListener("click", () => { fresh = !fresh; mark(); });
+    ${raw(emailHtml)}
+    <div class="btns"><button type="button" class="btn pri" id="pvGo">Send chat request</button><button type="button" class="btn" id="cx">Cancel</button></div>
+    <p class="note">They get one notification, and accept in Settings › Your account › Requests, choosing their own secret word and PIN.</p>`, (s) => {
+    emailField(s, (p) => { who = p; });
     s.querySelector("#cx")!.addEventListener("click", closeModal);
     s.querySelector("#pvGo")!.addEventListener("click", () => {
       const name = s.querySelector<HTMLInputElement>("#pvChatName")!.value.trim();
       if (!name) { toast("Give the chat a name."); return; }
-      const b = s.querySelector<HTMLButtonElement>("#pvGo")!; b.disabled = true; b.textContent = "Starting…";
-      void startChat(name, [...picked], fresh).then((r) => { closeModal(); tab = "chat"; draw(); if (r.code) wordsSheet(r.code, `the person you're adding to ${name}`); else toast(`${name} started`); },
-        (e) => { b.disabled = false; b.textContent = "Start chat"; toast(e instanceof Error ? e.message : String(e)); });
+      if (!who) { toast("Find them by their email first."); return; }
+      const b = s.querySelector<HTMLButtonElement>("#pvGo")!; b.disabled = true; b.textContent = "Sending…";
+      void startChat(name, who).then(() => { closeModal(); tab = "chat"; draw(); toast(`Request sent to ${who!.name}`); },
+        (e) => { b.disabled = false; b.textContent = "Send chat request"; toast(e instanceof Error ? e.message : String(e)); });
     });
-    mark();
   });
 }
-/** A chat's people (owner): remove, add someone new, delete the chat. */
+/** A chat's people (owner): remove, add someone (by email), delete the chat. */
 function roomSheet(): void {
   const ms = pvMembers(), info = roomInfo(pvActive());
+  let who: Person | null = null;
   openSheet(info.name, html`<div class="list">${raw(ms.map((m) => html`<div class="row"><div class="main"><div class="t">${m.id === pvMe() ? "You" : m.name || "Them"}</div></div>${raw(m.id === pvMe() ? `<span class="amt mut">owner</span>` : html`<button type="button" class="btn sm" data-rm="${m.id}" aria-label="Remove ${m.name}">Remove</button>`)}</div>`).join(""))}</div>
-    <div class="btns"><button type="button" class="btn pri" id="pvInv">Add someone new</button><button type="button" class="btn danger" id="pvDelRoom">Delete chat</button><button type="button" class="btn" id="cx">Close</button></div>
-    <p class="note">Someone new types the 6 words into Search in their app (24 hours, once). A chat has 5 people at most.</p>`, (s) => {
+    <h3 class="pvsec">Add someone</h3>${raw(emailHtml)}
+    <div class="btns"><button type="button" class="btn pri" id="pvInv">Send request</button><button type="button" class="btn danger" id="pvDelRoom">Delete chat</button><button type="button" class="btn" id="cx">Close</button></div>
+    <p class="note">A chat has 5 people at most.</p>`, (s) => {
+    emailField(s, (p) => { who = p; });
     s.querySelector("#cx")!.addEventListener("click", closeModal);
-    s.querySelector("#pvInv")!.addEventListener("click", () => { void invite().then((code) => wordsSheet(code, "the person you're adding"), (e) => toast(e instanceof Error ? e.message : String(e))); });
+    s.querySelector("#pvInv")!.addEventListener("click", () => { if (!who) { toast("Find them by their email first."); return; } void addPerson(who).then(() => { closeModal(); toast(`Request sent to ${who!.name}`); }, (e) => toast(e instanceof Error ? e.message : String(e))); });
     s.querySelectorAll<HTMLElement>("[data-rm]").forEach((b) => b.addEventListener("click", () => askConfirm("Take them out of this chat? They stop seeing it.", "Remove", () => { void removeMember(b.dataset.rm!).then(() => { closeModal(); toast("Removed"); }); })));
     s.querySelector("#pvDelRoom")!.addEventListener("click", () => askConfirm(`Delete ${info.name} for everyone? Its messages, photos and videos go from every phone and Drive.`, "Delete chat", () => { void deleteRoom().then(() => { closeModal(); toast("Chat deleted"); draw(); }); }));
   });
@@ -237,7 +252,9 @@ function drawMsgs(toEnd = false): void {
     const d = dayOf(m.at);
     if (d !== day) { day = d; out += html`<div class="pvday">${d}</div>`; }
     const mine = m.by === me, it = m.item ? items.get(m.item) : undefined;
-    const tick = mine ? (allSeen(m) ? `<span class="pvtk seen" aria-label="Seen">✓✓</span>` : `<span class="pvtk" aria-label="Sent">✓</span>`) : "";
+    // ✓ sent, ✓✓ delivered, blue ✓✓ read (like WhatsApp, 10 Dec 2026)
+    const tk = mine ? tickOf(m) : null;
+    const tick = tk === "read" ? `<span class="pvtk seen" aria-label="Read">✓✓</span>` : tk === "delivered" ? `<span class="pvtk" aria-label="Delivered">✓✓</span>` : tk ? `<span class="pvtk" aria-label="Sent">✓</span>` : "";
     const meta = html`<small>${m.edited ? "edited · " : ""}${hm(m.at)}${m.item && !m.gone && it && isMedia(it) ? " · also in Photos" : ""}${raw(tick)}</small>`;
     const body = m.gone ? html`<span class="pvgone">${m.once ? "View once · opened" : "Photo deleted"}</span>`
       : m.item && it && it.once ? onceBubble(it, mine)
@@ -250,7 +267,7 @@ function drawMsgs(toEnd = false): void {
     const rs = reacts.get(m.id) ?? [], counts = new Map<string, number>();
     for (const r of rs) counts.set(r.e, (counts.get(r.e) ?? 0) + 1);
     const chips = rs.length ? html`<div class="pvrx">${raw([...counts].map(([e, c]) => html`<button type="button" class="pvrc ${rs.some((r) => r.by === me && r.e === e) ? "mine" : ""}" data-rx="${m.id}" data-e="${e}" aria-label="${e} ${String(c)}">${e}${c > 1 ? String(c) : ""}</button>`).join(""))}</div>` : "";
-    out += html`<div class="pvmw ${mine ? "me" : "them"}"><div class="pvm ${mine ? "me" : "them"}${m.item && !m.gone ? " pic" : ""}${hits ? " hit" : ""}" data-msg="${m.id}">${raw(!mine && pvMembers().length > 2 ? html`<b class="pvby">${pvName(m.by)}</b>` : "")}${raw(quote)}${raw(body)}${raw(meta)}</div>${raw(chips)}</div>`;
+    out += html`<div class="pvmw ${mine ? "me" : "them"}${picking?.has(m.id) ? " picked" : ""}"><div class="pvm ${mine ? "me" : "them"}${m.item && !m.gone ? " pic" : ""}${hits ? " hit" : ""}" data-msg="${m.id}">${raw(!mine && pvMembers().length > 2 ? html`<b class="pvby">${pvName(m.by)}</b>` : "")}${raw(quote)}${raw(body)}${raw(meta)}</div>${raw(chips)}</div>`;
   }
   box.innerHTML = out || (hits ? "" : html`<p class="note pvempty">No messages yet. Say hello.</p>`);
   if (hits) return;
@@ -367,7 +384,8 @@ function startReply(m: PvMsg): void {
   if (editing) stopEditing();
   replyTo = m;
   const bar = root?.querySelector<HTMLElement>("#pvReplying"), txt = root?.querySelector<HTMLElement>("#pvReTxt");
-  if (txt) txt.textContent = `Replying to ${m.by === pvMe() ? "yourself" : pvName(m.by)}: ${snippet(m)}`;
+  if (txt) txt.textContent = snippet(m);
+  const who = root?.querySelector<HTMLElement>("#pvReWho"); if (who) who.textContent = m.by === pvMe() ? "You" : pvName(m.by);
   if (bar) bar.hidden = false;
   root?.querySelector<HTMLInputElement>("#pvText")?.focus();
 }
@@ -392,7 +410,9 @@ function msgMenu(id: string): void {
       ${raw(m.gone ? "" : item("pvMReply", "reply", "Reply"))}
       ${raw(canEdit(m) ? item("pvMEdit", "edit", "Edit") : "")}
       ${raw(m.text ? item("pvMCopy", "copy", "Copy") : "")}
-      ${raw(mine ? item("pvMDel", "trash", "Delete for both", "bad") : "")}
+      ${raw(item("pvMSel", "ok", "Select"))}
+      ${raw(item("pvMHide", "trash", "Delete for me", "bad"))}
+      ${raw(mine && !m.gone ? item("pvMDel", "trash", "Delete for everyone", "bad") : "")}
     </div></div>`;
   const hold = layer.querySelector<HTMLElement>("#pvHold")!, copy = hold.querySelector<HTMLElement>(".pvhcopy"), bar = hold.querySelector<HTMLElement>(".pvemo")!, menu = hold.querySelector<HTMLElement>(".pvhmenu")!;
   // the copy of the bubble where the bubble is, the reactions above it and the menu below (flipped near the edges)
@@ -419,6 +439,8 @@ function msgMenu(id: string): void {
     sendOrMic();
   });
   hold.querySelector("#pvMCopy")?.addEventListener("click", () => { void navigator.clipboard?.writeText(m.text ?? "").then(() => toast("Copied"), () => toast("Couldn't copy")); done(); });
+  hold.querySelector("#pvMSel")?.addEventListener("click", () => { done(); picking = new Set([m.id]); draw(); });
+  hold.querySelector("#pvMHide")?.addEventListener("click", () => { done(); askConfirm("Delete this message for you? The others keep it.", "Delete for me", () => { hideMsgs([m.id]); toast("Deleted for you"); }); });
   hold.querySelector("#pvMDel")?.addEventListener("click", () => { done(); askConfirm(m.item ? "Delete it for everyone? The photo goes from Photos and Drive too." : "Delete this message for everyone?", "Delete", () => { void deleteMsg(m).then(() => toast("Deleted for everyone")); }); });
 }
 function stopEditing(): void {
@@ -493,18 +515,20 @@ function closeViewer(): void { viewing = null; if (viewUrl) { dropUrl(viewUrl); 
 
 function settings(): void {
   const sp = pvSpace(); if (!sp) return;
-  const owner = sp.role === "owner", shots = pvShots().slice(0, 3);
+  const shots = pvShots().slice(0, 3);
   openSheet("Private space", html`
-    ${raw(owner ? html`<div class="field"><label for="pvWord">Secret word (one for everyone)</label><input id="pvWord" type="text" autocomplete="off" placeholder="A new word (at least 6 letters)"></div>
+    ${raw(sp ? html`<div class="field"><label for="pvWord">Your secret word</label><input id="pvWord" type="text" autocomplete="off" placeholder="A new word (at least 6 letters)"></div>
       <div class="btns"><button type="button" class="btn" id="pvWordGo">Change the word</button></div>` : "")}
     <div class="row pvsetrow"><div class="main"><div class="t">PIN</div><div class="s">Asked every time; no fingerprint</div></div><button type="button" class="btn sm" id="pvPin">Change</button></div>
     <div class="row pvsetrow"><div class="main"><div class="t">Photo at every PIN</div><div class="s">Front camera, on this phone, kept locked here: only you see them</div></div><button type="button" class="btn sm" id="pvShots" aria-pressed="${String(shotsOn())}">${shotsOn() ? "On" : "Off"}</button></div>
     ${raw(shots.length ? html`<div class="pvshotl">${raw(shots.map((x) => html`<div class="${x.ok ? "" : "err"}">${when(x.at)} · ${x.ok ? "right PIN" : "wrong PIN"}</div>`).join(""))}<button type="button" class="lnk" id="pvShotsAll">See all photos ›</button></div>` : "")}
-    ${raw(dotAvailable() ? html`<div class="row pvsetrow"><div class="main"><div class="t">Dot on the app icon</div><div class="s">When someone writes while the app is closed. No sound, no pop-up, no name or text.</div></div><button type="button" class="btn sm" id="pvDot" aria-pressed="${String(dotOn())}">${dotOn() ? "On" : "Off"}</button></div>` : "")}
+    ${raw(dotAvailable() ? html`<h3 class="pvsec">Notifications on this phone</h3><div class="list pvnotif" role="radiogroup" aria-label="Notifications">${raw(([["off", "Off", "Nothing until you open it"], ["badge", "Badge only", "A dot on the app icon, silent"], ["sound", "Notification with sound", "Shows “Akhila Vrutta · You have a new update”: never who or what"]] as [PushMode, string, string][]).map(([k, t, d]) => html`<button type="button" class="row pvradio${pushMode() === k ? " on" : ""}" role="radio" aria-checked="${String(pushMode() === k)}" data-push="${k}"><span class="pvrad" aria-hidden="true"></span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span></button>`).join(""))}</div>
+      <div class="row pvsetrow"><div class="main"><div class="t">Test it</div><div class="s">Sends one to your phones now</div></div><button type="button" class="btn sm" id="pvPushTest">Send test</button></div>` : "")}
     <div class="btns"><button type="button" class="btn" id="cx">Close</button></div>`, (s) => {
     s.querySelector("#cx")!.addEventListener("click", closeModal);
-    s.querySelector("#pvDot")?.addEventListener("click", () => { void setDot(!dotOn()).then(() => { closeModal(); settings(); }); });
-    s.querySelector("#pvWordGo")?.addEventListener("click", () => { const w = s.querySelector<HTMLInputElement>("#pvWord")!.value; void setWord(w).then(() => { closeModal(); toast("Secret word changed. Tell the others the new word."); }, (e) => toast(e instanceof Error ? e.message : String(e))); });
+    s.querySelectorAll<HTMLElement>("[data-push]").forEach((b) => b.addEventListener("click", () => { void setPushMode(b.dataset.push as PushMode).then(() => { closeModal(); settings(); toast("Saved for this phone"); }); }));
+    s.querySelector("#pvPushTest")?.addEventListener("click", () => { void pushTest().then((n) => toast(n ? "Sent. Close the app to see it." : "Nothing sent: turn notifications on above, then try again."), () => toast("Couldn't send it. Try again.")); });
+    s.querySelector("#pvWordGo")?.addEventListener("click", () => { const w = s.querySelector<HTMLInputElement>("#pvWord")!.value; void setWord(w).then(() => { closeModal(); toast("Secret word changed. Only you use it."); }, (e) => toast(e instanceof Error ? e.message : String(e))); });
     s.querySelector("#pvPin")!.addEventListener("click", () => { closeModal(); const cur = pvSpace(); if (cur) { pin = ""; first = ""; changingPin = true; draw2(); } });
     s.querySelector("#pvShots")!.addEventListener("click", () => { setShots(!shotsOn()); closeModal(); settings(); });
     s.querySelector("#pvShotsAll")?.addEventListener("click", () => { closeModal(); shotsSheet(); });
@@ -568,10 +592,19 @@ function onTap(e: Event): void {
   if (k && root.contains(k)) { void digit(k.dataset.k!); return; }
   poke();
   if (t.closest("#pvClose")) { closeSpace("Close tapped"); location.hash = "#/today"; return; }
+  // select mode (10 Dec 2026): tap to pick; Select all; Delete
+  if (t.closest("#pvSelX")) { picking = null; draw(); return; }
+  if (t.closest("#pvMSelX")) { mpicking = null; draw(); return; }
+  if (t.closest("#pvSelAll")) { picking = new Set(pvMsgs().map((m) => m.id)); draw(); return; }
+  if (t.closest("#pvMSelAll")) { mpicking = new Set(pvItems().filter((r) => isMedia(r) || isFile(r)).map((r) => r.id)); draw(); return; }
+  if (t.closest("#pvSelDel")) { delPicked(); return; }
+  if (t.closest("#pvMSelDel")) { delMediaPicked(); return; }
+  if (picking) { const pm = t.closest<HTMLElement>("[data-msg]"); if (pm) { const id = pm.dataset.msg!; if (picking.has(id)) picking.delete(id); else picking.add(id); draw(); } return; }
+  if (mpicking) { const pi = t.closest<HTMLElement>("[data-item]"); if (pi) { const id = pi.dataset.item!; if (mpicking.has(id)) mpicking.delete(id); else mpicking.add(id); draw(); } return; }
   if (t.closest("#pvSet")) { settings(); return; }
   if (t.closest("#pvNewChat")) { newChatSheet(); return; }
   if (t.closest("#pvRoomSet")) { roomSheet(); return; }
-  if (t.closest("#pvBack")) { stopEditing(); stopReply(); finding = false; q = ""; enterRoom(""); return; }
+  if (t.closest("#pvBack")) { picking = null; mpicking = null; stopEditing(); stopReply(); finding = false; q = ""; enterRoom(""); return; }
   if (t.closest("#pvFind")) { finding = !finding; q = ""; const bar = root.querySelector<HTMLElement>("#pvFindBar"), inp = root.querySelector<HTMLInputElement>("#pvQ"); if (bar) bar.hidden = !finding; if (inp) { inp.value = ""; if (finding) inp.focus(); } drawMsgs(!finding); return; }
   if (t.closest("#pvFindX")) { finding = false; q = ""; const bar = root.querySelector<HTMLElement>("#pvFindBar"); if (bar) bar.hidden = true; drawMsgs(true); return; }
   if (t.closest("#pvReX")) { stopReply(); return; }
@@ -593,10 +626,26 @@ function onTap(e: Event): void {
   const rm = t.closest<HTMLElement>(".pvroomrow[data-room]");   // a row in the list (the open chat carries data-room too)
   if (rm) { tab = "chat"; editing = null; replyTo = null; finding = false; q = ""; enterRoom(rm.dataset.room!); return; }
   const tb = t.closest<HTMLElement>("button[data-tab]");
-  if (tb) { const next = tb.dataset.tab as "photos" | "chat"; if (next !== tab) { tab = next; stopEditing(); draw(); if (tab === "chat") root.querySelector<HTMLInputElement>("#pvText")?.focus({ preventScroll: true }); } return; }
+  if (tb) { const next = tb.dataset.tab as "photos" | "chat"; if (next !== tab) { tab = next; picking = null; mpicking = null; stopEditing(); draw(); if (tab === "chat") root.querySelector<HTMLInputElement>("#pvText")?.focus({ preventScroll: true }); } return; }
   if (t.closest("#pvEdX")) { const i = root.querySelector<HTMLTextAreaElement>("#pvText"); if (i) i.value = ""; stopEditing(); return; }
   const it = t.closest<HTMLElement>("[data-item]");
   if (it) { const r = pvItems().find((x) => x.id === it.dataset.item); if (r) showViewer(r); }
+}
+/** Delete what's picked in the chat: for you, or (all yours) for everyone. */
+function delPicked(): void {
+  const ms = pvMsgs().filter((m) => picking?.has(m.id)); if (!ms.length) return;
+  const allMine = ms.every((m) => m.by === pvMe()), n = ms.length;
+  openSheet(`Delete ${String(n)} message${n === 1 ? "" : "s"}?`, html`<div class="btns pvdelb">${raw(allMine ? `<button type="button" class="btn danger" id="pvDelAll">Delete for everyone</button>` : "")}<button type="button" class="btn danger" id="pvDelMe">Delete for me</button><button type="button" class="btn" id="cx">Cancel</button></div>
+    ${raw(allMine ? "" : `<p class="note">Some aren't yours, so they can be deleted only for you.</p>`)}`, (s) => {
+    s.querySelector("#cx")!.addEventListener("click", closeModal);
+    s.querySelector("#pvDelMe")!.addEventListener("click", () => { closeModal(); hideMsgs(ms.map((m) => m.id)); picking = null; draw(); toast("Deleted for you"); });
+    s.querySelector("#pvDelAll")?.addEventListener("click", () => { closeModal(); void Promise.all(ms.map((m) => deleteMsg(m))).then(() => { picking = null; draw(); toast("Deleted for everyone"); }); });
+  });
+}
+/** Delete what's picked in Media & files (for everyone: from every phone and Drive). */
+function delMediaPicked(): void {
+  const rs = pvItems().filter((r) => mpicking?.has(r.id)); if (!rs.length) return;
+  askConfirm(`Delete ${String(rs.length)} for everyone? They go from every phone and Drive.`, "Delete", () => { void (async () => { for (const r of rs) await deleteItem(r).catch(() => {}); mpicking = null; draw(); toast("Deleted"); })(); });
 }
 async function onFiles(e: Event): Promise<void> {
   const inp = e.target as HTMLInputElement;
@@ -659,16 +708,18 @@ export const privateSpace: Module = {
       for (const k of ["pointerup", "pointercancel"]) r.addEventListener(k, endSwipe, { passive: true });
 
       const msgAt = (ev: Event): string | undefined => (ev.target as HTMLElement).closest<HTMLElement>("[data-msg]")?.dataset.msg;
-      r.addEventListener("contextmenu", (ev) => { const id = msgAt(ev); if (id) { ev.preventDefault(); msgMenu(id); } });
-      r.addEventListener("pointerdown", (ev) => { const id = msgAt(ev); clearTimeout(press); px = ev.clientX; py = ev.clientY; pressed = false; if (id) press = window.setTimeout(() => { pressed = true; msgMenu(id); }, 550); });
+      r.addEventListener("contextmenu", (ev) => { const id = msgAt(ev); if (id) { ev.preventDefault(); if (!picking) msgMenu(id); return; } const ti = tileAt(ev); if (ti && !mpicking) { ev.preventDefault(); mpicking = new Set([ti]); pressed = true; draw(); } });
+      const tileAt = (ev: Event): string | undefined => (ev.target as HTMLElement).closest<HTMLElement>(".pvtile[data-item],.pvfilerow[data-item]")?.dataset.item;
+      r.addEventListener("pointerdown", (ev) => { const id = msgAt(ev), ti = tileAt(ev); clearTimeout(press); px = ev.clientX; py = ev.clientY; pressed = false;
+        if (id && !picking) press = window.setTimeout(() => { pressed = true; msgMenu(id); }, 550);
+        else if (ti && !mpicking) press = window.setTimeout(() => { pressed = true; mpicking = new Set([ti]); draw(); }, 550); });
       r.addEventListener("pointermove", (ev) => { if (Math.abs(ev.clientX - px) + Math.abs(ev.clientY - py) > 12) clearTimeout(press); }, { passive: true });
       for (const k of ["pointerup", "pointercancel"]) r.addEventListener(k, () => clearTimeout(press), { passive: true });
       window.addEventListener("scroll", () => clearTimeout(press), { passive: true });
       onPrivate(() => { if (document.body.dataset.mod === "private" && location.hash.startsWith("#/private")) { if (!pvOpen() && viewing) closeViewer(); if (!pvOpen()) { void stopRec(false); if (playing) { root?.querySelector<HTMLAudioElement>("#pvAudio")?.pause(); playing = ""; if (playUrl) { dropUrl(playUrl); playUrl = ""; } } } if (!changingPin) draw(); } });
     }
     // the app redraws pages when anything changes: a PIN half typed stays (only arriving afresh starts again)
-    if (!here) { pin = ""; first = ""; changingPin = false; tab = "chat"; editing = null; here = true; }
-    if (!dotAsked) { dotAsked = true; void registerDot(); }   // this phone can get the chat's dot
+    if (!here) { pin = ""; first = ""; changingPin = false; tab = "chat"; editing = null; picking = null; mpicking = null; here = true; }
     if (changingPin) draw2(); else draw();
   },
 };
