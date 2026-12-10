@@ -21,7 +21,7 @@ import {
   addItem, allSeen, canEdit, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, invite, itemUrl,
   markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvPeople, pvRooms,
   pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, setWord, shotsOn, shotsTold,
-  startChat, takeShot, unread, type PvItem, type PvMsg,
+  startChat, takeShot, unread, renameRoom, type PvItem, type PvMsg,
 } from "../../core/private.ts";
 
 const ICON = "M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5z";
@@ -35,7 +35,7 @@ const IC = {
   people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6",
   attach: "M21 11l-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8", mic: "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
   send: "M4 12l16-8-6 16-3-7z", ok: "M5 12l4 4 10-10", down: "M6 9l6 6 6-6", reply: "M10 9V5l-7 7 7 7v-4c5 0 8 1 11 5-1-6-4-11-11-11",
-  copy: "M8 8h12v12H8zM4 16V4h12", edit: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  copy: "M8 8h12v12H8zM4 16V4h12", gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .3-1.5-1.5L17 5l-3-1-1 2h-2l-1-2-3 1 .5 1.8L6 8.3 4 8l-1 3 2 1-2 1 1 3 2-.3 1.5 1.5L7 19l3 1 1-2h2l1 2 3-1-.5-1.8 1.5-1.5 2 .3 1-3z", edit: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
 };
 const ic = (k: keyof typeof IC): string => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
 const coarse = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;   // the typing line; the voice note playing
@@ -54,29 +54,61 @@ function pinPad(title: string, sub: string): string {
     <p class="note pvc">${pvWait() ? `Too many wrong tries. Wait ${pvWait()} minute${pvWait() === 1 ? "" : "s"}.` : "5 wrong tries: it closes, and Search stops answering the word for 30 minutes."}</p></div>`;
 }
 
+/** Files sent in a chat: documents (not photos, videos, voice notes or view-once). */
+const isFile = (r: PvItem): boolean => !isMedia(r) && !r.once && !r.mime.startsWith("audio/");
+let mq = "";   // the search on Media & files
+/** Media & files: photos and videos, then files, both narrowed by the search (approved mockup PvMedia, 10 Dec 2026). */
+function mediaBody(): string {
+  const words = mq.toLowerCase().split(/\s+/).filter(Boolean), hit = (r: PvItem): boolean => !words.length || words.every((w) => `${r.name} ${pvName(r.by)}`.toLowerCase().includes(w));
+  const items = pvItems().filter(isMedia).filter(hit), files = pvItems().filter(isFile).filter(hit);
+  const grid = items.length ? html`<div class="pvgrid">${raw(items.map((r) => html`<button type="button" class="pvtile" data-item="${r.id}" aria-label="${isVideo(r) ? "Video" : "Photo"} from ${pvName(r.by)}, ${when(r.added)}">${raw(r.thumb ? html`<img src="${r.thumb}" alt="">` : html`<span class="pvfile">${r.name}</span>`)}${raw(isVideo(r) ? html`<span class="pvdur">▶ ${dur(r.dur)}</span>` : "")}${raw(r.chat ? `<span class="pvfrom">from chat</span>` : "")}</button>`).join(""))}</div>`
+    : html`<p class="note">${words.length ? "No photo or video matches." : "No photos or videos yet. Tap + to add some."}</p>`;
+  const list = files.length ? html`<div class="list pvfiles">${raw(files.map((r) => html`<button type="button" class="row pvfilerow" data-item="${r.id}"><span class="pvfic" aria-hidden="true">${raw(FILE_IC)}</span><span class="main"><span class="t">${r.name}</span><span class="s">${r.mime === "application/pdf" ? "PDF · " : ""}${fileSize(r.size)} · ${r.by === pvMe() ? "You" : pvName(r.by)} · ${when(r.added)}</span></span></button>`).join(""))}</div>`
+    : html`<p class="note">${words.length ? "No file matches." : "No files yet. Send one in the chat with the paperclip."}</p>`;
+  return html`<h3 class="pvsec">Photos and videos · ${String(items.length)}</h3>${raw(grid)}<h3 class="pvsec">Files · ${String(files.length)}</h3>${raw(list)}
+    <p class="note">Only the people in this chat see these. Leaving this page or the app, or a minute without a tap, closes it.</p>`;
+}
+const FILE_IC = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5"/></svg>`;
+function renameSheet(): void {
+  const home = pvActive(); if (!home) return;
+  openSheet("Chat name", html`<div class="field"><label for="pvNewName">Chat name</label><input id="pvNewName" type="text" maxlength="40" autocomplete="off" value="${roomInfo(home).name}"></div>
+    <p class="note">Everyone in the chat sees the new name. Anyone in it can change it.</p>
+    <div class="btns"><button type="button" class="btn pri" id="pvNameGo">Save</button><button type="button" class="btn" id="cx">Cancel</button></div>`, (sh) => {
+    sh.querySelector("#cx")!.addEventListener("click", closeModal);
+    sh.querySelector("#pvNameGo")!.addEventListener("click", () => {
+      try { renameRoom(home, sh.querySelector<HTMLInputElement>("#pvNewName")!.value); closeModal(); toast("Renamed"); root?.querySelector(".pvwrap")?.removeAttribute("data-room"); draw(); }
+      catch (e) { toast(e instanceof Error ? e.message : String(e)); }
+    });
+  });
+}
+
 function draw(): void {
   if (!root) return;
   const sp = pvSpace();
-  if (!pvAvailable()) { root.innerHTML = html`<div class="pvlock"><p class="note">Only in the phone app.</p></div>`; return; }
+  if (!pvAvailable()) { document.body.classList.remove("pvchat"); root.innerHTML = html`<div class="pvlock"><p class="note">Only in the phone app.</p></div>`; return; }
   if (!sp || (!pvGate() && !pvOpen())) { if (config().emulators) console.info(`private space: away (${sp ? "shut" : "none"})`); if (location.hash.startsWith("#/private")) location.hash = "#/today"; return; }
   if (!sp.pinHash) {
+    document.body.classList.remove("pvchat");
     root.innerHTML = pinPad(first ? "Once more" : "Choose a PIN", first ? "The same 6 digits again" : "6 digits, only for this. Not your phone's PIN.");
     return;
   }
-  if (!pvOpen()) { root.innerHTML = pinPad("Private", "Enter its PIN"); return; }
-  if (!pvActive()) { document.body.classList.remove("pvchat"); drawList(); return; }
-  const items = pvItems().filter(isMedia), ms = pvMembers(), others = ms.filter((m) => m.id !== pvMe());
+  if (!pvOpen()) { document.body.classList.remove("pvchat"); root.innerHTML = pinPad("Private", "Enter its PIN"); return; }
+  // the list, a chat and its media fill the screen (approved mockups PvList / ChatMain / PvMedia, 10 Dec 2026)
+  document.body.classList.add("pvchat");
+  if (!pvActive()) { drawList(); return; }
+  const items = pvItems().filter(isMedia), files = pvItems().filter(isFile), ms = pvMembers(), others = ms.filter((m) => m.id !== pvMe());
   const typers = tab === "chat" ? whoTyping() : [];
   const who = typers.length ? `${typers.join(", ")} ${typers.length === 1 ? "is" : "are"} typing…` : others.length ? `You and ${others.map((m) => m.name || "them").join(", ")}` : "Only you so far";
   clearTimeout(typingTimer);
   if (typers.length) typingTimer = window.setTimeout(draw, TYPING_MS + 300);
   const n = unread();
-  const tabs = html`<button type="button" role="tab" class="${tab === "chat" ? "on" : ""}" aria-selected="${String(tab === "chat")}" data-tab="chat">Chat${raw(n && tab !== "chat" ? html`<span class="pvdot" aria-label="${String(n)} unread">${String(n)}</span>` : "")}</button><button type="button" role="tab" class="${tab === "photos" ? "on" : ""}" aria-selected="${String(tab === "photos")}" data-tab="photos">Photos and videos · ${String(items.length)}</button>`;
+  const tabs = html`<button type="button" role="tab" class="${tab === "chat" ? "on" : ""}" aria-selected="${String(tab === "chat")}" data-tab="chat">Chat${raw(n && tab !== "chat" ? html`<span class="pvdot" aria-label="${String(n)} unread">${String(n)}</span>` : "")}</button><button type="button" role="tab" class="${tab === "photos" ? "on" : ""}" aria-selected="${String(tab === "photos")}" data-tab="photos">Media &amp; files · ${String(items.length + files.length)}</button>`;
   // while chatting, only the messages are redrawn: what's being typed stays
   const shown = root.querySelector<HTMLElement>(".pvwrap");
   if (shown && shown.dataset.view === tab && tab === "chat" && shown.dataset.room === pvActive()) {
     root.querySelector("#pvTabs")!.innerHTML = tabs;
     root.querySelector(".pvwho")!.textContent = who;
+    { const nb = root.querySelector("#pvName b"); const nm = roomInfo(pvActive()).name; if (nb && nb.textContent !== nm) nb.textContent = nm; }
     root.querySelector(".pvwho")!.classList.toggle("typing", typers.length > 0);
     drawMsgs();
     return;
@@ -85,7 +117,7 @@ function draw(): void {
   const top = html`<div class="pvhead">
       <button type="button" class="pvhb" id="pvBack" aria-label="Back to your chats">${raw(ic("back"))}</button>
       <span class="pvav" aria-hidden="true">${(info.name || "?").slice(0, 1).toUpperCase()}</span>
-      <span class="pvroom"><b>${info.name}</b><span class="note pvwho${typers.length ? " typing" : ""}">${who}</span></span>
+      <button type="button" class="pvroom" id="pvName" aria-label="Rename this chat"><b>${info.name}</b><span class="note pvwho${typers.length ? " typing" : ""}">${who}</span></button>
       ${raw(tab === "chat" ? `<button type="button" class="pvhb" id="pvFind" aria-label="Search in this chat">${ic("find")}</button>` : "")}${raw(info.owner ? `<button type="button" class="pvhb" id="pvRoomSet" aria-label="People">${ic("people")}</button>` : "")}<button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button></div>
     <div class="pvtabs" id="pvTabs" role="tablist">${raw(tabs)}</div>`;
   if (tab === "chat") {
@@ -105,15 +137,12 @@ function draw(): void {
       <div class="pvrec" id="pvRec" hidden><span class="pvrecdot" aria-hidden="true"></span><span id="pvRecT">0:00</span><span class="note">Recording a voice note</span><button type="button" class="lnk" id="pvRecX">Cancel</button><button type="button" class="btn pri sm" id="pvRecGo">Send</button></div>
       <audio id="pvAudio" hidden></audio>
       </div>`;
-    document.body.classList.add("pvchat");
     drawMsgs(true);
     return;
   }
-  document.body.classList.remove("pvchat");
-  root.innerHTML = html`<div class="pvwrap" data-view="photos">${raw(top)}
-    ${raw(items.length ? html`<div class="pvgrid">${raw(items.map((r) => html`<button type="button" class="pvtile" data-item="${r.id}" aria-label="${isVideo(r) ? "Video" : "Photo"} from ${pvName(r.by)}, ${when(r.added)}">${raw(r.thumb ? html`<img src="${r.thumb}" alt="">` : html`<span class="pvfile">${r.name}</span>`)}${raw(isVideo(r) ? html`<span class="pvdur">▶ ${dur(r.dur)}</span>` : "")}${raw(r.chat ? `<span class="pvfrom">from chat</span>` : "")}</button>`).join(""))}</div>`
-      : html`<div class="card"><p class="note">Nothing here yet. Tap + to add a photo or video.</p></div>`)}
-    <p class="note">Only the people in this chat see these. Leaving this page or the app, or a minute without a tap, closes it.</p>
+  root.innerHTML = html`<div class="pvwrap pvchatwrap" data-view="photos">${raw(top)}
+    <div class="pvfind pvmfind"><input id="pvMQ" type="search" placeholder="Search photos and files" aria-label="Search photos and files" autocomplete="off" value="${mq}"></div>
+    <div class="pvmbody" id="pvMBody">${raw(mediaBody())}</div>
     <label class="fab pvadd" aria-label="Add photos or videos">+<input type="file" id="pvFile" accept="image/*,video/*" multiple hidden></label>
   </div>`;
 }
@@ -123,16 +152,18 @@ function drawList(): void {
   if (!root) return;
   const owner = pvSpace()?.role === "owner";
   const rooms = pvRooms().map((r) => ({ r, i: roomInfo(r.home) })).sort((a, b) => (b.i.last?.at ?? b.r.made) - (a.i.last?.at ?? a.r.made));
-  const prev = (m?: PvMsg): string => (!m ? "No messages yet" : `${m.by === pvMe() ? "You: " : ""}${m.gone ? "Photo deleted" : m.item ? "Photo or video" : (m.text ?? "").slice(0, 60)}`);
-  const markup = html`<div class="pvwrap" data-view="list">
-    <div class="pvtop"><span class="pvroom"><b>Private</b></span><button type="button" class="lnk" id="pvSet">Settings</button><button type="button" class="lnk" id="pvClose">Close 🔒</button></div>
-    ${raw(rooms.length ? html`<div class="list pvrooms">${raw(rooms.map(({ r, i }) => html`<button type="button" class="row pvroomrow" data-room="${r.home}">
+  const its = new Map(pvItems().map((x) => [x.id, x]));
+  const prev = (m?: PvMsg): string => { if (!m) return "No messages yet"; const it = m.item ? its.get(m.item) : undefined;
+    return `${m.by === pvMe() ? "You: " : ""}${m.gone ? "Deleted" : it ? (isMedia(it) ? (isVideo(it) ? "Video" : "Photo") : it.mime.startsWith("audio/") ? "Voice note" : it.once ? "View once" : it.name) : m.item ? "Photo or video" : (m.text ?? "").slice(0, 60)}`; };
+  const markup = html`<div class="pvwrap pvchatwrap" data-view="list">
+    <div class="pvhead"><span class="pvroom pvlisttitle"><b>Private</b></span><button type="button" class="pvhb" id="pvSet" aria-label="Settings">${raw(ic("gear"))}</button><button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button></div>
+    <div class="pvlistbody">${raw(rooms.length ? html`<div class="list pvrooms">${raw(rooms.map(({ r, i }) => html`<button type="button" class="row pvroomrow" data-room="${r.home}">
         <span class="pvav">${(i.name || "?").slice(0, 1).toUpperCase()}</span>
         <span class="main"><span class="t">${i.name}</span><span class="s">${prev(i.last)}</span></span>
         <span class="pvrt"><small>${i.last ? hm(i.last.at) : ""}</small>${raw(i.unread ? html`<span class="pvdot">${String(i.unread)}</span>` : "")}</span></button>`).join(""))}</div>`
-      : html`<div class="card"><p class="note">${owner ? "No chats yet. Start one with + New chat." : "No chats yet. The owner adds you to one."}</p></div>`)}
-    ${raw(owner ? `<div class="btns"><button type="button" class="btn pri" id="pvNewChat">+ New chat</button></div>` : "")}
-    <p class="note">Each chat has its own lock: people in one chat can't read another, even in principle. Leaving the app, or a minute without a tap, closes it.</p></div>`;
+      : html`<p class="note pvempty">${owner ? "No chats yet. Start one with +." : "No chats yet. The owner adds you to one."}</p>`)}
+    <p class="note pvlistnote">Each chat has its own lock. Leaving the app, or a minute without a tap, closes it.</p></div>
+    ${raw(owner ? `<button type="button" class="fab pvadd" id="pvNewChat" aria-label="New chat">+</button>` : "")}</div>`;
   // redrawn only when something on it changed: a rebuild under a finger loses the tap
   if (root.querySelector('.pvwrap[data-view="list"]') && markup === listShown) return;
   listShown = markup; root.innerHTML = markup;
@@ -543,6 +574,7 @@ function onTap(e: Event): void {
   if (t.closest("#pvFind")) { finding = !finding; q = ""; const bar = root.querySelector<HTMLElement>("#pvFindBar"), inp = root.querySelector<HTMLInputElement>("#pvQ"); if (bar) bar.hidden = !finding; if (inp) { inp.value = ""; if (finding) inp.focus(); } drawMsgs(!finding); return; }
   if (t.closest("#pvFindX")) { finding = false; q = ""; const bar = root.querySelector<HTMLElement>("#pvFindBar"); if (bar) bar.hidden = true; drawMsgs(true); return; }
   if (t.closest("#pvReX")) { stopReply(); return; }
+  if (t.closest("#pvName")) { renameSheet(); return; }
   if (t.closest("#pvDown")) { const b = root.querySelector<HTMLElement>("#pvMsgs"); if (b) b.scrollTo({ top: b.scrollHeight, behavior: "smooth" }); return; }
   if (t.closest("#pvPlus")) { plusSheet(); return; }
   if (t.closest("#pvMic")) { void startRec(); return; }
@@ -590,7 +622,7 @@ export const privateSpace: Module = {
       onBackClose(() => { if (document.body.dataset.mod !== "private" || !pvOpen() || !pvActive()) return false; stopEditing(); stopReply(); finding = false; q = ""; enterRoom(""); return true; });
       r.addEventListener("change", (e) => void onFiles(e));
       r.addEventListener("submit", onSend);
-      r.addEventListener("input", (ev) => { poke(); if ((ev.target as HTMLElement).id === "pvQ") { q = (ev.target as HTMLInputElement).value; drawMsgs(); } if ((ev.target as HTMLElement).id === "pvText") { typing(!!(ev.target as HTMLInputElement).value.trim()); sendOrMic(); } });   // typing counts as a tap
+      r.addEventListener("input", (ev) => { poke(); if ((ev.target as HTMLElement).id === "pvQ") { q = (ev.target as HTMLInputElement).value; drawMsgs(); } if ((ev.target as HTMLElement).id === "pvMQ") { mq = (ev.target as HTMLInputElement).value; const b = root?.querySelector("#pvMBody"); if (b) b.innerHTML = mediaBody(); } if ((ev.target as HTMLElement).id === "pvText") { typing(!!(ev.target as HTMLInputElement).value.trim()); sendOrMic(); } });   // typing counts as a tap
       // Enter: a new line on a phone (Send is the button), sends on a computer (Shift+Enter for a new line), like WhatsApp
       r.addEventListener("keydown", (ev) => {
         const t = ev.target as HTMLElement;

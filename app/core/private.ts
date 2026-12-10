@@ -243,7 +243,9 @@ export function enterRoom(home: string): void {
 export function roomInfo(home: string): { name: string; last?: PvMsg; unread: number; people: string[]; owner: boolean } {
   const st = stores.get(home), r = pvRooms().find((x) => x.home === home);
   const ms = ownIn<PvMsg>(st, "pvMsgs").sort((a, b) => a.at - b.at), seen = ownIn<Seen>(st, "pvSeen").find((x) => x.id === me)?.upTo ?? 0;
-  return { name: r?.name ?? "Chat", last: ms[ms.length - 1], unread: ms.filter((m) => m.by !== me && m.at > seen).length,
+  // a name given in the chat (anyone in it can rename it; approved mockup PvRename, 10 Dec 2026) wins over the one it was started with
+  const given = ownIn<Rec & { name?: string }>(st, "pvRules").find((x) => x.id === "name")?.name;
+  return { name: given || r?.name || "Chat", last: ms[ms.length - 1], unread: ms.filter((m) => m.by !== me && m.at > seen).length,
     people: ownIn<Rec & { name: string }>(st, "pvMembers").filter((m) => m.id !== me).map((m) => m.name || "Them"), owner: r?.role === "owner" };
 }
 /** Closes it: nothing of it stays on screen or in memory. */
@@ -492,7 +494,17 @@ export function react(m: PvMsg, e: string): void {
 export function searchMsgs(q: string): PvMsg[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
-  return pvMsgs().filter((m) => { const t = (m.text ?? "").toLowerCase(); return words.every((w) => t.includes(w)); }).reverse();
+  // a message's text, or the name of the file it carries (approved mockup PvMedia, 10 Dec 2026)
+  const names = new Map(pvItems().map((r) => [r.id, r.name.toLowerCase()]));
+  return pvMsgs().filter((m) => { const t = `${m.text ?? ""} ${m.item && !m.gone ? names.get(m.item) ?? "" : ""}`.toLowerCase(); return words.every((w) => t.includes(w)); }).reverse();
+}
+/** Renames a chat for everyone in it (anyone in it can). */
+export function renameRoom(home: string, name: string): void {
+  const st = stores.get(home), n = name.trim().replace(/\s+/g, " ").slice(0, 40);
+  if (!st) throw new Error("It's closed.");
+  if (!n) throw new Error("Type a name.");
+  st.writeMany([{ c: "pvRules", id: "name", r: { id: "name", name: n, by: me, at: Date.now() } }]);
+  notePrivate("renamed a chat");
 }
 /** Your own message, for everyone (a photo or video goes from Photos too). */
 export async function deleteMsg(m: PvMsg): Promise<void> {

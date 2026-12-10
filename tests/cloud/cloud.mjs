@@ -1033,6 +1033,20 @@ try {
   await A.page.click(".pvm.them .pvdoc");
   await A.page.waitForSelector("#pvView pre.pvtext", { timeout: 30000 }).then(async () => check(/hello doc/.test(await A.page.innerText("#pvView")), "…and opens inside the app"), () => bad("documents: it didn't open in the app"));
   await A.page.click("#mvLayer #pvVClose");
+  // approved mockups PvMedia / PvRename / PvList (10 Dec 2026): files are listed and found; anyone renames the chat
+  await A.page.click("#pvFind"); await A.page.fill("#pvQ", "notes");
+  await A.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm.hit").length === 1 && /notes\.txt/.test(document.querySelector("#pvMsgs .pvm.hit")?.textContent ?? ""), null, { timeout: 5000 }).then(() => ok("chat: search finds a file by its name"), () => bad("chat: search didn't find the file"));
+  await A.page.click("#pvFindX");
+  await A.page.click('[data-tab="photos"]');
+  await A.page.waitForSelector(".pvfilerow", { timeout: 10000 }).then(async () => check(/notes\.txt/.test(await A.page.innerText(".pvfiles")) && /Media & files/.test(await A.page.innerText('[data-tab="photos"]')), "…Media & files lists files, with name, size and who"), () => bad("chat: no Files under Media & files"));
+  await A.page.fill("#pvMQ", "zzz-nothing"); await A.page.waitForTimeout(300);
+  check(!(await A.page.$(".pvfilerow")) && /No file matches/.test(await A.page.innerText("#pvMBody")), "…and its search narrows them");
+  await A.page.fill("#pvMQ", "");
+  await A.page.click('[data-tab="chat"]');
+  await X.page.click("#pvName");
+  await X.page.fill("#mvLayer #pvNewName", "Family plans"); await X.page.click("#mvLayer #pvNameGo");
+  await A.page.waitForFunction(() => document.querySelector("#pvName b")?.textContent === "Family plans", null, { timeout: 20000 }).then(() => ok("chat: anyone in it renames it, and everyone sees the new name"), () => bad("chat: the new name didn't reach the other phone"));
+  check(await X.page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), "…and the page itself doesn't scroll (only the messages do)");
   // a voice note (Chromium's fake microphone)
   await X.page.click("#pvMic");
   await X.page.waitForSelector("#pvRec:not([hidden])", { timeout: 10000 }).then(() => ok("voice notes: 🎤 records, with a timer"), () => bad("voice notes: recording didn't start"));
