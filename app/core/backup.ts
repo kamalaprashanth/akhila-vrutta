@@ -87,6 +87,7 @@ export function summary(counts: Record<string, number>): [string, number][] {
     ["Household: homes, jobs, appliances, vehicles, lists", n(["hhHomes", "hhJobs", "hhDone", "hhAppliances", "hhItems", "hhVehicles", "hhFuel"])],
     ["Documents", n(["docs", "docOwners"])],
     ...(__HEALTH__ ? [["Health", n(["hlProfiles", "hlReadings", "hlLabs", "hlMeds", "hlMedLog", "hlVisits", "hlCheckups"])] as const] : []),   // (kept in the backup, not listed, in the Play Store app)
+    ["Records", n(["rcNames", "rcHeads", "rcFields", "rcVals", "rcItems", "rcLog", "rcEvents", "rcDocs", "rcList", "rcPlaces"])],
     ["Habits and their days", n(["habits", "habitLog", "habitPrefs"])],
     ["Vault files (kept in your Drive)", n(["files"])],
   ] as [string, number][]).filter(([, v]) => v > 0);

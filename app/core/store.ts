@@ -26,6 +26,8 @@ export const CAL_COLLECTIONS = ["famDays"] as const;
 export const FAMILY = "family";
 /** Health: profiles (height), readings, lab reports, medicines and doses taken, doctor visits, check-ups. */
 export const HEALTH_COLLECTIONS = ["hlProfiles", "hlReadings", "hlLabs", "hlMeds", "hlMedLog", "hlVisits", "hlCheckups"] as const;
+/** Records (11 Dec 2026): names, their headings, fields and values, routine items and their history, entries, files, lists, places. */
+export const RECORD_COLLECTIONS = ["rcNames", "rcHeads", "rcFields", "rcVals", "rcItems", "rcLog", "rcEvents", "rcDocs", "rcList", "rcPlaces"] as const;
 export const FILES = "files";
 /** The private space (4 Dec 2026): where it is, its key and this person's PIN, in your own home. Never backed up. */
 export const PRIVATE = "pvSpace";
@@ -39,7 +41,7 @@ export const MY_KEYS = "myKeys";
 export const BACKUP_LOG = "backupLog";
 /** Housekeeping: schema versions and where the data came from. */
 export const META = "meta";
-export const COLLECTIONS: readonly string[] = [...MONEY_COLLECTIONS, ...HOUSEHOLD_COLLECTIONS, ...HABIT_COLLECTIONS, ...DOC_COLLECTIONS, ...CAL_COLLECTIONS, ...HEALTH_COLLECTIONS, ...LOANSHARE_COLLECTIONS, FILES, BACKUP_LOG, META, FAMILY, PRIVATE, MY_KEYS];
+export const COLLECTIONS: readonly string[] = [...MONEY_COLLECTIONS, ...HOUSEHOLD_COLLECTIONS, ...HABIT_COLLECTIONS, ...DOC_COLLECTIONS, ...CAL_COLLECTIONS, ...HEALTH_COLLECTIONS, ...RECORD_COLLECTIONS, ...LOANSHARE_COLLECTIONS, FILES, BACKUP_LOG, META, FAMILY, PRIVATE, MY_KEYS];
 /** What a family space holds: shared transactions, its members' names and what is shared. */
 export const FAMILY_COLLECTIONS: readonly string[] = ["txns", "famMembers", "famRules", "famDays", "hhItems", "docs", "docOwners", "hhVehicles", "hhAppliances", "files", "famOwners", "famCopies", "famNeeds"];
 /** What a KP Money Planner import replaces (never Household or files). */

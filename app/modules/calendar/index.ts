@@ -3,6 +3,7 @@
  * each on its English date and/or its tithi, with reminders on the phone. The tithi is the one at sunrise in
  * Bengaluru, worked out on this device (panchang.ts). The month view and festivals come later.
  */
+import { upcoming as recUpcoming } from "../records/data.ts";
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
@@ -44,7 +45,7 @@ function billsHtml(t: string): string {
   return html`<h2>Bills and payments · next 30 days</h2><div class="list">${raw(L.map((o) => { const dt = new Date(`${o.date}T00:00`); return html`<a class="row tap" href="#/money/plan"><span class="dbday"><small>${o.date === t ? "Today" : wd[dt.getDay()]!}</small><b>${String(dt.getDate())}</b><small>${dt.toLocaleString("en-IN", { month: "short" })}</small></span><div class="main"><div class="t">${o.name}</div><div class="s">${o.auto ? "Auto-debit" : o.type === "investment" ? "Investment" : o.budget ? "Budget" : "To pay"}${o.date < t ? " · was due" : ""}</div></div><span class="amt">${formatINR(o.amount)}</span></a>`; }).join(""))}</div>`;
 }
 /* ---------- the month (approved mockup, 10 Dec 2026) ---------- */
-type Ev = { k: "bill" | "fam" | "job"; title: string; sub: string; amt?: number; fam?: string; href?: string };
+type Ev = { k: "bill" | "fam" | "job" | "rec"; title: string; sub: string; amt?: number; fam?: string; href?: string };
 let tab: "month" | "days" = "month", vym = "", sel = "";
 const ymAdd = (ym: string, n: number): string => { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
 const daysIn = (ym: string): number => new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
@@ -57,6 +58,7 @@ function monthEvents(ym: string, t: string): Map<string, Ev[]> {
   const r = reader(), byId = new Map(famDays(r).map((f) => [f.id, f]));
   for (const o of upcoming(r, first, daysIn(ym))) add(o.date, { k: "fam", title: o.title, sub: how(o, byId.get(o.id)), fam: o.id });
   try { for (const x of dueRows(r, t)) if (x.kind === "job" || x.kind === "todo") add(x.date, { k: "job", title: x.title, sub: x.sub, href: "#/household/due" }); } catch { /* no Household */ }
+  if (ahead >= 0) for (const u of recUpcoming(r, first < t ? t : first, undefined, Math.max(0, ahead))) if (u.key.startsWith("rn:")) add(u.date, { k: "rec", title: u.title, sub: u.sub, href: u.href });
   return out;
 }
 function monthHtml(t: string): string {
@@ -70,14 +72,14 @@ function monthHtml(t: string): string {
     cells.push(html`<button type="button" class="cmd${day === sel ? " sel" : ""}${day === t ? " today" : ""}" data-cday="${day}" aria-pressed="${String(day === sel)}" aria-label="${dLbl(day)}${l.length ? `, ${String(l.length)} thing${l.length === 1 ? "" : "s"}` : ""}">${String(d)}<span class="cmdots">${raw(ks.map((k) => `<i class="k-${k}"></i>`).join(""))}</span></button>`);
   }
   const p = panchang(sel), list = ev.get(sel) ?? [];
-  const IC: Record<Ev["k"], string> = { bill: "₹", fam: "★", job: "⚒" };
+  const IC: Record<Ev["k"], string> = { bill: "₹", fam: "★", job: "⚒", rec: "✎" };
   const rows = list.map((e) => e.fam ? html`<div class="row tap" data-fam="${e.fam}" role="button" tabindex="0"><span class="cmic k-${e.k}">${IC[e.k]}</span><div class="main"><div class="t">${e.title}</div><div class="s">${e.sub}</div></div></div>`
     : html`<a class="row tap" href="${e.href ?? "#/calendar"}"><span class="cmic k-${e.k}">${IC[e.k]}</span><div class="main"><div class="t">${e.title}</div><div class="s">${e.sub}</div></div>${raw(e.amt != null ? html`<span class="amt">${formatINR(e.amt)}</span>` : "")}</a>`).join("");
   const wdS = new Date(`${sel}T00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
   return html`<div class="card calmonth"><div class="cmhead"><button type="button" class="lnk" id="cmPrev" aria-label="Last month">‹</button><b>${new Date(`${vym}-01T00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</b><button type="button" class="lnk" id="cmNext" aria-label="Next month">›</button></div>
     <div class="cmgrid cmwd" aria-hidden="true">${raw(["S", "M", "T", "W", "T", "F", "S"].map((x) => `<span>${x}</span>`).join(""))}</div>
     <div class="cmgrid">${raw(cells.join(""))}</div>
-    <div class="cmkey"><span><i class="k-bill"></i> Bills</span><span><i class="k-fam"></i> Family days</span><span><i class="k-job"></i> Home jobs</span></div></div>
+    <div class="cmkey"><span><i class="k-bill"></i> Bills</span><span><i class="k-fam"></i> Family days</span><span><i class="k-job"></i> Home jobs</span><span><i class="k-rec"></i> Records</span></div></div>
     <div class="cmday"><b>${wdS}</b><span class="note">${p.adhika ? "Adhika " : ""}${MONTHS[p.month]!} ${p.tithi === 14 || p.tithi === 29 ? "" : `${p.paksha} `}${p.name}</span></div>
     ${raw(rows ? html`<div class="list">${raw(rows)}</div>` : html`<p class="note">Nothing on this day.</p>`)}`;
 }

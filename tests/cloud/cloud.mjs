@@ -329,6 +329,17 @@ try {
   for (const c of ["hlReadings", "hlMeds"]) hlDocs.push(...((await api(`${FS}/homes/${home}/${c}?pageSize=50`)).body.documents ?? []));
   const hlPlain = hlDocs.filter((d) => ["Cloud vitamin", "70.5", "weight"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
   check(hlDocs.length >= 2 && hlPlain === 0 && hlDocs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `a reading and a medicine are in the cloud as ciphertext only (${hlDocs.length} records)`);
+  /* Records (11 Dec 2026): a name and a heading, saved under the real rules as ciphertext */
+  await A.page.goto(`${BASE}/#/records`);
+  await A.page.waitForSelector("#rcView #rcAddName", { timeout: 20000 });
+  await tap("#rcView #rcAddName"); await A.page.fill("#mvLayer #f_nm", "Cloud name"); await tap("#mvLayer #sv");
+  await A.page.waitForSelector("#rcView #rcAddHead", { timeout: 10000 });
+  await tap("#rcView #rcAddHead"); await A.page.fill("#mvLayer #f_ht", "Cloud heading"); await tap("#mvLayer #sv");
+  await A.page.waitForTimeout(3000);
+  const rcDocs = [];
+  for (const c of ["rcNames", "rcHeads"]) rcDocs.push(...((await api(`${FS}/homes/${home}/${c}?pageSize=50`)).body.documents ?? []));
+  const rcPlain = rcDocs.filter((d) => ["Cloud name", "Cloud heading"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
+  check(rcDocs.length >= 2 && rcPlain === 0 && rcDocs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `Records: a name and a heading are in the cloud as ciphertext only (${rcDocs.length} records)`);
   /* Calendar: a family day (birthday by date and by tithi), saved encrypted */
   await A.page.goto(`${BASE}/#/calendar`);
   await A.page.waitForSelector("#calAdd", { timeout: 20000 });
@@ -894,7 +905,10 @@ try {
   await X.page.click(".pvtile");
   const shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 60000 }).then(() => true, () => false);
   check(shown && !(await X.page.$("#pvView a[download]")), "…and open it in the app's own viewer (unsealed with the chat's key; no download link)");
-  if (!shown) console.error(`  viewer: ${(await X.page.locator("#mvLayer").innerText().catch(() => "(none)")).replace(/\s+/g, " ").slice(0, 300)}`);
+  if (!shown) {
+    console.error(`  viewer: ${(await X.page.locator("#mvLayer").innerText().catch(() => "(none)")).replace(/\s+/g, " ").slice(0, 300)} | at ${await X.page.evaluate(() => location.hash)} | main: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`);
+    console.error("  console:\n    " + consoleLines.slice(-40).join("\n    "));
+  }
   await X.page.click("#pvDel"); await X.page.click("#mvLayer #cy");
   await X.page.waitForFunction(() => !document.querySelector(".pvtile"), null, { timeout: 30000 }).then(() => ok("…Delete for both removes it"), () => bad("Delete for both didn't remove the photo"));
   // chat: the member says hello (the owner isn't in, so no alert, no seen tick yet)

@@ -19,6 +19,7 @@ import { attention } from "../documents/data.ts";
 import { ownerHash } from "../documents/index.ts";
 import { checkupsOf, dueOn as medDue, medsOf, people, taken, timeLabel, type Med } from "../health/data.ts";
 import { takeMed } from "../health/index.ts";
+import { upcoming as recUpcoming } from "../records/data.ts";
 import { ICON as HABIT_ICON } from "../habits/index.ts";
 import { doneOn, dueOn as habitDue, HABITS, habitsOf, logsOf, streak, valueOn, type Habit } from "../habits/data.ts";
 import { setValue } from "../habits/index.ts";
@@ -36,7 +37,7 @@ const MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct"
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const short = (d: Day): string => `${+d.slice(8, 10)} ${MN[+d.slice(5, 7) - 1]}`;
 
-export type Area = "Money" | "Health" | "Habit" | "Home" | "Papers" | "Family";
+export type Area = "Money" | "Health" | "Habit" | "Home" | "Papers" | "Family" | "Records";
 export interface Item {
   key: string; area: Area; date: Day; time?: string; title: string; sub: string; amount?: number; href: string;
   /** ticked right here */
@@ -50,6 +51,7 @@ const ICON: Record<Area, string> = {
   Habit: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8.5 12.5l2.5 2.5 4.5-5",
   Home: "M4 11l8-7 8 7v9H4zM10 20v-5h4v5",
   Papers: "M7 3h7l4 4v14H7zM14 3v4h4",
+  Records: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7",
   Family: "M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M12 13.5l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z",
 };
 
@@ -87,6 +89,8 @@ export function items(r: Reader, t: Day, days = 7): Item[] {
   for (const x of vehicleDue(r, t)) if (x.date <= end) out.push({ key: `v:${x.id}:${x.key}`, area: "Home", date: x.date < t ? t : x.date, late: x.date < t, title: x.title, sub: `${x.sub} · ${when(x.date)}`, href: "#/household/veh" });
   // Family days: birthdays, anniversaries, shraddha, on their date and their tithi
   for (const o of famItems(t, days)) out.push({ key: `f:${o.id}:${o.by}:${o.date}`, area: "Family", date: o.date, title: o.title, sub: `${o.sub}${o.date === t ? "" : ` · ${when(o.date)}`}`, href: "#/calendar" });
+  // Records: next steps and things running low (11 Dec 2026)
+  for (const u of recUpcoming(r, t, undefined, days)) out.push({ key: u.key, area: "Records", date: u.date < t ? t : u.date, late: u.late, title: u.title, sub: `${u.sub} · ${when(u.date)}`, href: u.href });
   // Papers: expiring or expired
   for (const a of attention(r, t)) if (a.date <= end) out.push({ key: `d:${a.docId ?? a.title}`, area: "Papers", date: a.date < t ? t : a.date, late: a.date < t, title: a.title, sub: `${a.sub}`, href: ownerHash(a.owner) });
   return out.sort((a, b) => a.date.localeCompare(b.date) || Number(!!b.late) - Number(!!a.late) || (a.time ?? "99").localeCompare(b.time ?? "99") || a.title.localeCompare(b.title));

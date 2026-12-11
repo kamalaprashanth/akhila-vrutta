@@ -15,6 +15,7 @@ export const MORE_SECTIONS: { id: string; label: string; sub: string; icon: stri
   { id: "household", label: "Household", sub: "Jobs due, appliances, vehicles, lists", icon: "M4 11l8-7 8 7v9H4zM10 20v-5h4v5" },
   { id: "calendar", label: "Calendar", sub: "Family days, tithi, bills in the next 30 days", icon: "M4 6h16v14H4zM4 10h16M9 3v4M15 3v4" },
   ...(__HEALTH__ ? [{ id: "health", label: "Health", sub: "Readings, lab reports, medicines, check-ups", icon: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" }] : []),
+  { id: "records", label: "Records", sub: "Your own journal for each name: headings, dates, files", icon: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7" },
   { id: "profile", label: "Profile and Family", sub: "About you, income & tax, your family space", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" },
 ];
 export const MORE_APP = [

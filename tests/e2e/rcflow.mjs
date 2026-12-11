@@ -1,0 +1,156 @@
+// Records (11 Dec 2026), used the way the owner described it, on a phone, on a fixed day (Friday 11 Dec 2026):
+// a name (Me); Details with fields of several types, one keeping history; Values over time with a range and a value
+// outside it; a Routine item shown in Habits, with a count left, then stopped; an Events entry at a place, starting
+// one item and stopping another, with files, a next step (on Home and Calendar (unit test)) and an amount added to Money; a
+// Files entry with values typed from it; a List; the timeline; the Summary and its PDF; a second name copying the
+// first's headings; no wording from a health area anywhere in the app.
+import { chromium } from "playwright";
+import { build } from "esbuild";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+
+const harness = (await build({ entryPoints: ["tests/e2e/rc-harness.ts"], bundle: true, format: "esm", write: false, target: "es2022", define: { __HEALTH__: "false" } })).outputFiles[0].text;
+const T = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const server = createServer(async (req, res) => {
+  const url = decodeURIComponent((req.url ?? "/").split("?")[0]);
+  if (url === "/export.json") return res.end(await readFile("tests/fixtures/sample-export.json"));
+  if (url === "/harness.js") return res.writeHead(200, { "content-type": T[".js"] }).end(harness);
+  if (url === "/harness.html") return res.writeHead(200, { "content-type": T[".html"] }).end('<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/money/mv.css"><main id="main"></main><div id="toast"></div><script type="module" src="/harness.js"></script>');
+  const file = join("dist", normalize(url).replace(/^(\.\.[/\\])+/, ""));
+  try { res.writeHead(200, { "content-type": T[extname(file)] ?? "application/octet-stream" }).end(await readFile(file)); } catch { res.writeHead(404).end(); }
+});
+await new Promise((r) => server.listen(0, r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome" });
+let failed = 0;
+const ok = (cond, what) => { if (cond) console.log(`  ✓ ${what}`); else { failed++; console.error(`  ✗ ${what}`); } };
+
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+await ctx.route(/fonts\.g/, (r) => r.abort());
+const p = await ctx.newPage();
+await p.clock.setFixedTime(new Date(2026, 11, 11, 10, 0));
+const errors = [];
+p.on("pageerror", (e) => errors.push(e.message));
+await p.goto(`${base}/harness.html#/records`);
+const V = "#rcView", L = "#mvLayer", settle = () => p.waitForTimeout(250);
+await p.waitForSelector(`${V} #rcAddName`, { timeout: 15000 });
+const recs = (c) => p.evaluate((c) => [...(window.FAKE.data.get(c)?.values() ?? [])], c);
+const text = () => p.innerText(V);
+const fill = async (id, v) => { await p.fill(`${L} #f_${id}`, String(v)); };
+const save = async () => { await p.click(`${L} #sv`); await settle(); };
+const go = async (h) => { await p.evaluate((h) => { location.hash = h; }, h); await settle(); };
+
+// a name, and a Details heading with fields
+await p.click(`${V} #rcAddName`); await fill("nm", "Me"); await save();
+const me = (await recs("rcNames"))[0];
+ok(me?.name === "Me" && (await p.evaluate(() => location.hash)) === `#/records/${me.id}`, "adds a name (Me) and opens it");
+const addHead = async (title, kind) => { await p.click(`${V} #rcAddHead`); await fill("ht", title); await p.click(`${L} [data-k="${kind}"]`); await save(); return (await recs("rcHeads")).find((h) => h.title === title); };
+const about = await addHead("About me", "details");
+ok(about?.kind === "details" && (await p.evaluate(() => location.hash)).endsWith(`/h/${about.id}`), "adds a heading in his own words (About me, Details) and opens it");
+const addField = async (label, type, more = async () => {}) => { await p.click(`${V} #rcAddField`); await fill("fl", label); if (type) await p.click(`${L} [data-t="${type}"]`); await more(); await save(); return (await recs("rcFields")).find((f) => f.label === label); };
+const dob = await addField("Date of birth", "date");
+const gender = await addField("Gender", "choice", async () => { await fill("fo", "Male\nFemale\nOther"); });
+const weight = await addField("Weight", "number", async () => { await fill("fu", "kg"); await p.check(`${L} #f_fh`); await p.check(`${L} #f_fsum`); });
+ok(dob?.type === "date" && gender?.options?.length === 3 && weight?.hist === 1 && weight?.unit === "kg", "fields of different types: a date, a choice of three, a number in kg keeping history");
+await p.click(`${V} [data-field="${dob.id}"]`); await fill("vv", "1988-03-04"); await save();
+await p.click(`${V} [data-field="${gender.id}"]`); await p.click(`${L} .rcradio:has-text("Male")`); await save();
+await p.click(`${V} [data-field="${weight.id}"]`); await fill("vv", "80.2"); await fill("vd", "2026-10-01"); await save();
+await p.click(`${V} [data-field="${weight.id}"]`); await fill("vv", "78.4"); await save();
+ok(/38 years/.test(await text()) && /Male/.test(await text()) && /78\.4 kg/.test(await text()), "values filled in: age worked out from the date of birth (38 years), the choice, the latest weight");
+ok((await recs("rcVals")).filter((v) => v.field === weight.id).length === 2, "…the weight keeps both values, each with its date");
+
+// Values over time, with his own range
+await go(`#/records/${me.id}`);
+const params = await addHead("Parameters", "values");
+await p.click(`${V} #rcAddField`); await fill("fl", "HbA1c"); await fill("fu", "%"); await fill("flo", "4"); await fill("fhi", "5.6"); await save();
+const a1c = (await recs("rcFields")).find((f) => f.label === "HbA1c");
+await p.click(`${V} a.row`); await settle();
+ok((await p.evaluate(() => location.hash)).endsWith(`/f/${a1c.id}`), "a value to follow opens its own page");
+for (const [v, d] of [["5.6", "2026-03-03"], ["5.9", "2026-08-01"], ["6.1", "2026-12-02"]]) { await p.click(`${V} #rcAddVal`); await fill("vv", v); await fill("vd", d); await save(); }
+ok(!!(await p.$(`${V} .rcchart polyline`)) && !!(await p.$(`${V} .rcchart .band`)) && /6\.1 %? ▲/.test(await text()), "its history: a chart with his range shaded, the latest marked above the range");
+await go(`#/records/${me.id}`);
+ok(/1 outside your range/.test(await text()), "the name's page says one value is outside its range");
+
+// Routine, in Habits
+const routine = await addHead("Daily items", "routine");
+await p.click(`${V} #rcAddItem`); await fill("il", "Item A"); await fill("ifrom", "2026-11-01"); await p.click(`${L} .rcslot:has-text("Night")`); await fill("ileft", "30"); await fill("ialert", "5"); await save();
+const itemA = (await recs("rcItems")).find((x) => x.label === "Item A");
+const habA = (await recs("habits")).find((h) => h.id === itemA?.habit);
+ok(itemA?.slots.join() === "Morning,Night" && habA?.kind === "amount" && habA?.target === 2 && habA?.name === "Item A", "a Routine item, morning and night, shows in Habits (two ticks a day)");
+ok((await recs("rcLog")).some((l) => l.item === itemA.id && l.what === "start"), "…its history says it started");
+await p.evaluate(([h]) => { const id = `${h}_2026-12-11`; window.FAKE.writeMany([{ c: "habitLog", id, r: { id, h, d: "2026-12-11", v: 2 } }]); }, [itemA.habit]);
+await go(`#/records/${me.id}/h/${routine.id}`);
+ok(/28 left/.test(await text()), "two ticks in Habits today: 28 left of 30");
+
+// Events: a place, an item started, one stopped, files, next step, amount to Money
+await go(`#/records/${me.id}`);
+const visits = await addHead("Visits", "events");
+await p.click(`${V} #rcAddEvent`);
+await fill("et", "Review"); await fill("ed", "2026-12-02"); await fill("en", "Keep going.\nSee again in January.");
+await p.selectOption(`${L} #f_place`, "+"); await settle();
+await fill("pn", "Sunrise Clinic"); await fill("pp", "080 4000 0000"); await save();
+ok(await p.$eval(`${L} #f_place`, (s) => s.selectedOptions[0]?.textContent) === "Sunrise Clinic", "a new place added from the entry comes back chosen");
+await p.setInputFiles(`${L} #eFilesPick`, { name: "note.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") });
+await p.waitForSelector(`${L} #eFiles [data-file]`, { timeout: 10000 }).catch(() => {});
+await p.check(`${L} [data-stop="${itemA.id}"]`);
+await p.click(`${L} #eAdd`); await fill("nl0", "Item B"); await fill("nu0", "2026-12-31");
+await fill("enext", "2026-12-15"); await fill("enw", "Follow-up");
+await fill("dcost", "800");
+await save();
+const ev = (await recs("rcEvents")).find((e) => e.title === "Review");
+if (!ev) console.error("  errors:", errors.join(" / "), "| sheet:", (await p.innerText(L).catch(() => "")).slice(0, 300));
+const itemB = (await recs("rcItems")).find((x) => x.label === "Item B");
+ok(!!ev?.place && ev.next === "2026-12-15" && ev.cost === 80000 && !!ev.txnId && (await recs("txns")).some((t) => t.id === ev.txnId && t.amount === 80000), "an entry: at a place, a next step, ₹800 added to Money");
+ok((await recs("files")).some((f) => f.owner?.c === "rcEvents" && f.owner.id === ev.id), "…with a file attached (sealed, in Drive)");
+ok((await recs("rcItems")).find((x) => x.id === itemA.id)?.stopped === "2026-12-02" && (await recs("habits")).find((h) => h.id === itemA.habit)?.stopped === "2026-12-02", "…stopping Item A from that date (and in Habits)");
+ok(itemB?.from === "2026-12-02" && itemB.until === "2026-12-31" && itemB.by === ev.id && !!itemB.habit, "…and starting Item B there, until 31 Dec, in Habits");
+await p.click(`${V} [data-event="${ev.id}"]`); await settle();
+ok(/started here/.test(await p.innerText(`${L} .rclinks`)) && /stopped here/.test(await p.innerText(`${L} .rclinks`)), "the entry shows what it started and stopped");
+await p.click(`${L} #cx`); await settle();
+await go(`#/records/${me.id}`);
+ok(/Follow-up/.test(await p.innerText(`${V} .rcup`)), "Coming up, at the top of the name's page: the follow-up");
+
+// Files with values typed from them
+await go(`#/records/${me.id}`);
+const files = await addHead("Reports", "files");
+await p.click(`${V} #rcAddDoc`); await fill("dt", "Test, December"); await fill("dd", "2026-12-09");
+await p.setInputFiles(`${L} #dFilesPick`, { name: "report.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") });
+await p.waitForSelector(`${L} #dFiles [data-file]`, { timeout: 10000 }).catch(() => {});
+await p.click(`${L} .rcvals summary`); await fill(`dv_${a1c.id}`, "6.0"); await save();
+const doc = (await recs("rcDocs")).find((d) => d.title === "Test, December");
+ok(!!doc && (await recs("rcVals")).some((v) => v.field === a1c.id && v.v === 6 && v.src === doc.id && v.date === "2026-12-09"), "a Files entry; a value typed from it goes into Parameters, dated with the file");
+await go(`#/records/${me.id}/f/${a1c.id}`);
+ok(/from “Test, December”/.test(await text()), "…and the value's history says which file it came from");
+
+// List and Summary
+await go(`#/records/${me.id}`);
+const avoid = await addHead("Things to avoid", "list");
+await p.click(`${V} #rcEditHead`); await p.check(`${L} #f_hsum`); await save();
+await p.click(`${V} #rcAddList`); await fill("ll", "Item X"); await fill("ln", "rash"); await save();
+await go(`#/records/${me.id}/summary`);
+const sum = await text();
+ok(/Weight[\s\S]*78\.4 kg/.test(sum) && /Things to avoid[\s\S]*Item X \(rash\)/.test(sum), "the Summary shows what he chose: the weight, the things to avoid");
+const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 10000 }).catch(() => null), p.click(`${V} #rcPdf`)]);
+const pdfPath = dl ? await dl.path() : null, pdfBytes = pdfPath ? await readFile(pdfPath) : Buffer.from("");
+ok(!!dl && /\.pdf$/.test(dl.suggestedFilename()) && pdfBytes.slice(0, 5).toString() === "%PDF-" && pdfBytes.includes("Item X"), "…and saves as a PDF");
+
+// timeline
+await go(`#/records/${me.id}/timeline`);
+const tl = await text();
+ok(tl.indexOf("Test, December") < tl.indexOf("Review") && /Item B started/.test(tl) && /HbA1c: 6\.1/.test(tl), "one timeline across headings, newest first");
+
+// a second name copying the first's headings, no values
+await go("#/records");
+await p.click(`${V} #rcAddName`); await fill("nm", "Dad"); await p.selectOption(`${L} #f_from`, me.id); await save();
+const dad = (await recs("rcNames")).find((n) => n.name === "Dad");
+const dadHeads = (await recs("rcHeads")).filter((h) => h.who === dad.id);
+const allF = await recs("rcFields"), dadF = allF.filter((f) => dadHeads.some((h) => h.id === f.head));
+ok(dadHeads.length === 6 && dadF.length === 4 && !(await recs("rcVals")).some((v) => dadF.some((f) => f.id === v.field)), "a second name copies the first's headings and fields, without values");
+await go("#/records");
+ok(/Places and people[\s\S]*1 saved/.test(await text()), "places and people: the clinic, saved once");
+
+ok(!errors.length, `no page errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+await browser.close(); server.close();
+console.log(failed ? `✗ ${failed} failed` : "rcflow: all passed");
+process.exit(failed ? 1 : 0);

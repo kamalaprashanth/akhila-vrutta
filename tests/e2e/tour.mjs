@@ -40,6 +40,11 @@ const S = [
   ["family", "#/family"], ["profile", "#/profile"], ["help", "#/help"], ["search", "#/search"], ["activity", "#/activity"], ["plans", "#/plans"], ["more", "#/more"],
   ["settings", "#/settings"], ...["about", "data", "acc", "sec", "plan", "req", "bk", "sk", "admin"].map((k) => [`settings-${k}`, `#/settings/${k}`]),
   ...["acct", "claude", "free", "pv", "err", "health"].map((k) => [`admin-${k}`, `#/settings/admin/${k}`]),
+  ["rc-names", "#/records"], ["rc-me", "#/records/me"], ["rc-details", "#/records/me/h/h1"], ["rc-values", "#/records/me/h/h2"], ["rc-field", "#/records/me/f/f2"],
+  ["rc-routine", "#/records/me/h/h3"], ["rc-events", "#/records/me/h/h4"], ["rc-files", "#/records/me/h/h5"], ["rc-list", "#/records/me/h/h6"],
+  ["rc-timeline", "#/records/me/timeline"], ["rc-summary", "#/records/me/summary"], ["rc-places", "#/records/places"],
+  ["rc-add-head", "#/records/me", click("#rcAddHead")], ["rc-add-field", "#/records/me/h/h1", click("#rcAddField")], ["rc-item", "#/records/me/h/h3", click('[data-item="i1"]')],
+  ["rc-event", "#/records/me/h/h4", click('[data-event="e1"]')], ["rc-doc", "#/records/me/h/h5", click('[data-doc="d1"]')], ["rc-value", "#/records/me/h/h1", click('[data-field="f1"]')],
   ["pv-pin", "#/private", null, { pin: true, open: false, active: "" }], ["pv-list", "#/private", null, { pin: true, open: true, active: "" }],
   ["pv-settings", "#/private", click("#pvSet"), { pin: true, open: true, active: "" }],
   ["pv-word", "#/private", async (p) => { await click("#pvSet")(p); await click("#pvWordCh")(p); }, { pin: true, open: true, active: "" }],
@@ -60,6 +65,31 @@ for (const scheme of ["light", "dark"]) {
   page.on("pageerror", (e) => problems.push(`${scheme}: error ${String(e).slice(0, 160)}`));
   await page.goto(`${base}#/today`); await page.waitForTimeout(2500);
   await page.evaluate(() => { window.CTX.session = { uid: "own1", home: "own1", dek: null, mode: "passphrase" }; });
+  // Records, typed in (11 Dec 2026)
+  await page.evaluate(() => {
+    const W = (c, r) => ({ c, id: r.id, r });
+    window.FAKE.writeMany([
+      W("rcNames", { id: "me", name: "Me", order: 0 }), W("rcNames", { id: "dad", name: "Dad", order: 1 }),
+      W("rcHeads", { id: "h1", who: "me", title: "About me", kind: "details", order: 0 }), W("rcHeads", { id: "h2", who: "me", title: "Parameters", kind: "values", order: 1, sum: 1 }),
+      W("rcHeads", { id: "h3", who: "me", title: "Daily items", kind: "routine", order: 2, sum: 1 }), W("rcHeads", { id: "h4", who: "me", title: "Visits", kind: "events", order: 3 }),
+      W("rcHeads", { id: "h5", who: "me", title: "Reports", kind: "files", order: 4 }), W("rcHeads", { id: "h6", who: "me", title: "Things to avoid", kind: "list", order: 5, sum: 1 }),
+      W("rcFields", { id: "f1", head: "h1", label: "Date of birth", type: "date", sum: 1 }), W("rcFields", { id: "f3", head: "h1", label: "Gender", type: "choice", options: ["Male", "Female"] }),
+      W("rcFields", { id: "f4", head: "h1", label: "Weight", type: "number", unit: "kg", hist: 1, sum: 1 }),
+      W("rcFields", { id: "f2", head: "h2", label: "HbA1c", type: "number", unit: "%", hist: 1, lo: 4, hi: 5.6 }), W("rcFields", { id: "f5", head: "h2", label: "Haemoglobin", type: "number", unit: "g/dL", hist: 1, lo: 13, hi: 17 }),
+      W("rcVals", { id: "f1", field: "f1", v: "1988-03-04", date: "2026-12-01" }), W("rcVals", { id: "f3", field: "f3", v: "Male", date: "2026-12-01" }),
+      W("rcVals", { id: "v1", field: "f4", v: 80.2, date: "2026-10-01" }), W("rcVals", { id: "v2", field: "f4", v: 78.4, date: "2026-12-01" }),
+      W("rcVals", { id: "v3", field: "f2", v: 5.6, date: "2026-03-03" }), W("rcVals", { id: "v4", field: "f2", v: 5.9, date: "2026-08-01" }), W("rcVals", { id: "v5", field: "f2", v: 6.1, date: "2026-12-02", src: "d1" }),
+      W("rcVals", { id: "v6", field: "f5", v: 14.2, date: "2026-12-02" }),
+      W("rcItems", { id: "i1", head: "h3", label: "Item A 500", slots: ["Morning", "Night"], from: "2026-12-02", left: 28, leftOn: "2026-12-02", alert: 5, habit: "hb1", by: "e1" }),
+      W("rcItems", { id: "i2", head: "h3", label: "Item C", slots: ["Night"], from: "2026-08-01", stopped: "2026-12-02" }),
+      W("rcLog", { id: "l1", item: "i1", date: "2026-12-02", what: "start", by: "e1" }), W("rcLog", { id: "l2", item: "i2", date: "2026-12-02", what: "stop", by: "e1" }), W("rcLog", { id: "l3", item: "i2", date: "2026-08-01", what: "start" }),
+      W("rcPlaces", { id: "p1", name: "Sunrise Clinic, Dr Rao", phone: "080 4000 0000", address: "12 MG Road" }),
+      W("rcEvents", { id: "e1", head: "h4", title: "Dr Rao – review", date: "2026-12-02", place: "p1", notes: "Partial tear. Physio 3×/week.", next: "2027-01-20", nextWhat: "Follow-up" }),
+      W("rcEvents", { id: "e2", head: "h4", title: "First visit", date: "2026-11-15", place: "p1", notes: "Asked for a scan and a test." }),
+      W("rcDocs", { id: "d1", head: "h5", title: "Test, December", date: "2026-12-02", place: "p1" }),
+      W("rcList", { id: "a1", head: "h6", label: "Item X", note: "rash" }),
+    ]);
+  });
   for (const [name, hash, act, pv] of S) {
     if (ONLY && !ONLY.test(name)) continue;
     await page.evaluate(([h, st]) => { const md = document.querySelector("#mvLayer #modal"); if (md) md.innerHTML = ""; if (st) Object.assign(window.PV, st); location.hash = "#/today"; return new Promise((r) => setTimeout(() => { location.hash = h; setTimeout(r, 900); }, 60)); }, [hash, pv ?? null]);

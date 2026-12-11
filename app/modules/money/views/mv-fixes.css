@@ -529,7 +529,7 @@
 .mv .cmd{border:0;background:none;color:inherit;font:500 14px var(--body);padding:6px 0 4px;border-radius:12px;cursor:pointer;min-height:44px;display:flex;flex-direction:column;align-items:center;gap:3px}
 .mv .cmd.today{color:var(--accent);font-weight:800}.mv .cmd.sel{background:#163A30;color:#EEF2EC}
 .mv .cmdots{display:flex;gap:2px;height:5px}.mv .cmdots i,.mv .cmkey i{width:5px;height:5px;border-radius:50%;display:inline-block}
-.mv .k-bill{background:var(--accent)}.mv .k-fam{background:var(--good)}.mv .k-job{background:#2F6FB0}
+.mv .k-bill{background:var(--accent)}.mv .k-fam{background:var(--good)}.mv .k-job{background:#2F6FB0}.mv .k-rec{background:#8A5CB8}
 .mv .cmkey{display:flex;gap:12px;justify-content:center;margin-top:8px;font-size:12px;color:var(--muted)}.mv .cmkey i{margin-right:3px;vertical-align:1px}
 .mv .cmday{display:flex;align-items:baseline;gap:8px;margin:14px 4px 6px}.mv .cmday .note{margin-left:auto;margin-top:0}
 .mv .cmic{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:700;margin-right:12px}
@@ -553,3 +553,40 @@
 .mv .setsh{margin:16px 4px 6px}.mv .setsh h3{margin:0;font:700 12px/1.2 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .mv .mschev{color:var(--muted);font-size:20px;flex:none}
 .mv .hldup{border:1px solid var(--accent);margin-bottom:10px}.mv .hldup .note{margin:4px 0 8px}
+/* Records (approved design, 11 Dec 2026) */
+.mv .rcact{display:flex;justify-content:flex-end;gap:12px;margin:0 0 6px}
+.mv .rckind{margin:0 0 10px}
+.mv .rcav{font-weight:700;color:var(--accent)}
+.mv .rcstart{margin-bottom:12px}
+.mv .btn.wide{width:100%;margin:12px 0}
+.mv .rcplaces{margin-top:16px}
+.mv .rcup{display:grid;gap:6px;margin-bottom:12px;background:var(--accent-soft)}
+.mv .rcupr{display:flex;justify-content:space-between;gap:10px;color:inherit;text-decoration:none;font-size:14px}.mv .rcupr.late span:last-child{color:var(--bad)}
+.mv .rcquick{display:flex;gap:8px;margin:0 0 12px}.mv .rcquick .btn{flex:1;text-align:center;text-decoration:none}
+.mv .rcoff{color:var(--bad)}
+.mv .rcv{font-variant-numeric:tabular-nums;white-space:nowrap}
+.mv .rctag{font-size:11px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:1px 7px;margin-left:6px}
+.mv .rcspark{width:64px;height:24px;flex:none;margin:0 8px}.mv .rcspark polyline,.mv .rcchart polyline{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.mv .rcchart{width:100%;height:130px;margin:4px 0 12px;background:var(--card);border-radius:12px}.mv .rcchart .band{fill:var(--accent-soft)}
+.mv .rctl{position:relative;padding-left:22px;display:grid;gap:8px;margin-bottom:80px}
+.mv .rctl:before{content:"";position:absolute;left:8px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.mv .rctle{position:relative;display:grid;gap:2px;background:var(--card);border-radius:12px;padding:10px 12px;color:inherit;text-decoration:none;cursor:pointer}
+.mv .rctle .s{font-size:12.5px;color:var(--muted)}
+.mv .rcdot{position:absolute;left:-19px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.mv .rcold{margin:10px 0}.mv .rcold summary{cursor:pointer;color:var(--muted);padding:6px 0}
+.mv .rcfe{font-size:18px;padding:0 4px}
+.mv .rcsum dd{white-space:pre-wrap}
+#mvLayer .rckinds{display:grid;gap:6px}
+#mvLayer .rckind{display:grid;gap:2px;text-align:left;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--text);font:inherit;cursor:pointer}
+#mvLayer .rckind span{font-size:12.5px;color:var(--muted)}#mvLayer .rckind.on{border-color:var(--accent);background:var(--accent-soft)}#mvLayer .rckind:disabled{cursor:default;opacity:.7}#mvLayer .rckind.on:disabled{opacity:1}
+#mvLayer .rcchips{display:flex;flex-wrap:wrap;gap:6px}
+#mvLayer .rcradio,#mvLayer .rcslot{cursor:pointer}#mvLayer .rcradio input,#mvLayer .rcslot input{position:absolute;opacity:0;pointer-events:none}
+#mvLayer .rclinks .row{display:flex;gap:10px;align-items:flex-start}
+#mvLayer .rcnewitem{display:grid;gap:8px;margin:8px 0}
+#mvLayer .rcvals{margin:10px 0}#mvLayer .rcvals summary{cursor:pointer;font-weight:600;padding:6px 0}
+#mvLayer .btn.wide{width:100%;margin:8px 0}
+.mv .rcfab.fab{display:grid;place-items:center}.mv .rcfab.fab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.mv .rcact{align-items:center;justify-content:space-between}.mv .rcact .note{margin:0}
+.mv .rcchev{color:var(--muted);font-size:20px;margin-left:6px}
+#mvLayer .rclinks .row .main{display:grid;gap:2px}#mvLayer .rclinks .row input{margin-top:3px}
+#mvLayer .f textarea{font-family:var(--body,inherit)}
