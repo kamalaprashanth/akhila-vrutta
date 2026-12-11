@@ -776,3 +776,6 @@ body.pvchat #main:has(.pvlock){padding:0;overflow:hidden}
 .pvsetpage .pvradio{display:flex;align-items:center;gap:12px}.pvrad{width:20px;height:20px;flex:none;border-radius:50%;border:2px solid #9AAAA2;box-sizing:border-box}
 .pvradio.on .pvrad{border-color:#5FD39A;background:radial-gradient(#5FD39A 0 5px,transparent 6px)}
 .pvmenu[hidden]{display:none}
+/* Admin › Accounts: Android app or website (approved mockup, 11 Dec 2026) */
+.austats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:6px}.austats>span{background:var(--surface-2,var(--line));border-radius:10px;padding:10px 12px;display:grid}.austats b{font-size:22px}
+.auof{margin:0 0 8px}.autag{flex:none;font-size:11px;padding:2px 8px;border-radius:999px;background:var(--line);color:var(--muted);white-space:nowrap}.autag.app{background:color-mix(in srgb,var(--pos) 16%,transparent);color:var(--pos)}

@@ -80,3 +80,4 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Money's hero: today's balance large, and one line for the month's end ("On track · ₹X at month end ›"); the working sits behind the tap.
 - Summaries that grow (Transactions) show one line and fold the rest under "More ▾"; the choice is remembered on the phone.
 - Shared loans show the other person only what's still owed and each payment (date, amount, an optional purpose).
+- Admin › Accounts: two count tiles (Android app, Website only) above the list; each person has a small tag (Android, Website, Android + web).

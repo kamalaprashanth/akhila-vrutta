@@ -57,7 +57,9 @@ async function aiAllowed(uid) {
 exports.aiStatus = onCall({ region: "asia-south1", memory: "256MiB", maxInstances: 4 }, async (req) => {
   if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
   const uid = req.auth.uid;
-  await getFirestore().doc(`seen/${uid}`).set({ at: FieldValue.serverTimestamp() }).catch(() => {});
+  // and whether that was the Android app or the website (11 Dec 2026), for Admin › Accounts; nothing else
+  const plat = req.data && (req.data.plat === "android" || req.data.plat === "web") ? req.data.plat : null;
+  await getFirestore().doc(`seen/${uid}`).set({ at: FieldValue.serverTimestamp(), ...(plat ? { [plat]: FieldValue.serverTimestamp() } : {}) }, { merge: true }).catch(() => {});
   return { on: await aiAllowed(uid), owner: uid === OWNER_UID.value(), appCheck: !!req.app };
 });
 
@@ -121,7 +123,7 @@ exports.adminUsers = onCall({ region: "asia-south1", memory: "256MiB", maxInstan
     const me = u.uid === owner, e = ent.get(u.uid) || {};
     return { uid: u.uid, you: me, name: u.displayName || "", email: me ? null : (u.email || null),
       plan: me ? "Everything" : e.family ? "Web + Family" : e.web ? "Web" : "Free", gift: e.gift || null, via: e.via || "",
-      claude: me || ai.get(u.uid)?.on === true, seen: seen.get(u.uid)?.at?.toMillis?.() ?? (Date.parse(u.metadata.lastSignInTime || "") || 0) };
+      claude: me || ai.get(u.uid)?.on === true, android: !!seen.get(u.uid)?.android, web: !!seen.get(u.uid)?.web, seen: seen.get(u.uid)?.at?.toMillis?.() ?? (Date.parse(u.metadata.lastSignInTime || "") || 0) };
   });
   return { people: people.sort((a, b) => (b.you - a.you) || (b.seen - a.seen)) };
 });
