@@ -7,4 +7,6 @@ export const moneyExtras = {
   loanBlock: (_loanId: string): string => "",
   /** Under Accounts › Loans: loans other people share with you. */
   sharedLoans: (): string => "",
+  /** Whether a loan is shared with someone (the repayment form then asks for a purpose for them, 11 Dec 2026). */
+  loanShared: (_loanId: string): boolean => false,
 };

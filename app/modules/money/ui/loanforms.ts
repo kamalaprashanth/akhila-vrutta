@@ -12,6 +12,7 @@ import { fmtD, rateTxt } from "../calc/plan.ts";
 import { money } from "../views/txlist.ts";
 import { KIND_LBL } from "../views/accounts.ts";
 import { E, uid } from "./env.ts";
+import { moneyExtras } from "../views/extras.ts";
 
 type L = Loan & { name?: string; lender?: string; accountId?: string | null; day?: number | null; categoryId?: string; fee?: Paise; gstRate?: number; postFrom?: string;
   bank?: (Loan["bank"] & { lender?: string; day?: number | null; accountId?: string | null }) | null; plans?: Plan[] };
@@ -146,7 +147,7 @@ export function deleteLoan(l: L): void {
 export function entryForm(l: L, act0: string, t0: Partial<LTx> = {}, preset: Partial<LTx> = {}): void {
   const d = E().data(), isNew = !t0.id, kind = kindOf(l);
   const t: Partial<LTx> = { date: d.today, part: "own", ...preset, ...t0 }, act = t.act || act0;
-  const hasSched = !!schedule(d, l);
+  const hasSched = !!schedule(d, l), shared = moneyExtras.loanShared(l.id);
   const TTL: Record<string, string> = { borrow: isNew ? "Add borrowing" : "Edit borrowing", repay: isNew ? "Add repayment" : "Edit repayment", prepay: isNew ? "Add part payment" : "Edit part payment" };
   const body = `
     ${act === "borrow" && kind === "hybrid" ? `<div class="seg" role="group" aria-label="Which part" id="pseg">${[["own", "Their own money"], ["bank", "Bank-loan money"]].map(([k, x]) => `<button type="button" data-k="${k}" aria-pressed="${t.part === k}">${x}</button>`).join("")}</div><p class="note" id="pdesc"></p>` : ""}
@@ -157,6 +158,7 @@ export function entryForm(l: L, act0: string, t0: Partial<LTx> = {}, preset: Par
     <label class="opt" style="margin-bottom:12px"><input type="checkbox" id="f_hist" ${t.hist ? "checked" : ""}><div><b>Already in my balances</b><span>The linked account's balance already includes this money, so it isn't added or taken off again. The loan still counts it.</span></div></label>
     ${act === "prepay" && hasSched ? radios("mode", "After this payment", [["tenure", "Reduce tenure", "Keep the EMI; the loan ends sooner"], ["emi", "Reduce EMI", "Keep the end date; the EMI goes down"]], t.mode) : ""}
     ${field(["note", "Note", "text", { value: t.note, ph: "Optional" }])}
+    ${act === "repay" && shared ? field(["sharePurpose", "Purpose for them", "text", { value: (t as { sharePurpose?: string }).sharePurpose ?? "", ph: "Optional · e.g. March rent", hint: "This loan is shared: they see the date, the amount and this. Nothing else of yours." }]) : ""}
     ${btnRow(isNew, "Add")}`;
   openSheet(TTL[act] ?? "", body, (s) => {
     let part = t.part;
@@ -181,6 +183,7 @@ export function entryForm(l: L, act0: string, t0: Partial<LTx> = {}, preset: Par
       const o: Record<string, unknown> = { ...t, id: t.id || uid(), type: "loan", loanId: l.id, act, amount, date, accountId: val("accountId") || null, note: val("note"),
         part: act === "prepay" ? "bank" : (act === "borrow" && kind === "hybrid" ? part : "own") };
       if ($s<HTMLInputElement>(s, "f_hist").checked) o.hist = true; else delete o.hist;
+      const pur = act === "repay" && shared ? val("sharePurpose").trim().slice(0, 80) : ""; if (pur) o.sharePurpose = pur; else if (act === "repay" && shared) delete o.sharePurpose;
       if (act === "prepay" && hasSched) o.mode = mode; else delete o.mode;
       closeModal(); E().write([W("txns", o as Rec)]);
       if (before) {

@@ -70,8 +70,10 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   const qm = await p.evaluate(() => ["03", "06", "09", "12"].includes(today().slice(5, 7)));
   await p.evaluate(() => { const m = live("accounts").find((a) => a.main) ?? live("accounts").find((a) => a.type === "bank" && !a.reserve); upsert("accounts", { ...m, rate: 3.5, credit: "quarterly", intAuto: true, intFrom: today() }); });
   await p.evaluate(() => { location.hash = "#/money/home"; }); await p.waitForTimeout(900);
-  const hero = await p.$eval(`${V} .flow`, (e) => e.textContent).catch(() => "");
-  ok(qm ? /interest \(estimate\)/.test(hero) : !/interest \(estimate\)/.test(hero), `month-end counts the quarter's interest only in a quarter's last month (${hero.replace(/\s+/g, " ").slice(0, 90)})`);
+  await p.click(`${V} #heroMore`).catch(() => {}); await p.waitForTimeout(300);   // the hero's tap-through (11 Dec 2026)
+  const hero = await p.$eval("#mvLayer .heroflow", (e) => e.textContent).catch(() => "");
+  await p.click("#mvLayer #hfOk").catch(() => {});
+  ok(qm ? /interest \(estimate\)/i.test(hero) : !/interest \(estimate\)/i.test(hero), `month-end counts the quarter's interest only in a quarter's last month (${hero.replace(/\s+/g, " ").slice(0, 90)})`);
   ok(errors.length === 0, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await ctx.close();
 }

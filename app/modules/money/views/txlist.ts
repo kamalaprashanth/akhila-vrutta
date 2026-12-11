@@ -3,6 +3,7 @@
  * the same filters, rows, icons, totals and wording, so the HTML can be checked against the old one.
  * Pure: data and the page's state in, HTML out.
  */
+import { formatINR } from "../../../core/money.ts";
 import { atomsOf, type AtomAcc } from "../calc/atoms.ts";
 import { addM, MN, mLabel, mShort, ymOf, type Day, type YM } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
@@ -305,6 +306,10 @@ export function txRows(d: MoneyData, st: TxState): { tx: Tx[]; etx: RefItem[]; a
 }
 
 /** The whole page. */
+/** Transactions folds everything but money in and out under More (owner, 11 Dec 2026); the choice is remembered. */
+const TXMORE = "av.tx.more";
+export const txMoreOn = (): boolean => { try { return localStorage.getItem(TXMORE) === "1"; } catch { return false; } };
+export function txMoreSet(on: boolean): void { try { if (on) localStorage.setItem(TXMORE, "1"); else localStorage.removeItem(TXMORE); } catch { /* private window */ } }
 export function activityHtml(d: MoneyData, st: TxState): string {
   const f = st.f, { tx, etx, all } = txRows(d, st);
   const homeF = !!f.tag;
@@ -360,6 +365,11 @@ export function activityHtml(d: MoneyData, st: TxState): string {
     : homeF
       ? `<div class="sr"><span>Paid by you</span><b>${money(tot.expense! + ob.v - sp.v)}</b></div>${sp.v > 50 ? `<div class="sr"><span>Paid by ${esc(othersName(d))}</span><b>${money(sp.v)}</b></div>` : ""}<div class="sr tot"><span>Total ${esc(f.tag)}</span><b>${money(tot.expense! + ob.v)}</b></div>`
       : `<div class="sr"><span>Spent (recorded)</span><b>${money(tot.expense!)}</b></div><div class="sr"><span>Income</span><b class="in">${money(tot.income!)}</b></div><div class="sr"><span>Invested</span><b>${money(tot.investment!)}</b></div>${ob.n ? `<div class="sr cnt"><span>Not counted: ${money(ob.v)} paid by ${[...ob.who].join(", ")} (no balance kept)</span></div>` : ""}`;
+  const moreOn = txMoreOn();
+  const [li, lo] = acc ? [ain, aout] : homeF ? [0, tot.expense! + ob.v] : [tot.income!, tot.expense!];
+  const r0 = (p: number): string => formatINR(p, { paise: false });
+  const ioLine = `<div class="txiol"><div class="txio1">${homeF ? `Total ${esc(f.tag)} <b>${r0(lo)}</b>` : `In <b class="in">+${r0(li)}</b> <span class="txsep">·</span> Out <b>${r0(lo)}</b>`}</div><div class="mut">${tx.length} transaction${tx.length === 1 ? "" : "s"}</div></div>`;
+  const moreBtn = `<button class="lnk txmorebtn" type="button" id="txMoreSum" aria-expanded="${moreOn}">${moreOn ? "Less ▴" : "More ▾"}</button>`;
   const carryRow = ((): string => {
     const m = mainAcc(d);
     if (!m || f.period !== "month" || f.cat || f.acc || f.tag || f.q || f.type !== "all") return "";
@@ -379,9 +389,9 @@ export function activityHtml(d: MoneyData, st: TxState): string {
   ${void tags, ""}
   ${actChips.length ? `<div class="typechips">${actChips.join("")}<button type="button" class="chip mute fchip" data-fclear="all">Clear all</button></div>` : ""}
   ${f.period === "month" ? `<div class="monthbar"><button class="btn sm" type="button" data-m="-1" aria-label="Previous month">‹</button><div class="m"><label class="pick">${mLabel(st.month)}<input type="month" id="mpick" value="${st.month}" aria-label="Pick a month"></label></div><button class="btn sm" type="button" data-m="1" aria-label="Next month">›</button></div>` : ""}
-  <div class="sumcard">${tiles}<div class="sr cnt"><span>${tx.length} transaction${tx.length === 1 ? "" : "s"}${acc ? ` touching ${esc(acc.name)}` : ""}${etx.length ? ` + ${etx.length} EPF / trade entr${etx.length === 1 ? "y" : "ies"} (not counted)` : ""}</span></div></div>
+  ${moreOn ? `<div class="sumcard">${tiles}<div class="sr cnt"><span>${tx.length} transaction${tx.length === 1 ? "" : "s"}${acc ? ` touching ${esc(acc.name)}` : ""}${etx.length ? ` + ${etx.length} EPF / trade entr${etx.length === 1 ? "y" : "ies"} (not counted)` : ""}</span></div>${moreBtn}</div>
   ${carryRow}
-  ${catCard(d, f, st.month, st.cv ?? {}, (t) => homeF || !offBook(t), (t) => othersPaid(d, t), othersName(d))}
+  ${catCard(d, f, st.month, st.cv ?? {}, (t) => homeF || !offBook(t), (t) => othersPaid(d, t), othersName(d))}` : `<div class="sumcard txio">${ioLine}${moreBtn}</div>`}
   </div><div>
   ${pkFold}${intFold}${g2.size || !(pkFold || intFold) ? days : ""}
   ${more > 0 ? `<div class="btns" style="margin-top:12px;justify-content:center"><button class="btn" type="button" id="txMore">Show ${Math.min(more, 300)} more</button></div>` : ""}

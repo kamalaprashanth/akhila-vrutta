@@ -53,6 +53,7 @@ export function openTxItem(d: MoneyData, id: string): void {
   txnForm({ ...(t ?? {}) } as never);
 }
 import { pxStatusSheet } from "./prices.ts";
+import { heroSheet } from "../views/home.ts";
 import { addAtomSheet, atomSheet, moveAtomSheet } from "./atoms.ts";
 
 /** Handles a tap; false: not one of ours yet. */
@@ -111,6 +112,7 @@ export function appAct(el: HTMLElement, d: MoneyData): boolean {
     case "addCat": catForm(); return true;
     case "addPayer": payerForm(); return true;
     case "pickMain": pickMainSheet(); return true;
+    case "heroMore": heroSheet(E().data()); return true;
   }
   return false;
 }

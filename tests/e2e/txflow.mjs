@@ -138,7 +138,12 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   // Select two and tag them (back in the sample's month).
   await f.evaluate(() => { S.month = "2026-11"; go("activity"); }); await settle();
   ok(await p.isHidden(`${V} #txSel`) && await p.isHidden(`${V} #txClean`), "Select and Clean up wait behind ⋯ next to Filters");
+  // money in and out on one line; the rest under More, remembered (11 Dec 2026)
+  ok(await p.evaluate(() => { const c = document.querySelector("#moneyView .sumcard.txio"); return !!c && /In/.test(c.textContent) && /Out/.test(c.textContent) && !document.querySelector("#moneyView .catcard, #moneyView .cols.tx .sumcard .sr"); }), "Transactions shows money in and out on one line, the rest folded under More");
+  await p.click(`${V} #txMoreSum`); await settle();
+  ok(await p.evaluate(() => localStorage.getItem("av.tx.more") === "1"), "…More opens it, and it stays open next time");
   ok(await p.evaluate(() => { const t = [...document.querySelectorAll("#moneyView .cols.tx .sumcard .sr:not(.cnt)")].map((e) => Math.round(e.getBoundingClientRect().top)); return t.length >= 2 && new Set(t).size === 1; }), "the month's totals sit side by side");
+  await p.click(`${V} #txMoreSum`); await settle();
   await p.click(`${V} .txdots>summary`); await p.click(`${V} #txSel`); await settle();   // Select is behind ⋯ (approved 10 Dec 2026)
   await p.click(`${V} .row[data-tx]:has-text("sample expense 499")`);
   await p.click(`${V} .row[data-tx]:has-text("sample income 85000")`); await settle();

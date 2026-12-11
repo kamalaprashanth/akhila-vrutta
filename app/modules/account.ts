@@ -16,7 +16,7 @@ import { connectDrive, driveBackups, famDrive, removeFile, type FileRec } from "
 import { FILES } from "../core/store.ts";
 import { appCheckSeen, isOwner } from "../core/ai.ts";
 import { members, space } from "../core/family.ts";
-import { askConfirm, toast } from "../core/ui.ts";
+import { askConfirm, closeModal, openSheet, toast } from "../core/ui.ts";
 
 const short = (uid: string): string => (uid.length > 10 ? `${uid.slice(0, 4)}…${uid.slice(-4)}` : uid);
 const err = (e: unknown): string => String((e as { message?: string })?.message ?? e).replace(/^.*?:\s*/, "");
@@ -76,10 +76,15 @@ export function wireAccount(root: HTMLElement): void {
 /** Admin's own page (approved mockup, 10 Dec 2026): counts, then grouped rows; each row opens its part
     (#/settings/admin/<part>). People are added by their sign-up email. */
 const ADMIN_PARTS: [string, string, string, string][] = [
-  ["claude", "Claude access", "Who can ask Claude · add by email", "✦"], ["free", "Free Web & family", "Given without payment · add by email", "◎"],
+  ["acct", "Accounts", "Everyone who uses the app", "👤︎"], ["claude", "Claude access", "Who can ask Claude · add by email", "✦"], ["free", "Free Web & family", "Given without payment · add by email", "◎"],
   ["pv", "Private space", "Your hidden chats", "🔒︎"], ["act", "Activity log", "Each open of the app on this phone", "◷"],
   ["err", "Errors", "When the app breaks for someone", "!"], ["health", "App Check, trash and speed", "Is this device genuine; the daily clean-up; start-up time", "✓"],
 ];
+/** Private space and Activity log stay out of Admin's list until the version in About is tapped 7 times (owner,
+    11 Dec 2026); their pages still open by their address. */
+const MORE_KEY = "av.admin.more";
+export const adminMore = (): boolean => { try { return localStorage.getItem(MORE_KEY) === "1"; } catch { return false; } };
+export function toggleAdminMore(): boolean { const on = !adminMore(); try { if (on) localStorage.setItem(MORE_KEY, "1"); else localStorage.removeItem(MORE_KEY); } catch { /* private window */ } return on; }
 export const adminPart = (): string => { const p = location.hash.replace(/^#\/?/, "").split("/")[2] ?? ""; return ADMIN_PARTS.some(([k]) => k === p) ? p : ""; };
 export const adminTitle = (): string => ADMIN_PARTS.find(([k]) => k === adminPart())?.[1] ?? "Admin";
 export function adminCard(): string {
@@ -88,7 +93,9 @@ export function adminCard(): string {
   const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d, ic] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}><span class="setic adic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
   return html`<section class="adpage" id="adCard">
     <div class="adstats" id="adStats" ${part ? "hidden" : ""}><span><span class="note">Accounts</span><b>…</b></span><span><span class="note">Active this week</span><b>…</b></span><span><span class="note">Claude today</span><b>…</b></span></div>
-    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3>People</h3></div>${raw(rows(["claude", "free"]))}<div class="sh setsh"><h3>Private</h3></div>${raw(rows(["pv", ...(actAvailable() ? ["act"] : [])]))}<div class="sh setsh"><h3>Health of the app</h3></div>${raw(rows(["err", "health"]))}</div>
+    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3>People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(adminMore() ? html`<div class="sh setsh"><h3>Private</h3></div>${raw(rows(["pv", ...(actAvailable() ? ["act"] : [])]))}` : "")}<div class="sh setsh"><h3>Health of the app</h3></div>${raw(rows(["err", "health"]))}</div>
+    ${raw(sec("acct", html`<section class="card"><div class="list" id="auList"><p class="note">Loading…</p></div>
+      <p class="note">The name and email each person signed up with. Tap someone to switch Claude on or give a free plan.</p></section>`))}
     ${raw(sec("claude", html`<section class="card"><div id="adList"><p class="note">Loading…</p></div>
       <div class="adadd"><input class="skin" id="adEmail" type="email" placeholder="Their sign-up email" aria-label="Their email" autocomplete="off"><input class="skin" id="adName" placeholder="Name (only you see it)" aria-label="A name only you see" autocomplete="off"><button class="btn pri" type="button" id="adAdd">Add</button></div>
       <p class="note">Claude costs you per question, so it's off for everyone you don't add. You see counts only, never anyone's data.</p></section>`))}
@@ -140,6 +147,35 @@ export function wireAdmin(root: HTMLElement): void {
     try { await (await callable("adminGiftSet"))(data); toast(msg); await gifts(); return true; } catch (e) { toast(`Couldn't save: ${err(e)}`); return false; }
   };
   void gifts();
+  // Accounts (approved mockup, 11 Dec 2026): everyone, by sign-up name and email; tap for Claude or a free plan
+  type AU = { uid: string; you: boolean; name: string; email: string | null; plan: string; gift: string | null; claude: boolean; seen: number };
+  let people: AU[] = [];
+  const ago = (ms: number): string => { if (!ms) return "never opened"; const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? "opened today" : d === 1 ? "opened yesterday" : d < 30 ? `opened ${d} days ago` : `opened ${new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`; };
+  const accounts = async (): Promise<void> => {
+    const el = card.querySelector<HTMLElement>("#auList"); if (!el) return;
+    try {
+      people = ((await (await callable("adminUsers"))({})).data as { people: AU[] }).people;
+      el.innerHTML = people.map((p) => html`<button type="button" class="row aurow" data-au="${p.uid}" ${p.you ? "disabled" : ""}><span class="lnav" aria-hidden="true">${(p.you ? "Y" : p.name || p.email || "?").slice(0, 1).toUpperCase()}</span><span class="main"><span class="t">${p.you ? "You" : p.name || "No name"}</span>${raw(p.email ? html`<span class="s auemail">${p.email}</span>` : "")}<span class="s">${p.plan}${p.claude && !p.you ? " · Claude" : ""} · ${ago(p.seen)}</span></span>${raw(p.you ? "" : '<span class="pvchev" aria-hidden="true">›</span>')}</button>`).join("") || html`<p class="note">Nobody yet.</p>`;
+    } catch (e) { el.innerHTML = html`<p class="note err">Couldn't load: ${err(e)}</p>`; }
+  };
+  if (adminPart() === "acct") void accounts();
+  const personSheet = (p: AU): void => {
+    const nm = p.name || p.email || "them";
+    openSheet(nm, html`<p class="note">${p.email ?? ""}</p>
+      <div class="list"><div class="row"><div class="main"><div class="t">Claude</div><div class="s">Costs you per question</div></div><button type="button" class="pvswitch${p.claude ? " on" : ""}" id="auAi" role="switch" aria-checked="${String(p.claude)}" aria-label="Claude"><span class="pvsr">${p.claude ? "On" : "Off"}</span></button></div></div>
+      <h3>Free plan</h3><div class="seg" role="radiogroup" aria-label="Free plan" id="auGift">${raw([["", "None"], ["web", "Web"], ["web_family", "Web + Family"]].map(([k, t]) => html`<button type="button" data-g="${k}" aria-pressed="${String((p.gift ?? "") === k)}" class="${(p.gift ?? "") === k ? "on" : ""}">${t}</button>`).join(""))}</div>
+      <div class="btns"><button type="button" class="btn" id="auDone">Done</button></div>`, (s) => {
+      s.querySelector("#auDone")!.addEventListener("click", () => closeModal());
+      s.querySelector("#auAi")!.addEventListener("click", () => { const on = !p.claude; void set({ uid: p.uid, name: nm, on }, on ? `Claude switched on for ${nm}` : `Claude switched off for ${nm}`).then(() => { p.claude = on; const b = s.querySelector<HTMLElement>("#auAi")!; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); b.querySelector(".pvsr")!.textContent = on ? "On" : "Off"; void accounts(); }); });
+      s.querySelectorAll<HTMLElement>("#auGift [data-g]").forEach((b) => b.addEventListener("click", () => {
+        const g = b.dataset.g ?? "";
+        if (g === (p.gift ?? "")) return;
+        void give(g ? { uid: p.uid, name: nm, plan: g } : { uid: p.uid, remove: true }, g ? `${g === "web_family" ? "Web + Family" : "Web"} given to ${nm}` : `Free plan taken back from ${nm}`).then((done) => {
+          if (!done) return; p.gift = g || null; s.querySelectorAll<HTMLElement>("#auGift [data-g]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); }); void accounts();
+        });
+      }));
+    });
+  };
   // error reports (3 Dec 2026)
   const errs = async (clear = false): Promise<void> => {
     try {
@@ -163,6 +199,8 @@ export function wireAdmin(root: HTMLElement): void {
     const t = e.target as HTMLElement;
     const rm = t.closest<HTMLElement>("[data-rm]");
     if (rm) { void set({ uid: rm.dataset.rm, remove: true }, "Removed"); return; }
+    const au = t.closest<HTMLElement>("[data-au]");
+    if (au) { const p = people.find((x) => x.uid === au.dataset.au); if (p && !p.you) personSheet(p); return; }
     if (t.closest("#erClear")) { void errs(true).then(() => toast("Errors cleared")); return; }
     const seg = t.closest<HTMLElement>("[data-gfp]");
     if (seg) { card.querySelectorAll<HTMLElement>("[data-gfp]").forEach((b) => { b.classList.toggle("on", b === seg); b.setAttribute("aria-pressed", String(b === seg)); }); return; }

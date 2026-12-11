@@ -697,3 +697,14 @@ details.ctab[open] summary::after{content:" ▾"}
 .sheet .btns .btn.danger{order:9;flex:0 0 auto;margin-left:auto}
 .sheet .btns #cx{order:2}
 .lsearch{width:100%;margin:10px 0 0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:16px}
+/* the Overview's hero, simpler (approved mockup, 11 Dec 2026) */
+.hero .lbl .chg{margin-left:8px}
+.hero .heroend{display:flex;align-items:center;gap:6px;width:100%;margin-top:16px;padding:12px 0 0;border:0;border-top:1px solid rgba(255,255,255,.14);background:none;color:inherit;font:600 14px var(--body);text-align:left;cursor:pointer}
+.hero .heroend span{margin-left:auto;opacity:.7;font-size:18px}.hero .heroend b{font-weight:600}
+.hero .heroend.bad{color:#FFB4A0}
+.heroflow .row b.in{color:var(--pos,var(--in))}.heroflow .row b.neg{color:var(--neg)}
+/* Transactions: money in and out, the rest under More (11 Dec 2026) */
+.cols.tx .sumcard.txio,.sumcard.txio{display:flex;align-items:center;gap:12px;padding:12px 16px}.sumcard.txio .txiol{flex:1 1 auto}.sumcard.txio .txmorebtn{flex:none;width:auto}
+.txiol{flex:1;min-width:0;font-size:14px}.txio1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.txio1 .txsep{color:var(--muted);margin:0 4px}.txiol .mut{color:var(--muted);font-size:12.5px;margin-top:2px}
+.txmorebtn{margin-left:auto;white-space:nowrap}.sumcard .txmorebtn{display:block;margin:8px 0 0 auto}.sumcard.txio .txmorebtn{margin:0}
+.cols.tx .sumcard:not(.txio) .txmorebtn{grid-column:1/-1;justify-self:end;margin:0}

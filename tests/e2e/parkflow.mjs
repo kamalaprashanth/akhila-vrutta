@@ -62,9 +62,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.click(`${V} .pkcard [data-samove]`); await settle();
   ok(!(await p.$(`${V} .pkcard`)), "…and once parked, the card goes away for the month");
   if (withCard && day + 3 <= 28) {
-    const sw = await p.$(`${V} .pksw [data-ptsrc$="|sv"]`);
-    ok(!!sw, "a card bill on Pay by Tuesday has the Saver / main-account switch");
-    if (sw) { await sw.click(); await settle(); const c = await p.evaluate(() => live("accounts").find((a) => a.type === "card")); ok(c.pfx && Object.values(c.pfx).includes("sv"), "…choosing Saver for this bill only"); }
+    ok(!(await p.$(`${V} .pksw`)) && !/Pay from/.test(await p.$eval(`${V} .ptcard`, (e) => e.textContent).catch(() => "")), "a card bill on Pay by Tuesday has no Pay from switch (11 Dec 2026)");
   } else ok(true, "(no card bill this week today)");
   await p.evaluate(() => { location.hash = "#/money/activity"; }); await p.waitForTimeout(900);
   ok(!(await p.$(`${V} #pkFold`)) && (await p.$$(`${V} .pktag`)).length >= 2, "Transactions shows each parked move as its own row, tagged Parked (10 Dec 2026)");
