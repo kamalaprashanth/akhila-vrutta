@@ -84,3 +84,4 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - A page reached from a settings row doesn't repeat its title as a heading inside it.
 - On phones, label–value lists (About) stack the label above the value.
 - Checking the look: `node tests/e2e/tour.mjs` screenshots every screen at phone size, light and dark, into test-results/tour/.
+- Private photos and videos: the bubble shows at once with its picture; a copper ring with the percent while it sends; "Sending…" on the other phones until it has all arrived; a video shows ▶, its length and size.

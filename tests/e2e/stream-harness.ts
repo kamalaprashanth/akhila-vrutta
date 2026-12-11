@@ -1,0 +1,37 @@
+// For streamflow.mjs: seals a video in pieces into a fake cloud, then plays it through the service worker.
+import { CHUNK, chunkAad, pieces, pool, streamReady, streamUrl, openAll, cache } from "../../app/core/pvmedia.ts";
+import { sealRaw, openRaw } from "../../app/core/crypto.ts";
+
+const W = window as unknown as Record<string, unknown>;
+const cloud = new Map<string, { iv: string; ct: Uint8Array<ArrayBuffer> }>();
+let fetched = 0, delay = 0, lastAt = 0;
+W.run = async (url: string, slowMs: number) => {
+  delay = slowMs;
+  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const st = {
+    sealRawWith: (p: Uint8Array<ArrayBuffer>, a: string) => sealRaw(key, p, a),
+    openRawWith: (iv: string, ct: Uint8Array<ArrayBuffer>, a: string) => openRaw(key, iv, ct, a),
+    putBytes: async (_c: string, id: string, iv: string, ct: Uint8Array<ArrayBuffer>) => { cloud.set(id, { iv, ct: ct.slice() }); },
+    getBytes: async (_c: string, id: string) => { fetched++; await new Promise((r) => setTimeout(r, delay)); lastAt = performance.now(); return cloud.get(id) ?? null; },
+  } as never as import("../../app/core/store.ts").Store;
+  const f = new Blob([await (await fetch(url)).arrayBuffer()], { type: "video/mp4" });
+  const id = `v${Math.random().toString(36).slice(2, 8)}`, n = pieces(f.size), ivs: string[] = new Array(n);
+  await pool(n, async (i) => {
+    const plain = new Uint8Array(await f.slice(i * CHUNK, Math.min(f.size, (i + 1) * CHUNK)).arrayBuffer());
+    const s = await (st as unknown as { sealRawWith: typeof sealRaw extends (k: CryptoKey, ...a: infer A) => infer R ? (...a: A) => R : never }).sealRawWith(plain, chunkAad(`pv/${id}`, i));
+    ivs[i] = s.iv; await (st as never as { putBytes: (c: string, id: string, iv: string, ct: Uint8Array) => Promise<void> }).putBytes("famBlobs", `${id}-${i}`, s.iv, s.ct);
+  });
+  const r = { id, size: f.size, fam: n, ivs, v: 2 as const };
+  // whole, opened: the same bytes as the original
+  const whole = await openAll(st, { ...r, id: `${id}` }, `pv/${id}`, false);
+  const orig = new Uint8Array(await f.arrayBuffer());
+  const same = whole.length === orig.length && whole.every((b, i) => b === orig[i]);
+  fetched = 0;
+  const ok = await streamReady();
+  const u = streamUrl(id, { size: f.size, mime: "video/mp4", piece: async (i) => st.openRawWith(ivs[i]!, (await st.getBytes("famBlobs", `${id}-${i}`))!.ct, chunkAad(`pv/${id}`, i)) });
+  void cache;
+  return { n, same, ok, u };
+};
+W.fetchedCount = () => fetched;
+W.lastAt = () => lastAt;
+W.now = () => performance.now();

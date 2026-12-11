@@ -208,7 +208,10 @@ service cloud.firestore {
                       'pvSpace', 'pvItems', 'pvMembers', 'pvRules', 'pvCopies', 'pvNeeds', 'pvMsgs', 'pvSeen', 'pvGrants', 'pvReacts', 'pvOpened', 'pvTyping', 'pvGot',
                       'lnShares', 'lnSeen', 'myKeys']
           && request.resource.data.keys().hasOnly(['iv', 'ct', 'z', 'at', 'by', 'del'])
-          && sealed(request.resource.data)
+          // a piece of a photo or video may be raw bytes, up to ~1 MB (11 Dec 2026)
+          && (sealed(request.resource.data) || (coll == 'famBlobs' && request.resource.data.iv is string
+              && request.resource.data.iv.size() == 16 && request.resource.data.ct is bytes
+              && request.resource.data.ct.size() > 0 && request.resource.data.ct.size() < 1000000))
           // a record is small (the biggest real one is under 25,000 characters); pieces of a file on its way to
           // another family phone are up to 600,000; the app's owner is never limited (review 3 Dec 2026)
           && (request.resource.data.ct.size() < 200000 || coll == 'famBlobs' || appOwner())

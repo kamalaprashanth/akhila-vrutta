@@ -28,6 +28,7 @@ import { config, initFirebase, userName } from "./firebase.ts";
 import { inviteFor } from "./family.ts";
 import { cancelRequest, closeRequest, outgoing, sendRequest, type Incoming, type Person } from "./requests.ts";
 import { pvDrive } from "./files.ts";
+import { allSealed, cache, CHUNK, chunkAad, ctLen, endStream, isV2, keepFromCopy, openAll, pieces, pool, sealedPiece, streamReady, streamUrl } from "./pvmedia.ts";
 import { awayExpected } from "./native.ts";
 import { PRIVATE, PRIVATE_COLLECTIONS, Store, type Rec } from "./store.ts";
 
@@ -35,7 +36,9 @@ export interface PvSpace extends Rec { role: "owner" | "member"; word: string; e
 export interface PvRoom extends Rec { home: string; key: string; name: string; role: "owner" | "member"; made: number; v?: 2 }
 export interface PvShot extends Rec { at: number; ok: boolean; img: string }
 type Grant = Rec & { to: string; home: string; key: string; name: string; invite: string };
-export interface PvItem extends Rec { name: string; mime: string; size: number; by: string; added: number; iv: string; z?: 0 | 1; fam: number; thumb?: string; dur?: number; w?: number; h?: number; chat?: 1; once?: 1 }
+export interface PvItem extends Rec { name: string; mime: string; size: number; by: string; added: number; iv: string; z?: 0 | 1; fam: number; thumb?: string; dur?: number; w?: number; h?: number; chat?: 1; once?: 1;
+  /** v2 (11 Dec 2026): sealed in 900 KB pieces, each with its own iv (ivs); up: still being sent */
+  v?: 2; ivs?: string[]; up?: 1 }
 /** A chat message: text, or a photo or video (an item, also in Photos); "gone" once that item was deleted. */
 export interface PvMsg extends Rec { by: string; at: number; text?: string; item?: string; gone?: 1; once?: 1; edited?: number; re?: string }
 /** A reaction: its own record (one per person per message), so reacting never rewrites someone else's message. */
@@ -425,16 +428,19 @@ async function relayPut(id: string, s: Sealed, st = pv): Promise<number> {
   for (let i = 0; i < n; i++) await st!.putPiece("famBlobs", `${id}-${i}`, { iv: s.iv, ct: s.ct.slice(i * PIECE, (i + 1) * PIECE) });
   return n;
 }
+/** An older item's sealed text, its pieces fetched 6 at a time. */
 async function relayGet(r: PvItem, st = pv): Promise<string> {
-  let ct = "";
-  for (let i = 0; i < r.fam; i++) { const p = await st!.getPiece("famBlobs", `${r.id}-${i}`); if (!p) throw new Error("A piece of this is missing."); ct += p.ct; }
-  return ct;
+  const parts: string[] = new Array(r.fam);
+  await pool(r.fam, async (i) => { const p = await st!.getPiece("famBlobs", `${r.id}-${i}`); if (!p) throw new Error("A piece of this is missing."); parts[i] = p.ct; });
+  return parts.join("");
 }
+/** What goes into a Drive copy: an older item's sealed bytes, or a newer one's pieces back to back. */
+async function copyBytes(r: PvItem, st: Store): Promise<Uint8Array<ArrayBuffer>> { return isV2(r) ? allSealed(st, r, !r.once) : fromB64(await relayGet(r, st)); }
 async function relayDrop(r: PvItem, st = pv): Promise<void> { for (let i = 0; i < r.fam; i++) await st?.dropPiece("famBlobs", `${r.id}-${i}`); }
 const copyOf = (file: string, who = me, st = pv): Copy | undefined => ownIn<Copy>(st, "pvCopies").find((c) => c.file === file && c.uid === who);
-async function keepCopy(id: string, ct: string, st = pv): Promise<void> {
+async function keepCopy(id: string, ct: string | Uint8Array<ArrayBuffer>, st = pv): Promise<void> {
   if (!pvDrive.ready() || !st) return;
-  const drive = await pvDrive.upload(`${id}.avf`, fromB64(ct));
+  const drive = await pvDrive.upload(`${id}.avf`, typeof ct === "string" ? fromB64(ct) : ct);
   st.writeMany([{ c: "pvCopies", id: `${id}_${me}`, r: { id: `${id}_${me}`, file: id, uid: me, drive, made: Date.now() } }]);
 }
 
@@ -457,10 +463,16 @@ async function preview(f: File): Promise<{ thumb?: string; dur?: number; w?: num
       const u = URL.createObjectURL(f), v = document.createElement("video");
       v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = u;
       try {
-        await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error("video")); setTimeout(() => rej(new Error("slow")), 8000); });
-        v.currentTime = Math.min(1, (v.duration || 2) / 2);
-        await new Promise<void>((res) => { v.onseeked = () => res(); setTimeout(res, 3000); });
-        return { thumb: draw(v, v.videoWidth, v.videoHeight), dur: Math.round(v.duration || 0), w: v.videoWidth, h: v.videoHeight };
+        // 20 s for a big phone video (it was 8: many came out with no picture), and the first frame if seeking fails
+        await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error("video")); setTimeout(() => rej(new Error("slow")), 20000); });
+        const first = v.videoWidth ? draw(v, v.videoWidth, v.videoHeight) : undefined;
+        let thumb = first;
+        try {
+          v.currentTime = Math.min(1, (v.duration || 2) / 2);
+          const ok = await new Promise<boolean>((res) => { v.onseeked = () => res(true); setTimeout(() => res(false), 5000); });
+          if (ok && v.videoWidth) thumb = draw(v, v.videoWidth, v.videoHeight);
+        } catch { /* the first frame */ }
+        return { ...(thumb ? { thumb } : {}), dur: Math.round(v.duration || 0), w: v.videoWidth, h: v.videoHeight };
       } finally { URL.revokeObjectURL(u); }
     }
   } catch { /* no preview: a plain tile */ }
@@ -472,6 +484,7 @@ export async function addItem(f: File, onStep?: (msg: string) => void, fromChat 
   const once = !!opt.once;
   if (!pv || !open_) throw new Error("Open a chat first.");
   if (f.size > PV_MAX) throw new Error(`${f.name} is over 100 MB.`);
+  if (!once) return addItemV2(f, fromChat, opt);   // view once keeps the older way: never kept on a phone
   onStep?.("Sealing…");
   const id = newId(), meta = await preview(f), plain = new Uint8Array(await f.arrayBuffer());
   const s = await pv.sealWith(plain, aad(id));
@@ -485,10 +498,73 @@ export async function addItem(f: File, onStep?: (msg: string) => void, fromChat 
   return id;
 }
 
+/* ---------- sending in pieces (11 Dec 2026): the bubble first, then the pieces, 6 at a time ---------- */
+/** Uploads in progress on this phone: item id → pieces sent of how many. */
+export const sending = new Map<string, { done: number; n: number }>();
+const sendWatch = new Set<(id: string, done: number, n: number) => void>();
+/** Progress of a send, as it goes (the ring on its bubble), without redrawing the chat. */
+export const onSending = (fn: (id: string, done: number, n: number) => void): (() => void) => { sendWatch.add(fn); return () => sendWatch.delete(fn); };
+const sendChanged = (id?: string): void => { const p = id ? sending.get(id) : undefined; if (id && p) for (const f of sendWatch) f(id, p.done, p.n); };
+/** Adds it now (a bubble with a preview at once, `up` until every piece is sent); the pieces follow, kept on this
+    phone too, so a send cut short (the space closing, the app stopped) carries on the next time it opens. */
+async function addItemV2(f: File, fromChat: boolean, opt: { dur?: number }): Promise<string> {
+  const st = pv!, id = newId(), n = pieces(f.size), ivs: string[] = new Array(n).fill("");
+  const base: PvItem = { id, name: f.name.slice(0, 120), mime: f.type || "application/octet-stream", size: f.size, by: me, added: Date.now(), iv: "", fam: n, v: 2, ivs, up: 1,
+    ...(fromChat ? { chat: 1 as const } : {}), ...(opt.dur ? { dur: opt.dur } : {}) };
+  sending.set(id, { done: 0, n });
+  changed();
+  st.writeMany([{ c: "pvItems", id, r: { ...base, ivs: [] } }]);
+  if (!fromChat) notePrivate(`added ${kindOf(base)} to Photos and videos`);
+  void (async () => {
+    const meta = await preview(f);
+    const now = ownIn<PvItem>(st, "pvItems").find((x) => x.id === id);
+    if (meta.thumb || meta.dur) st.writeMany([{ c: "pvItems", id, r: { ...(now ?? base), ivs: (now ?? base).ivs ?? [], ...meta, ...(opt.dur ? { dur: opt.dur } : {}) } }]);
+    try {
+      await pool(n, async (i) => {
+        const plain = new Uint8Array(await f.slice(i * CHUNK, Math.min(f.size, (i + 1) * CHUNK)).arrayBuffer());
+        const s = await st.sealRawWith(plain, chunkAad(aad(id), i));
+        ivs[i] = s.iv;
+        await cache.put(id, n, i, s.ct);
+        await cache.mark(id, { ivs });   // so a send cut short can carry on
+        await st.putBytes("famBlobs", `${id}-${i}`, s.iv, s.ct);
+        const p = sending.get(id); if (p) { p.done++; sendChanged(id); }
+      });
+      await cache.mark(id, { sent: 1 });
+      await finishSend(st, id, ivs);
+    } catch (e) { console.warn("private send", e); } finally { sending.delete(id); changed(); }
+  })();
+  return id;
+}
+/** Every piece is in the cloud: the item says so (with every piece's iv), and a Drive copy is kept. */
+async function finishSend(st: Store, id: string, ivs: string[]): Promise<void> {
+  const r = ownIn<PvItem>(st, "pvItems").find((x) => x.id === id);
+  if (!r) { await relayDrop({ id, fam: ivs.length } as PvItem, st); await cache.drop(id); return; }   // deleted meanwhile
+  const done: PvItem = { ...r, ivs }; delete done.up;
+  await st.writeNow([{ c: "pvItems", id, r: done }]).catch(() => st.writeMany([{ c: "pvItems", id, r: done }]));
+  await keepCopy(id, await allSealed(st, done), st).catch((e) => console.warn("private copy", e));
+}
+/** Sends still marked `up` that this phone started: carried on from the pieces kept here (11 Dec 2026). */
+async function resumeSends(st: Store): Promise<void> {
+  for (const r of ownIn<PvItem>(st, "pvItems")) {
+    if (!r.up || r.by !== me || sending.has(r.id) || !isV2(r)) continue;
+    const m = await cache.meta(r.id);
+    if (!m || m.have < m.n) continue;   // not kept here: it can't be finished
+    const ivs = (m.ivs ?? r.ivs ?? []).slice();
+    if (ivs.length < r.fam || ivs.some((x) => !x)) continue;
+    sending.set(r.id, { done: 0, n: r.fam });
+    try {
+      if (!m.sent) await pool(r.fam, async (i) => { await st.putBytes("famBlobs", `${r.id}-${i}`, ivs[i]!, (await cache.get(r.id, i))!); const p = sending.get(r.id); if (p) { p.done++; sendChanged(r.id); } });
+      await cache.mark(r.id, { sent: 1 });
+      await finishSend(st, r.id, ivs);
+    } catch (e) { console.warn("private resend", e); } finally { sending.delete(r.id); changed(); }
+  }
+}
+
 const urls = new Set<string>();
 /** The item's bytes, opened here (your Drive copy, else the relay), as a link the viewer plays. */
-export async function itemUrl(r: PvItem): Promise<string> {
+export async function itemUrl(r: PvItem, onPiece?: (done: number, n: number) => void): Promise<string> {
   if (!pv) throw new Error("It's closed.");
+  if (isV2(r)) return itemUrlV2(r, onPiece);
   const seal = (ct: string): Sealed => ({ iv: r.iv, ct, ...(r.z ? { z: r.z } : {}) });
   let plain: Uint8Array<ArrayBuffer> | null = null;
   const mine = copyOf(r.id);
@@ -505,13 +581,52 @@ export async function itemUrl(r: PvItem): Promise<string> {
   urls.add(u);
   return u;
 }
-export function dropUrl(u: string): void { URL.revokeObjectURL(u); urls.delete(u); }
+export function dropUrl(u: string): void { if (u.startsWith("/pvstream/")) endStream(u); else URL.revokeObjectURL(u); urls.delete(u); }
+
+/** A newer item: kept here, else the relay (pieces 6 at a time), else this phone's Drive copy. A video plays while it
+    downloads when it can (a link the service worker answers); anything else is opened whole. View once is never
+    kept on the phone. */
+async function itemUrlV2(r: PvItem, onPiece?: (done: number, n: number) => void): Promise<string> {
+  const st = pv!, keep = !r.once, base = aad(r.id);
+  if (r.up && r.by !== me) throw new Error("It's still being sent. It opens once it's all here.");
+  const kept = await cache.has(r.id);
+  if (!kept && !r.fam) {   // the relay was emptied: this phone's Drive copy, kept here afterwards
+    const mine = copyOf(r.id);
+    if (!mine || !pvDrive.ready()) { st.writeMany([{ c: "pvNeeds", id: `${r.id}_${me}`, r: { id: `${r.id}_${me}`, file: r.id, uid: me } }]); throw new Error("It isn't on this phone yet. The other phone sends it the next time the private space is opened there."); }
+    await keepFromCopy(r, await pvDrive.download(mine.drive));
+  }
+  if (r.mime.startsWith("video/") && await streamReady()) {
+    const u = streamUrl(r.id, { size: r.size, mime: r.mime, piece: async (i) => st.openRawWith(r.ivs![i]!, await sealedPiece(st, r, i, keep), chunkAad(base, i)) });
+    urls.add(u);
+    return u;
+  }
+  const plain = await openAll(st, r, base, keep, (d) => onPiece?.(d, r.fam));
+  const u = URL.createObjectURL(new Blob([plain], { type: r.mime }));
+  urls.add(u);
+  return u;
+}
+/** The whole thing opened at once (when playing while it downloads doesn't work on this phone). */
+export async function itemUrlWhole(r: PvItem, onPiece?: (done: number, n: number) => void): Promise<string> {
+  if (!pv) throw new Error("It's closed.");
+  const plain = await openAll(pv, r, aad(r.id), !r.once, (d) => onPiece?.(d, r.fam));
+  const u = URL.createObjectURL(new Blob([plain], { type: r.mime }));
+  urls.add(u);
+  return u;
+}
+/** Whether it's on this phone already (opens at once). */
+export const keptHere = (id: string): Promise<boolean> => cache.has(id);
+/** Fetches it onto this phone in the background (a photo when it arrives; a video on Wi-Fi), for an instant open. */
+export async function fetchAhead(r: PvItem): Promise<void> {
+  if (!pv || !isV2(r) || r.up || r.once || !r.fam || await cache.has(r.id)) return;
+  await allSealed(pv, r, true).catch(() => {});
+}
 
 /** Deletes it for everyone: the relay, your copy, and the record (the others' phones delete their copies). */
 export async function deleteItem(r: PvItem): Promise<void> {
   notePrivate(`deleted ${kindOf(r)}`);
   if (!pv) return;
   await relayDrop(r);
+  void cache.drop(r.id);
   const mine = copyOf(r.id);
   if (mine) { await pvDrive.remove(mine.drive).catch(() => {}); pv.writeMany([{ c: "pvCopies", id: mine.id, r: null }]); }
   // its chat messages say "Photo deleted"
@@ -709,16 +824,24 @@ export async function syncPrivate(): Promise<void> {
   }
 }
 async function syncRoom(st: Store, budget: number): Promise<number> {
+  await resumeSends(st).catch(() => {});
   const ready = pvDrive.ready(), who = ownIn<Rec>(st, "pvMembers").map((m) => m.id);
   for (const r of ownIn<PvItem>(st, "pvItems")) {
     const mine = copyOf(r.id, me, st), needs = ownIn<Need>(st, "pvNeeds").filter((n) => n.file === r.id);
+    if (r.up) continue;   // still being sent
     if (!mine && r.fam && ready && budget > 0 && !r.once) {
-      try { await keepCopy(r.id, await relayGet(r, st), st); budget -= r.size; } catch (e) { console.warn("private copy", e); }
+      try { await keepCopy(r.id, await copyBytes(r, st), st); budget -= r.size; } catch (e) { console.warn("private copy", e); }
     }
     if (needs.some((n) => n.uid !== me) && !r.fam && mine && ready) {
       try {
-        const ct = toB64(await pvDrive.download(mine.drive));
-        st.writeMany([{ c: "pvItems", id: r.id, r: { ...r, fam: await relayPut(r.id, { iv: r.iv, ct }, st) } }, ...needs.map((n) => ({ c: "pvNeeds", id: n.id, r: null }))]);
+        const all = await pvDrive.download(mine.drive);
+        let fam = 0;
+        if (isV2(r)) {
+          let o = 0;
+          for (let i = 0; i < r.ivs!.length; i++) { const n = ctLen(r.size, i); await st.putBytes("famBlobs", `${r.id}-${i}`, r.ivs![i]!, all.subarray(o, o + n)); o += n; }
+          fam = r.ivs!.length;
+        } else fam = await relayPut(r.id, { iv: r.iv, ct: toB64(all) }, st);
+        st.writeMany([{ c: "pvItems", id: r.id, r: { ...r, fam } }, ...needs.map((n) => ({ c: "pvNeeds", id: n.id, r: null }))]);
       } catch (e) { console.warn("private resend", e); }
       continue;
     }

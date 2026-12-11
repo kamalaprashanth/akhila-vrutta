@@ -1,0 +1,19 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { CHUNK, ctLen, pieces, pool, chunkAad } from "../../app/core/pvmedia.ts";
+
+test("a private photo or video is cut into 900 KB pieces, each sealed on its own (11 Dec 2026)", async () => {
+  assert.equal(pieces(1), 1);
+  assert.equal(pieces(CHUNK), 1);
+  assert.equal(pieces(CHUNK + 1), 2);
+  assert.equal(pieces(100 * 1048576), 114);
+  const size = 2 * CHUNK + 5;
+  assert.deepEqual([0, 1, 2].map((i) => ctLen(size, i)), [CHUNK + 16, CHUNK + 16, 5 + 16]);
+  assert.notEqual(chunkAad("pv/a", 0), chunkAad("pv/a", 1));
+  let live = 0, most = 0;
+  const seen: number[] = [];
+  await pool(20, async (i) => { live++; most = Math.max(most, live); await new Promise((r) => setTimeout(r, 5)); seen.push(i); live--; });
+  assert.equal(most, 6);
+  assert.deepEqual([...seen].sort((a, b) => a - b), Array.from({ length: 20 }, (_, i) => i));
+  await assert.rejects(pool(5, async (i) => { if (i === 2) throw new Error("piece 2"); }), /piece 2/);
+});

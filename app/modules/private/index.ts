@@ -21,7 +21,7 @@ import {
   addItem, addPerson, canEdit, hideMsgs, tickOf, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, itemUrl,
   markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvRooms,
   pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, changeWord, shotsOn, shotsTold,
-  startChat, takeShot, unread, renameRoom, type PvItem, type PvMsg,
+  startChat, takeShot, unread, renameRoom, sending, fetchAhead, keptHere, onSending, itemUrlWhole, type PvItem, type PvMsg,
 } from "../../core/private.ts";
 
 const ICON = "M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5z";
@@ -84,7 +84,9 @@ function renameSheet(): void {
   });
 }
 
+let shownRoom = "";
 function draw(): void {
+  { const a = pvOpen() ? pvActive() : ""; if (a !== shownRoom) { dropFull(); shownRoom = a; } }
   if (!root) return;
   const sp = pvSpace();
   if (!pvAvailable()) { document.body.classList.remove("pvchat"); root.innerHTML = html`<div class="pvlock"><p class="note">Only in the phone app.</p></div>`; return; }
@@ -274,7 +276,7 @@ function drawMsgs(toEnd = false): void {
       : m.item && it && it.once ? onceBubble(it, mine)
       : m.item && it && it.mime.startsWith("audio/") ? html`<button type="button" class="pvvoice${playing === it.id ? " on" : ""}" data-voice="${it.id}" aria-label="${playing === it.id ? "Stop" : "Play"} voice note">${playing === it.id ? "⏸" : "▶"}<span class="pvwave" aria-hidden="true"></span><span>${dur(it.dur) || "0:00"}</span></button>`
       : m.item && it && !isMedia(it) ? html`<button type="button" class="pvdoc" data-item="${it.id}" aria-label="Document ${it.name}"><span class="pvdocic" aria-hidden="true">📄</span><span><b>${it.name}</b><small>${fileSize(it.size)}${it.mime === "application/pdf" ? " · PDF" : ""}</small></span></button>`
-      : m.item ? (it ? html`<button type="button" class="pvpic" data-item="${it.id}" aria-label="${isVideo(it) ? "Video" : "Photo"}">${raw(it.thumb ? html`<img src="${it.thumb}" alt="">` : html`<span class="pvfile">${it.name}</span>`)}${raw(isVideo(it) ? html`<span class="pvdur">▶ ${dur(it.dur)}</span>` : "")}</button>` : html`<span class="pvgone">Photo…</span>`)
+      : m.item ? (it ? mediaBubble(it, mine) : html`<span class="pvgone">Photo…</span>`)
       : html`<span class="pvtxt">${raw(hits ? marked(m.text ?? "", q) : html`${m.text ?? ""}`)}</span>`;
     const src = m.re ? byId.get(m.re) : undefined;
     const quote = m.re ? (src ? html`<button type="button" class="pvre" data-jump="${src.id}"><b>${src.by === me ? "You" : pvName(src.by)}</b><span>${snippet(src)}</span></button>` : html`<span class="pvre gone"><span>Message deleted</span></span>`) : "";
@@ -287,7 +289,50 @@ function drawMsgs(toEnd = false): void {
   if (hits) return;
   if (pvOpen() && document.visibilityState === "visible") markSeen();
   if (atEnd) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; downBtn(); });
+  fetchMedia(all.filter((m) => m.item && !m.gone).map((m) => items.get(m.item!)).filter((x): x is PvItem => !!x));
 }
+
+/* ---------- photos and videos in the chat (approved mockup, 11 Dec 2026) ---------- */
+const full = new Map<string, string>();   // photo id → the full picture, opened from this phone's copy
+const ahead = new Set<string>();
+const onWifi = (): boolean => (navigator as Navigator & { connection?: { type?: string } }).connection?.type === "wifi";
+const mb = (n: number): string => n >= 1048576 ? `${(n / 1048576).toFixed(n >= 10 * 1048576 ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+/** A photo or video bubble: the picture at once; a ring while it's being sent (here) or "Sending…" (to the others);
+    a photo's full picture once it's on this phone; a video's length and size. */
+function mediaBubble(it: PvItem, mine: boolean): string {
+  const up = sending.get(it.id), pct = up ? Math.round((up.done / up.n) * 100) : 0;
+  const img = full.get(it.id) ?? it.thumb;
+  const pic = img ? html`<img src="${img}" alt="">` : html`<span class="pvfile">${isVideo(it) ? "Video" : it.name}</span>`;
+  const over = up ? html`<span class="pvring" style="--p:${String(pct)}" aria-label="Sending, ${String(pct)}%"><span>${String(pct)}%</span></span>`
+    : it.up ? html`<span class="pvchip pvwait">${mine ? "Waiting to send" : "Sending…"}</span>`
+    : isVideo(it) ? html`<span class="pvplay" aria-hidden="true">▶</span>` : "";
+  const chip = isVideo(it) ? html`<span class="pvdur">${it.dur ? dur(it.dur) : "Video"}${it.size ? ` · ${mb(it.size)}` : ""}</span>` : "";
+  return html`<button type="button" class="pvpic${it.up ? " pvup" : ""}" data-item="${it.id}" aria-label="${isVideo(it) ? "Video" : "Photo"}">${raw(pic)}${raw(over)}${raw(chip)}</button>`;
+}
+/** After drawing: photos fetched and shown full (always), videos fetched ahead (on Wi-Fi only). */
+function fetchMedia(items: PvItem[]): void {
+  for (const it of items.slice(-30)) {
+    if (it.up || it.once || !isMedia(it) || ahead.has(it.id)) continue;
+    const photo = it.mime.startsWith("image/");
+    if (!photo && !onWifi()) continue;
+    ahead.add(it.id);
+    void (async () => {
+      await fetchAhead(it);
+      if (!photo || full.has(it.id) || !(await keptHere(it.id))) return;
+      const u = await itemUrl(it).catch(() => "");
+      if (!u) return;
+      full.set(it.id, u);
+      const el = root?.querySelector<HTMLImageElement>(`.pvpic[data-item="${it.id}"] img`);
+      if (el) el.src = u;
+    })();
+  }
+}
+onSending((id, done, n) => {
+  const pct = Math.round((done / n) * 100), el = root?.querySelector<HTMLElement>(`.pvpic[data-item="${id}"] .pvring`);
+  if (el) { el.style.setProperty("--p", String(pct)); el.setAttribute("aria-label", `Sending, ${String(pct)}%`); el.firstElementChild!.textContent = `${String(pct)}%`; }
+});
+/** Leaving a chat lets the full pictures go (they open again from this phone's copy). */
+function dropFull(): void { for (const u of full.values()) dropUrl(u); full.clear(); ahead.clear(); }
 
 /** The ↓ button shows once you've scrolled up from the newest message. */
 function downBtn(): void {
@@ -498,15 +543,28 @@ function showViewer(r: PvItem): void {
     }
     s.querySelector("#pvVClose")?.addEventListener("click", closeViewer);
     s.querySelector("#pvDel")?.addEventListener("click", () => askConfirm("Delete it for everyone? It goes from every phone and Drive.", "Delete", () => { void deleteItem(r).then(() => { closeViewer(); toast("Deleted for everyone"); }); }));
-    void itemUrl(r).then(async (u) => {
+    const prog = (d: number, n: number): void => { const p = s.querySelector("#pvView .note"); if (p && n > 1) p.textContent = `Opening… ${String(Math.round((d / n) * 100))}%`; };
+    void itemUrl(r, prog).then(async (u) => {
       if (viewing !== r) { dropUrl(u); return; }
       viewUrl = u;
       const box = s.querySelector<HTMLElement>("#pvView")!;
       box.addEventListener("contextmenu", (e) => e.preventDefault());
       if (isVideo(r)) {
-        box.innerHTML = html`<video src="${u}" controls playsinline autoplay controlslist="nodownload noremoteplayback noplaybackrate" disablepictureinpicture disableremoteplayback></video>`;
-        const v = box.querySelector("video")!;
+        box.innerHTML = html`<video src="${u}" controls playsinline autoplay controlslist="nodownload noremoteplayback noplaybackrate" disablepictureinpicture disableremoteplayback></video><p class="note pvvnote" id="pvVNote">${u.startsWith("/pvstream/") ? "Starting…" : ""}</p>`;
+        const v = box.querySelector("video")!, vn = box.querySelector<HTMLElement>("#pvVNote")!;
         v.addEventListener("timeupdate", () => { if (!v.paused) poke(); });   // watching counts as a tap
+        v.addEventListener("playing", () => { vn.textContent = ""; }, { once: true });
+        if (u.startsWith("/pvstream/")) {
+          // playing while it downloads; if this phone can't, it opens whole instead (11 Dec 2026)
+          let fell = false;
+          const fallBack = (): void => {
+            if (fell || viewing !== r || v.readyState >= 2) return; fell = true;
+            dropUrl(u); vn.textContent = "Opening…";
+            void itemUrlWhole(r, (d, n) => { vn.textContent = `Opening… ${String(Math.round((d / n) * 100))}%`; }).then((w) => { if (viewing !== r) { dropUrl(w); return; } viewUrl = w; v.src = w; vn.textContent = ""; void v.play().catch(() => {}); }, (e) => { vn.textContent = e instanceof Error ? e.message : String(e); });
+          };
+          v.addEventListener("error", fallBack, { once: true });
+          window.setTimeout(fallBack, 20000);
+        }
       } else if (r.mime.startsWith("image/")) box.innerHTML = html`<img src="${u}" alt="">`;
       else if (r.mime.startsWith("audio/")) box.innerHTML = html`<audio src="${u}" controls autoplay controlslist="nodownload"></audio>`;
       else await showDoc(r, u, box);

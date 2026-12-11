@@ -74,6 +74,16 @@ export async function open(key: CryptoKey, s: Sealed, aad?: string): Promise<Uin
   return s.z ? gz(u, "d") : u;
 }
 
+/** Seals raw bytes with no compression, for big media in pieces (11 Dec 2026): photos and videos don't shrink, and
+    a piece then opens on its own, so a video can play while the rest is still on its way. */
+export async function sealRaw(key: CryptoKey, plain: Uint8Array<ArrayBuffer>, aad: string): Promise<{ iv: string; ct: Uint8Array<ArrayBuffer> }> {
+  const iv = rnd(12);
+  return { iv: toB64(iv), ct: new Uint8Array(await CR.encrypt({ name: "AES-GCM", iv, additionalData: TE.encode(aad) }, key, plain)) };
+}
+export async function openRaw(key: CryptoKey, iv: string, ct: Uint8Array<ArrayBuffer>, aad: string): Promise<Uint8Array<ArrayBuffer>> {
+  return new Uint8Array(await CR.decrypt({ name: "AES-GCM", iv: fromB64(iv), additionalData: TE.encode(aad) }, key, ct));
+}
+
 export const sealJSON = (key: CryptoKey, obj: unknown, aad?: string): Promise<Sealed> => seal(key, TE.encode(JSON.stringify(obj)), aad);
 export const openJSON = async <T = unknown>(key: CryptoKey, s: Sealed, aad?: string): Promise<T> =>
   JSON.parse(TD.decode(await open(key, s, aad))) as T;

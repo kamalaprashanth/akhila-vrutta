@@ -48,6 +48,7 @@ const S = [
   ["pv-media", "#/private", async (p) => { await click("#pvMenu")(p); await click("#pvMedia")(p); }, { pin: true, open: true, active: "r1" }],
   ["pv-search", "#/private", async (p) => { await click("#pvMenu")(p); await click("#pvFind")(p); }, { pin: true, open: true, active: "r1" }],
   ["pv-new", "#/private", click("#pvNewChat"), { pin: true, open: true, active: "" }],
+  ["pv-media-chat", "#/private", async (p) => { await p.evaluate(() => { document.querySelector('[data-item="i1"]')?.scrollIntoView({ block: "start" }); }); }, { pin: true, open: true, active: "r1", media: true }],
 ];
 
 const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome" });

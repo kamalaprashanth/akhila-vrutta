@@ -984,6 +984,8 @@ try {
   // a photo sent in the chat is in the chat's photos too; deleting it there leaves "Photo deleted" in the chat
   await A.page.setInputFiles("#pvChatFile", { name: "chat.png", mimeType: "image/png", buffer: png });
   await A.page.waitForSelector(".pvm.me .pvpic img", { timeout: 30000 }).then(() => ok("…sends a photo in the chat"), () => bad("chat: the photo didn't appear in the chat"));
+  // sent in raw-byte pieces after the bubble shows (11 Dec 2026): the bubble stops saying it's sending
+  await A.page.waitForFunction(() => { const b = document.querySelector(".pvm.me .pvpic"); return !!b && !b.classList.contains("pvup") && !b.querySelector(".pvring"); }, null, { timeout: 40000 }).then(() => ok("…its bubble shows at once and finishes sending"), () => bad("chat: the photo's bubble still says it's sending"));
   await A.page.click('[data-tab="photos"]');
   await A.page.waitForSelector(".pvtile .pvfrom", { timeout: 10000 }).then(() => ok("…and it's in the chat's photos, marked from chat"), () => bad("chat: the chat's photo isn't in its photos"));
   await A.page.click(".pvtile"); await A.page.click("#mvLayer #pvDel"); await A.page.click("#mvLayer #cy");

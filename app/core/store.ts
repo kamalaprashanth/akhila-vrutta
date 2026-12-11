@@ -6,7 +6,7 @@
  * anything newer than the latest change it has seen ("at" is the server time of each write).
  */
 import { mark } from "./startup.ts";
-import { open, openJSON, seal, sealJSON, type Sealed } from "./crypto.ts";
+import { open, openJSON, openRaw, seal, sealJSON, sealRaw, type Sealed } from "./crypto.ts";
 import { initFirebase, type Fb } from "./firebase.ts";
 
 /** Collections the money planner uses (names match the old app's data). */
@@ -316,6 +316,19 @@ export class Store {
   /** Seals with this store's key (for big files kept in pieces beside the records). */
   sealWith = (plain: Uint8Array<ArrayBuffer>, aad: string) => seal(this.dek, plain, aad);
   openWith = (s: Sealed, aad: string) => open(this.dek, s, aad);
+  sealRawWith = (plain: Uint8Array<ArrayBuffer>, aad: string) => sealRaw(this.dek, plain, aad);
+  openRawWith = (iv: string, ct: Uint8Array<ArrayBuffer>, aad: string) => openRaw(this.dek, iv, ct, aad);
+  /** A piece as raw bytes (Firestore Bytes): a third smaller than text, up to ~1 MB (11 Dec 2026). */
+  async putBytes(c: string, id: string, iv: string, ct: Uint8Array): Promise<void> {
+    const { fs, db } = this.fb, B = fs.Bytes as unknown as { fromUint8Array(u: Uint8Array): unknown };
+    await fs.setDoc!(fs.doc!(db, "homes", this.home, c, id), { iv, ct: B.fromUint8Array(ct), at: fs.serverTimestamp!(), by: this.uid });
+  }
+  async getBytes(c: string, id: string): Promise<{ iv: string; ct: Uint8Array<ArrayBuffer> } | null> {
+    const { fs, db } = this.fb, d = await fs.getDoc!(fs.doc!(db, "homes", this.home, c, id));
+    if (!d.exists()) return null;
+    const x = d.data() as { iv: string; ct: { toUint8Array(): Uint8Array<ArrayBuffer> } | string };
+    return typeof x.ct === "string" ? null : { iv: x.iv, ct: x.ct.toUint8Array() };
+  }
   /** Raw pieces in a collection the store doesn't keep in memory (famBlobs: files in the family space). */
   async putPiece(c: string, id: string, s: Sealed): Promise<void> { const { fs, db } = this.fb; await fs.setDoc!(fs.doc!(db, "homes", this.home, c, id), { ...s, at: fs.serverTimestamp!(), by: this.uid }); }
   async getPiece(c: string, id: string): Promise<Sealed | null> { const { fs, db } = this.fb; const d = await fs.getDoc!(fs.doc!(db, "homes", this.home, c, id)); return d.exists() ? (d.data() as Sealed) : null; }
