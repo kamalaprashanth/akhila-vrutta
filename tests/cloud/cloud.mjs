@@ -906,6 +906,7 @@ try {
   let shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 20000 }).then(() => true, () => false);
   if (!shown) {   // what the viewer says (before the minute without a tap closes it), then once more
     console.error(`  viewer after 20 s: ${(await X.page.locator("#mvLayer").innerText().catch(() => "(none)")).replace(/\s+/g, " ").slice(0, 300)}`);
+    console.error(`  viewer html: ${await X.page.evaluate(async () => { const v = document.querySelector("#pvView"); const i = v?.querySelector("img"); let got = ""; if (i?.src) { try { const b = await (await fetch(i.src)).arrayBuffer(); got = ` fetched ${b.byteLength} bytes, starts ${[...new Uint8Array(b).slice(0, 8)].join(",")}`; } catch (e) { got = ` fetch failed: ${e}`; } } return (v?.innerHTML ?? "(no #pvView)").slice(0, 200) + got + (i ? ` complete=${i.complete} w=${i.naturalWidth}` : ""); })}`);
     await X.page.mouse.move(5, 5);
     shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 25000 }).then(() => true, () => false);
   }
