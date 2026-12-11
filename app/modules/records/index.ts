@@ -1,0 +1,249 @@
+/**
+ * Records (approved design, 11 Dec 2026): for each name, the owner's own headings, in six general kinds (data.ts).
+ * Pages: the names; a name (Coming up, its headings, the timeline and the Summary); a heading; a value's history;
+ * places and people. Forms are sheets (forms.ts). Only this account sees them.
+ */
+import type { Module } from "../types.ts";
+import { html, raw } from "../../core/dom.ts";
+import { ctx } from "../../core/app.ts";
+import type { Rec } from "../../core/store.ts";
+import { filesOf, saveBlob } from "../../core/files.ts";
+import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
+import { ensureLayer, toast } from "../../core/ui.ts";
+import { startMoney } from "../money/index.ts";
+import {
+  dayLabel, dayOf, docsOf, eventsOf, fieldsOf, headsOf, itemsOf, kindOf, latest, leftNow, listOf, logOf, names, outside, places, rangeText, recordNotes, running,
+  show, timeline, upcoming, valsOf, yearsSince, type Doc, type Event as REvent, type Field, type Head, type Item, type Reader, type RName,
+} from "./data.ts";
+import { docForm, eventForm, fieldForm, headForm, itemForm, listForm, nameForm, placeForm, valueForm } from "./forms.ts";
+import { textPdf } from "./pdf.ts";
+
+export const ICON = "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7";
+export const reader = (): Reader => ({ all: (c) => ctx.store?.all(c) ?? [], get: (c, id) => ctx.store?.get(c, id) });
+export const today = (): string => dayOf(new Date());
+
+/** Saves records and redraws. null moves a record to the trash. */
+export function rcWrite(ops: { c: string; r: Rec | null; id?: string }[]): void {
+  if (!ctx.store || !ops.length) return;
+  ctx.store.writeMany(ops.map((o) => ({ c: o.c, id: o.id ?? o.r!.id, r: o.r ? { ...o.r, updatedAt: Date.now() } : null })));
+  redraw();
+  scheduleReminders();
+}
+
+let rootEl: HTMLElement | null = null;
+const redraw = (): void => { if (rootEl && document.body.dataset.mod === "records") draw(rootEl); };
+const route = (): string[] => location.hash.replace(/^#\/records\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+const svg = (d: string): string => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const chev = '<span class="rcchev" aria-hidden="true">›</span>';
+/** The page's own actions under the header (its title and back arrow are the shell's: title() and back()). */
+const back = (_href: string, _title: string, right = ""): string => (right ? html`<div class="rcact">${raw(right)}</div>` : "");
+const fab = (id: string, label: string): string => html`<button class="fab rcfab" type="button" id="${id}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
+const spark = (vals: number[]): string => {
+  if (vals.length < 2) return "";
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const pts = vals.map((v, i) => `${((i / (vals.length - 1)) * 100).toFixed(1)},${(26 - ((v - lo) / span) * 24).toFixed(1)}`).join(" ");
+  return html`<svg class="rcspark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
+};
+
+/* ---------- pages ---------- */
+function namesPage(r: Reader, t: string): string {
+  const ns = names(r), up = upcoming(r, t);
+  return html`${raw(ns.length ? html`<div class="list">${raw(ns.map((n) => { const hs = headsOf(r, n.id), next = up.find((u) => u.who === n.id); return html`<a class="row morow" href="#/records/${n.id}"><span class="moic rcav">${n.name.slice(0, 1).toUpperCase()}</span><span class="main"><span class="t">${n.name}</span><span class="s">${hs.length} heading${hs.length === 1 ? "" : "s"}${next ? ` · next: ${next.title} · ${dayLabel(next.date, t)}` : ""}</span></span>${raw(chev)}</a>`; }).join(""))}</div>`
+      : html`<div class="card rcstart"><b>Keep a journal for anyone</b><p class="note">Add a name (Me, Dad…), then your own headings under it: details you fill in once, values that change over time, a daily routine, dated entries with files, and lists. You choose every word.</p></div>`)}
+    <button type="button" class="btn wide" id="rcAddName">+ Add a name</button>
+    <div class="list rcplaces"><a class="row morow" href="#/records/places"><span class="moic">${raw(svg("M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"))}</span><span class="main"><span class="t">Places and people</span><span class="s">${String(places(r).length)} saved · phone and address, linked from entries</span></span>${raw(chev)}</a></div>`;
+}
+
+function namePage(r: Reader, n: RName, t: string): string {
+  const hs = headsOf(r, n.id), up = upcoming(r, t, n.id, 45);
+  const row = (h: Head): string => {
+    const k = kindOf(h.kind);
+    const count = h.kind === "details" || h.kind === "values" ? fieldsOf(r, h.id).length : h.kind === "routine" ? itemsOf(r, h.id).filter((x) => running(x, t)).length : h.kind === "events" ? eventsOf(r, h.id).length : h.kind === "files" ? docsOf(r, h.id).length : listOf(r, h.id).length;
+    const what = h.kind === "routine" ? `${count} running` : h.kind === "details" ? `${count} field${count === 1 ? "" : "s"}` : String(count);
+    const off = h.kind === "values" ? fieldsOf(r, h.id).filter((f) => { const v = latest(r, f.id); return v && typeof v.v === "number" && outside(f, v.v); }).length : 0;
+    return html`<a class="row morow" href="#/records/${n.id}/h/${h.id}"><span class="moic">${raw(svg(k.icon))}</span><span class="main"><span class="t">${h.title}</span><span class="s">${k.label} · ${what}${raw(off ? html` · <b class="rcoff">${String(off)} outside your range</b>` : "")}</span></span>${raw(chev)}</a>`;
+  };
+  return html`${raw(back("#/records", n.name, html`<button type="button" class="lnk" id="rcEditName">Edit</button>`))}
+    ${raw(up.length ? html`<div class="card rcup"><b>Coming up</b>${raw(up.slice(0, 4).map((u) => html`<a class="rcupr${u.late ? " late" : ""}" href="${u.href}"><span>${u.title}</span><span>${u.late ? "was " : ""}${dayLabel(u.date, t)}</span></a>`).join(""))}</div>` : "")}
+    <div class="rcquick"><a class="btn" href="#/records/${n.id}/timeline">Timeline</a><a class="btn" href="#/records/${n.id}/summary">Summary</a></div>
+    ${raw(hs.length ? html`<div class="list">${raw(hs.map(row).join(""))}</div>` : html`<p class="note">No headings yet. Add one: name it in your own words and pick its kind.</p>`)}
+    <button type="button" class="btn wide" id="rcAddHead">+ Add a heading</button>`;
+}
+
+function headPage(r: Reader, n: RName, h: Head, t: string): string {
+  const top = html`<div class="rcact"><span class="note">${kindOf(h.kind).label} · ${n.name}</span><button type="button" class="lnk" id="rcEditHead" data-head="${h.id}">Edit</button></div>`;
+  const sub = "";
+  if (h.kind === "details") {
+    const fs = fieldsOf(r, h.id);
+    return html`${raw(top)}${raw(sub)}${raw(fs.length ? html`<div class="list">${raw(fs.map((f) => {
+      const v = latest(r, f.id), shown = f.type === "date" && v && /birth|born|dob/i.test(f.label) ? `${show(f, v)} · ${yearsSince(String(v.v), t)} years` : show(f, v);
+      return html`<div class="row tap" data-field="${f.id}" role="button" tabindex="0"><div class="main"><div class="t">${f.label}${f.hist ? " ⟲" : ""}</div><div class="s">${shown || "Not filled in"}${f.hist && valsOf(r, f.id).length > 1 ? ` · ${String(valsOf(r, f.id).length)} dated` : ""}</div></div>${raw(f.hist ? html`<a class="lnk" href="#/records/${n.id}/f/${f.id}">History</a>` : "")}<button type="button" class="lnk rcfe" data-fedit="${f.id}" aria-label="Change the field ${f.label}">⋯</button></div>`;
+    }).join(""))}</div>` : html`<p class="note">No fields yet.</p>`)}<button type="button" class="btn wide" id="rcAddField">+ Add a field</button>`;
+  }
+  if (h.kind === "values") {
+    const fs = fieldsOf(r, h.id);
+    return html`${raw(top)}${raw(sub)}${raw(fs.length ? html`<div class="list">${raw(fs.map((f) => {
+      const vs = valsOf(r, f.id), v = vs[vs.length - 1], off = v && typeof v.v === "number" ? outside(f, v.v) : "";
+      return html`<a class="row" href="#/records/${n.id}/f/${f.id}"><div class="main"><div class="t">${f.label} ${raw(f.unit ? html`<small>${f.unit}</small>` : "")}</div><div class="s">${v ? dayLabel(v.date, t) : "No values yet"}${rangeText(f) ? ` · range ${rangeText(f)}` : ""}</div></div>${raw(spark(vs.slice(-12).map((x) => Number(x.v))))}<b class="rcv${off ? " rcoff" : ""}">${v ? String(v.v) : "—"}${off === "high" ? " ▲" : off === "low" ? " ▼" : ""}</b></a>`;
+    }).join(""))}</div>` : html`<p class="note">Nothing to follow yet. Add what you measure, with its unit and, if you like, your own range.</p>`)}${raw(fab("rcAddField", "Add a value to follow"))}`;
+  }
+  if (h.kind === "routine") {
+    const xs = itemsOf(r, h.id), on = xs.filter((x) => running(x, t)), off = xs.filter((x) => !running(x, t));
+    const item = (x: Item): string => { const left = leftNow(r, x, t); return html`<div class="row tap" data-item="${x.id}" role="button" tabindex="0"><div class="main"><div class="t">${x.label}${raw(x.habit && running(x, t) ? ' <span class="rctag">In Habits</span>' : "")}</div><div class="s">${x.slots.join(", ")} · from ${dayLabel(x.from, t)}${x.until ? ` until ${dayLabel(x.until, t)}` : ""}${x.stopped ? ` · stopped ${dayLabel(x.stopped, t)}` : ""}${left != null ? ` · ${left} left` : ""}</div></div>${raw(chev)}</div>`; };
+    const hist = xs.flatMap((x) => logOf(r, x.id).map((l) => ({ l, x }))).sort((a, b) => b.l.date.localeCompare(a.l.date)).slice(0, 30);
+    return html`${raw(top)}${raw(sub)}
+      ${raw(on.length ? html`<div class="sh"><h3>Running</h3></div><div class="list">${raw(on.map(item).join(""))}</div>` : html`<p class="note">Nothing running.</p>`)}
+      ${raw(off.length ? html`<details class="rcold"><summary>Stopped or ended · ${String(off.length)}</summary><div class="list">${raw(off.map(item).join(""))}</div></details>` : "")}
+      ${raw(hist.length ? html`<div class="sh"><h3>History</h3></div><div class="list">${raw(hist.map(({ l, x }) => html`<div class="row"><div class="main"><div class="t">${x.label} ${l.what === "start" ? "started" : l.what === "stop" ? "stopped" : "changed"}</div><div class="s">${dayLabel(l.date, t)}${l.note ? ` · ${l.note}` : ""}${l.by ? " · from an entry" : ""}</div></div></div>`).join(""))}</div>` : "")}
+      ${raw(fab("rcAddItem", "Add an item"))}`;
+  }
+  if (h.kind === "events") {
+    const es = eventsOf(r, h.id), pl = new Map(places(r).map((p) => [p.id, p.name]));
+    return html`${raw(top)}${raw(sub)}${raw(es.length ? html`<div class="rctl">${raw(es.map((e) => { const nf = filesOf({ c: "rcEvents", id: e.id }).length; return html`<div class="rctle tap" data-event="${e.id}" role="button" tabindex="0"><span class="rcdot" aria-hidden="true"></span><div class="s">${dayLabel(e.date, t)}${e.place ? ` · ${pl.get(e.place) ?? ""}` : ""}</div><b>${e.title}</b>${raw(e.notes ? html`<div class="s">${e.notes.split("\n")[0]}</div>` : "")}<div class="s">${[nf ? `${nf} file${nf === 1 ? "" : "s"}` : "", e.next ? `next ${dayLabel(e.next, t)}` : ""].filter(Boolean).join(" · ")}</div></div>`; }).join(""))}</div>` : html`<p class="note">No entries yet.</p>`)}${raw(fab("rcAddEvent", "Add an entry"))}`;
+  }
+  if (h.kind === "files") {
+    const ds = docsOf(r, h.id), pl = new Map(places(r).map((p) => [p.id, p.name]));
+    return html`${raw(top)}${raw(sub)}${raw(ds.length ? html`<div class="list">${raw(ds.map((d) => { const nf = filesOf({ c: "rcDocs", id: d.id }).length; return html`<div class="row tap" data-doc="${d.id}" role="button" tabindex="0"><div class="main"><div class="t">${d.title}</div><div class="s">${dayLabel(d.date, t)}${d.place ? ` · ${pl.get(d.place) ?? ""}` : ""}</div></div><span class="s">${nf} file${nf === 1 ? "" : "s"}</span>${raw(chev)}</div>`; }).join(""))}</div>` : html`<p class="note">No files yet.</p>`)}${raw(fab("rcAddDoc", "Add files"))}`;
+  }
+  const ls = listOf(r, h.id);
+  return html`${raw(top)}${raw(sub)}${raw(ls.length ? html`<div class="list">${raw(ls.map((x) => html`<div class="row tap" data-list="${x.id}" role="button" tabindex="0"><div class="main"><div class="t">${x.label}</div>${raw(x.note ? html`<div class="s">${x.note}</div>` : "")}</div></div>`).join(""))}</div>` : html`<p class="note">Nothing on the list yet.</p>`)}${raw(fab("rcAddList", "Add to the list"))}`;
+}
+
+function fieldPage(r: Reader, n: RName, f: Field, t: string): string {
+  const vs = valsOf(r, f.id), docs = new Map(r.all<Doc>("rcDocs").map((d) => [d.id, d.title]));
+  const nums = vs.map((v) => Number(v.v)).filter(Number.isFinite), lo = Math.min(...nums, f.lo ?? Infinity), hi = Math.max(...nums, f.hi ?? -Infinity), span = hi - lo || 1;
+  const y = (v: number): number => 46 - ((v - lo) / span) * 40;
+  const chart = nums.length > 1 && f.type !== "text" ? html`<svg class="rcchart" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">${raw(f.lo != null && f.hi != null ? html`<rect class="band" x="0" y="${y(f.hi).toFixed(1)}" width="100" height="${(y(f.lo) - y(f.hi)).toFixed(1)}"/>` : "")}<polyline points="${nums.map((v, i) => `${((i / (nums.length - 1)) * 100).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/></svg>` : "";
+  const h = r.get<Head>("rcHeads", f.head);
+  return html`<div class="rcact"><span class="note">${h?.title ?? ""}${rangeText(f) ? ` · your range ${rangeText(f)}` : ""}</span><button type="button" class="lnk" data-fedit="${f.id}">Edit</button></div>
+${raw(chart)}
+    ${raw(vs.length ? html`<div class="list">${raw([...vs].reverse().map((v) => { const off = typeof v.v === "number" ? outside(f, v.v) : ""; return html`<div class="row tap" data-val="${v.id}" role="button" tabindex="0"><div class="main"><div class="t">${dayLabel(v.date, t)}</div>${raw(v.src && docs.get(v.src) ? html`<div class="s">from “${docs.get(v.src)!}”</div>` : "")}</div><b class="rcv${off ? " rcoff" : ""}">${show(f, v)}${off === "high" ? " ▲" : off === "low" ? " ▼" : ""}</b></div>`; }).join(""))}</div>` : html`<p class="note">No values yet.</p>`)}
+    ${raw(fab("rcAddVal", "Add a value"))}`;
+}
+
+function timelinePage(r: Reader, n: RName, t: string): string {
+  const ls = timeline(r, n.id);
+  return html`${raw(back(`#/records/${n.id}`, `${n.name} · timeline`))}${raw(ls.length ? html`<div class="rctl">${raw(ls.slice(0, 200).map((l) => html`<a class="rctle" href="${l.href}"><span class="rcdot" aria-hidden="true"></span><div class="s">${dayLabel(l.date, t)} · ${l.head.title}</div><b>${l.title}</b>${raw(l.sub ? html`<div class="s">${l.sub}</div>` : "")}</a>`).join(""))}</div>` : html`<p class="note">Nothing dated yet.</p>`)}`;
+}
+
+/** What the Summary shows: fields marked for it, and headings marked for it (List items, what's running, latest values). */
+function summaryLines(r: Reader, n: RName, t: string): [string, string][] {
+  const out: [string, string][] = [];
+  for (const h of headsOf(r, n.id)) {
+    for (const f of fieldsOf(r, h.id)) if (f.sum || (h.sum && h.kind === "values")) { const v = latest(r, f.id); if (v) out.push([f.label, `${show(f, v)}${h.kind === "values" ? ` (${dayLabel(v.date, t)})` : ""}${f.type === "date" && /birth|born|dob/i.test(f.label) ? ` · ${yearsSince(String(v.v), t)} years` : ""}`]); }
+    if (!h.sum) continue;
+    if (h.kind === "list") { const l = listOf(r, h.id); if (l.length) out.push([h.title, l.map((x) => x.label + (x.note ? ` (${x.note})` : "")).join(", ")]); }
+    if (h.kind === "routine") { const l = itemsOf(r, h.id).filter((x) => running(x, t)); if (l.length) out.push([h.title, l.map((x) => `${x.label} · ${x.slots.join(", ")}`).join("; ")]); }
+    if (h.kind === "events") { const e = eventsOf(r, h.id)[0]; if (e) out.push([h.title, `${e.title}, ${dayLabel(e.date, t)}${e.next ? ` · next ${dayLabel(e.next, t)}` : ""}`]); }
+  }
+  return out;
+}
+function summaryPage(r: Reader, n: RName, t: string): string {
+  const ls = summaryLines(r, n, t);
+  return html`${raw(back(`#/records/${n.id}`, `Summary · ${n.name}`, html`<button type="button" class="lnk" id="rcPdf">PDF</button>`))}
+    ${raw(ls.length ? html`<div class="card"><dl class="kv rcsum">${raw(ls.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`).join(""))}</dl></div>` : "")}
+    <p class="note">${ls.length ? "Choose what shows here" : "Nothing chosen yet. Choose what shows here"}: open a field or a heading's Edit and tick "Show on the Summary".</p>`;
+}
+
+function placesPage(r: Reader): string {
+  const ps = places(r);
+  return html`${raw(back("#/records", "Places and people"))}${raw(ps.length ? html`<div class="list">${raw(ps.map((p) => html`<div class="row tap" data-place="${p.id}" role="button" tabindex="0"><div class="main"><div class="t">${p.name}</div><div class="s">${[p.phone, p.address?.split("\n")[0]].filter(Boolean).join(" · ")}</div></div>${raw(p.phone ? html`<a class="lnk" href="tel:${p.phone.replace(/[^\d+]/g, "")}">Call</a>` : "")}</div>`).join(""))}</div>` : html`<p class="note">None yet. Save a place or person once, then link entries and files to it.</p>`)}${raw(fab("rcAddPlace", "Add a place or person"))}`;
+}
+
+function draw(root: HTMLElement): void {
+  if (!ctx.store) { root.innerHTML = html`<section class="card"><h2>Records</h2><p>Your own journal for each name. Sign in to open it.</p></section>`; return; }
+  const r = reader(), t = today(), [who, part, id] = route(), n = who && who !== "places" ? r.get<RName>("rcNames", who) : undefined;
+  let body: string;
+  if (who === "places") body = placesPage(r);
+  else if (!n || n.deleted) body = namesPage(r, t);
+  else if (part === "timeline") body = timelinePage(r, n, t);
+  else if (part === "summary") body = summaryPage(r, n, t);
+  else if (part === "f" && id && r.get<Field>("rcFields", id)) body = fieldPage(r, n, r.get<Field>("rcFields", id)!, t);
+  else if ((part === "h" || part === "e" || part === "d") && id) {
+    const hid = part === "h" ? id : (r.get<REvent>("rcEvents", id) ?? r.get<Doc>("rcDocs", id))?.head ?? "", h = r.get<Head>("rcHeads", hid);
+    body = h && !h.deleted ? headPage(r, n, h, t) : namePage(r, n, t);
+  } else body = namePage(r, n, t);
+  root.innerHTML = html`<div class="mv rcv"><div class="wrap" id="rcView">${raw(body)}</div></div>`;
+  // an entry or a file opened from elsewhere (Home, Calendar, the timeline): its sheet, once
+  if ((part === "e" || part === "d") && id && opened !== location.hash) {
+    opened = location.hash;
+    const e = r.get<REvent>("rcEvents", id), d = r.get<Doc>("rcDocs", id);
+    if (e) eventForm(e.head, e.id); else if (d) docForm(d.head, d.id);
+  }
+}
+let opened = "";
+
+function onTap(ev: Event): void {
+  const t = ev.target as HTMLElement;
+  if (!rootEl?.contains(t) || document.body.dataset.mod !== "records" || t.closest("a")) return;
+  const [who, part, id] = route(), r = reader();
+  const head = part === "h" ? id! : part === "f" ? r.get<Field>("rcFields", id!)?.head ?? "" : "";
+  const el = t.closest<HTMLElement>("button,[role=button]");
+  if (!el) return;
+  const d = el.dataset;
+  if (el.id === "rcAddName") return nameForm(undefined, (n) => { location.hash = `#/records/${n.id}`; });
+  if (el.id === "rcEditName") return nameForm(who);
+  if (el.id === "rcAddHead") return headForm(who!);
+  if (el.id === "rcEditHead") return headForm(who!, d.head);
+  if (el.id === "rcAddField") return fieldForm(head);
+  if (d.fedit) return fieldForm(r.get<Field>("rcFields", d.fedit)?.head ?? head, d.fedit);
+  if (d.field) { const f = r.get<Field>("rcFields", d.field); if (f) return valueForm(f.id); }
+  if (el.id === "rcAddVal") return valueForm(id!);
+  if (d.val) return valueForm(id!, d.val);
+  if (el.id === "rcAddItem") return itemForm(head);
+  if (d.item) return itemForm(head, d.item);
+  if (el.id === "rcAddEvent") return eventForm(head);
+  if (d.event) return eventForm(head, d.event);
+  if (el.id === "rcAddDoc") return docForm(head);
+  if (d.doc) return docForm(head, d.doc);
+  if (el.id === "rcAddList") return listForm(head);
+  if (d.list) return listForm(head, d.list);
+  if (el.id === "rcAddPlace") return placeForm();
+  if (d.place) return placeForm(d.place);
+  if (el.id === "rcPdf") { const n = r.get<RName>("rcNames", who!); if (n) void savePdf(r, n); }
+}
+async function savePdf(r: Reader, n: RName): Promise<void> {
+  const t = today(), lines = summaryLines(r, n, t);
+  if (!lines.length) { toast("Choose what shows on the Summary first."); return; }
+  const pdf = textPdf(`${n.name} · summary`, `As of ${dayLabel(t, "0000")}`, lines);
+  try { toast(await saveBlob(`${n.name} summary ${t}.pdf`, "application/pdf", new Blob([pdf], { type: "application/pdf" }))); } catch (e) { toast(e instanceof Error ? e.message : String(e)); }
+}
+function onKey(e: KeyboardEvent): void {
+  const el = (e.target as HTMLElement).closest<HTMLElement>('[role="button"]');
+  if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); el.click(); }
+}
+
+let started = false;
+/** Next steps join the phone's reminders. */
+export function startRecords(): void {
+  if (started || !ctx.store) return;
+  started = true;
+  setReminderSource("records", () => recordNotes(reader(), new Date()).map((x) => ({ ...x, route: "#/records" })));
+  scheduleReminders();
+}
+
+export const records: Module = {
+  id: "records",
+  label: "Records",
+  icon: ICON,
+  title: () => {
+    const [who, part, id] = route(), r = reader();
+    if (!who) return "Records";
+    if (who === "places") return "Places and people";
+    const n = r.get<RName>("rcNames", who)?.name ?? "Records";
+    if (part === "timeline") return `${n} · timeline`;
+    if (part === "summary") return `Summary · ${n}`;
+    if (part === "h" && id) return r.get<Head>("rcHeads", id)?.title ?? n;
+    if (part === "f" && id) { const f = r.get<Field>("rcFields", id); return f ? `${f.label}${f.unit ? ` · ${f.unit}` : ""}` : n; }
+    if ((part === "e" || part === "d") && id) { const x = r.get<REvent>("rcEvents", id) ?? r.get<Doc>("rcDocs", id); return r.get<Head>("rcHeads", x?.head ?? "")?.title ?? n; }
+    return n;
+  },
+  back: () => { const [who, part] = route(); return !who ? "" : !part || who === "places" ? "#/records" : `#/records/${who}`; },
+  render(root) {
+    ensureLayer();
+    startMoney();   // Money's accounts and categories, for an amount
+    startRecords();
+    if (rootEl !== root) { rootEl = root; root.addEventListener("click", onTap); root.addEventListener("keydown", onKey); }
+    draw(root);
+  },
+};

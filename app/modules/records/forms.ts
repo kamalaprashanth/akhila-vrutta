@@ -1,0 +1,325 @@
+/** Records' sheets: names, headings, fields and values, Routine items, Events, Files, List items, places. */
+import { html, raw } from "../../core/dom.ts";
+import type { Rec } from "../../core/store.ts";
+import { filesOf, removeFile } from "../../core/files.ts";
+import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
+import { viewFile, costFields, costOps } from "../household/forms.ts";
+import { fileTiles } from "../shared/filetiles.ts";
+import {
+  copyPlan, dayLabel, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, places, rangeText, running, SLOTS, valsOf, whoOf,
+  type Doc, type Event, type Field, type FType, type Head, type Item, type Kind, type ListItem, type Log, type Place, type RName, type Val,
+} from "./data.ts";
+import { rcWrite, reader, today } from "./index.ts";
+
+type Op = { c: string; r: Rec | null; id?: string };
+const uid = (): string => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const $ = <T extends HTMLElement = HTMLElement>(s: HTMLElement, id: string): T => s.querySelector<T>("#" + id)!;
+const num = (s: string): number | undefined => { const n = parseFloat(s.replace(/,/g, "")); return Number.isFinite(n) ? n : undefined; };
+const btns = (isNew: boolean, save = "Save", del = "Delete"): string => html`<div class="btns"><button class="btn pri" id="sv" type="button">${save}</button><button class="btn" id="cx" type="button">Cancel</button>${raw(isNew ? "" : html`<button class="btn danger" id="dl" type="button">${del}</button>`)}</div>`;
+const check = (id: string, label: string, on: boolean, sub = ""): string => html`<label class="opt"><input type="checkbox" id="f_${id}" ${on ? "checked" : ""}><div><b>${label}</b>${raw(sub ? html`<span>${sub}</span>` : "")}</div></label>`;
+const checked = (s: HTMLElement, id: string): boolean => !!s.querySelector<HTMLInputElement>(`#f_${id}`)?.checked;
+const placeOpts = (): [string, string][] => [["", "None"], ...places(reader()).map((p) => [p.id, p.name] as [string, string]), ["+", "Add a place or person…"]];
+
+/* ---------- names ---------- */
+export function nameForm(id?: string, done?: (n: RName) => void): void {
+  const r = reader(), n = id ? r.get<RName>("rcNames", id) : undefined, others = names(r).filter((x) => x.id !== id);
+  openSheet(n ? "Name" : "Add a name", html`${raw(field(["nm", "Name", "text", { value: n?.name, ph: "Me" }]))}
+    ${raw(!n && others.length ? field(["from", "Start with", "select", { value: "", options: [["", "Nothing (empty)"], ...others.map((o) => [o.id, `${o.name}'s headings and fields (no values)`] as [string, string])] }]) : "")}
+    ${raw(btns(!n, n ? "Save" : "Add"))}`, (s) => {
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => {
+      const name = val("nm"); if (!name) return toast("Type a name.");
+      const o: RName = { ...(n ?? { id: uid(), order: names(r).length }), name };
+      const ops: Op[] = [{ c: "rcNames", r: o }];
+      if (!n && val("from")) ops.push(...copyPlan(r, val("from"), o.id, uid));
+      closeModal(); rcWrite(ops); done?.(o);
+    };
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete ${n!.name} and everything under it? Its files go too.`, "Delete", () => { closeModal(); rcWrite(dropName(n!.id)); location.hash = "#/records"; }));
+  });
+}
+function dropName(who: string): Op[] {
+  const r = reader(), ops: Op[] = [{ c: "rcNames", id: who, r: null }];
+  for (const h of headsOf(r, who)) ops.push(...dropHead(h));
+  return ops;
+}
+function dropHead(h: Head): Op[] {
+  const r = reader(), ops: Op[] = [{ c: "rcHeads", id: h.id, r: null }];
+  const own = <T extends Rec & { head: string; deleted?: boolean }>(c: string): T[] => r.all<T>(c).filter((x) => x.head === h.id && !x.deleted);
+  for (const f of own<Field>("rcFields")) { ops.push({ c: "rcFields", id: f.id, r: null }); for (const v of valsOf(r, f.id)) ops.push({ c: "rcVals", id: v.id, r: null }); }
+  for (const x of own<Item>("rcItems")) { ops.push({ c: "rcItems", id: x.id, r: null }); if (x.habit) ops.push(...stopHabit(x.habit, today())); }
+  for (const c of ["rcEvents", "rcDocs"]) for (const x of own<Rec & { head: string }>(c)) { ops.push({ c, id: x.id, r: null }); for (const f of filesOf({ c, id: x.id })) void removeFile(f); }
+  for (const x of own<ListItem>("rcList")) ops.push({ c: "rcList", id: x.id, r: null });
+  return ops;
+}
+
+/* ---------- headings ---------- */
+export function headForm(who: string, id?: string): void {
+  const r = reader(), h = id ? r.get<Head>("rcHeads", id) : undefined;
+  let kind: Kind = h?.kind ?? "details";
+  openSheet(h ? "Heading" : "Add a heading", html`${raw(field(["ht", "Heading", "text", { value: h?.title, ph: "Your own words" }]))}
+    <div class="f"><label>Kind</label><div class="rckinds" role="radiogroup" aria-label="Kind">${raw(KINDS.map((k) => html`<button type="button" class="rckind${k.k === kind ? " on" : ""}" role="radio" aria-checked="${String(k.k === kind)}" data-k="${k.k}" ${h ? "disabled" : ""}><b>${k.label}</b><span>${k.sub}</span></button>`).join(""))}</div>${raw(h ? '<div class="hint">A heading keeps its kind.</div>' : "")}</div>
+    ${raw(check("hsum", "Show on the Summary", !!h?.sum, "For List, Routine and Values: what's there now"))}
+    ${raw(btns(!h, h ? "Save" : "Add"))}`, (s) => {
+    s.querySelectorAll<HTMLElement>("[data-k]").forEach((b) => { b.onclick = () => { kind = b.dataset.k as Kind; s.querySelectorAll<HTMLElement>("[data-k]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", String(on)); }); }; });
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => {
+      const title = val("ht"); if (!title) return toast("Type the heading.");
+      const o: Head = { ...(h ?? { id: uid(), who, kind, order: headsOf(r, who).length }), title } as Head;
+      if (checked(s, "hsum")) o.sum = 1; else delete o.sum;
+      closeModal(); rcWrite([{ c: "rcHeads", r: o }]);
+      if (!h) location.hash = `#/records/${who}/h/${o.id}`;
+    };
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${h!.title}" and everything under it?`, "Delete", () => { closeModal(); rcWrite(dropHead(h!)); location.hash = `#/records/${who}`; }));
+  });
+}
+
+/* ---------- fields (Details, Values over time) ---------- */
+export function fieldForm(head: string, id?: string): void {
+  const r = reader(), f = id ? r.get<Field>("rcFields", id) : undefined, h = r.get<Head>("rcHeads", head)!, isVal = h.kind === "values";
+  let type: FType = f?.type ?? "number";
+  const typeRow = (): string => html`<div class="f"><label>Type</label><div class="rcchips" id="ftypes">${raw(FTYPES.map(([k, l]) => html`<button type="button" class="hchip${k === type ? " on" : ""}" data-t="${k}" aria-pressed="${String(k === type)}">${l}</button>`).join(""))}</div></div>`;
+  openSheet(f ? "Field" : isVal ? "Add a value to follow" : "Add a field", html`${raw(field(["fl", "Name", "text", { value: f?.label, ph: isVal ? "What you measure" : "Your own words" }]))}
+    ${raw(isVal ? "" : typeRow())}
+    <div id="fopts" hidden>${raw(field(["fo", "Options (one per line)", "textarea", { value: (f?.options ?? []).join("\n") }]))}</div>
+    <div id="funit">${raw(field(["fu", "Unit (optional)", "text", { value: f?.unit, ph: "kg, cm, %" }]))}</div>
+    ${raw(isVal ? html`<div class="grid2">${raw(field(["flo", "Your range: from (optional)", "number", { value: f?.lo ?? "", step: "any" }]))}${raw(field(["fhi", "to (optional)", "number", { value: f?.hi ?? "", step: "any" }]))}</div>` : html`<div id="fhist">${raw(check("fh", "Keep history", !!f?.hist, "Each change is kept with its date"))}</div>`)}
+    ${raw(check("fsum", "Show on the Summary", !!f?.sum))}
+    ${raw(btns(!f, f ? "Save" : "Add"))}`, (s) => {
+    const sync = (): void => {
+      $(s, "fopts").hidden = !(type === "choice" || type === "dropdown");
+      $(s, "funit").hidden = !(isVal || type === "number");
+      const hb = s.querySelector<HTMLElement>("#fhist"); if (hb) hb.hidden = !["number", "amount", "text", "choice", "dropdown", "date"].includes(type);
+    };
+    s.querySelectorAll<HTMLElement>("[data-t]").forEach((b) => { b.onclick = () => { type = b.dataset.t as FType; s.querySelectorAll<HTMLElement>("[data-t]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); }); sync(); }; });
+    sync();
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => {
+      const label = val("fl"); if (!label) return toast("Type the name.");
+      const o: Field = { ...(f ?? { id: uid(), head, order: fieldsOf(r, head).length }), label, type: isVal ? "number" : type } as Field;
+      const opts = val("fo").split("\n").map((x) => x.trim()).filter(Boolean);
+      if ((o.type === "choice" || o.type === "dropdown") && opts.length < 2) return toast("Type at least two options, one per line.");
+      if (o.type === "choice" || o.type === "dropdown") o.options = opts; else delete o.options;
+      if ((isVal || o.type === "number") && val("fu")) o.unit = val("fu"); else delete o.unit;
+      if (isVal) { o.hist = 1; const lo = num(val("flo")), hi = num(val("fhi")); if (lo != null) o.lo = lo; else delete o.lo; if (hi != null) o.hi = hi; else delete o.hi; }
+      else if (checked(s, "fh")) o.hist = 1; else delete o.hist;
+      if (checked(s, "fsum")) o.sum = 1; else delete o.sum;
+      closeModal(); rcWrite([{ c: "rcFields", r: o }]);
+    };
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${f!.label}" and its values?`, "Delete", () => { closeModal(); rcWrite([{ c: "rcFields", id: f!.id, r: null }, ...valsOf(r, f!.id).map((v) => ({ c: "rcVals", id: v.id, r: null }))]); }));
+  });
+}
+/** The input for a field's value, by its type. */
+export function valueInput(f: Field, v: Val["v"] | undefined, id = "vv"): string {
+  const s = v == null ? "" : String(v);
+  if (f.type === "check") return check(id, f.label, !!v);
+  if (f.type === "choice") return html`<div class="f"><label>${f.label}</label><div class="rcchips" role="radiogroup" aria-label="${f.label}">${raw((f.options ?? []).map((o) => html`<label class="hchip rcradio${o === s ? " on" : ""}"><input type="radio" name="f_${id}" value="${o}" ${o === s ? "checked" : ""}>${o}</label>`).join(""))}</div></div>`;
+  if (f.type === "dropdown") return field([id, f.label, "select", { value: s, options: [["", "—"], ...(f.options ?? []).map((o) => [o, o] as [string, string])] }]);
+  if (f.type === "date") return field([id, f.label, "date", { value: s }]);
+  if (f.type === "long") return field([id, f.label, "textarea", { value: s }]);
+  if (f.type === "text") return field([id, f.label, "text", { value: s }]);
+  return field([id, `${f.label}${f.type === "amount" ? " (₹)" : f.unit ? ` (${f.unit})` : ""}`, "number", { value: s, step: "any" }]);
+}
+export function readValue(s: HTMLElement, f: Field, id = "vv"): Val["v"] | null {
+  if (f.type === "check") return checked(s, id);
+  if (f.type === "choice") return s.querySelector<HTMLInputElement>(`input[name="f_${id}"]:checked`)?.value ?? null;
+  const t = val(id);
+  if (!t) return null;
+  if (f.type === "number" || f.type === "amount") { const n = num(t); return n == null ? null : n; }
+  return t;
+}
+/** A field's value: replaced, or (keeping history) a new dated one. */
+export function valueForm(fieldId: string, valId?: string): void {
+  const r = reader(), f = r.get<Field>("rcFields", fieldId)!, v = valId ? r.get<Val>("rcVals", valId) : (f.hist ? undefined : latest(r, f.id));
+  const t = today();
+  openSheet(f.label, html`${raw(valueInput(f, v?.v))}${raw(f.hist ? field(["vd", "Date", "date", { value: v?.date ?? t }]) : "")}
+    ${raw(f.lo != null || f.hi != null ? html`<p class="note">Your range: ${rangeText(f)}${f.unit ? ` ${f.unit}` : ""}</p>` : "")}${raw(btns(!v || (!f.hist && !v)))}`, (s) => {
+    s.querySelectorAll<HTMLInputElement>(".rcradio input").forEach((i) => { i.onchange = () => s.querySelectorAll(".rcradio").forEach((l) => l.classList.toggle("on", (l.querySelector("input") as HTMLInputElement).checked)); });
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => {
+      const x = readValue(s, f);
+      if (x == null || x === "") return toast("Fill it in first.");
+      const o: Val = { ...(v ?? { id: f.hist ? uid() : f.id, field: f.id }), v: x, date: f.hist ? val("vd") || t : t } as Val;
+      closeModal(); rcWrite([{ c: "rcVals", r: o }]);
+    };
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => { closeModal(); rcWrite([{ c: "rcVals", id: v!.id, r: null }]); });
+  });
+}
+
+/* ---------- Routine ---------- */
+const habitOf = (x: Item): Rec => ({ id: x.habit!, name: x.label, kind: x.slots.length > 1 ? "amount" : "check", ...(x.slots.length > 1 ? { target: x.slots.length, unit: "times" } : {}), start: x.from, ...(x.stopped ? { stopped: x.stopped } : {}) });
+function stopHabit(habitId: string, day: string): Op[] { const h = reader().get<Rec>("habits", habitId); return h ? [{ c: "habits", r: { ...h, stopped: day } }] : []; }
+/** Saves a Routine item with its history line and its habit (kept in step). */
+export function itemOps(x: Item, prev: Item | undefined, by?: string, when = today(), note?: string): Op[] {
+  const ops: Op[] = [{ c: "rcItems", r: x }];
+  const changed = !prev || prev.slots.join() !== x.slots.join() || prev.label !== x.label || prev.until !== x.until;
+  const what: Log["what"] | "" = !prev ? "start" : x.stopped && !prev.stopped ? "stop" : changed ? "change" : "";
+  if (what) ops.push({ c: "rcLog", r: { id: uid(), item: x.id, date: what === "stop" ? x.stopped! : what === "start" ? x.from : when, what, ...(note ? { note } : {}), ...(by ? { by } : {}) } as Log });
+  if (x.habit) ops.push({ c: "habits", r: { ...(reader().get<Rec>("habits", x.habit) ?? {}), ...habitOf(x) } });
+  return ops;
+}
+export function itemForm(head: string, id?: string): void {
+  const r = reader(), x = id ? r.get<Item>("rcItems", id) : undefined, t = today();
+  const slots = x?.slots ?? ["Morning"], extra = slots.filter((z) => !SLOTS.includes(z));
+  openSheet(x ? x.label : "Add an item", html`${raw(field(["il", "Name", "text", { value: x?.label, ph: "Your own words" }]))}
+    <div class="f"><label>When in the day</label><div class="rcchips">${raw(SLOTS.map((z) => html`<label class="hchip rcslot${slots.includes(z) ? " on" : ""}"><input type="checkbox" value="${z}" ${slots.includes(z) ? "checked" : ""}>${z}</label>`).join(""))}</div></div>
+    ${raw(field(["iextra", "Other times (optional, comma-separated)", "text", { value: extra.join(", "), ph: "Before lunch" }]))}
+    <div class="grid2">${raw(field(["ifrom", "From", "date", { value: x?.from ?? t }]))}${raw(field(["iuntil", "Until (optional)", "date", { value: x?.until ?? "" }]))}</div>
+    <div class="grid2">${raw(field(["ileft", "How many left (optional)", "number", { value: x?.left ?? "", step: "1" }]))}${raw(field(["ialert", "Remind me at (optional)", "number", { value: x?.alert ?? "", step: "1" }]))}</div>
+    ${raw(check("ihab", "Show in Habits", x ? !!x.habit : true, "A tick for each time, every day it runs"))}
+    ${raw(field(["inote", "Note (optional)", "text", { value: x?.note }]))}
+    ${raw(x && !x.stopped ? html`<button type="button" class="btn danger wide" id="istop">Stop today</button>` : "")}
+    ${raw(btns(!x, x ? "Save" : "Add"))}`, (s) => {
+    s.querySelectorAll<HTMLInputElement>(".rcslot input").forEach((i) => { i.onchange = () => i.parentElement!.classList.toggle("on", i.checked); });
+    const read = (): Item | null => {
+      const label = val("il"); if (!label) { toast("Type the name."); return null; }
+      const sl = [...s.querySelectorAll<HTMLInputElement>(".rcslot input:checked")].map((i) => i.value).concat(val("iextra").split(",").map((z) => z.trim()).filter(Boolean));
+      if (!sl.length) { toast("Pick at least one time of day."); return null; }
+      const o: Item = { ...(x ?? { id: uid(), head }), label, slots: sl, from: val("ifrom") || t } as Item;
+      if (val("iuntil")) o.until = val("iuntil"); else delete o.until;
+      const left = num(val("ileft")), alert = num(val("ialert"));
+      if (left != null) { if (left !== x?.left) o.leftOn = t; o.left = Math.round(left); } else { delete o.left; delete o.leftOn; }
+      if (alert != null) o.alert = Math.round(alert); else delete o.alert;
+      if (val("inote")) o.note = val("inote"); else delete o.note;
+      if (checked(s, "ihab")) o.habit = o.habit ?? uid(); else if (o.habit) { delete o.habit; }
+      return o;
+    };
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => {
+      const o = read(); if (!o) return;
+      const ops = itemOps(o, x);
+      if (x?.habit && !o.habit) ops.push(...stopHabit(x.habit, t));
+      closeModal(); rcWrite(ops);
+    };
+    s.querySelector<HTMLElement>("#istop")?.addEventListener("click", () => { const o = read(); if (!o) return; o.stopped = t; closeModal(); rcWrite(itemOps(o, x)); toast(`${o.label} stopped`); });
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${x!.label}" and its history? To keep the history, use Stop.`, "Delete", () => {
+      closeModal(); rcWrite([{ c: "rcItems", id: x!.id, r: null }, ...r.all<Log>("rcLog").filter((l) => l.item === x!.id && !l.deleted).map((l) => ({ c: "rcLog", id: l.id, r: null })), ...(x!.habit ? stopHabit(x!.habit, t) : [])]);
+    }));
+  });
+}
+
+/* ---------- Events ---------- */
+/** The Routine headings of a name and their running items, for linking from an event. */
+const routines = (who: string): Head[] => headsOf(reader(), who).filter((h) => h.kind === "routine");
+export function eventForm(head: string, id?: string, opt: { event?: Partial<Event>; isNew?: boolean } = {}): void {
+  const r = reader(), e0 = id ? r.get<Event>("rcEvents", id) : undefined, t = today(), who = whoOf(r, head);
+  const isNew = opt.isNew ?? !e0, e: Event = { ...(e0 ?? { id: uid(), head, title: "", date: t }), ...(opt.event ?? {}) } as Event;
+  const owner = { c: "rcEvents", id: e.id }, links = linkedTo(r, e.id), rts = routines(who);
+  const runningNow = rts.flatMap((h) => itemsOf(r, h.id).filter((x) => running(x, e.date) || running(x, t) || links.some((l) => l.item.id === x.id)));
+  openSheet(isNew ? "Add an entry" : e.title, html`<div class="grid2">${raw(field(["et", "Title", "text", { value: e.title, ph: "Your own words" }]))}${raw(field(["ed", "Date", "date", { value: e.date }]))}</div>
+    ${raw(field(["place", "Place or person", "select", { value: e.place ?? "", options: placeOpts() }]))}
+    ${raw(field(["en", "Notes", "textarea", { value: e.notes }]))}
+    <div class="f"><label>Files</label><div class="hhfiles" id="eFiles"></div></div>
+    ${raw(rts.length ? html`<div class="f"><label>Routine items from this entry</label><div class="list rclinks">${raw(runningNow.map((x) => { const l = links.find((k) => k.item.id === x.id); const dl = (d?: string): string => (d ? dayLabel(d, t) : "");
+      return html`<label class="row"><input type="checkbox" data-stop="${x.id}" ${l?.what === "stop" ? "checked disabled" : x.stopped ? "disabled" : ""}><span class="main"><span class="t">${x.label} · ${x.slots.join(", ")}</span><span class="s">${l?.what === "start" ? `started here, ${dl(x.from)}` : l?.what === "stop" ? `stopped here, ${dl(x.stopped)}` : x.stopped ? `stopped ${dl(x.stopped)}` : `running since ${dl(x.from)} · tick to stop it from this entry's date`}</span></span></label>`; }).join("") || html`<p class="note">Nothing running.</p>`)}</div>
+      <div class="rcnew" id="eNew"></div><button type="button" class="btn sm" id="eAdd">+ Start an item here</button></div>` : "")}
+    <div class="grid2">${raw(field(["enext", "Next step (optional)", "date", { value: e.next ?? "" }]))}${raw(field(["enw", "What", "text", { value: e.nextWhat, ph: "Follow-up" }]))}</div>
+    ${raw(e.txnId ? html`<p class="note">₹${String((e.cost ?? 0) / 100)} is in Money.</p>` : costFields([/personal/i, /other/i], "Amount (₹, optional)"))}
+    ${raw(btns(isNew))}`, (s) => {
+    const draft = (): Event => ({ ...e, title: val("et"), date: val("ed") || t, notes: val("en") });
+    // a file viewed, or a place added, comes back to this entry as it was typed (read before the sheet goes)
+    fileTiles(s, "eFiles", owner, (f) => { const d = draft(); viewFile(f, () => eventForm(head, e.id, { event: d, isNew })); });
+    const sel = s.querySelector<HTMLSelectElement>("#f_place");
+    if (sel) sel.onchange = () => { if (sel.value !== "+") return; const d = draft(); placeForm(undefined, (p) => eventForm(head, e.id, { event: { ...d, place: p.id }, isNew })); };
+    let fresh = 0;
+    s.querySelector<HTMLElement>("#eAdd")?.addEventListener("click", () => {
+      const i = fresh++;
+      $(s, "eNew").insertAdjacentHTML("beforeend", html`<div class="card rcnewitem" data-new="${String(i)}">${raw(rts.length > 1 ? field([`nh${i}`, "Under", "select", { value: rts[0]!.id, options: rts.map((h) => [h.id, h.title] as [string, string]) }]) : "")}${raw(field([`nl${i}`, "Name", "text", {}]))}
+        <div class="rcchips">${raw(SLOTS.map((z, k) => html`<label class="hchip rcslot${k === 0 ? " on" : ""}"><input type="checkbox" value="${z}" ${k === 0 ? "checked" : ""}>${z}</label>`).join(""))}</div>
+        ${raw(field([`nu${i}`, "Until (optional)", "date", {}]))}</div>`);
+      s.querySelectorAll<HTMLInputElement>(`[data-new="${String(i)}"] .rcslot input`).forEach((x) => { x.onchange = () => x.parentElement!.classList.toggle("on", x.checked); });
+    });
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => {
+      const o = draft(); if (!o.title) return toast("Type a title.");
+      if (val("place") && val("place") !== "+") o.place = val("place"); else delete o.place;
+      if (!o.notes) delete o.notes;
+      if (val("enext")) { o.next = val("enext"); if (val("enw")) o.nextWhat = val("enw"); else delete o.nextWhat; } else { delete o.next; delete o.nextWhat; }
+      if (!e.txnId) Object.assign(o, costOps(s, o.title, o.date));
+      const ops: Op[] = [{ c: "rcEvents", r: o }];
+      for (const b of s.querySelectorAll<HTMLInputElement>("[data-stop]:checked:not(:disabled)")) { const x = r.get<Item>("rcItems", b.dataset.stop!); if (x && !x.stopped) ops.push(...itemOps({ ...x, stopped: o.date }, x, o.id)); }
+      for (const card of s.querySelectorAll<HTMLElement>("[data-new]")) {
+        const i = card.dataset.new!, label = val(`nl${i}`); if (!label) continue;
+        const sl = [...card.querySelectorAll<HTMLInputElement>(".rcslot input:checked")].map((x) => x.value);
+        const x: Item = { id: uid(), head: val(`nh${i}`) || rts[0]!.id, label, slots: sl.length ? sl : ["Morning"], from: o.date, by: o.id, habit: uid() } as Item;
+        if (val(`nu${i}`)) x.until = val(`nu${i}`);
+        ops.push(...itemOps(x, undefined, o.id));
+      }
+      closeModal(); rcWrite(ops); toast(isNew ? "Added" : "Saved");
+    };
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${e.title}" and its files? Items it started stay.`, "Delete", () => {
+      for (const f of filesOf(owner)) void removeFile(f);
+      closeModal(); rcWrite([{ c: "rcEvents", id: e.id, r: null }]);
+    }));
+  });
+}
+
+/* ---------- Files ---------- */
+export function docForm(head: string, id?: string, opt: { doc?: Partial<Doc>; isNew?: boolean } = {}): void {
+  const r = reader(), d0 = id ? r.get<Doc>("rcDocs", id) : undefined, t = today(), who = whoOf(r, head);
+  const isNew = opt.isNew ?? !d0, d: Doc = { ...(d0 ?? { id: uid(), head, title: "", date: t }), ...(opt.doc ?? {}) } as Doc;
+  const owner = { c: "rcDocs", id: d.id };
+  // values typed from this file go into the name's Values over time
+  const vfs = headsOf(r, who).filter((h) => h.kind === "values").flatMap((h) => fieldsOf(r, h.id));
+  const mine = new Map(r.all<Val>("rcVals").filter((v) => v.src === d.id && !v.deleted).map((v) => [v.field, v]));
+  openSheet(isNew ? "Add files" : d.title, html`<div class="grid2">${raw(field(["dt", "Title", "text", { value: d.title, ph: "Your own words" }]))}${raw(field(["dd", "Date", "date", { value: d.date }]))}</div>
+    ${raw(field(["place", "Place or person", "select", { value: d.place ?? "", options: placeOpts() }]))}
+    <div class="f"><label>Files</label><div class="hhfiles" id="dFiles"></div></div>
+    ${raw(field(["dn", "Note (optional)", "textarea", { value: d.note }]))}
+    ${raw(vfs.length ? html`<details class="rcvals" ${mine.size ? "open" : ""}><summary>Values from this file</summary><div class="grid2">${raw(vfs.map((f) => field([`dv_${f.id}`, `${f.label}${f.unit ? ` (${f.unit})` : ""}`, "number", { value: mine.get(f.id)?.v as number ?? "", step: "any" }])).join(""))}</div><p class="note">They go into ${raw([...new Set(vfs.map((f) => r.get<Head>("rcHeads", f.head)?.title ?? ""))].map((x) => html`<b>${x}</b>`).join(", "))}, dated with this file.</p></details>` : "")}
+    ${raw(btns(isNew))}`, (s) => {
+    const draft = (): Doc => ({ ...d, title: val("dt"), date: val("dd") || t, note: val("dn") });
+    fileTiles(s, "dFiles", owner, (f) => { const x = draft(); viewFile(f, () => docForm(head, d.id, { doc: x, isNew })); });
+    const sel = s.querySelector<HTMLSelectElement>("#f_place");
+    if (sel) sel.onchange = () => { if (sel.value !== "+") return; const x = draft(); placeForm(undefined, (p) => docForm(head, d.id, { doc: { ...x, place: p.id }, isNew })); };
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => {
+      const o = draft(); if (!o.title) return toast("Type a title.");
+      if (!filesOf(owner).length && isNew) return toast("Add a file first.");
+      if (val("place") && val("place") !== "+") o.place = val("place"); else delete o.place;
+      if (!o.note) delete o.note;
+      const ops: Op[] = [{ c: "rcDocs", r: o }];
+      for (const f of vfs) {
+        const n = num(val(`dv_${f.id}`)), had = mine.get(f.id);
+        if (n == null) { if (had) ops.push({ c: "rcVals", id: had.id, r: null }); continue; }
+        ops.push({ c: "rcVals", r: { ...(had ?? { id: uid(), field: f.id, src: o.id }), v: n, date: o.date } as Val });
+      }
+      closeModal(); rcWrite(ops); toast(isNew ? "Added" : "Saved");
+    };
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${d.title}" and its files? Values typed from it stay.`, "Delete", () => {
+      for (const f of filesOf(owner)) void removeFile(f);
+      closeModal(); rcWrite([{ c: "rcDocs", id: d.id, r: null }]);
+    }));
+  });
+}
+
+/* ---------- List ---------- */
+export function listForm(head: string, id?: string): void {
+  const r = reader(), x = id ? r.get<ListItem>("rcList", id) : undefined;
+  openSheet(x ? x.label : "Add to the list", html`${raw(field(["ll", "Name", "text", { value: x?.label }]))}${raw(field(["ln", "Note (optional)", "text", { value: x?.note }]))}${raw(btns(!x, x ? "Save" : "Add"))}`, (s) => {
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => {
+      const label = val("ll"); if (!label) return toast("Type the name.");
+      const o: ListItem = { ...(x ?? { id: uid(), head }), label } as ListItem;
+      if (val("ln")) o.note = val("ln"); else delete o.note;
+      closeModal(); rcWrite([{ c: "rcList", r: o }]);
+    };
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => { closeModal(); rcWrite([{ c: "rcList", id: x!.id, r: null }]); });
+  });
+}
+
+/* ---------- places and people ---------- */
+export function placeForm(id?: string, done?: (p: Place) => void): void {
+  const r = reader(), p = id ? r.get<Place>("rcPlaces", id) : undefined;
+  openSheet(p ? p.name : "Add a place or person", html`${raw(field(["pn", "Name", "text", { value: p?.name }]))}${raw(field(["pp", "Phone (optional)", "tel", { value: p?.phone }]))}
+    ${raw(field(["pa", "Address (optional)", "textarea", { value: p?.address }]))}${raw(field(["pnote", "Note (optional)", "text", { value: p?.note }]))}${raw(btns(!p, p ? "Save" : "Add"))}`, (s) => {
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => {
+      const name = val("pn"); if (!name) return toast("Type the name.");
+      const o: Place = { ...(p ?? { id: uid() }), name } as Place;
+      for (const [k, f] of [["phone", "pp"], ["address", "pa"], ["note", "pnote"]] as const) { if (val(f)) o[k] = val(f); else delete o[k]; }
+      closeModal(); rcWrite([{ c: "rcPlaces", r: o }]); done?.(o);
+    };
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete ${p!.name}? Entries linked to it keep their other details.`, "Delete", () => { closeModal(); rcWrite([{ c: "rcPlaces", id: p!.id, r: null }]); }));
+  });
+}
+export const kindLabel = (k: Kind): string => kindOf(k).label;

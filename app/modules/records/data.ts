@@ -1,0 +1,152 @@
+/**
+ * Records (approved design, 11 Dec 2026): a journal for each name (Me, Dad…) that the owner builds himself. A
+ * name has headings he types; each heading is one of six general kinds. Nothing here names what a record is about:
+ * every heading, field and item is the owner's own words.
+ *   rcNames   a name: { name, order }
+ *   rcHeads   a heading: { who, title, kind, order, sum? (on the Summary) }
+ *   rcFields  a field under Details or Values over time: { head, label, type, options?, unit?, hist?, lo?, hi?, sum? }
+ *   rcVals    a field's value: { field, v, date, src? } (id = the field's id when it keeps no history)
+ *   rcItems   a Routine item: { head, label, slots, from, until?, stopped?, left?, leftOn?, alert?, habit?, by?, note? }
+ *   rcLog     a Routine item's history: { item, date, what: start | change | stop, note? }
+ *   rcEvents  an Event: { head, title, date, place?, notes?, cost?, txnId?, next?, nextWhat? } (files owned by it)
+ *   rcDocs    a Files entry: { head, title, date, place?, note? } (files owned by it)
+ *   rcList    a List item: { head, label, note? }
+ *   rcPlaces  a place or person: { name, phone?, address?, note? }
+ */
+import type { Rec } from "../../core/store.ts";
+
+export type Day = string;
+export type Kind = "details" | "values" | "routine" | "events" | "files" | "list";
+export type FType = "date" | "check" | "choice" | "dropdown" | "amount" | "number" | "text" | "long";
+
+export interface RName extends Rec { name: string; order?: number; deleted?: boolean }
+export interface Head extends Rec { who: string; title: string; kind: Kind; order?: number; sum?: 1; deleted?: boolean }
+export interface Field extends Rec { head: string; label: string; type: FType; options?: string[]; unit?: string; hist?: 1; lo?: number; hi?: number; order?: number; sum?: 1; deleted?: boolean }
+export interface Val extends Rec { field: string; v: string | number | boolean; date: Day; src?: string; deleted?: boolean }
+export interface Item extends Rec { head: string; label: string; slots: string[]; from: Day; until?: Day; stopped?: Day; left?: number; leftOn?: Day; alert?: number; habit?: string; by?: string; note?: string; deleted?: boolean }
+export interface Log extends Rec { item: string; date: Day; what: "start" | "change" | "stop"; note?: string; by?: string; deleted?: boolean }
+export interface Event extends Rec { head: string; title: string; date: Day; place?: string; notes?: string; cost?: number; txnId?: string; next?: Day; nextWhat?: string; deleted?: boolean }
+export interface Doc extends Rec { head: string; title: string; date: Day; place?: string; note?: string; deleted?: boolean }
+export interface ListItem extends Rec { head: string; label: string; note?: string; deleted?: boolean }
+export interface Place extends Rec { name: string; phone?: string; address?: string; note?: string; deleted?: boolean }
+
+export const KINDS: { k: Kind; label: string; sub: string; icon: string }[] = [
+  { k: "details", label: "Details", sub: "Fields you fill in once", icon: "M4 5h16v14H4zM8 10h8M8 14h5" },
+  { k: "values", label: "Values over time", sub: "Numbers with dates, a chart and your own range", icon: "M4 19l5-6 4 3 7-9" },
+  { k: "routine", label: "Routine", sub: "Things done at set times; can show in Habits", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2" },
+  { k: "events", label: "Events", sub: "Dated entries with notes, files and linked items", icon: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5" },
+  { k: "files", label: "Files", sub: "Dated attachments, linked to a place", icon: "M8 12l5-5a3 3 0 0 1 4 4l-7 7a5 5 0 0 1-7-7l6-6" },
+  { k: "list", label: "List", sub: "Simple named items with a note", icon: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" },
+];
+export const kindOf = (k: Kind): (typeof KINDS)[number] => KINDS.find((x) => x.k === k) ?? KINDS[0]!;
+export const FTYPES: [FType, string][] = [["date", "Date"], ["check", "Checkbox"], ["choice", "Choice"], ["dropdown", "Dropdown"], ["amount", "Amount ₹"], ["number", "Number"], ["text", "Text"], ["long", "Long text"]];
+export const SLOTS = ["Morning", "Afternoon", "Evening", "Night"];
+
+export interface Reader { all<T extends Rec = Rec>(c: string): T[]; get<T extends Rec = Rec>(c: string, id: string): T | undefined }
+const live = <T extends Rec>(r: Reader, c: string): T[] => r.all<T>(c).filter((x) => !(x as { deleted?: boolean }).deleted);
+const ord = <T extends { order?: number; title?: string; label?: string; name?: string }>(a: T, b: T): number => (a.order ?? 0) - (b.order ?? 0) || String(a.title ?? a.label ?? a.name ?? "").localeCompare(String(b.title ?? b.label ?? b.name ?? ""));
+
+/* ---------- days ---------- */
+const pad = (n: number): string => String(n).padStart(2, "0");
+export const dayOf = (d: Date): Day => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const parseDay = (d: Day): Date => new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+export const daysBetween = (a: Day, b: Day): number => Math.round((+parseDay(b) - +parseDay(a)) / 864e5);
+const MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const dayLabel = (d: Day, today: Day): string => (d ? `${+d.slice(8, 10)} ${MN[+d.slice(5, 7) - 1]}${d.slice(0, 4) === today.slice(0, 4) ? "" : ` ${d.slice(0, 4)}`}` : "");
+/** Whole years from a date of birth. */
+export const yearsSince = (d: Day, today: Day): number => { let y = +today.slice(0, 4) - +d.slice(0, 4); if (today.slice(5) < d.slice(5)) y--; return y; };
+
+/* ---------- reading the store ---------- */
+export const names = (r: Reader): RName[] => live<RName>(r, "rcNames").sort(ord);
+export const headsOf = (r: Reader, who: string): Head[] => live<Head>(r, "rcHeads").filter((h) => h.who === who).sort(ord);
+export const fieldsOf = (r: Reader, head: string): Field[] => live<Field>(r, "rcFields").filter((f) => f.head === head).sort(ord);
+/** A field's values, oldest first (a field without history has at most one). */
+export const valsOf = (r: Reader, field: string): Val[] => live<Val>(r, "rcVals").filter((v) => v.field === field).sort((a, b) => a.date.localeCompare(b.date) || ((a.updatedAt as number) ?? 0) - ((b.updatedAt as number) ?? 0));
+export const latest = (r: Reader, field: string): Val | undefined => { const l = valsOf(r, field); return l[l.length - 1]; };
+export const itemsOf = (r: Reader, head: string): Item[] => live<Item>(r, "rcItems").filter((x) => x.head === head).sort((a, b) => Number(!!a.stopped) - Number(!!b.stopped) || b.from.localeCompare(a.from) || a.label.localeCompare(b.label));
+export const logOf = (r: Reader, item: string): Log[] => live<Log>(r, "rcLog").filter((l) => l.item === item).sort((a, b) => b.date.localeCompare(a.date));
+export const eventsOf = (r: Reader, head: string): Event[] => live<Event>(r, "rcEvents").filter((x) => x.head === head).sort((a, b) => b.date.localeCompare(a.date));
+export const docsOf = (r: Reader, head: string): Doc[] => live<Doc>(r, "rcDocs").filter((x) => x.head === head).sort((a, b) => b.date.localeCompare(a.date));
+export const listOf = (r: Reader, head: string): ListItem[] => live<ListItem>(r, "rcList").filter((x) => x.head === head).sort((a, b) => a.label.localeCompare(b.label));
+export const places = (r: Reader): Place[] => live<Place>(r, "rcPlaces").sort((a, b) => a.name.localeCompare(b.name));
+/** Is a Routine item going on that day. */
+export const running = (x: Item, d: Day): boolean => d >= x.from && (!x.stopped || d < x.stopped) && (!x.until || d <= x.until);
+/** The items an event started or stopped (its own Routine history lines). */
+export const linkedTo = (r: Reader, event: string): { item: Item; what: Log["what"]; date: Day }[] =>
+  live<Log>(r, "rcLog").filter((l) => l.by === event).map((l) => ({ item: r.get<Item>("rcItems", l.item)!, what: l.what, date: l.date })).filter((x) => x.item && !x.item.deleted);
+/** Where a heading's entries belong (its name). */
+export const whoOf = (r: Reader, head: string): string => r.get<Head>("rcHeads", head)?.who ?? "";
+
+/* ---------- values ---------- */
+export function show(f: Field, v: Val | undefined): string {
+  if (!v || v.v === "" || v.v == null) return "";
+  if (f.type === "check") return v.v ? "Yes" : "No";
+  if (f.type === "amount") return `₹${Number(v.v).toLocaleString("en-IN")}`;
+  if (f.type === "date") return dayLabel(String(v.v), "0000");
+  return `${String(v.v)}${f.unit ? ` ${f.unit}` : ""}`;
+}
+/** Outside the range the owner typed for it. */
+export const outside = (f: Field, v: number): "" | "high" | "low" => (f.hi != null && v > f.hi ? "high" : f.lo != null && v < f.lo ? "low" : "");
+export const rangeText = (f: Field): string => (f.lo != null && f.hi != null ? `${f.lo}–${f.hi}` : f.lo != null ? `from ${f.lo}` : f.hi != null ? `up to ${f.hi}` : "");
+
+/* ---------- Routine: count left, Habits ---------- */
+/** Times a day it's done (its slots). */
+export const perDay = (x: Item): number => Math.max(1, x.slots.length);
+/** How many are left: the count typed, less what Habits has ticked since. */
+export function leftNow(r: Reader, x: Item, today: Day): number | null {
+  if (x.left == null) return null;
+  let used = 0;
+  if (x.habit) for (const l of r.all<Rec & { h: string; d: Day; v: number; deleted?: boolean }>("habitLog")) if (!l.deleted && l.h === x.habit && l.d >= (x.leftOn ?? x.from) && l.d <= today) used += Number(l.v) || 0;
+  return Math.max(0, x.left - used);
+}
+export const lowNow = (r: Reader, x: Item, today: Day): boolean => { const n = leftNow(r, x, today); return n != null && x.alert != null && n <= x.alert && running(x, today); };
+
+/* ---------- what's coming up, for a name, Home and Calendar ---------- */
+export interface Upcoming { key: string; who: string; date: Day; title: string; sub: string; href: string; late?: boolean }
+export function upcoming(r: Reader, today: Day, who?: string, days = 60): Upcoming[] {
+  const out: Upcoming[] = [], heads = new Map(live<Head>(r, "rcHeads").map((h) => [h.id, h])), nm = new Map(names(r).map((n) => [n.id, n.name]));
+  const end = dayOf(new Date(+parseDay(today) + days * 864e5));
+  for (const e of live<Event>(r, "rcEvents")) {
+    const h = heads.get(e.head); if (!h || (who && h.who !== who) || !e.next || e.next > end) continue;
+    if (live<Event>(r, "rcEvents").some((o) => o.head === e.head && o.date >= e.next! && o.id !== e.id)) continue;   // done: a later entry
+    out.push({ key: `rn:${e.id}`, who: h.who, date: e.next, late: e.next < today, title: e.nextWhat || `Next: ${e.title}`, sub: `${nm.get(h.who) ?? ""} · ${h.title}`, href: `#/records/${h.who}/e/${e.id}` });
+  }
+  for (const x of live<Item>(r, "rcItems")) {
+    const h = heads.get(x.head); if (!h || (who && h.who !== who)) continue;
+    if (lowNow(r, x, today)) out.push({ key: `rl:${x.id}`, who: h.who, date: today, title: `${x.label}: ${String(leftNow(r, x, today))} left`, sub: `${nm.get(h.who) ?? ""} · ${h.title} · get more`, href: `#/records/${h.who}/h/${h.id}` });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/* ---------- one timeline for a name ---------- */
+export interface Line { date: Day; head: Head; title: string; sub: string; href: string; kind: Kind }
+export function timeline(r: Reader, who: string): Line[] {
+  const out: Line[] = [];
+  for (const h of headsOf(r, who)) {
+    const at = (id: string, k: string): string => `#/records/${who}/${k}/${id}`;
+    if (h.kind === "events") for (const e of eventsOf(r, h.id)) out.push({ date: e.date, head: h, title: e.title, sub: [e.notes?.split("\n")[0], e.next ? `next ${dayLabel(e.next, "0000")}` : ""].filter(Boolean).join(" · "), href: at(e.id, "e"), kind: h.kind });
+    if (h.kind === "files") for (const d of docsOf(r, h.id)) out.push({ date: d.date, head: h, title: d.title, sub: d.note ?? "", href: at(d.id, "d"), kind: h.kind });
+    if (h.kind === "routine") for (const x of itemsOf(r, h.id)) for (const l of logOf(r, x.id)) out.push({ date: l.date, head: h, title: `${x.label} ${l.what === "start" ? "started" : l.what === "stop" ? "stopped" : "changed"}`, sub: l.note ?? "", href: `#/records/${who}/h/${h.id}`, kind: h.kind });
+    if (h.kind === "values" || h.kind === "details") for (const f of fieldsOf(r, h.id)) if (h.kind === "values" || f.hist) for (const v of valsOf(r, f.id)) out.push({ date: v.date, head: h, title: `${f.label}: ${show(f, v)}`, sub: "", href: `#/records/${who}/f/${f.id}`, kind: h.kind });
+  }
+  return out.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/* ---------- copying a name's headings (without values) ---------- */
+export function copyPlan(r: Reader, from: string, to: string, uid: () => string): { c: string; r: Rec }[] {
+  const ops: { c: string; r: Rec }[] = [];
+  for (const h of headsOf(r, from)) {
+    const hid = uid();
+    ops.push({ c: "rcHeads", r: { ...strip(h), id: hid, who: to } });
+    for (const f of fieldsOf(r, h.id)) ops.push({ c: "rcFields", r: { ...strip(f), id: uid(), head: hid } });
+  }
+  return ops;
+}
+const strip = <T extends Rec>(x: T): T => { const { updatedAt: _u, ...rest } = x as T & { updatedAt?: unknown }; return rest as T; };
+
+/** The phone's reminders: next steps on their day at 9 AM (only "Records" on the lock screen, never what it's about). */
+export function recordNotes(r: Reader, now: Date, horizon = 7): { title: string; at: Date }[] {
+  const t = dayOf(now), end = new Date(now.getTime() + horizon * 864e5), out: { title: string; at: Date }[] = [];
+  for (const u of upcoming(r, t, undefined, horizon)) if (u.key.startsWith("rn:")) { const at = parseDay(u.date); at.setHours(9, 0, 0, 0); if (at > now && at <= end) out.push({ title: "Something is due today in Records", at }); }
+  return out;
+}

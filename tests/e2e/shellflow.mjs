@@ -70,7 +70,7 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
   } else {
     ok(await p.isHidden("#nav") && await p.isVisible("#drawer"), "on a laptop the side list is always there, no bottom bar");
     const items = await p.$$eval("#drawer .dit, #drawer .dgrp", (l) => l.map((a) => a.textContent.trim().replace(/\d+$/, "")).join(","));
-    ok(/^Home,Money,Habits,Documents,More,Household,Calendar,(Health,)?Profile and Family,Settings,Help/.test(items), `…Home, Money, Habits, Documents, then More's sections, Settings, Help (${items})`);
+    ok(/^Home,Money,Habits,Documents,More,Household,Calendar,(Health,)?Records,Profile and Family,Settings,Help/.test(items), `…Home, Money, Habits, Documents, then More's sections, Settings, Help (${items})`);
     await p.click('#drawer a.dit[href="#/money"]'); await p.waitForTimeout(1200);
   }
   ok(await p.innerText("#title") === "Money", "Money opens");
@@ -134,7 +134,7 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
     ok(await hash() === "#/docs" && await p.innerText("#title") === "Documents" && await p.isHidden("#backBtn"), "…the arrow returns to Documents");
     await p.click('#nav [data-sub="main:more"]'); await p.waitForTimeout(500);
     const rows = await p.$$eval("#main .morow .t", (l) => l.map((a) => a.textContent.trim()).join(","));
-    ok(/^Household,Calendar,(Health,)?Profile and Family,Settings,Help$/.test(rows), `More lists Household, Calendar, Profile and Family, Settings, Help (${rows})`);
+    ok(/^Household,Calendar,(Health,)?Records,Profile and Family,Settings,Help$/.test(rows), `More lists Household, Calendar, Records, Profile and Family, Settings, Help (${rows})`);
     ok(await p.isHidden("#backBtn"), "…More itself has no back arrow");
     await p.click('#main [data-more="household"]'); await p.waitForTimeout(500);
     ok(await p.innerText("#title") === "Household" && await onTab('#nav [data-sub="main:more"]'), "Household opens from More, with More lit");

@@ -205,6 +205,7 @@ service cloud.firestore {
                       'habits', 'habitLog', 'habitPrefs', 'backupLog', 'docs', 'docOwners', 'docPrefs', 'famDays',
                       'family', 'famMembers', 'famRules', 'famOwners', 'famBlobs', 'famCopies', 'famNeeds',
                       'hlProfiles', 'hlReadings', 'hlLabs', 'hlMeds', 'hlMedLog', 'hlVisits', 'hlCheckups',
+                      'rcNames', 'rcHeads', 'rcFields', 'rcVals', 'rcItems', 'rcLog', 'rcEvents', 'rcDocs', 'rcList', 'rcPlaces',
                       'pvSpace', 'pvItems', 'pvMembers', 'pvRules', 'pvCopies', 'pvNeeds', 'pvMsgs', 'pvSeen', 'pvGrants', 'pvReacts', 'pvOpened', 'pvTyping', 'pvGot',
                       'lnShares', 'lnSeen', 'myKeys']
           && request.resource.data.keys().hasOnly(['iv', 'ct', 'z', 'at', 'by', 'del'])
