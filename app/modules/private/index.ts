@@ -73,7 +73,7 @@ function mediaBody(): string {
 const FILE_IC = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5"/></svg>`;
 function renameSheet(): void {
   const home = pvActive(); if (!home) return;
-  openSheet("Chat name", html`<div class="field"><label for="pvNewName">Chat name</label><input id="pvNewName" type="text" maxlength="40" autocomplete="off" value="${roomInfo(home).name}"></div>
+  openSheet("Chat name", html`<div class="f"><label for="pvNewName">Chat name</label><input id="pvNewName" type="text" maxlength="40" autocomplete="off" value="${roomInfo(home).name}"></div>
     <p class="note">Everyone in the chat sees the new name. Anyone in it can change it.</p>
     <div class="btns"><button type="button" class="btn pri" id="pvNameGo">Save</button><button type="button" class="btn" id="cx">Cancel</button></div>`, (sh) => {
     sh.querySelector("#cx")!.addEventListener("click", closeModal);
@@ -190,13 +190,13 @@ function emailField(s: HTMLElement, onFound: (p: Person | null) => void): void {
     finally { b.disabled = false; b.textContent = "Find"; }
   });
 }
-const emailHtml = html`<div class="field"><label for="pvEmail">Their email (the one they signed up with)</label><div class="pvemrow"><input id="pvEmail" type="email" autocomplete="off" placeholder="name@gmail.com"><button type="button" class="btn sm" id="pvFindP">Find</button></div></div><div class="pvwhofound" id="pvWho" hidden></div>`;
+const emailHtml = html`<div class="f"><label for="pvEmail">Their email (the one they signed up with)</label><div class="pvemrow"><input id="pvEmail" type="email" autocomplete="off" placeholder="name@gmail.com"><button type="button" class="btn sm" id="pvFindP">Find</button></div></div><div class="pvwhofound" id="pvWho" hidden></div>`;
 /** + New chat (owner): a name and someone found by email; they accept from their app. */
 function newChatSheet(): void {
   let who: Person | null = null;
   // email only (owner, 10 Dec 2026): the chat takes their name; it can be renamed in the chat (approved mockup)
   openSheet("New chat", html`<p class="note" style="margin-top:0">Who do you want to chat with?</p>
-    <div class="field"><label for="pvEmail">Their email (the one they signed up with)</label><input id="pvEmail" type="email" autocomplete="off" placeholder="name@gmail.com" enterkeyhint="go"></div>
+    <div class="f"><label for="pvEmail">Their email (the one they signed up with)</label><input id="pvEmail" type="email" autocomplete="off" placeholder="name@gmail.com" enterkeyhint="go"></div>
     <div class="pvfound" id="pvWho" hidden></div>
     <div class="btns"><button type="button" class="btn pri" id="pvGo">Find</button><button type="button" class="btn" id="cx">Cancel</button></div>
     <p class="note">They accept from their app, with their own secret word and PIN.</p>`, (s) => {

@@ -389,7 +389,7 @@ export function activityHtml(d: MoneyData, st: TxState): string {
   ${void tags, ""}
   ${actChips.length ? `<div class="typechips">${actChips.join("")}<button type="button" class="chip mute fchip" data-fclear="all">Clear all</button></div>` : ""}
   ${f.period === "month" ? `<div class="monthbar"><button class="btn sm" type="button" data-m="-1" aria-label="Previous month">‹</button><div class="m"><label class="pick">${mLabel(st.month)}<input type="month" id="mpick" value="${st.month}" aria-label="Pick a month"></label></div><button class="btn sm" type="button" data-m="1" aria-label="Next month">›</button></div>` : ""}
-  ${moreOn ? `<div class="sumcard">${tiles}<div class="sr cnt"><span>${tx.length} transaction${tx.length === 1 ? "" : "s"}${acc ? ` touching ${esc(acc.name)}` : ""}${etx.length ? ` + ${etx.length} EPF / trade entr${etx.length === 1 ? "y" : "ies"} (not counted)` : ""}</span></div>${moreBtn}</div>
+  ${moreOn ? `<div class="sumcard">${tiles}<div class="sr cnt"><span>${tx.length} transaction${tx.length === 1 ? "" : "s"}${acc ? ` touching ${esc(acc.name)}` : ""}${etx.length ? ` + ${etx.length} EPF / trade entr${etx.length === 1 ? "y" : "ies"} (not counted)` : ""}</span>${moreBtn}</div></div>
   ${carryRow}
   ${catCard(d, f, st.month, st.cv ?? {}, (t) => homeF || !offBook(t), (t) => othersPaid(d, t), othersName(d))}` : `<div class="sumcard txio">${ioLine}${moreBtn}</div>`}
   </div><div>

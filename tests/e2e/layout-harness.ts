@@ -26,7 +26,7 @@ for (const [c, list] of Object.entries(p.records)) fake.data.set(c, new Map(list
 const seed = (await (await fetch("/seed.json")).json()) as Record<string, Rec[]>;
 for (const [c, list] of Object.entries(seed)) { const m = fake.data.get(c) ?? new Map(); for (const r of list) m.set(r.id, r); fake.data.set(c, m); }
 const W = window as unknown as Record<string, unknown>;
-W.FAKE = fake; W.AV_TEST = true;
+W.FAKE = fake; W.AV_TEST = true; W.CTX = ctx;
 (ctx as unknown as { store: FakeStore }).store = fake;
 await import("../../app/main.ts");
 // as the real shell does after a change: draw the page again (Money draws itself)

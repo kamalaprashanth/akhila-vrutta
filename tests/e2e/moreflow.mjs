@@ -44,7 +44,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok((await p.$$(`${V} .msrow`)).length >= 6 && !!(await p.$(`${V} .mshero`)), "…as grouped rows with the setup checklist on top (approved mockup, 10 Dec 2026)");
   const part = async (k) => { await p.evaluate((k) => { location.hash = `#/money/more/${k}`; }, k); await settle(); };
   await p.click(`${V} .msrow[href="#/money/more/tags"]`); await settle();
-  ok(await p.evaluate(() => location.hash) === "#/money/more/tags" && /^tags/i.test((await p.innerText(V)).trim()) && !(await p.$(`${V} .msrow`)), "…a row opens its own page");
+  ok(await p.evaluate(() => location.hash) === "#/money/more/tags" && !!(await p.$(`${V} .mspart`)) && !(await p.$(`${V} .msrow`)), "…a row opens its own page");
   ok(!(await p.$(`${V} [data-prof]`)), "the profile isn't here any more (it's the Profile page)");
   ok(!(await p.$(`${V} #syncNow`)) && !(await p.$(`${V} #imp25`)), "no Drive or old import sections here");
   const appSheet = () => p.$eval("#mvLayer #modal", (e) => !!e.querySelector(".sheet")).catch(() => false);

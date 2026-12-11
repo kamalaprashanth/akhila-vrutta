@@ -76,9 +76,9 @@ export function wireAccount(root: HTMLElement): void {
 /** Admin's own page (approved mockup, 10 Dec 2026): counts, then grouped rows; each row opens its part
     (#/settings/admin/<part>). People are added by their sign-up email. */
 const ADMIN_PARTS: [string, string, string, string][] = [
-  ["acct", "Accounts", "Everyone who uses the app", "👤︎"], ["claude", "Claude access", "Who can ask Claude · add by email", "✦"], ["free", "Free Web & family", "Given without payment · add by email", "◎"],
-  ["pv", "Private space", "Your hidden chats", "🔒︎"], ["act", "Activity log", "Each open of the app on this phone", "◷"],
-  ["err", "Errors", "When the app breaks for someone", "!"], ["health", "App Check, trash and speed", "Is this device genuine; the daily clean-up; start-up time", "✓"],
+  ["acct", "Accounts", "Everyone who uses the app", "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6"], ["claude", "Claude access", "Who can ask Claude · add by email", "M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"], ["free", "Free Web & family", "Given without payment · add by email", "M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C10 3 6 4 7 7M12 7c2-4 6-3 5 0"],
+  ["pv", "Private space", "Your hidden chats", "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3"], ["act", "Activity log", "Each open of the app on this phone", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"],
+  ["err", "Errors", "When the app breaks for someone", "M12 3l10 18H2zM12 10v5M12 18v.01"], ["health", "App Check, trash and speed", "Is this device genuine; the daily clean-up; start-up time", "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8 12l3 3 5-5"],
 ];
 /** Private space and Activity log stay out of Admin's list until the version in About is tapped 7 times (owner,
     11 Dec 2026); their pages still open by their address. */
@@ -90,7 +90,7 @@ export const adminTitle = (): string => ADMIN_PARTS.find(([k]) => k === adminPar
 export function adminCard(): string {
   if (!ctx.session || !isOwner()) return "";
   const part = adminPart(), sec = (k: string, body: string): string => html`<div class="adsec" data-sec="${k}" ${part === k ? "" : "hidden"}>${raw(body)}</div>`;
-  const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d, ic] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}><span class="setic adic" aria-hidden="true">${ic}</span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
+  const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d, ic] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}><span class="setic adic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ic}"/></svg></span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
   return html`<section class="adpage" id="adCard">
     <div class="adstats" id="adStats" ${part ? "hidden" : ""}><span><span class="note">Accounts</span><b>…</b></span><span><span class="note">Active this week</span><b>…</b></span><span><span class="note">Claude today</span><b>…</b></span></div>
     <div ${part ? "hidden" : ""}><div class="sh setsh"><h3>People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(adminMore() ? html`<div class="sh setsh"><h3>Private</h3></div>${raw(rows(["pv", ...(actAvailable() ? ["act"] : [])]))}` : "")}<div class="sh setsh"><h3>Health of the app</h3></div>${raw(rows(["err", "health"]))}</div>
