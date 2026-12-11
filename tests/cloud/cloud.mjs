@@ -808,7 +808,7 @@ try {
   await X.page.waitForSelector(".lnview .lnhero", { timeout: 30000 }).then(() => ok("…Accept shows it, view only"), () => bad("shared loans: accepting didn't show the loan"));
   check(/view only/.test(await X.page.innerText(".lnview")) && !(await X.page.$(".lnview input, .lnview [data-la]")), "…with nothing to change");
   { const v = await X.page.innerText(".lnview");   // only payments are shared (11 Dec 2026)
-    check(/Payments/.test(v) && /still owed/i.test(v) && !/Bank part|EMI|Next planned|%/.test(v), `…only what's still owed and the payments: no bank part, EMI, rate or plans (${v.replace(/\s+/g, " ").slice(0, 200)})`); }
+    check(/payments/i.test(v) && /still owed/i.test(v) && !/Bank part|EMI|Next planned|%/.test(v), `…only what's still owed and the payments: no bank part, EMI, rate or plans (${v.replace(/\s+/g, " ").slice(0, 200)})`); }
   await moneyFrame(X.page, "accounts"); await X.page.click('#moneyView [data-acct="loans"]'); await X.page.waitForTimeout(800);
   check(/Shared with you/i.test(await X.page.innerText("#moneyView")) && /Sample loan/.test(await X.page.innerText("#moneyView")) && !(await X.page.$("#moneyView [data-lnaccept]")), "…it's under Accounts › Loans › Shared with you, and the request is gone");
   check(((await api(`${FS}/requests?pageSize=50`)).body?.documents ?? []).every((d) => d.fields?.kind?.stringValue !== "loan"), "…and gone from the cloud");
