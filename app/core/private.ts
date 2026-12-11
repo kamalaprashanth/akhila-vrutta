@@ -586,8 +586,11 @@ export function dropUrl(u: string): void { if (u.startsWith("/pvstream/")) endSt
 /** A newer item: kept here, else the relay (pieces 6 at a time), else this phone's Drive copy. A video plays while it
     downloads when it can (a link the service worker answers); anything else is opened whole. View once is never
     kept on the phone. */
-async function itemUrlV2(r: PvItem, onPiece?: (done: number, n: number) => void): Promise<string> {
-  const st = pv!, keep = !r.once, base = aad(r.id);
+async function itemUrlV2(r0: PvItem, onPiece?: (done: number, n: number) => void): Promise<string> {
+  const st = pv!, keep = !r0.once, base = aad(r0.id);
+  let r = r0;
+  // still being sent from the other phone: wait for it (up to 2 minutes) rather than turn the tap away
+  for (let i = 0; r.up && r.by !== me && i < 240; i++) { await new Promise((res) => setTimeout(res, 500)); r = ownIn<PvItem>(st, "pvItems").find((x) => x.id === r0.id) ?? r; if (pv !== st) throw new Error("It's closed."); }
   if (r.up && r.by !== me) throw new Error("It's still being sent. It opens once it's all here.");
   const kept = await cache.has(r.id);
   if (!kept && !r.fam) {   // the relay was emptied: this phone's Drive copy, kept here afterwards
