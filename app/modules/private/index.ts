@@ -21,7 +21,7 @@ import {
   addItem, addPerson, canEdit, hideMsgs, tickOf, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, itemUrl,
   markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvRooms,
   pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, changeWord, shotsOn, shotsTold,
-  startChat, takeShot, unread, renameRoom, sending, fetchAhead, keptHere, onSending, itemUrlWhole, type PvItem, type PvMsg,
+  startChat, takeShot, unread, renameRoom, sending, fetchAhead, keptHere, onSending, itemUrlWhole, cantSend, type PvItem, type PvMsg,
 } from "../../core/private.ts";
 
 const ICON = "M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5z";
@@ -304,7 +304,7 @@ function mediaBubble(it: PvItem, mine: boolean): string {
   const img = full.get(it.id) ?? it.thumb;
   const pic = img ? html`<img src="${img}" alt="">` : html`<span class="pvfile">${isVideo(it) ? "Video" : it.name}</span>`;
   const over = up ? html`<span class="pvring" style="--p:${String(pct)}" aria-label="Sending, ${String(pct)}%"><span>${String(pct)}%</span></span>`
-    : it.up ? html`<span class="pvchip pvwait">${mine ? "Waiting to send" : "Sending…"}</span>`
+    : it.up ? html`<span class="pvchip pvwait">${mine ? (cantSend.has(it.id) ? "Not sent · open to delete" : "Waiting to send") : "Sending…"}</span>`
     : isVideo(it) ? html`<span class="pvplay" aria-hidden="true">▶</span>` : "";
   const chip = isVideo(it) ? html`<span class="pvdur">${it.dur ? dur(it.dur) : "Video"}${it.size ? ` · ${mb(it.size)}` : ""}</span>` : "";
   return html`<button type="button" class="pvpic${it.up ? " pvup" : ""}" data-item="${it.id}" aria-label="${isVideo(it) ? "Video" : "Photo"}">${raw(pic)}${raw(over)}${raw(chip)}</button>`;

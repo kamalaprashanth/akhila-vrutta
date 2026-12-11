@@ -504,7 +504,11 @@ export const sending = new Map<string, { done: number; n: number }>();
 const sendWatch = new Set<(id: string, done: number, n: number) => void>();
 /** Progress of a send, as it goes (the ring on its bubble), without redrawing the chat. */
 export const onSending = (fn: (id: string, done: number, n: number) => void): (() => void) => { sendWatch.add(fn); return () => sendWatch.delete(fn); };
-const sendChanged = (id?: string): void => { const p = id ? sending.get(id) : undefined; if (id && p) for (const f of sendWatch) f(id, p.done, p.n); };
+const sendChanged = (id?: string): void => { const p = id ? sending.get(id) : undefined; if (id && p) for (const f of sendWatch) f(id, p.done, p.n); if (open_) poke(); };   // sending counts as a tap
+/** Sends that can't carry on (their pieces aren't kept on this phone): "Not sent", to delete and send again. */
+export const cantSend = new Set<string>();
+/** Is this chat's store still open (the space closing empties it: nothing in it can be read as deleted then). */
+const isOpen = (st: Store): boolean => [...stores.values()].includes(st);
 /** Adds it now (a bubble with a preview at once, `up` until every piece is sent); the pieces follow, kept on this
     phone too, so a send cut short (the space closing, the app stopped) carries on the next time it opens. */
 async function addItemV2(f: File, fromChat: boolean, opt: { dur?: number }): Promise<string> {
@@ -537,6 +541,7 @@ async function addItemV2(f: File, fromChat: boolean, opt: { dur?: number }): Pro
 }
 /** Every piece is in the cloud: the item says so (with every piece's iv), and a Drive copy is kept. */
 async function finishSend(st: Store, id: string, ivs: string[]): Promise<void> {
+  if (!isOpen(st)) return;   // closed meanwhile: it finishes the next time the space opens (resumeSends)
   const r = ownIn<PvItem>(st, "pvItems").find((x) => x.id === id);
   if (!r) { await relayDrop({ id, fam: ivs.length } as PvItem, st); await cache.drop(id); return; }   // deleted meanwhile
   const done: PvItem = { ...r, ivs }; delete done.up;
@@ -548,9 +553,8 @@ async function resumeSends(st: Store): Promise<void> {
   for (const r of ownIn<PvItem>(st, "pvItems")) {
     if (!r.up || r.by !== me || sending.has(r.id) || !isV2(r)) continue;
     const m = await cache.meta(r.id);
-    if (!m || m.have < m.n) continue;   // not kept here: it can't be finished
-    const ivs = (m.ivs ?? r.ivs ?? []).slice();
-    if (ivs.length < r.fam || ivs.some((x) => !x)) continue;
+    const ivs = (m?.ivs ?? r.ivs ?? []).slice();
+    if (!m || m.have < m.n || ivs.length < r.fam || ivs.some((x) => !x)) { if (Date.now() - r.added > 120e3 && !cantSend.has(r.id)) { cantSend.add(r.id); changed(); } continue; }   // not kept here: it can't be finished
     sending.set(r.id, { done: 0, n: r.fam });
     try {
       if (!m.sent) await pool(r.fam, async (i) => { await st.putBytes("famBlobs", `${r.id}-${i}`, ivs[i]!, (await cache.get(r.id, i))!); const p = sending.get(r.id); if (p) { p.done++; sendChanged(r.id); } });
