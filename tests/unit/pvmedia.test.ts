@@ -17,3 +17,9 @@ test("a private photo or video is cut into 900 KB pieces, each sealed on its own
   assert.deepEqual([...seen].sort((a, b) => a - b), Array.from({ length: 20 }, (_, i) => i));
   await assert.rejects(pool(5, async (i) => { if (i === 2) throw new Error("piece 2"); }), /piece 2/);
 });
+
+test("a piece count comes from the item's ivs, not the relay (which is 0 once everyone has a copy)", async () => {
+  const { count } = await import("../../app/core/pvmedia.ts");
+  assert.equal(count({ id: "a", size: 10, fam: 0, ivs: ["x", "y"], v: 2 }), 2);
+  assert.equal(count({ id: "a", size: 10, fam: 3 }), 3);
+});
