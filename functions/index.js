@@ -103,6 +103,29 @@ exports.adminAiSet = onCall({ region: "asia-south1", memory: "256MiB", maxInstan
   return { ok: true };
 });
 
+/* Admin › Accounts (approved mockup, 11 Dec 2026): everyone with an account: the name and email they signed up
+   with, their plan, whether Claude is on, when they last opened the app. The owner's own email never comes back.
+   Owner only; nothing is stored. */
+exports.adminUsers = onCall({ region: "asia-south1", memory: "256MiB", maxInstances: 1 }, async (req) => {
+  isOwner(req); genuine(req);
+  const db = getFirestore(), owner = OWNER_UID.value(), users = [];
+  let page;
+  do { const r = await getAuth().listUsers(1000, page); users.push(...r.users); page = r.pageToken; } while (page && users.length < 5000);
+  const ids = users.map((u) => u.uid), docs = async (c) => {
+    const out = new Map();
+    for (let i = 0; i < ids.length; i += 300) for (const d of await db.getAll(...ids.slice(i, i + 300).map((id) => db.doc(`${c}/${id}`)))) if (d.exists) out.set(d.id, d.data());
+    return out;
+  };
+  const [ent, ai, seen] = ids.length ? await Promise.all([docs("entitlements"), docs("aiAccess"), docs("seen")]) : [new Map(), new Map(), new Map()];
+  const people = users.map((u) => {
+    const me = u.uid === owner, e = ent.get(u.uid) || {};
+    return { uid: u.uid, you: me, name: u.displayName || "", email: me ? null : (u.email || null),
+      plan: me ? "Everything" : e.family ? "Web + Family" : e.web ? "Web" : "Free", gift: e.gift || null, via: e.via || "",
+      claude: me || ai.get(u.uid)?.on === true, seen: seen.get(u.uid)?.at?.toMillis?.() ?? (Date.parse(u.metadata.lastSignInTime || "") || 0) };
+  });
+  return { people: people.sort((a, b) => (b.you - a.you) || (b.seen - a.seen)) };
+});
+
 /* Deletes the caller's account: every home they own (all its records), their membership elsewhere, their
    account records, and their sign-in. The app deletes their encrypted files in their Google Drive first. */
 exports.deleteAccount = onCall({ region: "asia-south1", memory: "512MiB", timeoutSeconds: 300, maxInstances: 2 }, async (req) => {

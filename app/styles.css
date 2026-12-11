@@ -754,3 +754,24 @@ body.pvchat .pvchatwrap .pvadd{position:absolute;bottom:calc(24px + env(safe-are
 .pvswitch.on{background:#5FD39A}.pvswitch.on::after{transform:translateX(18px)}
 .pvsr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .pvpermrow{margin-bottom:8px;border:1px solid #F3BE62}.pvpermrow .t{color:#F3BE62}
+/* private space, simpler (approved mockups, 11 Dec 2026) */
+.pvsetpage .pvsetlist{margin:12px 4px}.pvsetpage .pvlinkrow{width:100%;text-align:left;border:0;background:transparent;color:inherit;cursor:pointer;display:flex;align-items:center;gap:10px}
+.pvsetpage .pvlinkrow .s{color:#9AAAA2;font-size:13px}.pvchev{color:#9AAAA2;font-size:20px;margin-left:4px}
+.pvform{display:grid;gap:6px;padding:12px 8px}.pvform label{color:#9AAAA2;font-size:13px;margin-top:8px}
+.pvform input{width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #2a3a35;background:#121D1A;color:#EEF2EC;font:16px var(--sans)}
+.pvform .btn{margin-top:16px}.pvagain{position:relative}.pvagain span{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#5FD39A;font-weight:800}
+.pvmore{font-size:20px;line-height:1}.pvhead{position:relative}
+.pvmenu{position:absolute;right:8px;top:calc(100% - 4px);z-index:20;display:grid;min-width:180px;padding:6px 0;border-radius:14px;background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.28)}
+.pvmenu button{border:0;background:none;color:inherit;text-align:left;padding:12px 16px;font:15px var(--sans);cursor:pointer}.pvmenu button.bad{color:var(--neg,#B3361F)}
+.pvmw.picked{background:color-mix(in srgb,var(--accent) 20%,transparent);border-radius:0;margin-left:-12px;margin-right:-12px;padding-left:12px;padding-right:12px}
+.pvsel .pvselN{font-size:18px}
+/* the PIN fits one screen: no scrolling, nothing under the status bar */
+body.pvchat #main:has(.pvlock){padding:0;overflow:hidden}
+.pvlock{height:100dvh;min-height:0;overflow:hidden;align-content:start;gap:10px;box-sizing:border-box;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.pvlock .pvkeys{--k:min(72px,calc((100dvh - 330px) / 4.8));grid-template-columns:repeat(3,var(--k));gap:12px 26px}
+.pvlock .pvk{width:var(--k);height:var(--k)}
+.pvlock .pvhero{padding:calc(18px + env(safe-area-inset-top,0px)) 16px 18px}.pvlock .pvic{transform:scale(.85)}
+/* shared loan, payments only (approved mockup, 11 Dec 2026) */
+.lnpays .lnrow span{display:grid;gap:2px}.lnpays .lnd{color:var(--text);font-weight:600}.lnpays .lnp{font-size:13px;color:var(--muted)}
+.pvsetpage .pvradio{display:flex;align-items:center;gap:12px}.pvrad{width:20px;height:20px;flex:none;border-radius:50%;border:2px solid #9AAAA2;box-sizing:border-box}
+.pvradio.on .pvrad{border-color:#5FD39A;background:radial-gradient(#5FD39A 0 5px,transparent 6px)}

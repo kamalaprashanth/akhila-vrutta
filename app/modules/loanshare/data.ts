@@ -3,13 +3,12 @@
  * sees, worked out from your Money, and the income their app records for each repayment that reaches them.
  * Pure: no cloud, no page. Amounts in paise.
  */
-import { ymOf, type Day, type YM } from "../money/calc/dates.ts";
+import type { Day } from "../money/calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Txn } from "../money/calc/data.ts";
 import { isEmiLike, loanSum, loanTx } from "../money/calc/loans.ts";
-import { famPlan } from "../money/calc/plan.ts";
 
 /** One repayment that reached the person (paid back in person, or missed EMIs they covered and you repaid). */
-export interface Pay { id: string; date: Day; amount: Paise }
+export interface Pay { id: string; date: Day; amount: Paise; purpose?: string }
 /** What the person sees: the same figures as your loan page, as of `asOf`. */
 export interface LoanSnap {
   v: 1;
@@ -22,10 +21,9 @@ export interface LoanSnap {
   /** all that's still owed (bank part included) */
   out: Paise;
   borrowed: Paise; repaid: Paise;
-  /** the bank part, if any */
-  bank: { bal: Paise; emi: Paise; rate: number; end: YM | null } | null;
-  /** the next planned repayment to the person */
-  next: { ym: YM; amount: Paise } | null;
+  /** Only the payments are shared (owner, 11 Dec 2026): never the bank part, part payments, plans or notes.
+      Older snapshots may still carry these two; they are not shown. */
+  bank?: unknown; next?: unknown;
   pays: Pay[];
   asOf: Day;
 }
@@ -34,18 +32,15 @@ export interface LoanSnap {
 export function snapOf(d: MoneyData, loanId: string, who: string): LoanSnap | null {
   const l = d.byId<Loan & { name?: string }>("loans", loanId);
   if (!l || l.deleted) return null;
-  const x = loanSum(d, l), now = ymOf(d.today), emiOnly = isEmiLike(x.k);
+  const x = loanSum(d, l), emiOnly = isEmiLike(x.k);
   const pays: Pay[] = loanTx(d, l.id)
     .filter((t: Txn) => t.part !== "bank" && (t.act === "repay" || t.act === "catchup") && num(t.amount) > 0)
-    .map((t) => ({ id: t.id, date: t.date ?? "", amount: num(t.amount) }))
+    .map((t) => { const pur = String((t as Txn & { sharePurpose?: string }).sharePurpose ?? "").trim(); return { id: t.id, date: t.date ?? "", amount: num(t.amount), ...(pur ? { purpose: pur } : {}) }; })
     .sort((a, b) => b.date.localeCompare(a.date));
-  const plan = emiOnly ? [] : famPlan(d, l).filter((p) => p.ym >= now);
   return {
     v: 1, name: String(l.name ?? "Loan"), who, kind: x.k,
     owed: emiOnly ? 0 : x.own.out + x.missed, out: x.out,
     borrowed: x.own.borrowed, repaid: x.own.repaid,
-    bank: x.b && x.s ? { bal: x.bank, emi: x.emiNow, rate: x.rateNow, end: x.end } : null,
-    next: plan[0] ? { ym: plan[0].ym, amount: plan[0].amount } : null,
     pays, asOf: d.today,
   };
 }
@@ -61,7 +56,7 @@ export function incomeTxn(s: LoanSnap, sid: string, p: Pay, acc: string, categor
   return {
     id, type: "income", date: p.date, amount: p.amount, accountId: acc,
     ...(categoryId ? { categoryId } : {}),
-    note: `${s.who} repaid · ${s.name}`, lnShare: `${sid}:${p.id}`, updatedAt: now,
+    note: p.purpose ? `${p.purpose} · ${s.who}` : `${s.who} repaid · ${s.name}`, lnShare: `${sid}:${p.id}`, updatedAt: now,
   };
 }
 

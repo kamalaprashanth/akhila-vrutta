@@ -1,4 +1,4 @@
-import { accountCard, adminCard, adminPart, adminTitle, wireAccount, wireAdmin } from "./account.ts";
+import { accountCard, adminCard, adminPart, adminTitle, toggleAdminMore, wireAccount, wireAdmin } from "./account.ts";
 import { privacyCard } from "./privacy.ts";
 import type { Module } from "./types.ts";
 import { isOwner } from "../core/ai.ts";
@@ -222,7 +222,7 @@ function aboutCard(): string {
   return html`<section class="card" id="aboutCard">
         <h2>About</h2>
         <dl class="kv">
-          <dt>Version</dt><dd>${version(config())}</dd>
+          <dt>Version</dt><dd id="abVer">${version(config())}</dd>
           <dt>Privacy and terms</dt><dd><a href="/privacy" target="_blank" rel="noopener">Privacy policy</a> · <a href="/terms" target="_blank" rel="noopener">Terms</a></dd>
           <dt>Help and feedback</dt><dd>kamalaprashanth2@gmail.com</dd>
           <dt>Deleting your account</dt><dd><a href="/delete-account" target="_blank" rel="noopener">How it works</a></dd>
@@ -322,5 +322,8 @@ export const settings: Module = {
     void wireSecurity(root);
     wireAccount(root);
     wireAdmin(root);
+    // tapping the version 7 times shows (or hides again) Private space and Activity log in Admin (owner, 11 Dec 2026)
+    const ver = root.querySelector<HTMLElement>("#abVer");
+    if (ver && isOwner()) { let n = 0, last = 0; ver.addEventListener("click", () => { const now = Date.now(); n = now - last < 1500 ? n + 1 : 1; last = now; if (n >= 7) { n = 0; toast(toggleAdminMore() ? "Admin now shows Private space and Activity log" : "Admin hides Private space and Activity log again"); } }); }
   },
 };

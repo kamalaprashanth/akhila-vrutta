@@ -21,6 +21,7 @@ import { CC, lastMonths, nwHistory, rs0, short } from "./accounts.ts";
 import { dFull, findRepeats, goalSum } from "./plan.ts";
 import type { Page, PageHost } from "./pages.ts";
 import { advAuto } from "./advisor.ts";
+import { closeModal, openSheet } from "../ui/kit.ts";
 import { startShown, wasSeen } from "../../../core/helptips.ts";
 import { INFO_ICON } from "../../../core/helpview.ts";
 
@@ -138,7 +139,7 @@ function payTueCard(d: MoneyData, st: HomeState): string {
     return `<span class="pksw" role="group" aria-label="Pay from">${b(pa.id, String(pa.name))}${b(mn.id, String(mn.name))}</span>`;
   };
   const payRows = pay.map((o) => { const [m, pre] = split(o), sw = src(o), r = row(`${o.date < td ? "⚠ " : ""}${esc(m)}`, `${pre ? esc(pre) + " · " : ""}${when(o)}`, rs0(o.amount), `<button class="btn sm pri" type="button" data-ptpay="${esc(o.key)}">Pay</button>`);
-    return sw ? r.replace('</div></div><div class="amt">', `</div><div class="pkfrom">Pay from ${sw}</div></div><div class="amt">`) : r; }).join("");
+    void sw; return r; }).join("");   // no "Pay from" switch on the card (owner, 11 Dec 2026)
   const moveRows = moves.map((s) => isBringBack(d, s)
     ? row(`↩ Bring back from ${esc(s.from!.name)}`, `parked for ${esc(parkedFor(d, s))} · ${esc(s.acc.name)} pays them · ${dShort(s.date)}`, rs0(s.first), `<button class="btn sm pri" type="button" data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(parkedFor(d, s))}">Bring back</button>`)
     : row(`${esc(s.from!.name)} → ${esc(s.acc.name)}`, `for ${esc(s.item.name)} · ${dShort(s.date)}`, rs0(s.first), `<button class="btn sm pri" type="button" data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(s.item.name)}">Move</button>`)).join("");
@@ -349,6 +350,18 @@ export function mainFigures(d: MoneyData): { name: string; cb: Paise; inS: Paise
   const intIn = pend.filter((r) => r.src === "i").reduce((x, r) => x + num(r.amount), 0);
   return { name: String(m.name), cb, inS, outS, end: cb + inS - outS, back, intIn };
 }
+/** The hero's tap-through (11 Dec 2026): how today's balance becomes the month-end one. */
+export function heroSheet(d: MoneyData): void {
+  const f = mainFigures(d);
+  if (!f) return;
+  const { cb, inS, outS, end, back, intIn } = f, pk = parkAcc(d)?.name ?? "";
+  const row = (k: string, v: string, c = ""): string => `<div class="row"><div class="main"><div class="t">${k}</div></div><b class="${c}">${v}</b></div>`;
+  openSheet(`${esc(f.name)} this month`, `<div class="list heroflow">
+      ${row("Balance today", money(cb))}${row("Coming in", `+${money(inS - back - intIn)}`, "in")}${intIn >= 100 ? row("Interest (estimate)", `+${money(intIn)}`, "in") : ""}${back > 50 ? row(`Back from ${esc(pk)}`, `+${money(back)}`, "in") : ""}
+      ${row("Still due", `−${money(outS)}`)}${row("Month-end balance", money(end), end < -50 ? "neg" : "")}</div>
+    ${back > 50 ? `<p class="note">If the ${money(back)} stays in ${esc(pk)}, the month ends at ${money(end - back)}.</p>` : ""}
+    <div class="btns"><button class="btn" type="button" id="hfOk">Done</button></div>`, (s) => { s.querySelector<HTMLElement>("#hfOk")!.onclick = closeModal; });
+}
 /** For the Dashboard: the main account, month-end, what to pay by Tuesday, and this month's spending. */
 export function moneySummary(d: MoneyData): { name: string; cb: Paise; end: Paise; tue: Day; isTue: boolean; n: number; tot: Paise; spent: Paise; sa: string } | null {
   const f = mainFigures(d);
@@ -371,9 +384,10 @@ export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"fir
   let hero = "";
   if (m) {
     const { cb, inS, outS, end, back, intIn } = mainFigures(d)!;
-    hero = `<div class="hero"><div class="lbl">${esc(m.name)} balance today</div><div class="big">${money(cb)}</div>
-      <div class="hrow"><div><div class="k">Month-end balance</div><div class="hv">${money(end)}</div>${back > 50 ? `<div class="hif">if ${money(back)} comes back from ${esc(parkAcc(d)?.name ?? "")}<br>${money(end - back)} if it stays there</div>` : ""}${end < -50 ? `<span class="tagx">Short by ${money(-end)}</span>` : `<span class="tagx">On track</span>`}</div>
-      <div class="flow">+${money(inS - back - intIn)} coming in<br>${intIn >= 100 ? `+${money(intIn)} interest (estimate)<br>` : ""}${back > 50 ? `+${money(back)} back from ${esc(parkAcc(d)?.name ?? "")}<br>` : ""}−${money(outS)} still due<br><button class="chg" type="button" id="pickMain">Change account</button></div></div></div>`;
+    // simpler (approved mockup, 11 Dec 2026): today's balance, and one line for the month's end; the rest on a tap
+    void inS; void outS; void back; void intIn;
+    hero = `<div class="hero"><div class="lbl">${esc(m.name)} balance today <button class="chg" type="button" id="pickMain">Change</button></div><div class="big">${money(cb)}</div>
+      <button class="heroend${end < -50 ? " bad" : ""}" type="button" id="heroMore"><b>${end < -50 ? `Short by ${rs0(-end)}` : "On track"} · ${rs0(end)} at month end</b><span aria-hidden="true">›</span></button></div>`;
   }
   const need = needsYou(d), shown = need.slice(0, 4);
   const needs = `<div class="sh"><h3>To confirm &amp; budgets</h3>${need.length > 4 ? `<button class="lnk" type="button" data-go="plan">See all ${need.length} ›</button>` : ""}</div>

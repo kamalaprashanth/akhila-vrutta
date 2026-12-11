@@ -59,7 +59,7 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - **Empty state**: one sentence on what goes here, and the FAB.
 
 - **FAB with choices**: when a page adds several kinds of thing (Health), the one + opens a small menu above it.
-- **Select mode**: long-press to pick, a bar with "N selected · Select all · Delete"; swipe left deletes one row.
+- **Select mode**: long-press to pick; the picked row gets a light accent band across it; the top bar shows ✕, the count, then icons (reply when one is picked, copy, delete), like WhatsApp. Swipe left deletes one row.
 - **Security code**: 12 digits in groups of 4 on a pine card, compared once between two people.
 
 ## Patterns
@@ -74,3 +74,9 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Admin-only things sit in one "Only you" group in Settings; normal users never see them.
 - Invitations (loans, family, chats) are by sign-up email and accepted in Settings › Requests.
 - Copy is plain and short: say what happens, not how. No owner email in the UI.
+- Chat headers keep two icons (lock, ⋮); everything else (People, Media & files, Search, Clear chat, Delete chat) is in the ⋮ menu.
+- Private Settings: plain rows with no icons or descriptions; a row with more than a switch opens its own page (Secret word, Notifications). Forms there sit on a full page, never a sheet over the phone's buttons.
+- The PIN screen fits one screen: nothing scrolls, nothing sits under the status bar.
+- Money's hero: today's balance large, and one line for the month's end ("On track · ₹X at month end ›"); the working sits behind the tap.
+- Summaries that grow (Transactions) show one line and fold the rest under "More ▾"; the choice is remembered on the phone.
+- Shared loans show the other person only what's still owed and each payment (date, amount, an optional purpose).

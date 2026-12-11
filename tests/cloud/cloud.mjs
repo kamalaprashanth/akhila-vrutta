@@ -765,6 +765,18 @@ try {
     const w3 = await fnCall("whoIs", oT, { email: "nobody@test.local" });
     check(w3.status === 200 && !w3.body?.result, "…nor an email nobody signed up with");
     check(!JSON.stringify(w1.body).includes("@"), "…and no email comes back"); }
+  { // Admin › Accounts (11 Dec 2026): everyone with their sign-up name and email; never the owner's email; owner only
+    const r = await fnCall("adminUsers", await idToken("owner"), {}), ppl = r.body?.result?.people ?? [];
+    const me = ppl.find((p) => p.you), ira = ppl.find((p) => p.uid === "intruder-uid");
+    check(r.status === 200 && me && me.email === null && !JSON.stringify(r.body).includes("owner@test.local") && ira?.email === "intruder@test.local" && ira?.name === "Ira Varma" && typeof ira?.plan === "string", `Admin › Accounts lists everyone by name and email, never yours (${ppl.length} accounts)`);
+    check((await fnCall("adminUsers", await idToken("intruder"), {})).status !== 200, "…and only you can list them");
+    await A.page.evaluate(() => { location.hash = "#/settings/admin/acct"; });
+    await A.page.waitForFunction(() => document.querySelectorAll("#auList .aurow").length >= 2, null, { timeout: 30000 }).then(() => ok("…the Accounts page shows them"), () => bad("Admin › Accounts: nothing listed"));
+    const txt = await A.page.innerText("#auList");
+    check(/^Y/.test(txt.trim()) && /You/.test(txt) && !txt.includes("owner@test.local") && txt.includes("intruder@test.local"), "…You first (no email), the others with theirs");
+    await A.page.click('#auList [data-au="intruder-uid"]');
+    await A.page.waitForSelector("#mvLayer #auAi", { timeout: 10000 }).then(() => ok("…tapping someone offers Claude and a free plan"), () => bad("Admin › Accounts: tapping didn't open their sheet"));
+    await A.page.click("#mvLayer #auDone"); }
   await moneyFrame(A.page, "accounts");
   await A.page.click('#moneyView [data-acct="loans"]'); await A.page.waitForTimeout(600);
   await A.page.click("#moneyView [data-loan]");
@@ -794,6 +806,8 @@ try {
   await X.page.click("#mvLayer #lnAccept");
   await X.page.waitForSelector(".lnview .lnhero", { timeout: 30000 }).then(() => ok("…Accept shows it, view only"), () => bad("shared loans: accepting didn't show the loan"));
   check(/view only/.test(await X.page.innerText(".lnview")) && !(await X.page.$(".lnview input, .lnview [data-la]")), "…with nothing to change");
+  { const v = await X.page.innerText(".lnview");   // only payments are shared (11 Dec 2026)
+    check(/Payments/.test(v) && /still owed/i.test(v) && !/Bank part|EMI|Next planned|%/.test(v), "…only what's still owed and the payments: no bank part, EMI, rate or plans"); }
   await moneyFrame(X.page, "accounts"); await X.page.click('#moneyView [data-acct="loans"]'); await X.page.waitForTimeout(800);
   check(/Shared with you/i.test(await X.page.innerText("#moneyView")) && /Sample loan/.test(await X.page.innerText("#moneyView")) && !(await X.page.$("#moneyView [data-lnaccept]")), "…it's under Accounts › Loans › Shared with you, and the request is gone");
   check(((await api(`${FS}/requests?pageSize=50`)).body?.documents ?? []).every((d) => d.fields?.kind?.stringValue !== "loan"), "…and gone from the cloud");
@@ -887,6 +901,9 @@ try {
   await X.page.waitForSelector(".pvm.me .pvtxt", { timeout: 10000 }).then(() => ok("chat: the member sends a message"), () => bad("chat: the member's message didn't appear"));
   check(!(await X.page.$(".pvm.me .pvtk.seen")), "…one tick (sent): the owner hasn't seen it yet");
   check(!(await X.page.$("#pvNewChat")), "…a member can't start chats");
+  await X.page.click("#pvMenu");
+  { const items = await X.page.$$eval("#pvMenuBox button", (bs) => bs.map((b) => b.textContent.trim()));   // the ⋮ menu (11 Dec 2026)
+    check(["People", "Media & files", "Search", "Clear chat"].every((t) => items.includes(t)), `the chat's ⋮ menu: People, Media & files, Search, Clear chat (${items.join(", ")})`); }
   await X.page.click("#pvRoomSet");
   await X.page.waitForFunction(() => /^\d{4} \d{4} \d{4}$/.test(document.querySelector("#mvLayer [data-code]")?.textContent ?? ""), null, { timeout: 20000 }).catch(() => {});
   const xCode2 = await X.page.innerText("#mvLayer [data-code]").catch(() => "");
@@ -916,7 +933,7 @@ try {
   }
   check(/wrong PIN/.test(shotList) && /right PIN/.test(shotList), `…a photo was kept of the wrong PIN and of the right one (${(shotList.match(/(right|wrong) PIN/g) ?? []).join(", ")})`);
   // the owner sees the same security code for the member as the member saw on the invitation
-  await A.page.click('.pvroomrow:has-text("Ravi")'); await A.page.click("#pvRoomSet");
+  await A.page.click('.pvroomrow:has-text("Ravi")'); await A.page.click("#pvMenu"); await A.page.click("#pvRoomSet");
   await A.page.waitForFunction(() => /^\d{4} \d{4} \d{4}$/.test(document.querySelector("#mvLayer [data-code]")?.textContent ?? ""), null, { timeout: 20000 }).catch(() => {});
   check(await A.page.innerText("#mvLayer [data-code]").catch(() => "") === xCode, "security code: the same 12 digits on both phones");
   await A.page.click("#mvLayer #cx"); await A.page.click("#pvBack");
@@ -988,7 +1005,7 @@ try {
   await A.page.click(".pvm.them", { button: "right" });
   await A.page.click("#mvLayer #pvMSel");
   await A.page.waitForSelector(".pvsel .pvselN", { timeout: 5000 });
-  check(/1 selected/.test(await A.page.innerText(".pvsel .pvselN")), "…Select picks the message (1 selected)");
+  check((await A.page.innerText(".pvsel .pvselN")).trim() === "1" && !!(await A.page.$("#pvSelRe")) && !!(await A.page.$("#pvSelCopy")) && !!(await A.page.$(".pvmw.picked")), "…Select picks the message: a band on it, the count 1, reply, copy and delete at the top");
   await A.page.click("#pvSelDel");
   check(!(await A.page.$("#mvLayer #pvDelAll")) && !!(await A.page.$("#mvLayer #pvDelMe")), "…someone else's message: Delete for me only");
   await A.page.click("#mvLayer #pvDelMe");
@@ -1028,11 +1045,11 @@ try {
   check(await X.page.innerText("#pvShots") === "Off" && !(await X.page.$("#pvShotsAll")), "…turned off, no photo is taken at the PIN (Settings is a page of its own)");
   // change the secret word: the current one first, then the new one twice
   await X.page.click("#pvWordCh");
-  await X.page.fill("#mvLayer #pvWordCur", "wrong word"); await X.page.fill("#mvLayer #pvWordNew", "river song"); await X.page.fill("#mvLayer #pvWordNew2", "river song");
-  await X.page.click("#mvLayer #pvWordGo"); await X.page.waitForTimeout(800);
-  check(!!(await X.page.$("#mvLayer #pvWordCur")), "…changing the word needs the current one (a wrong one is refused)");
-  await X.page.fill("#mvLayer #pvWordCur", "lotus pond"); await X.page.click("#mvLayer #pvWordGo");
-  await X.page.waitForFunction(() => !document.querySelector("#mvLayer #pvWordCur"), null, { timeout: 15000 }).then(() => ok("…with the right one, the new word is saved"), () => bad("private: changing the word failed"));
+  await X.page.fill("#pvWordCur", "wrong word"); await X.page.fill("#pvWordNew", "river song"); await X.page.fill("#pvWordNew2", "river song");
+  await X.page.click("#pvWordGo"); await X.page.waitForTimeout(800);
+  check(!!(await X.page.$("#pvWordCur")), "…changing the word needs the current one (a wrong one is refused)");
+  await X.page.fill("#pvWordCur", "lotus pond"); await X.page.click("#pvWordGo");
+  await X.page.waitForFunction(() => !document.querySelector("#pvWordCur"), null, { timeout: 15000 }).then(() => ok("…with the right one, the new word is saved"), () => bad("private: changing the word failed"));
   await X.page.click("#pvSetBack");
   await X.page.click('.pvroomrow:has-text("Plans")');
   await X.page.waitForSelector(".pvm.them .pvtxt", { timeout: 20000 });
@@ -1074,7 +1091,7 @@ try {
   await X.page.waitForTimeout(300);
   check(await X.page.isVisible("#pvReplying") && /second chat/.test(await X.page.innerText("#pvReplying")), "…swiping a message right starts a reply to it");
   await X.page.click("#pvReX");
-  await X.page.click("#pvFind");
+  await X.page.click("#pvMenu"); await X.page.click("#pvFind");
   await X.page.fill("#pvQ", "SOUNDS");
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 1 && !!document.querySelector("#pvMsgs .pvm mark"), null, { timeout: 5000 }).then(() => ok("chat: search shows only matching messages, the words marked (any case)"), async () => bad(`chat: search didn't filter (${await X.page.locator("#pvMsgs").innerText()})`));
   await X.page.click("#pvMsgs .pvm.hit");
@@ -1109,7 +1126,7 @@ try {
   await A.page.waitForSelector("#pvView pre.pvtext", { timeout: 30000 }).then(async () => check(/hello doc/.test(await A.page.innerText("#pvView")), "…and opens inside the app"), () => bad("documents: it didn't open in the app"));
   await A.page.click("#mvLayer #pvVClose");
   // approved mockups PvMedia / PvRename / PvList (10 Dec 2026): files are listed and found; anyone renames the chat
-  await A.page.click("#pvFind"); await A.page.fill("#pvQ", "notes");
+  await A.page.click("#pvMenu"); await A.page.click("#pvFind"); await A.page.fill("#pvQ", "notes");
   await A.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm.hit").length === 1 && /notes\.txt/.test(document.querySelector("#pvMsgs .pvm.hit")?.textContent ?? ""), null, { timeout: 5000 }).then(() => ok("chat: search finds a file by its name"), () => bad("chat: search didn't find the file"));
   await A.page.click("#pvFindX");
   await A.page.click('[data-tab="photos"]');
@@ -1141,6 +1158,13 @@ try {
   progress("activity log");
   await A.page.evaluate(() => { location.hash = "#/settings"; });   // the same open (a reload would be a new one)
   await A.page.waitForTimeout(600);
+  // hidden until the version in About is tapped 7 times (11 Dec 2026)
+  await A.page.evaluate(() => { localStorage.removeItem("av.admin.more"); location.hash = "#/settings/admin"; });
+  await A.page.waitForSelector("#adCard", { timeout: 30000 }); await A.page.waitForTimeout(400);
+  check(!(await A.page.$("#acOpen")) && !(await A.page.$('#adCard a[href="#/settings/admin/pv"]')), "Admin hides Private space and Activity log at first");
+  await A.page.evaluate(() => { location.hash = "#/settings/about"; });
+  await A.page.waitForSelector("#abVer", { timeout: 10000 });
+  for (let i = 0; i < 7; i++) await A.page.click("#abVer");
   await A.page.evaluate(() => { location.hash = "#/settings/admin"; });
   await A.page.waitForSelector("#acOpen", { timeout: 30000 }).then(() => ok("activity log: Admin links to it (the owner)"), () => bad("activity log: no link in Admin"));
   await A.page.click("#acOpen");

@@ -4,7 +4,7 @@
  */
 import { addM, todayOf } from "../calc/dates.ts";
 import { MoneyData, type Rec } from "../calc/data.ts";
-import { activityHtml, blankFilter, txMatches, type TxFilter, type TxState } from "./txlist.ts";
+import { activityHtml, blankFilter, txMatches, txMoreOn, txMoreSet, type TxFilter, type TxState } from "./txlist.ts";
 import type { Page } from "./pages.ts";
 import { carrySheet, txnForm } from "../ui/txform.ts";
 import { bulkAct, cleanupSheet, txFilterSheet } from "../ui/txsheets.ts";
@@ -82,6 +82,7 @@ export const txPage: Page = {
     switch (el.id) {
       case "txFilters": return txFilterSheet();
       case "txClean": return cleanupSheet();
+      case "txMoreSum": txMoreSet(!txMoreOn()); return redraw();
       case "txSel": s.selOn = true; s.sel = s.sel || new Set(); s.sel.clear(); return redraw();
       case "pkFold": s.pkOpen = !s.pkOpen; return redraw();
       case "txMore": s.txLimit = (s.txLimit || 300) + 300; return redraw();

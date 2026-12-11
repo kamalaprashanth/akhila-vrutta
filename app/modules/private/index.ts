@@ -116,13 +116,15 @@ function draw(): void {
     return;
   }
   const info = roomInfo(pvActive());
-  const selBar = picking ? html`<div class="pvhead pvsel"><button type="button" class="pvhb" id="pvSelX" aria-label="Stop selecting">✕</button><b class="pvselN">${String(picking.size)} selected</b><button type="button" class="lnk" id="pvSelAll">Select all</button><button type="button" class="btn sm danger" id="pvSelDel" ${picking.size ? "" : "disabled"}>Delete</button></div>`
+  // selecting, like WhatsApp (approved mockup, 11 Dec 2026): the count, then reply (one), copy, delete
+  const selBar = picking ? html`<div class="pvhead pvsel"><button type="button" class="pvhb" id="pvSelX" aria-label="Stop selecting">✕</button><b class="pvselN" aria-label="${String(picking.size)} selected">${String(picking.size)}</b>${raw(picking.size === 1 ? `<button type="button" class="pvhb" id="pvSelRe" aria-label="Reply">↩</button>` : "")}<button type="button" class="pvhb" id="pvSelCopy" aria-label="Copy">⧉</button><button type="button" class="pvhb" id="pvSelDel" aria-label="Delete" ${picking.size ? "" : "disabled"}>${raw(ic("trash"))}</button></div>`
     : mpicking ? html`<div class="pvhead pvsel"><button type="button" class="pvhb" id="pvMSelX" aria-label="Stop selecting">✕</button><b class="pvselN">${String(mpicking.size)} selected</b><button type="button" class="lnk" id="pvMSelAll">Select all</button><button type="button" class="btn sm danger" id="pvMSelDel" ${mpicking.size ? "" : "disabled"}>Delete</button></div>` : "";
   const top = selBar || html`<div class="pvhead">
       <button type="button" class="pvhb" id="pvBack" aria-label="Back to your chats">${raw(ic("back"))}</button>
       <span class="pvav" aria-hidden="true">${(info.name || "?").slice(0, 1).toUpperCase()}</span>
       <button type="button" class="pvroom" id="pvName" aria-label="Rename this chat"><b>${info.name}</b><span class="note pvwho${typers.length ? " typing" : ""}">${who}</span></button>
-      ${raw(tab === "chat" ? `<button type="button" class="pvhb" id="pvFind" aria-label="Search in this chat">${ic("find")}</button>` : "")}<button type="button" class="pvhb" id="pvRoomSet" aria-label="People">${raw(ic("people"))}</button><button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button></div>
+      <button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button><button type="button" class="pvhb pvmore" id="pvMenu" aria-label="More" aria-expanded="false">⋮</button>
+      <div class="pvmenu" id="pvMenuBox" hidden role="menu"><button type="button" role="menuitem" id="pvRoomSet">People</button><button type="button" role="menuitem" data-tab="photos">Media &amp; files</button><button type="button" role="menuitem" id="pvFind">Search</button><button type="button" role="menuitem" id="pvClear">Clear chat</button>${raw(info.owner ? `<button type="button" role="menuitem" class="bad" id="pvDelChat">Delete chat</button>` : "")}</div></div>
     <div class="pvtabs" id="pvTabs" role="tablist">${raw(tabs)}</div>`;
   if (tab === "chat") {
     root.innerHTML = html`<div class="pvwrap pvchatwrap" data-view="chat" data-room="${pvActive()}">${raw(top)}
@@ -534,47 +536,44 @@ async function showDoc(r: PvItem, u: string, box: HTMLElement): Promise<void> {
 }
 function closeViewer(): void { viewing = null; if (viewUrl) { dropUrl(viewUrl); viewUrl = ""; } closeModal(); }
 
-/** The private space's Settings: a page of its own (approved mockup, 10 Dec 2026; was a sheet). */
-let setOpen = false;
-function settings(): void { setOpen = true; listShown = ""; draw(); }
+/** The private space's Settings (approved mockups, 11 Dec 2026): four plain rows; Secret word and Notifications are
+    pages of their own. */
+let setOpen = false, setView: "" | "word" | "notif" = "";
+function settings(): void { setOpen = true; setView = ""; listShown = ""; draw(); }
 function drawSettings(): void {
   if (!root) return;
-  // Android blocking the app's notifications is shown first, with Turn on
-  if (dotAvailable()) void pushAllowed().then((ok) => { const el = root?.querySelector<HTMLElement>("#pvPerm"); if (el && !ok && pushMode() !== "off") el.innerHTML = html`<div class="list pvpermrow"><div class="row pvsetrow"><div class="main"><div class="t">Android is blocking them</div><div class="s">Nothing can show until you allow notifications</div></div><button type="button" class="lnk" id="pvPermOn">Turn on</button></div></div>`; });
+  if (setView === "word" && root.querySelector("#pvWordCur")) return;   // a sync mustn't wipe what's being typed
   const sp = pvSpace(); if (!sp) return;
-  const shots = pvShots(), bad = shots.filter((x) => !x.ok && Date.now() - x.at < 7 * 864e5).length;
-  const ico = (t: string): string => `<span class="pvsic" aria-hidden="true">${t}</span>`;
-  root.innerHTML = html`<div class="pvwrap pvchatwrap pvsetpage" data-view="settings">
-    <div class="pvhead"><button type="button" class="pvhb" id="pvSetBack" aria-label="Back to your chats">${raw(ic("back"))}</button><span class="pvroom pvlisttitle"><b>Private · Settings</b></span></div>
-    <div class="pvsetbody">
-    <h3 class="pvsec">Opening it</h3>
-    <div class="list pvsetlist">
-      <div class="row pvsetrow">${raw(ico("Aa"))}<div class="main"><div class="t">Secret word</div><div class="s">Typed in Search · only you use it</div></div><button type="button" class="lnk" id="pvWordCh">Change</button></div>
-      <div class="row pvsetrow">${raw(ico("#"))}<div class="main"><div class="t">PIN</div><div class="s">6 digits, every time; no fingerprint</div></div><button type="button" class="lnk" id="pvPin">Change</button></div>
-      <div class="row pvsetrow">${raw(ico("◉"))}<div class="main"><div class="t">Photo at every PIN</div><div class="s">Front camera, kept here, only you see them${bad ? ` · ${String(bad)} wrong PIN${bad === 1 ? "" : "s"} this week` : ""}</div></div><button type="button" class="pvswitch${shotsOn() ? " on" : ""}" id="pvShots" role="switch" aria-checked="${String(shotsOn())}" aria-pressed="${String(shotsOn())}"><span class="pvsr">${shotsOn() ? "On" : "Off"}</span></button></div>
-      ${raw(shots.length ? html`<button type="button" class="row pvsetrow pvlinkrow" id="pvShotsAll">${raw(ico("▦"))}<span class="main"><span class="t">See the photos</span><span class="s">${String(shots.length)} kept</span></span><span aria-hidden="true">›</span></button>` : "")}
-    </div>
-    ${raw(dotAvailable() ? html`<h3 class="pvsec">Notifications on this phone</h3><div id="pvPerm"></div><div class="list pvnotif" role="radiogroup" aria-label="Notifications">${raw(([["off", "Off", "Nothing until you open it"], ["badge", "Badge only", "A silent dot on the app icon"], ["sound", "Notification with sound", "Shows “Akhila Vrutta · You have a new update”: never who or what"]] as [PushMode, string, string][]).map(([k, t, d]) => html`<button type="button" class="row pvradio${pushMode() === k ? " on" : ""}" role="radio" aria-checked="${String(pushMode() === k)}" data-push="${k}"><span class="pvrad" aria-hidden="true"></span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span></button>`).join(""))}
-      <div class="row pvsetrow"><div class="main"><div class="t">Check it works</div><div class="s">Sends one to your phones now</div></div><button type="button" class="lnk" id="pvPushTest">Send test</button></div></div>` : "")}
-    <p class="note pvlistnote">Leaving the app, or a minute without a tap, closes the private space.</p></div></div>`;
-}
-/** Change the secret word: the current one, then the new one twice (approved mockup, 10 Dec 2026). */
-function wordSheet(): void {
-  openSheet("Change secret word", html`<p class="note">Pick something nobody would search for. Your PIN stays the same.</p>
-    <div class="field"><label for="pvWordCur">Current word</label><input id="pvWordCur" type="password" autocomplete="off"></div>
-    <div class="field"><label for="pvWordNew">New word (at least 6 letters)</label><input id="pvWordNew" type="text" autocomplete="off" spellcheck="false"></div>
-    <div class="field"><label for="pvWordNew2">New word again</label><input id="pvWordNew2" type="text" autocomplete="off" spellcheck="false"></div>
-    <p class="note" id="pvWordMatch"></p>
-    <div class="btns"><button type="button" class="btn pri" id="pvWordGo">Save new word</button><button type="button" class="btn" id="cx">Cancel</button></div>`, (s) => {
-    const v = (id: string): string => s.querySelector<HTMLInputElement>(id)!.value, m = s.querySelector<HTMLElement>("#pvWordMatch")!;
-    const check = (): void => { const a = v("#pvWordNew"), b = v("#pvWordNew2"); m.textContent = a && b ? (a.trim().toLowerCase() === b.trim().toLowerCase() ? "✓ The two match" : "The two don't match yet") : ""; m.classList.toggle("ok", !!a && a.trim().toLowerCase() === b.trim().toLowerCase()); };
-    s.querySelector("#pvWordNew")!.addEventListener("input", check); s.querySelector("#pvWordNew2")!.addEventListener("input", check);
-    s.querySelector("#cx")!.addEventListener("click", closeModal);
-    s.querySelector("#pvWordGo")!.addEventListener("click", () => {
-      if (v("#pvWordNew").trim().toLowerCase() !== v("#pvWordNew2").trim().toLowerCase()) { toast("The two new words don't match."); return; }
-      void changeWord(v("#pvWordCur"), v("#pvWordNew")).then(() => { closeModal(); toast("Secret word changed"); }, (e) => toast(e instanceof Error ? e.message : String(e)));
-    });
-  });
+  const title = setView === "word" ? "Secret word" : setView === "notif" ? "Notifications" : "Settings";
+  const head = html`<div class="pvhead"><button type="button" class="pvhb" id="pvSetBack" aria-label="Back">${raw(ic("back"))}</button><span class="pvroom pvlisttitle"><b>${title}</b></span></div>`;
+  let body = "";
+  if (setView === "word") {
+    body = html`<div class="pvform">
+      <label for="pvWordCur">Current word</label><input id="pvWordCur" type="password" autocomplete="off">
+      <label for="pvWordNew">New word</label><input id="pvWordNew" type="text" autocomplete="off" spellcheck="false" placeholder="At least 6 letters">
+      <label for="pvWordNew2">Again</label><div class="pvagain"><input id="pvWordNew2" type="text" autocomplete="off" spellcheck="false"><span id="pvWordMatch" aria-live="polite"></span></div>
+      <button type="button" class="btn pri" id="pvWordGo">Save</button></div>`;
+  } else if (setView === "notif") {
+    const opts: [PushMode, string, string][] = [["off", "Off", ""], ["badge", "Badge only", "A silent dot on the app icon"], ["sound", "With sound", "Says only “You have a new update”"]];
+    body = html`<div id="pvPerm"></div><div class="list pvsetlist pvnotif" role="radiogroup" aria-label="Notifications">${raw(opts.map(([k, t, d]) => html`<button type="button" class="row pvradio${pushMode() === k ? " on" : ""}" role="radio" aria-checked="${String(pushMode() === k)}" data-push="${k}"><span class="pvrad" aria-hidden="true"></span><span class="main"><span class="t">${t}</span>${raw(d ? html`<span class="s">${d}</span>` : "")}</span></button>`).join(""))}</div>
+      <div class="list pvsetlist"><button type="button" class="row pvlinkrow" id="pvPushTest"><span class="main"><span class="t">Send a test</span></span></button></div>`;
+    void pushAllowed().then((ok) => { const el = root?.querySelector<HTMLElement>("#pvPerm"); if (el && !ok && pushMode() !== "off") el.innerHTML = html`<div class="list pvsetlist pvpermrow"><div class="row"><div class="main"><div class="t">Android is blocking them</div></div><button type="button" class="lnk" id="pvPermOn">Turn on</button></div></div>`; });
+  } else {
+    const nm = { off: "Off", badge: "Badge only", sound: "With sound" }[pushMode()];
+    body = html`<div class="list pvsetlist">
+      <button type="button" class="row pvlinkrow" id="pvWordCh"><span class="main"><span class="t">Secret word</span></span><span class="pvchev" aria-hidden="true">›</span></button>
+      <button type="button" class="row pvlinkrow" id="pvPin"><span class="main"><span class="t">PIN</span></span><span class="pvchev" aria-hidden="true">›</span></button>
+      <div class="row"><div class="main"><div class="t">Photo at every PIN</div></div><button type="button" class="pvswitch${shotsOn() ? " on" : ""}" id="pvShots" role="switch" aria-checked="${String(shotsOn())}" aria-label="Photo at every PIN"><span class="pvsr">${shotsOn() ? "On" : "Off"}</span></button></div>
+      ${raw(pvShots().length ? html`<button type="button" class="row pvlinkrow" id="pvShotsAll"><span class="main"><span class="t">PIN photos</span></span><span class="s">${String(pvShots().length)}</span><span class="pvchev" aria-hidden="true">›</span></button>` : "")}</div>
+      ${raw(dotAvailable() ? html`<div class="list pvsetlist"><button type="button" class="row pvlinkrow" id="pvNotif"><span class="main"><span class="t">Notifications</span><span class="s">${nm}</span></span><span class="pvchev" aria-hidden="true">›</span></button></div>` : "")}
+      <p class="note pvlistnote">Closes after a minute away.</p>`;
+  }
+  root.innerHTML = html`<div class="pvwrap pvchatwrap pvsetpage" data-view="settings">${raw(head)}<div class="pvsetbody">${raw(body)}</div></div>`;
+  if (setView === "word") {
+    const v = (id: string): string => root!.querySelector<HTMLInputElement>(id)!.value.trim().toLowerCase(), m = root.querySelector<HTMLElement>("#pvWordMatch")!;
+    const check = (): void => { const ok = !!v("#pvWordNew") && v("#pvWordNew") === v("#pvWordNew2"); m.textContent = ok ? "✓" : ""; };
+    root.querySelector("#pvWordNew")!.addEventListener("input", check); root.querySelector("#pvWordNew2")!.addEventListener("input", check);
+  }
 }
 let changingPin = false, here = false;
 // going to any other page closes it, like leaving the app (only Search's word and the PIN open it again)
@@ -636,6 +635,15 @@ function onTap(e: Event): void {
   if (t.closest("#pvClose")) { closeSpace("Close tapped"); location.hash = "#/today"; return; }
   // select mode (10 Dec 2026): tap to pick; Select all; Delete
   if (t.closest("#pvSelX")) { picking = null; draw(); return; }
+  // the ⋮ menu (approved mockup, 11 Dec 2026)
+  if (t.closest("#pvMenu")) { const m = root?.querySelector<HTMLElement>("#pvMenuBox"); if (m) { m.hidden = !m.hidden; t.closest("#pvMenu")!.setAttribute("aria-expanded", String(!m.hidden)); } return; }
+  if (t.closest("#pvMenuBox")) { const m = root?.querySelector<HTMLElement>("#pvMenuBox"); if (m) m.hidden = true; }
+  else { const m = root?.querySelector<HTMLElement>("#pvMenuBox"); if (m && !m.hidden) { m.hidden = true; return; } }
+  if (t.closest("#pvFind") && tab !== "chat") { tab = "chat"; picking = null; mpicking = null; finding = true; q = ""; draw(); root?.querySelector<HTMLInputElement>("#pvQ")?.focus(); return; }
+  if (t.closest("#pvClear")) { const n = pvMsgs().length; if (!n) { toast("Nothing to clear"); return; } askConfirm("Clear this chat? Every message goes from your phone. The others keep theirs.", "Clear", () => { hideMsgs(pvMsgs().map((m) => m.id)); draw(); toast("Chat cleared"); }); return; }
+  if (t.closest("#pvDelChat")) { const nm = roomInfo(pvActive()).name; askConfirm(`Delete ${nm} for everyone? Its messages, photos and videos go from every phone and Drive.`, "Delete chat", () => { void deleteRoom().then(() => { toast("Chat deleted"); draw(); }); }); return; }
+  if (t.closest("#pvSelRe")) { const m = pvMsgs().find((x) => picking?.has(x.id)); picking = null; draw(); if (m) startReply(m); return; }
+  if (t.closest("#pvSelCopy")) { const txt = pvMsgs().filter((x) => picking?.has(x.id) && x.text).map((x) => x.text).join("\n"); picking = null; draw(); if (txt) void navigator.clipboard?.writeText(txt).then(() => toast("Copied"), () => toast("Couldn't copy")); return; }
   if (t.closest("#pvMSelX")) { mpicking = null; draw(); return; }
   if (t.closest("#pvSelAll")) { picking = new Set(pvMsgs().map((m) => m.id)); draw(); return; }
   if (t.closest("#pvMSelAll")) { mpicking = new Set(pvItems().filter((r) => isMedia(r) || isFile(r)).map((r) => r.id)); draw(); return; }
@@ -644,8 +652,15 @@ function onTap(e: Event): void {
   if (picking) { const pm = t.closest<HTMLElement>("[data-msg]"); if (pm) { const id = pm.dataset.msg!; if (picking.has(id)) picking.delete(id); else picking.add(id); draw(); } return; }
   if (mpicking) { const pi = t.closest<HTMLElement>("[data-item]"); if (pi) { const id = pi.dataset.item!; if (mpicking.has(id)) mpicking.delete(id); else mpicking.add(id); draw(); } return; }
   if (t.closest("#pvSet")) { settings(); return; }
-  if (t.closest("#pvSetBack")) { setOpen = false; draw(); return; }
-  if (t.closest("#pvWordCh")) { wordSheet(); return; }
+  if (t.closest("#pvSetBack")) { if (setView) setView = ""; else setOpen = false; draw(); return; }
+  if (t.closest("#pvWordCh")) { setView = "word"; draw(); return; }
+  if (t.closest("#pvNotif")) { setView = "notif"; draw(); return; }
+  if (t.closest("#pvWordGo")) {
+    const v = (id: string): string => root?.querySelector<HTMLInputElement>(id)?.value ?? "";
+    if (v("#pvWordNew").trim().toLowerCase() !== v("#pvWordNew2").trim().toLowerCase()) { toast("The two new words don't match."); return; }
+    void changeWord(v("#pvWordCur"), v("#pvWordNew")).then(() => { setView = ""; draw(); toast("Secret word changed"); }, (e) => toast(e instanceof Error ? e.message : String(e)));
+    return;
+  }
   const pu = t.closest<HTMLElement>("[data-push]");
   if (pu) { void setPushMode(pu.dataset.push as PushMode).then(() => { draw(); toast("Saved for this phone"); }); return; }
   if (t.closest("#pvPermOn")) { void askPushPermission(true).then((ok) => { if (ok) { toast("Notifications allowed"); draw(); } else toast("Allow them in the phone's Settings › Apps › Akhila Vrutta › Notifications"); }); return; }

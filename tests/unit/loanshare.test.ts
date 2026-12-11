@@ -49,3 +49,21 @@ test("what the share list says", () => {
   assert.deepEqual(shareState({ viewers: {}, invited: "u" }, false), { t: "Declined", live: false });
   assert.deepEqual(shareState(undefined, false), { t: "Stopped", live: false });
 });
+
+test("only payments are shared (11 Dec 2026): date, amount and the purpose given for them; no bank part, plans or notes", () => {
+  const d = new MoneyData({
+    loans: [{ id: "L2", name: "MPL", kind: "hybrid", lender: "M" }],
+    txns: [
+      { id: "b1", type: "loan", loanId: "L2", act: "borrow", amount: 10000000, date: "2026-01-05", part: "own" },
+      { id: "p1", type: "loan", loanId: "L2", act: "prepay", amount: 500000, date: "2026-02-05", part: "bank" },
+      { id: "r1", type: "loan", loanId: "L2", act: "repay", amount: 200000, date: "2026-03-10", note: "my private note", sharePurpose: "March rent" },
+    ],
+  }, "2026-12-10");
+  const s = snapOf(d, "L2", "KP")!;
+  assert.deepEqual(s.pays, [{ id: "r1", date: "2026-03-10", amount: 200000, purpose: "March rent" }]);
+  assert.equal("bank" in s, false);
+  assert.equal("next" in s, false);
+  assert.equal(JSON.stringify(s).includes("my private note"), false);
+  const t = incomeTxn(s, "S1", s.pays[0]!, "acc1", undefined, "t1", 5);
+  assert.equal(t.note, "March rent · KP");
+});

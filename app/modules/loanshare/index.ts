@@ -20,7 +20,6 @@ import { askConfirm, closeModal, field, openSheet, toast } from "../../core/ui.t
 import { moneyNow, moneyRefresh, moneyWrite, startMoney } from "../money/index.ts";
 import { moneyExtras } from "../money/views/extras.ts";
 import { money } from "../money/views/txlist.ts";
-import { mLabel } from "../money/calc/dates.ts";
 import { incomeTxn, newPays, repayCategory, shareState, snapKey, snapOf, type LoanSnap } from "./data.ts";
 
 export const OWN = "lnShares", SEEN = "lnSeen";
@@ -155,6 +154,7 @@ export async function startLoanShare(): Promise<void> {
   startMoney();
   moneyExtras.loanBlock = loanBlock;
   moneyExtras.sharedLoans = sharedLoans;
+  moneyExtras.loanShared = (loanId) => ownRecs().some((r) => r.loan === loanId && r.v === 2 && mine.has(r.id));
   onRequests(redraw);
   // links stopped (owner, 10 Dec 2026): shares made with a link end, and loans opened from one leave your list
   for (const r of ownRecs()) if (r.v !== 2) void stopShare(r.id).catch(() => {});
@@ -283,14 +283,15 @@ function onTap(e: Event): void {
 
 const route = (): string[] => location.hash.replace(/^#\/?/, "").split("/");
 
+/** What they see (approved mockup, 11 Dec 2026): what's still owed, and the payments: date, amount, purpose. */
 function snapCard(s: LoanSnap): string {
-  const bank = s.bank ? html`<div class="lnrow"><span>Bank part</span><b>${money(s.bank.bal)} left · EMI ${money(s.bank.emi)} · ${String(s.bank.rate)}%${s.bank.end ? ` · ends ${mLabel(s.bank.end)}` : ""}</b></div>` : "";
-  const next = s.next ? html`<div class="lnrow"><span>Next planned</span><b>${money(s.next.amount)} in ${mLabel(s.next.ym)}</b></div>` : "";
-  return html`<div class="lnhero"><div class="k">${s.owed > 50 ? `${s.who} owes you` : `${s.who}'s loan · what's left`}</div><div class="v">${money(s.owed > 50 ? s.owed : s.out)}</div>
-      <div class="k2">${s.borrowed ? `Borrowed ${money(s.borrowed)} · repaid ${money(s.repaid)}` : s.name}</div></div>
-    <div class="card lnfacts">${raw(bank)}${raw(next)}<div class="lnrow"><span>Updated</span><b>${new Date(`${s.asOf}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</b></div></div>
-    <h3 class="lnh">Repayments</h3>
-    <div class="card lnpays">${raw(s.pays.length ? s.pays.slice(0, 24).map((p) => html`<div class="lnrow"><span>Received ${new Date(`${p.date}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span><b class="pos">+${money(p.amount)}</b></div>`).join("") : html`<p class="note">No repayments yet.</p>`)}</div>`;
+  const dt = (d: string): string => new Date(`${d}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const left = s.owed > 50 ? s.owed : s.out, total = s.borrowed;
+  return html`<div class="lnhero"><div class="k">${s.owed > 50 ? `${s.who} still owes you` : `${s.who}'s loan · still owed`}</div><div class="v">${money(left)}</div>
+      <div class="k2">${total ? `of ${money(total)} · view only` : "view only"}</div></div>
+    <h3 class="lnh">Payments</h3>
+    <div class="card lnpays">${raw(s.pays.length ? s.pays.slice(0, 36).map((p) => html`<div class="lnrow"><span><b class="lnd">${dt(p.date)}</b>${raw(p.purpose ? html`<span class="lnp">${p.purpose}</span>` : "")}</span><b class="pos">+${money(p.amount)}</b></div>`).join("") : html`<p class="note">No payments yet.</p>`)}</div>
+    <p class="note">Updated ${dt(s.asOf)}.</p>`;
 }
 
 export const lnview: Module = {
