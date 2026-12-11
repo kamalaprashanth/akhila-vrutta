@@ -148,14 +148,17 @@ export function wireAdmin(root: HTMLElement): void {
   };
   void gifts();
   // Accounts (approved mockup, 11 Dec 2026): everyone, by sign-up name and email; tap for Claude or a free plan
-  type AU = { uid: string; you: boolean; name: string; email: string | null; plan: string; gift: string | null; claude: boolean; seen: number };
+  type AU = { uid: string; you: boolean; name: string; email: string | null; plan: string; gift: string | null; claude: boolean; seen: number; android?: boolean; web?: boolean };
   let people: AU[] = [];
   const ago = (ms: number): string => { if (!ms) return "never opened"; const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? "opened today" : d === 1 ? "opened yesterday" : d < 30 ? `opened ${d} days ago` : `opened ${new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`; };
   const accounts = async (): Promise<void> => {
     const el = card.querySelector<HTMLElement>("#auList"); if (!el) return;
     try {
       people = ((await (await callable("adminUsers"))({})).data as { people: AU[] }).people;
-      el.innerHTML = people.map((p) => html`<button type="button" class="row aurow" data-au="${p.uid}" ${p.you ? "disabled" : ""}><span class="lnav" aria-hidden="true">${(p.you ? "Y" : p.name || p.email || "?").slice(0, 1).toUpperCase()}</span><span class="main"><span class="t">${p.you ? "You" : p.name || "No name"}</span>${raw(p.email ? html`<span class="s auemail">${p.email}</span>` : "")}<span class="s">${p.plan}${p.claude && !p.you ? " · Claude" : ""} · ${ago(p.seen)}</span></span>${raw(p.you ? "" : '<span class="pvchev" aria-hidden="true">›</span>')}</button>`).join("") || html`<p class="note">Nobody yet.</p>`;
+      const tag = (p: AU): string => p.android && p.web ? "Android + web" : p.android ? "Android" : p.web ? "Website" : "Not yet known";
+      const nA = people.filter((p) => p.android).length, nW = people.filter((p) => p.web && !p.android).length, wk = people.filter((p) => p.seen > Date.now() - 7 * 864e5).length;
+      const head = html`<div class="austats"><span><span class="note">Android app</span><b>${String(nA)}</b></span><span><span class="note">Website only</span><b>${String(nW)}</b></span></div><p class="note auof">Of ${String(people.length)} accounts · ${String(wk)} opened this week</p>`;
+      el.innerHTML = head + people.map((p) => html`<button type="button" class="row aurow" data-au="${p.uid}" ${p.you ? "disabled" : ""}><span class="lnav" aria-hidden="true">${(p.you ? "Y" : p.name || p.email || "?").slice(0, 1).toUpperCase()}</span><span class="main"><span class="t">${p.you ? "You" : p.name || "No name"}</span>${raw(p.email ? html`<span class="s auemail">${p.email}</span>` : "")}<span class="s">${p.plan}${p.claude && !p.you ? " · Claude" : ""} · ${ago(p.seen)}</span></span><span class="autag${p.android ? " app" : ""}">${tag(p)}</span>${raw(p.you ? "" : '<span class="pvchev" aria-hidden="true">›</span>')}</button>`).join("") || html`<p class="note">Nobody yet.</p>`;
     } catch (e) { el.innerHTML = html`<p class="note err">Couldn't load: ${err(e)}</p>`; }
   };
   if (adminPart() === "acct") void accounts();

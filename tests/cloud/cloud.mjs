@@ -771,10 +771,12 @@ try {
     const me = ppl.find((p) => p.you), ira = ppl.find((p) => p.uid === "intruder-uid");
     check(r.status === 200 && me && me.email === null && !JSON.stringify(r.body).includes("owner@test.local") && ira?.email === "intruder@test.local" && ira?.name === "Ira Varma" && typeof ira?.plan === "string", `Admin › Accounts lists everyone by name and email, never yours (${ppl.length} accounts)`);
     check((await fnCall("adminUsers", await idToken("intruder"), {})).status !== 200, "…and only you can list them");
+    check(me?.web === true && !me?.android, `…and knows you opened it on the website, not the app (${JSON.stringify({ web: me?.web, android: me?.android })})`);
     await A.page.evaluate(() => { location.hash = "#/settings/admin/acct"; });
     await A.page.waitForFunction(() => document.querySelectorAll("#auList .aurow").length >= 2, null, { timeout: 30000 }).then(() => ok("…the Accounts page shows them"), () => bad("Admin › Accounts: nothing listed"));
     const txt = await A.page.innerText("#auList");
-    check(/^Y/.test(txt.trim()) && /You/.test(txt) && !txt.includes("owner@test.local") && txt.includes("intruder@test.local"), "…You first (no email), the others with theirs");
+    check(/Android app/.test(txt) && /Website only/.test(txt) && /Website/.test(await A.page.innerText('#auList [data-au]:first-of-type')), "…with how many use the Android app or only the website, and a tag on each");
+    check(/^Y\s*You/.test((await A.page.innerText("#auList [data-au]:first-of-type")).trim()) && /You/.test(txt) && !txt.includes("owner@test.local") && txt.includes("intruder@test.local"), "…You first (no email), the others with theirs");
     await A.page.click('#auList [data-au="intruder-uid"]');
     await A.page.waitForSelector("#mvLayer #auAi", { timeout: 10000 }).then(() => ok("…tapping someone offers Claude and a free plan"), () => bad("Admin › Accounts: tapping didn't open their sheet"));
     await A.page.click("#mvLayer #auDone"); }

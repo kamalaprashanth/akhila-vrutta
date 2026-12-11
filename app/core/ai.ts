@@ -5,6 +5,7 @@
  */
 import { ctx } from "./app.ts";
 import { callable } from "./firebase.ts";
+import { isNative } from "./native.ts";
 
 const key = (uid: string): string => `av.ai.${uid}`;
 export function aiOn(): boolean {
@@ -26,7 +27,7 @@ export async function refreshAi(): Promise<boolean> {
   if (!uid) return false;
   try {
     const fn = await callable("aiStatus", 20000);
-    const d = ((await fn({})).data ?? {}) as { on?: boolean; owner?: boolean; appCheck?: boolean };
+    const d = ((await fn({ plat: isNative() ? "android" : "web" })).data ?? {}) as { on?: boolean; owner?: boolean; appCheck?: boolean };
     appCheckSeen = d.appCheck === true;
     const was = `${aiOn()}${isOwner()}`;
     try { localStorage.setItem(key(uid), d.on ? "1" : "0"); localStorage.setItem(`av.own.${uid}`, d.owner ? "1" : "0"); } catch { /* private mode */ }
