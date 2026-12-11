@@ -1121,6 +1121,9 @@ try {
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 1 && !!document.querySelector("#pvMsgs .pvm mark"), null, { timeout: 5000 }).then(() => ok("chat: search shows only matching messages, the words marked (any case)"), async () => bad(`chat: search didn't filter (${await X.page.locator("#pvMsgs").innerText()})`));
   await X.page.click("#pvMsgs .pvm.hit");
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length >= 2 && document.querySelector("#pvFindBar").hidden, null, { timeout: 5000 }).then(() => ok("…tapping a result goes to it in the chat"), () => bad("chat: tapping a search result didn't go back to the chat"));
+  // a send cut short (11 Dec 2026): a 3 MB file sent, then the space closed at once; it finishes when it opens again
+  const big = Buffer.alloc(3 * 1048576, 7);
+  const sentCut = await A.page.$("#pvChatFile").then(async (inp) => { if (!inp) return false; await A.page.setInputFiles("#pvChatFile", { name: "cut.mp4", mimeType: "video/mp4", buffer: big }); await A.page.waitForTimeout(150); return true; });
   // part 2b (9 Dec 2026): typing, view once, documents, voice notes; both in the chat at once
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
@@ -1129,6 +1132,7 @@ try {
   await A.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 30000 });
   await A.page.click('.pvroomrow:has-text("Plans")');
   await A.page.waitForSelector("#pvMsgs .pvm", { timeout: 20000 });
+  if (sentCut) await A.page.waitForFunction(() => { const v = [...document.querySelectorAll(".pvm.me .pvpic")]; return v.length > 0 && v.every((b) => !b.classList.contains("pvup")); }, null, { timeout: 60000 }).then(() => ok("…a send cut short by the space closing finishes when it opens again"), async () => bad(`a send cut short didn't finish: ${(await A.page.innerText("#pvMsgs").catch(() => "")).replace(/\s+/g, " ").slice(-200)}`));
   await X.page.fill("#pvText", "typing something");
   await A.page.waitForSelector(".pvwho.typing", { timeout: 15000 }).then(async () => ok(`chat: the other phone shows "${await A.page.innerText(".pvwho")}"`), () => bad("chat: no typing… on the other phone"));
   await X.page.fill("#pvText", "");
