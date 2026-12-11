@@ -154,7 +154,8 @@ try {
   progress("import");
   /* 2. Import the sample export */
   await A.page.goto(`${BASE}/#/settings/data`);
-  await A.page.setInputFiles("#impFile", SAMPLE);
+  // the first sync can redraw the page just after it opens (new keys are saved), which drops a chosen file: try again
+  for (let i = 0; i < 4 && !(await A.page.$("#impGo")); i++) { await A.page.waitForTimeout(i ? 1500 : 800); await A.page.setInputFiles("#impFile", SAMPLE); await A.page.waitForSelector("#impGo", { timeout: 3000 }).catch(() => {}); }
   await A.page.click("#impGo");
   await A.page.waitForFunction(() => /Imported|up to date/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 30000 });
   check(true, `import finished: "${await A.page.innerText("#toast")}"`);
