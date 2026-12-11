@@ -16,6 +16,8 @@ const PARALLEL = 6;
 
 export interface ChunkItem { id: string; size: number; fam: number; ivs?: string[]; v?: 2 }
 export const isV2 = (r: { v?: number; ivs?: string[] }): boolean => r.v === 2 && Array.isArray(r.ivs);
+/** How many pieces it has: its ivs (fam counts what's still in the relay, 0 once everyone has a copy). */
+export const count = (r: ChunkItem): number => r.ivs?.length || r.fam;
 export const pieces = (size: number): number => Math.max(1, Math.ceil(size / CHUNK));
 export const ctLen = (size: number, i: number): number => Math.min(CHUNK, size - i * CHUNK) + 16;
 export const chunkAad = (base: string, i: number): string => `${base}#${String(i)}`;
@@ -88,12 +90,12 @@ export async function sealedPiece(st: Store, r: ChunkItem, i: number, keep = tru
   if (c) return c;
   const p = await st.getBytes("famBlobs", `${r.id}-${String(i)}`);
   if (!p) throw new Error("A piece of this is missing.");
-  if (keep) await cache.put(r.id, r.fam, i, p.ct);
+  if (keep) await cache.put(r.id, count(r), i, p.ct);
   return p.ct;
 }
 /** Every sealed piece, 6 at a time, back to back (for a Drive copy). */
 export async function allSealed(st: Store, r: ChunkItem, keep = true, onPiece?: (done: number) => void): Promise<Uint8Array<ArrayBuffer>> {
-  const n = r.fam, parts: Uint8Array[] = new Array(n);
+  const n = count(r), parts: Uint8Array[] = new Array(n);
   let done = 0;
   await pool(n, async (i) => { parts[i] = await sealedPiece(st, r, i, keep); onPiece?.(++done); });
   const out = new Uint8Array(parts.reduce((s, p) => s + p.byteLength, 0));
@@ -104,13 +106,13 @@ export async function allSealed(st: Store, r: ChunkItem, keep = true, onPiece?: 
 export async function openAll(st: Store, r: ChunkItem, base: string, keep = true, onPiece?: (done: number) => void): Promise<Uint8Array<ArrayBuffer>> {
   const out = new Uint8Array(r.size);
   let done = 0;
-  await pool(r.fam, async (i) => { out.set(await st.openRawWith(r.ivs![i]!, await sealedPiece(st, r, i, keep), chunkAad(base, i)), i * CHUNK); onPiece?.(++done); });
+  await pool(count(r), async (i) => { out.set(await st.openRawWith(r.ivs![i]!, await sealedPiece(st, r, i, keep), chunkAad(base, i)), i * CHUNK); onPiece?.(++done); });
   return out;
 }
 /** Splits a Drive copy (the pieces back to back) and keeps them here. */
 export async function keepFromCopy(r: ChunkItem, all: Uint8Array): Promise<void> {
   let o = 0;
-  for (let i = 0; i < r.fam; i++) { const n = ctLen(r.size, i); await cache.put(r.id, r.fam, i, all.subarray(o, o + n)); o += n; }
+  for (let i = 0; i < count(r); i++) { const n = ctLen(r.size, i); await cache.put(r.id, count(r), i, all.subarray(o, o + n)); o += n; }
 }
 
 /* ---------- playing while it downloads ---------- */

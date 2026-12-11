@@ -600,7 +600,7 @@ async function itemUrlV2(r: PvItem, onPiece?: (done: number, n: number) => void)
     urls.add(u);
     return u;
   }
-  const plain = await openAll(st, r, base, keep, (d) => onPiece?.(d, r.fam));
+  const plain = await openAll(st, r, base, keep, (d) => onPiece?.(d, r.ivs!.length));
   const u = URL.createObjectURL(new Blob([plain], { type: r.mime }));
   urls.add(u);
   return u;
@@ -608,7 +608,7 @@ async function itemUrlV2(r: PvItem, onPiece?: (done: number, n: number) => void)
 /** The whole thing opened at once (when playing while it downloads doesn't work on this phone). */
 export async function itemUrlWhole(r: PvItem, onPiece?: (done: number, n: number) => void): Promise<string> {
   if (!pv) throw new Error("It's closed.");
-  const plain = await openAll(pv, r, aad(r.id), !r.once, (d) => onPiece?.(d, r.fam));
+  const plain = await openAll(pv, r, aad(r.id), !r.once, (d) => onPiece?.(d, r.ivs?.length ?? r.fam));
   const u = URL.createObjectURL(new Blob([plain], { type: r.mime }));
   urls.add(u);
   return u;
@@ -617,7 +617,8 @@ export async function itemUrlWhole(r: PvItem, onPiece?: (done: number, n: number
 export const keptHere = (id: string): Promise<boolean> => cache.has(id);
 /** Fetches it onto this phone in the background (a photo when it arrives; a video on Wi-Fi), for an instant open. */
 export async function fetchAhead(r: PvItem): Promise<void> {
-  if (!pv || !isV2(r) || r.up || r.once || !r.fam || await cache.has(r.id)) return;
+  if (!pv || !isV2(r) || r.up || r.once || await cache.has(r.id)) return;
+  if (!r.fam) { const mine = copyOf(r.id); if (mine && pvDrive.ready()) await keepFromCopy(r, await pvDrive.download(mine.drive)).catch(() => {}); return; }
   await allSealed(pv, r, true).catch(() => {});
 }
 
