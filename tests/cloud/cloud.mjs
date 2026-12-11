@@ -903,7 +903,12 @@ try {
     console.error("  console:\n    " + consoleLines.filter((l) => /^(intruder|device 1) /.test(l)).slice(-20).join("\n    "));
   });
   await X.page.click(".pvtile");
-  const shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 60000 }).then(() => true, () => false);
+  let shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 20000 }).then(() => true, () => false);
+  if (!shown) {   // what the viewer says (before the minute without a tap closes it), then once more
+    console.error(`  viewer after 20 s: ${(await X.page.locator("#mvLayer").innerText().catch(() => "(none)")).replace(/\s+/g, " ").slice(0, 300)}`);
+    await X.page.mouse.move(5, 5);
+    shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 25000 }).then(() => true, () => false);
+  }
   check(shown && !(await X.page.$("#pvView a[download]")), "…and open it in the app's own viewer (unsealed with the chat's key; no download link)");
   if (!shown) {
     console.error(`  viewer: ${(await X.page.locator("#mvLayer").innerText().catch(() => "(none)")).replace(/\s+/g, " ").slice(0, 300)} | at ${await X.page.evaluate(() => location.hash)} | main: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`);
