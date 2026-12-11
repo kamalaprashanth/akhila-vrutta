@@ -29,7 +29,7 @@ function draw(root: HTMLElement): void {
       <h2>Family</h2>
       <p class="note">A shared space for your family. What you share is end-to-end encrypted with the family's own key; everything else stays private to each of you.</p>
       <div class="list">${raw(plan().family ? html`<button type="button" class="row tap fmbtn" id="fmNew"><div class="main"><div class="t">Start a family space</div><div class="s">Then invite your family by their email (up to ${FAMILY_MAX} people)</div></div><span class="amt mut">›</span></button>` : "")}
-      <a class="row tap fmbtn" href="#/settings/req"><div class="main"><div class="t">Invited to a family?</div><div class="s">Invitations wait in Settings › Your account › Requests</div></div><span class="amt mut">›</span></a></div>
+      <a class="row tap fmbtn" href="#/settings/req"><div class="main"><div class="t">Invited to a family?</div><div class="s">Invitations wait in Settings › Requests</div></div><span class="amt mut">›</span></a></div>
       ${raw(plan().family ? "" : planCard())}
     </div></div>`;
     return;

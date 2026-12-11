@@ -708,3 +708,7 @@ details.ctab[open] summary::after{content:" ▾"}
 .txiol{flex:1;min-width:0;font-size:14px}.txio1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.txio1 .txsep{color:var(--muted);margin:0 4px}.txiol .mut{color:var(--muted);font-size:12.5px;margin-top:2px}
 .txmorebtn{margin-left:auto;white-space:nowrap}.sumcard .txmorebtn{display:block;margin:8px 0 0 auto}.sumcard.txio .txmorebtn{margin:0}
 .cols.tx .sumcard:not(.txio) .txmorebtn{grid-column:1/-1;justify-self:end;margin:0}
+/* a Money settings part: the page title names it, so its own heading keeps only its buttons (11 Dec 2026) */
+.mspart h2:first-of-type{font-size:0;margin:4px 0 8px;min-height:0;border:0;padding:0}.mspart h2:first-of-type>*{font-size:13px}
+.mspart h2:first-of-type:not(:has(>:not(.sp))){display:none}
+.sumcard .sr.cnt .txmorebtn{margin:0 0 0 auto;display:inline;font-size:13px}.sumcard .sr.cnt{align-items:center}

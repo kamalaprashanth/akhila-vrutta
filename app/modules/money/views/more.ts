@@ -125,14 +125,14 @@ export function moreHtml(d: MoneyData, nOn: boolean): string {
   <div class="list">${tags.length ? tags.map((g) => { const n = d.live<Rec & { tags?: string[] }>("txns").filter((t) => (t.tags ?? []).includes(g)).length; return `<div class="row tap" data-tagedit="${esc(g)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(g)}</div></div><div class="amt mut" style="font-size:13px">${n} transaction${n === 1 ? "" : "s"}</div></div>`; }).join("") : '<div class="empty">No tags yet. Add one when you record a transaction.</div>'}</div>
 `,
     expense: () => `  <h2>Expense categories<span class="sp"></span><button class="btn sm" type="button" id="addCat">Add</button></h2>
-  <details class="fm" open><summary><span class="mn">${catTree(d, "expense").length} expense categories</span><span class="sub" style="text-align:right">tap to show</span></summary><div class="list" style="border-radius:0">${tree("expense")}</div></details>
+  <details class="fm" open><summary><span class="mn">${catTree(d, "expense").length} expense categories</span></summary><div class="list" style="border-radius:0">${tree("expense")}</div></details>
 `,
     income: () => `  <h2>Income categories</h2>
-  <details class="fm" open><summary><span class="mn">${catTree(d, "income").length} income categories</span><span class="sub" style="text-align:right">tap to show</span></summary><div class="list" style="border-radius:0">${tree("income")}</div></details>
+  <details class="fm" open><summary><span class="mn">${catTree(d, "income").length} income categories</span></summary><div class="list" style="border-radius:0">${tree("income")}</div></details>
 `,
     safety: () => hostedCard(),
   };
-  if (part && P[part]) return P[part]!();
+  if (part && P[part]) return `<div class="mspart">${P[part]!()}</div>`;   // the page title already names it (11 Dec 2026)
   const row = (k: string, ic: string, t: string, sub: string, side = ""): string => `<a class="row msrow" href="${k.startsWith("#") ? k : `#/money/more/${k}`}"><span class="msic" aria-hidden="true">${ic}</span><div class="main"><div class="t">${t}</div><div class="s">${esc(sub)}</div></div>${side || '<span class="mschev" aria-hidden="true">›</span>'}</a>`;
   const pys = payers(d), exps = catTree(d, "expense"), incs = catTree(d, "income"), subs = exps.filter((x) => x.subs.length).length;
   return `

@@ -261,7 +261,7 @@ function wireRequests(root: HTMLElement): void {
     const go = (word?: string): void => { b.disabled = true; void acceptChat(q, word).then(() => { closeModal(); location.hash = "#/private"; }, (e) => { b.disabled = false; toast(e instanceof Error ? e.message : String(e)); }); };
     if (pvSpace()) { go(); return; }
     openSheet("Your secret word", html`<p class="note">Typed in Search, it opens your private chats (then your PIN). Pick something nobody would search for: at least 6 letters. Only you use it.</p>
-      <div class="field"><label for="reqWord">Secret word</label><input id="reqWord" type="text" autocomplete="off" spellcheck="false"></div>
+      <div class="f"><label for="reqWord">Secret word</label><input id="reqWord" type="text" autocomplete="off" spellcheck="false"></div>
       <div class="btns"><button type="button" class="btn pri" id="reqGo">Next: choose a PIN</button><button type="button" class="btn" id="cx">Cancel</button></div>`, (sh) => {
       sh.querySelector("#cx")!.addEventListener("click", closeModal);
       sh.querySelector("#reqGo")!.addEventListener("click", () => go(sh.querySelector<HTMLInputElement>("#reqWord")!.value));

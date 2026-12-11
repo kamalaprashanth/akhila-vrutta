@@ -81,3 +81,6 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Summaries that grow (Transactions) show one line and fold the rest under "More ▾"; the choice is remembered on the phone.
 - Shared loans show the other person only what's still owed and each payment (date, amount, an optional purpose).
 - Admin › Accounts: two count tiles (Android app, Website only) above the list; each person has a small tag (Android, Website, Android + web).
+- A page reached from a settings row doesn't repeat its title as a heading inside it.
+- On phones, label–value lists (About) stack the label above the value.
+- Checking the look: `node tests/e2e/tour.mjs` screenshots every screen at phone size, light and dark, into test-results/tour/.
