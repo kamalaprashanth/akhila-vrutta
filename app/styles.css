@@ -775,3 +775,4 @@ body.pvchat #main:has(.pvlock){padding:0;overflow:hidden}
 .lnpays .lnrow span{display:grid;gap:2px}.lnpays .lnd{color:var(--text);font-weight:600}.lnpays .lnp{font-size:13px;color:var(--muted)}
 .pvsetpage .pvradio{display:flex;align-items:center;gap:12px}.pvrad{width:20px;height:20px;flex:none;border-radius:50%;border:2px solid #9AAAA2;box-sizing:border-box}
 .pvradio.on .pvrad{border-color:#5FD39A;background:radial-gradient(#5FD39A 0 5px,transparent 6px)}
+.pvmenu[hidden]{display:none}

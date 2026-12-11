@@ -124,7 +124,7 @@ function draw(): void {
       <span class="pvav" aria-hidden="true">${(info.name || "?").slice(0, 1).toUpperCase()}</span>
       <button type="button" class="pvroom" id="pvName" aria-label="Rename this chat"><b>${info.name}</b><span class="note pvwho${typers.length ? " typing" : ""}">${who}</span></button>
       <button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button><button type="button" class="pvhb pvmore" id="pvMenu" aria-label="More" aria-expanded="false">⋮</button>
-      <div class="pvmenu" id="pvMenuBox" hidden role="menu"><button type="button" role="menuitem" id="pvRoomSet">People</button><button type="button" role="menuitem" data-tab="photos">Media &amp; files</button><button type="button" role="menuitem" id="pvFind">Search</button><button type="button" role="menuitem" id="pvClear">Clear chat</button>${raw(info.owner ? `<button type="button" role="menuitem" class="bad" id="pvDelChat">Delete chat</button>` : "")}</div></div>
+      <div class="pvmenu" id="pvMenuBox" hidden role="menu"><button type="button" role="menuitem" id="pvRoomSet">People</button><button type="button" role="menuitem" id="pvMedia">Media &amp; files</button><button type="button" role="menuitem" id="pvFind">Search</button><button type="button" role="menuitem" id="pvClear">Clear chat</button>${raw(info.owner ? `<button type="button" role="menuitem" class="bad" id="pvDelChat">Delete chat</button>` : "")}</div></div>
     <div class="pvtabs" id="pvTabs" role="tablist">${raw(tabs)}</div>`;
   if (tab === "chat") {
     root.innerHTML = html`<div class="pvwrap pvchatwrap" data-view="chat" data-room="${pvActive()}">${raw(top)}
@@ -639,6 +639,7 @@ function onTap(e: Event): void {
   if (t.closest("#pvMenu")) { const m = root?.querySelector<HTMLElement>("#pvMenuBox"); if (m) { m.hidden = !m.hidden; t.closest("#pvMenu")!.setAttribute("aria-expanded", String(!m.hidden)); } return; }
   if (t.closest("#pvMenuBox")) { const m = root?.querySelector<HTMLElement>("#pvMenuBox"); if (m) m.hidden = true; }
   else { const m = root?.querySelector<HTMLElement>("#pvMenuBox"); if (m && !m.hidden) { m.hidden = true; return; } }
+  if (t.closest("#pvMedia")) { root?.querySelector<HTMLElement>('#pvTabs [data-tab="photos"]')?.click(); return; }
   if (t.closest("#pvFind") && tab !== "chat") { tab = "chat"; picking = null; mpicking = null; finding = true; q = ""; draw(); root?.querySelector<HTMLInputElement>("#pvQ")?.focus(); return; }
   if (t.closest("#pvClear")) { const n = pvMsgs().length; if (!n) { toast("Nothing to clear"); return; } askConfirm("Clear this chat? Every message goes from your phone. The others keep theirs.", "Clear", () => { hideMsgs(pvMsgs().map((m) => m.id)); draw(); toast("Chat cleared"); }); return; }
   if (t.closest("#pvDelChat")) { const nm = roomInfo(pvActive()).name; askConfirm(`Delete ${nm} for everyone? Its messages, photos and videos go from every phone and Drive.`, "Delete chat", () => { void deleteRoom().then(() => { toast("Chat deleted"); draw(); }); }); return; }
