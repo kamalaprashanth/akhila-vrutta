@@ -1,4 +1,5 @@
 /** Health's sheets: readings, lab reports (values read by Claude or typed), medicines, check-ups, visits. */
+import { claudeOk } from "../../core/claudenotice.ts";
 import { aiOn } from "../../core/ai.ts";
 import { html, raw } from "../../core/dom.ts";
 import type { Rec } from "../../core/store.ts";
@@ -75,6 +76,7 @@ export function heightForm(person: string): void {
 /* ---------- lab reports ---------- */
 /** Tests swap in a stand-in for Claude. */
 let readValues = async (text: string): Promise<string> => {
+  if (!(await claudeOk())) throw new Error("Not sent to Claude.");   // the one-time notice (13 Dec 2026)
   const fn = await callable("askClaude", 300000);
   const r = (await fn({ messages: [{ role: "user", content: LAB_PROMPT + text.slice(0, 120000) }] })) as { data?: { text?: string } };
   return r.data?.text ?? "";

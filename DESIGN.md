@@ -97,3 +97,7 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Money › Loans: full amounts everywhere (list and loan tiles, never ₹10.33L); Money's pages end with room for the + button on a phone.
 - A loan's History: one card, a waterfall (date, copper dot on a line, what happened, amount on the right): EMIs paid, part payments, borrowing/repaying, rate changes (old struck through → new), statement matches, and "Loan started" (filled dot).
 - What if I pay extra / Payoff plan: short labels, the two boxes level at the bottom; results always show Interest saved, Ends (and how much sooner), Each month (EMI + extra), Interest still to pay, and a folded "Month by month" table.
+- Download your data: a sheet of radio cards (`.xopt`, the chosen one accent-tinted): For a check-up (default; names, notes and numbers taken out), Everything, readable (on the phone kept inside the app, shared from the sheet, removed after 7 days unless kept), Everything, locked (the encrypted backup). Excel offers the first two.
+- Settings › Privacy: one switch row, "Let people find me by email", off until switched on; an email that finds no one says how to turn it on.
+- Delete account: the confirm lists what goes, as a short bulleted list, then the family-space note and the typed DELETE.
+- Before the first question to Claude: one sheet, "Before you ask Claude", what's sent and that nothing else is; Continue / Not now; asked once per account.

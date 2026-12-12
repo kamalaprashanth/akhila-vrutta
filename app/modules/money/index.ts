@@ -4,6 +4,8 @@
  * or card is open) lives here too. Writes go straight to the store, then the automatic entries are made
  * and the page is drawn again; other devices' changes redraw it as well.
  */
+import { pruneCopies } from "./ui/exportsheet.ts";
+import { claudeOk } from "../../core/claudenotice.ts";
 import { morePart, MORE_TITLE } from "./views/more.ts";
 import { aiOn } from "../../core/ai.ts";
 import type { Module } from "../types.ts";
@@ -153,6 +155,7 @@ function onStoreChange(ch: Changes): void {
 /** The Advisor asks Claude through Akhila Vrutta's askClaude function (signed in, same session). */
 function startAsk(): void {
   setAsk(async (turns, signal) => {
+    if (!(await claudeOk())) throw { code: "cancelled", message: "Not asked." };   // the one-time notice (13 Dec 2026)
     const fn = await callable("askClaude", 300000);
     const stop = new Promise<never>((_, rej) => { signal?.addEventListener("abort", () => rej({ code: "cancelled" }), { once: true }); });
     try {
@@ -196,6 +199,7 @@ function testHooks(): void {
 function start(): void {
   if (started) return;
   started = true;
+  pruneCopies();
   if (ctx.session) startAsk();
   setEnv({
     data: currentData,

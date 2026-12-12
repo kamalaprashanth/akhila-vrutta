@@ -2,7 +2,8 @@
  * Taps on the money pages that open one of Akhila Vrutta's own forms (the planner's activate(), moving
  * over form by form). Anything not handled here still goes to the planner.
  */
-import { copyJson, dlJson, exportExcel, icsAll, notifyToggle, restoreSheet } from "./dataio.ts";
+import { copyJson, icsAll, notifyToggle, restoreSheet } from "./dataio.ts";
+import { exportSheet } from "./exportsheet.ts";
 import { profForm } from "./profform.ts";
 import { holdingForm } from "./holdform.ts";
 import type { MoneyData } from "../calc/data.ts";
@@ -101,8 +102,8 @@ export function appAct(el: HTMLElement, d: MoneyData): boolean {
   switch (id) {
     case "addLoan": loanForm(); return true;
     case "addHold": holdingForm(); return true;
-    case "xlsx": exportExcel(); return true;
-    case "dlJson": dlJson(); return true;
+    case "xlsx": exportSheet(true); return true;
+    case "dlJson": exportSheet(); return true;
     case "copyJson": copyJson(); return true;
     case "restore": restoreSheet(); return true;
     case "icsAll": icsAll(); return true;

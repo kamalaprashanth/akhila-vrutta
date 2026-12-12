@@ -14,7 +14,7 @@ import { ctx } from "../../core/app.ts";
 import { html, raw } from "../../core/dom.ts";
 import { aesKey, fromB64, open, rnd, seal, TD, TE, toB64, type Sealed } from "../../core/crypto.ts";
 import { currentUser, fullName, initFirebase, type Fb } from "../../core/firebase.ts";
-import { cancelRequest, closeRequest, findPerson, incoming, onRequests, outgoing, sendRequest, type Incoming, type Person } from "../../core/requests.ts";
+import { cancelRequest, closeRequest, findPerson, incoming, NOT_FOUND, onRequests, outgoing, sendRequest, type Incoming, type Person } from "../../core/requests.ts";
 import type { Rec } from "../../core/store.ts";
 import { askConfirm, closeModal, field, openSheet, toast } from "../../core/ui.ts";
 import { moneyNow, moneyRefresh, moneyWrite, startMoney } from "../money/index.ts";
@@ -236,7 +236,7 @@ function shareSheet(loanId: string): void {
         if (!found) {
           go.textContent = "Looking…";
           found = await findPerson(em.value);
-          if (!found) { go.textContent = "Find"; toast("Nobody with that email uses Akhila Vrutta yet."); return; }
+          if (!found) { go.textContent = "Find"; toast(NOT_FOUND); return; }
           who.innerHTML = html`<span class="lnav" aria-hidden="true">${found.name.slice(0, 1).toUpperCase()}</span><div><b>${found.name}</b><div class="note">They'll be asked to accept</div></div>`;
           who.hidden = false; go.textContent = "Send request";
           return;

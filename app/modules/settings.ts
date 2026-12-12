@@ -5,11 +5,11 @@ import { isOwner } from "../core/ai.ts";
 import { plan } from "../core/plan.ts";
 import { isNative, nativeCall } from "../core/native.ts";
 import { scheduleReminders } from "../core/reminders.ts";
-import { closeRequest, incoming, onRequests, securityCode } from "../core/requests.ts";
+import { closeRequest, findable, incoming, onRequests, securityCode, setFindable } from "../core/requests.ts";
 import { acceptChat, pvSpace } from "../core/private.ts";
 import { acceptFamily } from "../core/family.ts";
 import { askConfirm, closeModal, openSheet } from "../core/ui.ts";
-import { dlJson, exportExcel } from "./money/ui/dataio.ts";
+import { exportSheet } from "./money/ui/exportsheet.ts";
 import { startMoney } from "./money/index.ts";
 import { html, raw, toast } from "../core/dom.ts";
 import { config, signOutNow } from "../core/firebase.ts";
@@ -281,6 +281,7 @@ function indexPage(): string {
   return html`${raw(pv)}
     ${raw(group("This phone", [isNative() ? html`<div id="notifRow"></div>` : "", html`<button type="button" class="row morow setrow" id="barRow"><span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${SI.bar!}"/></svg></span><span class="main"><span class="t">Bottom bar</span><span class="s">${barTabs((id) => MODULES_IDS().includes(id)).map(barLabel).join(", ")} and More</span></span><span class="chev" aria-hidden="true">›</span></button>`, s ? srow("#/settings/sec", "lock", "Unlock", "How this device opens, passphrase, lock, sign out") : ""]))}
     ${raw(group("Your data", [s ? srow("#/settings/bk", "cloud", "Backup", "A full encrypted copy, weekly or now") : "", ctx.store ? srow("#/money/more", "rupee", "Money", "About you, reminders, people, tags, categories, setup checklist", "moneySet") : "", s ? srow("#/settings/data", "down", "Download my data", isOwner() ? "JSON or Excel, and import" : "JSON or Excel") : ""]))}
+    ${raw(s ? group("Privacy", [html`<label class="bksw setsw" id="findRow"><span><b>Let people find me by email</b><span class="note">Turn this on when someone wants to invite you to a chat, the family or a shared loan: they'll see your name and can send a request. While it's off, your email finds no one.</span></span><input type="checkbox" id="findSw" role="switch" disabled></label>`]) : "")}
     ${raw(group("Account", [incoming().length ? srow("#/settings/req", "bell", `Requests · ${String(incoming().length)}`, "Someone asked to share with you") : "", s ? srow("#/settings/sk", "key", "Passphrase and Secret Key", "Your Emergency Kit") : "", s ? srow("#/settings/plan", "web", "Web & family", "What this account has") : "", s ? srow("#/settings/acc", "user", "Your account", "Name, photo, delete account") : "", srow("#/settings/about", "info", "About", `Version ${version(config())}`)]))}
     ${raw(s && isOwner() ? group("Only you", [srow("#/settings/admin", "star", "Admin", "People, private space, errors")]) : "")}`;
 }
@@ -316,6 +317,12 @@ export const settings: Module = {
       body.hidden = !body.hidden; b.setAttribute("aria-expanded", String(!body.hidden));
     });
     void notifRow(root);
+    // Settings › Privacy (approved, 13 Dec 2026): off until switched on
+    const fsw = root.querySelector<HTMLInputElement>("#findSw");
+    if (fsw) {
+      void findable().then((on) => { fsw.checked = on; fsw.disabled = false; }, () => { fsw.disabled = false; });
+      fsw.addEventListener("change", () => { const on = fsw.checked; fsw.disabled = true; void setFindable(on).then(() => toast(on ? "People can find you by email" : "People can't find you by email"), (e) => { fsw.checked = !on; toast(`Couldn't change it: ${e instanceof Error ? e.message : String(e)}`); }).finally(() => { fsw.disabled = false; }); });
+    }
     // Bottom bar (approved mockup B, 12 Dec 2026): your four tabs; More is always the fifth
     root.querySelector("#barRow")?.addEventListener("click", () => {
       const ids = MODULES_IDS(), cur = barTabs((id) => ids.includes(id)), opts = BAR_CHOICES.filter((c) => ids.includes(c.id));
@@ -333,8 +340,8 @@ export const settings: Module = {
     wireRequests(root);
     if (!reqHooked) { reqHooked = true; onRequests(() => { if (document.body.dataset.mod === "settings") ctx.rerender(); }); }
     // Download my data: the Money data as JSON, or as Excel (the planner's own exports)
-    root.querySelector("#dlMine")?.addEventListener("click", () => { startMoney(); dlJson(); });
-    root.querySelector("#dlMineX")?.addEventListener("click", () => { startMoney(); exportExcel(); });
+    root.querySelector("#dlMine")?.addEventListener("click", () => { startMoney(); exportSheet(); });
+    root.querySelector("#dlMineX")?.addEventListener("click", () => { startMoney(); exportSheet(true); });
     void wireImport(root);
     wireBackup(root);
     wireSk(root);
