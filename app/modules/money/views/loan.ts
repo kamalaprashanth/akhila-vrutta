@@ -24,18 +24,20 @@ export interface LoanState { loanId?: string; loanTab?: string; lsim?: LoanSim |
 type L = Loan & { name?: string; lender?: string; categoryId?: string; fee?: Paise; gstRate?: number; principal?: Paise; plans?: { id: string; freq?: string; start: YM; end?: YM; amount?: Paise; accountId?: string }[] };
 type LTx = Txn & { act?: string; part?: string; ym?: YM; covers?: string[]; mode?: string; note?: string; hist?: boolean; updatedAt?: number; cemi?: string; fromLoan?: string; categoryId?: string };
 
-interface SimOut { from: YM; rows: { ym: YM; bal: number; emi: number }[]; int: number; saved: number; months: number; end: YM; newEmi: number | null; oldEmi: number }
+interface SimOut { from: YM; rows: { ym: YM; bal: number; emi: number; int: number; prin: number }[]; int: number; saved: number; months: number; end: YM; newEmi: number | null; oldEmi: number; extra: number; baseEnd: YM }
 function simLoan(d: MoneyData, l: Loan, sim: LoanSim | null): SimOut | null {
   const s = schedule(d, l); if (!s || !sim || !(+sim.amt > 0 || +sim.extra > 0)) return null;
   const now = ymOf(d.today), from = sim.ym && sim.ym > now ? sim.ym : addM(now, 1), base = s.rows.filter((r) => r.ym >= from); if (!base.length) return null;
   const r0 = base[0]!, r = r0.rate / 1200;
   let bal = Math.max(0, r0.open - (+sim.amt || 0) * 100), ym = from, int = 0;
-  const left = base.length, emi = sim.mode === "emi" ? pmt(bal, r, left) : r0.emi, extra = (+sim.extra || 0) * 100, rows: SimOut["rows"] = [];
-  for (let i = 0; i < 720 && bal > 50; i++) { const it = bal * r, pay = Math.min(emi + extra, bal + it); bal = Math.max(0, bal - (pay - it)); int += it; rows.push({ ym, bal, emi: pay }); ym = addM(ym, 1); }
+  const left = base.length, emi = sim.mode === "emi" && +sim.amt > 0 ? pmt(bal, r, left) : r0.emi, extra = (+sim.extra || 0) * 100, rows: SimOut["rows"] = [];
+  for (let i = 0; i < 720 && bal > 50; i++) { const it = bal * r, pay = Math.min(emi + extra, bal + it); bal = Math.max(0, bal - (pay - it)); int += it; rows.push({ ym, bal, emi: pay, int: it, prin: pay - it }); ym = addM(ym, 1); }
   const baseInt = base.reduce((a, x) => a + x.int, 0);
-  return { from, rows, int, saved: baseInt - int, months: base.length - rows.length, end: rows.length ? rows[rows.length - 1]!.ym : from, newEmi: sim.mode === "emi" ? emi : null, oldEmi: r0.emi };
+  return { from, rows, int, saved: baseInt - int, months: base.length - rows.length, end: rows.length ? rows[rows.length - 1]!.ym : from, newEmi: sim.mode === "emi" && +sim.amt > 0 ? emi : null, oldEmi: r0.emi, extra, baseEnd: base[base.length - 1]!.ym };
 }
 
+/** "7 yrs 2 mo", "5 mo". */
+const sooner = (m: number): string => { const y = Math.floor(m / 12), r = m % 12; return [y ? `${String(y)} yr${y > 1 ? "s" : ""}` : "", r ? `${String(r)} mo` : ""].filter(Boolean).join(" ") || "0 mo"; };
 function loanCharts(d: MoneyData, l: L, x: LoanSum, S: LoanState): string {
   const s = x.s; if (!s || !s.rows.length) return "";
   const now = ymOf(d.today), sim = S.lsim && S.lsim.id === l.id ? S.lsim : null, R = simLoan(d, l, sim);
@@ -49,13 +51,19 @@ function loanCharts(d: MoneyData, l: L, x: LoanSum, S: LoanState): string {
   }), legendHtml(ser));
   if (kindOf(l) === "cardemi" || l.closedOn) return chart;
   const v: LoanSim = sim || { amt: "", ym: addM(now, 1), mode: "tenure", extra: "" };
+  // aligned and honest (approved mockup, 12 Dec 2026): short labels, boxes level; the choice is about the one-time
+  // payment; a monthly extra always ends it sooner, and the results say when, with each month in a table
   const form = `<div class="card" style="margin-top:12px"><div style="font-weight:700">What if I pay extra?</div>
-    <div class="grid2" style="margin-top:10px">${field(["spAmt", "One-time part payment (₹)", "number", { value: v.amt, step: "1000", ph: "e.g. 200000" }])}${field(["spYm", "In", "month", { value: v.ym }])}</div>
+    <div class="grid2 alend" style="margin-top:10px">${field(["spAmt", "One-time payment (₹)", "number", { value: v.amt, step: "1000", ph: "e.g. 200000" }])}${field(["spYm", "In", "month", { value: v.ym }])}</div>
     ${field(["spEx", "Extra every month (₹, optional)", "number", { value: v.extra, step: "500", ph: "e.g. 5000" }])}
-    <div class="seg" role="group" aria-label="After the part payment" id="spMode">${[["tenure", "Keep EMI, end sooner"], ["emi", "Keep end date, lower EMI"]].map(([k, t]) => `<button type="button" data-spm="${k}" aria-pressed="${v.mode === k}">${t}</button>`).join("")}</div>
+    <div class="note" style="margin:10px 0 4px">After the one-time payment</div>
+    <div class="seg" role="group" aria-label="After the one-time payment" id="spMode">${[["tenure", "Keep EMI, end sooner"], ["emi", "Keep end date, lower EMI"]].map(([k, t]) => `<button type="button" data-spm="${k}" aria-pressed="${v.mode === k}">${t}</button>`).join("")}</div>
     <div class="btns" style="margin-top:12px"><button class="btn pri sm" type="button" id="spGo">Work it out</button>${sim ? '<button class="btn sm" type="button" id="spClr">Clear</button>' : ""}</div>
-    ${R ? `<div class="simout"><div><div class="k">Interest saved</div><div class="v in">${money(R.saved)}</div></div><div><div class="k">${R.newEmi ? "New EMI" : "Ends"}</div><div class="v">${R.newEmi ? money(R.newEmi) : `${mShort(R.end)}`}</div></div>
-      <div><div class="k">${R.newEmi ? "EMI was" : "Months saved"}</div><div class="v">${R.newEmi ? money(R.oldEmi) : R.months}</div></div><div><div class="k">Interest still to pay</div><div class="v">${money(R.int)}</div></div></div>
+    ${R ? `<div class="simout"><div><div class="k">Interest saved</div><div class="v in">${money(R.saved)}</div></div><div><div class="k">Ends</div><div class="v">${mShort(R.end)}${R.months > 0 ? ` <span class="cclbl">${sooner(R.months)} sooner</span>` : ""}</div></div>
+      <div><div class="k">Each month</div><div class="v">${money(R.newEmi ?? R.oldEmi)}${R.extra ? ` + ${money(R.extra)}` : ""}</div>${R.newEmi ? `<div class="cclbl">EMI was ${money(R.oldEmi)}</div>` : ""}</div><div><div class="k">Interest still to pay</div><div class="v">${money(R.int)}</div></div></div>
+      ${R.newEmi && R.extra ? `<p class="note">The EMI drops to ${money(R.newEmi)} after the one-time payment; the ${money(R.extra)} extra each month still ends it ${sooner(R.months)} sooner than ${mShort(R.baseEnd)}.</p>` : ""}
+      <details class="fm" style="margin-top:10px"><summary><span class="mn">Month by month</span><span class="sub" style="text-align:right">${R.rows.length} months</span></summary>
+      <div class="list" style="overflow-x:auto"><table class="sched"><thead><tr><th>Month</th><th>Paid</th><th>Interest</th><th>Principal</th><th>Balance</th></tr></thead><tbody>${R.rows.map((q, i) => `<tr><td>${mShort(q.ym)}</td><td>${money(q.emi + (i === 0 ? (+v.amt || 0) * 100 : 0))}${i === 0 && +v.amt > 0 ? '<div class="cclbl">with the one-time</div>' : ""}</td><td>${money(q.int)}</td><td>${money(q.prin)}</td><td>${money(q.bal)}</td></tr>`).join("")}</tbody></table></div></details>
       <p class="cnote">Assumes today's rate of ${rateTxt(rows.find((r) => r.ym >= R.from)?.rate || 0)}% stays the same. Your bank may charge a fee or ask you to choose how the payment is applied. To record a real one, use Part payment.</p>` : ""}</div>`;
   return chart + form;
 }
@@ -73,25 +81,57 @@ function loanSpends(d: MoneyData, l: L): string {
   <p class="note">${borrowed > 0 ? `${money(used)} of the ${money(borrowed)} borrowed is accounted for${used >= borrowed - 50 ? " (all of it)" : `; ${money(borrowed - used)} isn't linked to a spend yet`}.` : `${money(used)} spent with this loan's money.`}</p>`;
 }
 
+/* A loan's history (approved mockup, 12 Dec 2026): everything that happened to it, newest first, as a waterfall:
+   EMIs paid (from their transactions), part payments, borrowing and repaying, rate changes, statement matches, and
+   when it started. Was only part payments for a bank loan ("EMIs you mark as paid appear under Transactions"). */
+interface HEv { date: string; when: string; html: string; amt: string; tx?: string; first?: boolean; inn?: boolean }
+function loanHistory(d: MoneyData, l: L, k: string, hist: LTx[], hpart: (t: LTx) => { lbl: string; sub: string; amt: string; inn: boolean }): string {
+  const ev: HEv[] = [], b = bankOf(l) as (ReturnType<typeof bankOf> & { rate?: number; start?: YM; principal?: Paise; tenure?: number; rates?: { id: string; rate: number; ym: YM; mode?: string }[]; syncs?: { date: string; bal: number; was?: number }[] }) | null, s = schedule(d, l);
+  const day = (x: string): string => dLabel(x);
+  // EMIs paid, from the transactions marked for this loan's months
+  for (const t of d.live<LTx & { link?: string }>("txns")) {
+    if (typeof t.link !== "string" || !t.link.startsWith(`l:${l.id}|`)) continue;
+    const ym = t.link.split("|")[1] as YM, r = s?.rows.find((z) => z.ym === ym);
+    ev.push({ date: t.date!, when: day(t.date!), tx: t.id, amt: `−${money(num(t.amount))}`,
+      html: `<b>${mLabel(ym)} EMI paid</b><div class="s">${t.accountId ? `from ${esc(accName(d, t.accountId))}` : "No account"}${r ? ` · principal ${money(r.prin)} · interest ${money(r.int)}` : ""}</div>` });
+  }
+  // part payments, borrowing, repaying, missed EMIs: as before, one line each
+  for (const t of hist) { const h = hpart(t); ev.push({ date: t.date ?? "", when: t.date ? day(t.date) : "", tx: t.id, amt: h.amt, inn: h.inn, html: `<b>${h.lbl}</b><div class="s">${h.sub}${t.note ? ` · ${esc(t.note)}` : ""}</div>` }); }
+  if (b) {
+    let prev = num(b.rate);
+    for (const r of [...(b.rates ?? [])].sort((p, q) => p.ym.localeCompare(q.ym))) {
+      ev.push({ date: `${r.ym}-01`, when: mShort(r.ym), amt: "", html: `<b>Rate changed</b><div class="s"><s>${rateTxt(prev)}%</s> → ${rateTxt(r.rate)}% · ${r.mode === "emi" ? "kept the end date, EMI changed" : "kept the EMI, end date moved"}</div>` });
+      prev = r.rate;
+    }
+    for (const y of b.syncs ?? []) ev.push({ date: y.date, when: day(y.date), amt: "", html: `<b>Matched bank statement</b><div class="s">${y.was != null ? `<s>${money(y.was)}</s> → ` : "balance "}${money(y.bal)}</div>` });
+    if (b.start && isEmiLike(k)) ev.push({ date: `${b.start}-00`, when: mShort(b.start), amt: "", first: true, html: `<b>Loan started</b><div class="s">${money(num(b.principal))} · ${rateTxt(num(b.rate))}%${b.tenure ? ` · ${String(b.tenure)} months` : ""}</div>` });
+  }
+  ev.sort((p, q) => q.date.localeCompare(p.date));
+  const empty = k === "emi" ? "Nothing yet: EMIs you record as paid, part payments and rate changes show here." : "No entries yet. Add each borrowing and repayment with its date.";
+  return `<h2>History<span class="sp"></span>${ev.length ? `<span class="chip mute">${ev.length}</span>` : ""}</h2>
+  ${ev.length ? `<div class="card lnhist">${ev.map((e, i) => `<div class="lnd">${e.when}</div><div class="lnrail${i === ev.length - 1 ? " last" : ""}"><i class="${e.first ? "f" : ""}"></i></div><div class="lnev${e.tx ? " tap" : ""}"${e.tx ? ` data-tx="${esc(e.tx)}" role="button" tabindex="0"` : ""}>${e.html}</div><div class="lna${e.inn ? " in" : ""}">${e.amt}</div>`).join("")}</div>` : `<div class="list"><div class="empty">${empty}</div></div>`}`;
+}
+
 export function loanHtml(d: MoneyData, S: LoanState): string | null {
   const l = S.loanId ? d.byId<L>("loans", S.loanId) : undefined;
   if (!l || l.deleted) return null;
   const x = loanSum(d, l), now = ymOf(d.today), k = x.k, s = x.s, b = x.b;
   const tile = (t: string, v: string, c = ""): string => `<div class="tile"><div class="k">${t}</div><div class="v ${c}">${v}</div></div>`;
-  const tiles = isEmiLike(k) ? [tile("Outstanding", short(x.bank)), tile(k === "cardemi" ? "EMI (before GST)" : "EMI", s ? short(x.emiNow) : "—"), tile("Ends", x.end ? mShort(x.end) : "—")]
-    : k === "family" ? [tile("You owe", short(x.own.out)), tile("Borrowed", short(x.own.borrowed)), tile("Repaid", short(x.own.repaid), "in")]
-    : [tile("Total owed", short(x.out)), tile("Bank part", short(x.bank)), tile("Own money part", short(x.own.out)), ...(x.missed > 50 ? [tile("Missed EMIs owed", short(x.missed), "neg")] : [])];
+  // full amounts (owner, 12 Dec 2026): were shortened (₹10.33L)
+  const tiles = isEmiLike(k) ? [tile("Outstanding", money(x.bank)), tile(k === "cardemi" ? "EMI (before GST)" : "EMI", s ? money(x.emiNow) : "—"), tile("Ends", x.end ? mShort(x.end) : "—")]
+    : k === "family" ? [tile("You owe", money(x.own.out)), tile("Borrowed", money(x.own.borrowed)), tile("Repaid", money(x.own.repaid), "in")]
+    : [tile("Total owed", money(x.out)), tile("Bank part", money(x.bank)), tile("Own money part", money(x.own.out)), ...(x.missed > 50 ? [tile("Missed EMIs owed", money(x.missed), "neg")] : [])];
   const act = (a: string, t: string, pri?: 1): string => `<button class="btn sm ${pri ? "pri" : ""}" type="button" data-la="${a}">${t}</button>`;
   const acts = (l.closedOn ? [act("reopen", "Reopen loan", 1)] : k === "cardemi" ? [act("close", "Foreclosed / closed")] : k === "emi" ? [act("prepay", "Part payment", 1), s ? act("rate", "Rate change") : "", s ? act("sync", "Match bank statement") : "", act("close", "Mark as closed")]
     : k === "family" ? [act("borrow", "Borrowed", 1), act("repay", "Repaid", 1), act("plan", "Plan repayment"), act("close", "Mark as closed")]
     : [act("borrow", "Borrowed", 1), act("repay", "Repaid", 1), act("prepay", "Part payment"), act("rate", "Rate change"), s ? act("sync", "Match bank statement") : "", act("plan", "Plan repayment"), act("close", "Mark as closed")]).concat(act("edit", "Edit"));
   const tbl = (rows: ScheduleRow[]): string => `<div class="list" style="overflow-x:auto"><table class="sched"><thead><tr><th>Month</th><th>EMI</th><th>Principal</th><th>Interest</th><th>Balance</th></tr></thead><tbody>${rows.map((r) => `<tr class="${r.ym === now ? "cur" : ""}"><td>${mShort(r.ym)}</td><td>${money(r.emi)}</td><td>${money(r.prin)}</td><td>${money(r.int)}</td><td>${money(r.bal)}</td></tr>`).join("")}</tbody></table></div>`;
   const hist = ((k === "cardemi" ? d.live<LTx>("txns").filter((t) => t.cemi === l.id) : loanTx(d, l.id)) as LTx[]).sort((p, q) => (q.date ?? "").localeCompare(p.date ?? "") || (num(q.updatedAt) - num(p.updatedAt)));
-  const hline = (t: LTx): string => {
+  const hpart = (t: LTx): { lbl: string; sub: string; amt: string; inn: boolean } => {
     const lbl = t.act === "borrow" ? (t.part === "bank" ? "Borrowed · bank-loan money" : (k === "hybrid" ? "Borrowed · their own money" : "Borrowed")) : t.act === "repay" ? "Repaid" : t.act === "missed" ? `Missed EMI · ${mShort(t.ym ?? "")}` : t.act === "catchup" ? `Paid missed EMI${(t.covers || []).length > 1 ? "s" : ""}` : `Part payment · ${t.mode === "emi" ? "reduced EMI" : t.mode === "tenure" ? "reduced tenure" : "principal"}`;
     const sub = t.act === "missed" ? `${esc(l.lender || "Relative")} paid the bank · you owe it to them` : `${new Date(t.date + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} · ${t.accountId ? esc(accName(d, t.accountId)) : "No account"}${t.hist ? " · already in balances" : ""}`;
     const inn = t.act === "borrow" || t.act === "missed";
-    return `<div class="row tap" data-tx="${esc(t.id)}" role="button" tabindex="0"><div class="main"><div class="t">${lbl}</div><div class="s">${sub}${t.note ? ` · ${esc(t.note)}` : ""}</div></div><div class="amt ${inn ? "in" : ""}">${inn ? "+" : "−"}${money(num(t.amount))}</div></div>`;
+    return { lbl, sub: t.act === "missed" ? sub : `${t.accountId ? esc(accName(d, t.accountId)) : "No account"}${t.hist ? " · already in balances" : ""}`, amt: `${inn ? "+" : "−"}${money(num(t.amount))}`, inn };
   };
   const mi = x.mi, paidM = paidMap(d);
   const unmarked = (k === "hybrid" && s) ? s.rows.filter((r) => r.ym <= now && !paidM.has(`l:${l.id}|${r.ym}`)) : [];
@@ -136,8 +176,8 @@ export function loanHtml(d: MoneyData, S: LoanState): string | null {
   ${lt === "overview" && bb && s && k !== "cardemi" ? `<h2>Rate changes</h2><div class="list"><div class="row"><div class="main"><div class="t">${rateTxt(bb.rate)}%</div><div class="s">Starting rate from ${mShort(bb.start ?? "")}</div></div></div>${rates.map((r) => `<div class="row tap" data-rc="${esc(r.id)}" role="button" tabindex="0"><div class="main"><div class="t">${rateTxt(r.rate)}%</div><div class="s">From ${mShort(r.ym)} · ${r.mode === "emi" ? "kept tenure, EMI changed" : "kept EMI, tenure changed"}</div></div></div>`).join("")}</div>` : ""}
   ${lt === "overview" && !isEmiLike(k) ? `<h2>Planned repayments</h2><div class="list">${(l.plans || []).length ? (l.plans || []).map((p) => `<div class="row tap" data-pl="${esc(p.id)}" role="button" tabindex="0"><div class="main"><div class="t">${p.freq === "monthly" ? "Monthly" : "One time"}</div><div class="s">${p.freq === "monthly" ? `From ${mShort(p.start)}${p.end ? ` to ${mShort(p.end)}` : " until repaid"}` : mLabel(p.start)}${(p as { accountId?: string }).accountId ? ` · ${esc(accName(d, (p as { accountId?: string }).accountId))}` : ""}</div></div><div class="amt">${money(num(p.amount))}</div></div>`).join("") : '<div class="empty">No repayments planned. Plan one to see it in the forecast.</div>'}</div>
     ${unpaidPlan.length ? `<p class="note">${money(planSum)} planned from ${mShort(unpaidPlan[0]!.ym)}${planSum + 50 >= x.own.out ? ` · cleared by ${mShort(unpaidPlan[unpaidPlan.length - 1]!.ym)}` : ` · ${money(x.own.out - planSum)} still unplanned`}.</p>` : ""}` : ""}
-  ${lt === "history" ? `<h2>History<span class="sp"></span>${hist.length ? `<span class="chip mute">${hist.length}</span>` : ""}</h2>
-  <div class="list">${hist.length ? hist.map((t) => (k === "cardemi" ? txLine(d, t as never, stx) : hline(t))).join("") : `<div class="empty">${k === "cardemi" ? "EMIs are added to the card on each statement date and appear here once posted." : k === "emi" ? "No part payments yet. EMIs you mark as paid appear under Transactions." : "No entries yet. Add each borrowing and repayment with its date."}</div>`}</div>${loanSpends(d, l)}` : ""}
+  ${lt === "history" ? (k === "cardemi" ? `<h2>History<span class="sp"></span>${hist.length ? `<span class="chip mute">${hist.length}</span>` : ""}</h2>
+  <div class="list">${hist.length ? hist.map((t) => txLine(d, t as never, stx)).join("") : '<div class="empty">EMIs are added to the card on each statement date and appear here once posted.</div>'}</div>` : loanHistory(d, l, k, hist, hpart)) + loanSpends(d, l) : ""}
   ${lt === "overview" && isEmiLike(k) && !(bb && s) ? '<p class="note">Add a tenure and first EMI month (Edit) to see the schedule.</p>' : ""}`;
 }
 

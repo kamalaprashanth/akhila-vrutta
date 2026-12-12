@@ -84,6 +84,25 @@ export interface WriteOp {
 /** A device that hasn't synced a collection for this long fetches it whole (the trash is emptied at 90 days). */
 const STALE_MS = 60 * 86400000;
 
+/* ---------- faster start-up (approved, 12 Dec 2026) ----------
+   Opening used to unlock every record on the phone one by one (8,000+ for Money: seconds on a phone). Now the
+   phone also keeps one locked bundle of what it has (sealed with the same key, never readable without it) and
+   unlocks that at start, then takes only what's newer from Firestore. Forgetting the device removes it. */
+const SNAP_DB = "akhila-vrutta-snap";
+interface Snap { v: 1; colls: Record<string, Rec[]>; cur: Record<string, number> }
+function snapDb(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => { const q = indexedDB.open(SNAP_DB, 1); q.onupgradeneeded = () => q.result.createObjectStore("s"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+}
+async function snapIO<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
+  const db = await snapDb();
+  try { return await new Promise<T>((res, rej) => { const r = fn(db.transaction("s", mode).objectStore("s")); r.onsuccess = () => res(r.result as T); r.onerror = () => rej(r.error); }); }
+  finally { db.close(); }
+}
+/** Forgetting the device: the bundles go too. */
+export function dropSnapshots(): Promise<void> {
+  return new Promise((res) => { try { const q = indexedDB.deleteDatabase(SNAP_DB); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch { res(); } });
+}
+
 export class Store {
   private data = new Map<string, Map<string, Rec>>();
   private listeners = new Set<Listener>();
@@ -95,6 +114,10 @@ export class Store {
   private dek: CryptoKey;
   private colls: readonly string[];
   private overlay: Overlay | null = null;
+  /** the newest server time seen per collection (where "newer" starts next time) */
+  private cur = new Map<string, number>();
+  private snapTimer = 0;
+  private started = false;
   readonly home: string;
   readonly uid: string;
 
@@ -132,14 +155,38 @@ export class Store {
     }
   }
 
+  private snapKey(): string { return `${this.home}|${this.uid}`; }
+  private async loadSnap(): Promise<Snap | null> {
+    const sealed = await snapIO<Sealed | undefined>("readonly", (s) => s.get(this.snapKey())).catch(() => undefined);
+    if (!sealed) return null;
+    try { const x = await openJSON<Snap>(this.dek, sealed, `snap/${this.home}`); return x?.v === 1 ? x : null; } catch { return null; }
+  }
+  /** Saves the bundle a few seconds after things settle (and at once when the app goes to the background). */
+  private snapSoon(now = false): void {
+    if (!this.started) return;
+    clearTimeout(this.snapTimer);
+    this.snapTimer = window.setTimeout(() => { void this.saveSnap(); }, now ? 0 : 4000);
+  }
+  private async saveSnap(): Promise<void> {
+    if (!this.started || !this.unsubs.length) return;
+    const x: Snap = { v: 1, colls: {}, cur: {} };
+    for (const c of this.colls) { x.colls[c] = [...(this.data.get(c)?.values() ?? [])]; x.cur[c] = this.cur.get(c) ?? 0; }
+    const sealed = await sealJSON(this.dek, x, `snap/${this.home}`).catch(() => null);
+    if (sealed) await snapIO("readwrite", (s) => s.put(sealed, this.snapKey())).catch(() => {});
+  }
+  private readonly onHide = (): void => { if (document.visibilityState === "hidden") this.snapSoon(true); };
+
   private async start(onProgress?: (msg: string) => void): Promise<void> {
     const { fs } = this.fb;
-    // 1. What this device already has (ciphertext in Firestore's cache).
+    // 1. What this device already has: the locked bundle (12 Dec 2026), else ciphertext in Firestore's cache.
     const cursors = new Map<string, number>();
+    const bundle = await this.loadSnap();
     // all collections at once (start-up speed, 10 Dec 2026: one after another took seconds on a phone)
     await Promise.all(this.colls.map(async (c) => {
-      const snap = await fs.getDocsFromCache!(this.col(c)).catch(() => null);
-      let max = 0;
+      const fromSnap = bundle?.colls[c];
+      const snap = fromSnap ? null : await fs.getDocsFromCache!(this.col(c)).catch(() => null);
+      let max = fromSnap ? bundle!.cur[c] ?? 0 : 0;
+      if (fromSnap) { const m = this.data.get(c)!; for (const r of fromSnap) m.set(r.id, r); }
       if (snap) {
         const docs: { id: string; data(): Doc }[] = snap.docs;
         await Promise.all(docs.map((d) => { const x = d.data(); max = Math.max(max, x.at?.toMillis() ?? 0); return this.apply(c, d.id, x); }));
@@ -156,9 +203,10 @@ export class Store {
           await Promise.all(docs.map((d) => { const x = d.data(); max = Math.max(max, x.at?.toMillis() ?? 0); return this.apply(c, d.id, x); }));
         }
       }
-      cursors.set(c, max);
+      cursors.set(c, max); this.cur.set(c, max);
       onProgress?.(`Opening… ${this.count()} items`);
     }));
+    mark(bundle ? "data-bundle" : "data-records");
     mark("data-cached");
     // 2. Anything newer from the cloud, now and as it happens.
     const first: Promise<void>[] = [];
@@ -174,9 +222,11 @@ export class Store {
             // "removed" only means it left this query: a record saved here has no server time yet, so it drops out
             // of "newer than" until the cloud stamps it (4 Dec 2026). Trashing is a 'del' record, never a removal.
             if (ch.type === "removed") continue;
+            const at = ch.doc.data().at?.toMillis?.() ?? 0; if (at > (this.cur.get(c) ?? 0)) this.cur.set(c, at);
             if (await this.apply(c, ch.doc.id, ch.doc.data())) keys.push({ c, id: ch.doc.id });
           }
           if (keys.length && done) this.emit({ keys, local: false });
+          if (keys.length) this.snapSoon();
           if (!done) { done = true; res(); }
           if (!snap.metadata?.fromCache) this.markSynced(c);
         }, (e: unknown) => { console.warn(`listen ${c}`, (e as { code?: string })?.code ?? e); if (!done) { done = true; res(); } }));
@@ -185,6 +235,9 @@ export class Store {
     // Wait for the first answer, but don't hang forever when offline.
     await Promise.race([Promise.all(first), new Promise((r) => setTimeout(r, navigator.onLine ? 15000 : 1500))]);
     mark("data-live");
+    this.started = true;
+    document.addEventListener("visibilitychange", this.onHide);
+    this.snapSoon();
   }
 
   /** When this device last heard from the cloud about a collection (kept per home on the device). */
@@ -192,6 +245,10 @@ export class Store {
   private markSynced(c: string): void { try { localStorage.setItem(`av.sync.${this.home}.${c}`, String(Date.now())); } catch { /* private mode */ } }
 
   close(): void {
+    clearTimeout(this.snapTimer);
+    if (this.started) void this.saveSnap();   // before the records leave memory (it copies them first)
+    this.started = false;
+    document.removeEventListener("visibilitychange", this.onHide);
     this.unsubs.forEach((u) => u());
     this.unsubs = [];
     for (const m of this.data.values()) m.clear();
@@ -212,6 +269,7 @@ export class Store {
   rev = 0;
   private emit(ch: Changes = { keys: [], local: true }): void {
     this.rev++;
+    if (ch.local) this.snapSoon();
     this.listeners.forEach((fn) => fn(ch));
   }
 

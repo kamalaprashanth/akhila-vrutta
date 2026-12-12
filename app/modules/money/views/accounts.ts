@@ -242,11 +242,11 @@ export function loanLine(d: MoneyData, l: LoanX[0], x: LoanSum): string {
   const sub = closed ? (l.closedOn ? `Closed in ${mLabel(l.closedOn)}` : "Fully repaid")
     : x.k === "cardemi" ? `${money(x.emiNow)}/month + GST on ${esc(accName(d, String(l.accountId ?? "")))} · ends ${x.end ? mShort(x.end) : "—"}`
     : x.k === "emi" ? (x.s ? `${money(x.emiNow)}/month · ${rateTxt(x.rateNow)}% · ends ${mShort(x.end!)}` : `No fixed schedule${b.rate ? ` · ${rateTxt(b.rate)}%` : ""}`)
-    : x.k === "family" ? (x.own.borrowed ? `Interest-free · borrowed ${short(x.own.borrowed)} · repaid ${short(x.own.repaid)}` : "Interest-free · nothing borrowed yet")
-    : `Bank ${short(x.bank)} + own ${short(x.own.out)}${x.missed > 50 ? ` + missed EMIs ${short(x.missed)}` : ""} · EMI ${money(x.emiNow)} · ${rateTxt(x.rateNow)}%`;
+    : x.k === "family" ? (x.own.borrowed ? `Interest-free · borrowed ${money(x.own.borrowed)} · repaid ${money(x.own.repaid)}` : "Interest-free · nothing borrowed yet")
+    : `Bank ${money(x.bank)} + own ${money(x.own.out)}${x.missed > 50 ? ` + missed EMIs ${money(x.missed)}` : ""} · EMI ${money(x.emiNow)} · ${rateTxt(x.rateNow)}%`;
   return `<div class="row tap" data-loan="${esc(l.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(l.name)} <span class="chip mute">${KIND_LBL[x.k]}</span> ${closed ? '<span class="chip good">Closed</span>' : ""}</div>
     <div class="s">${sub}${l.lender ? ` · ${esc(l.lender)}` : ""}</div>
-    ${base > 0 && pct >= 0.5 ? `<div class="bar" title="${pct.toFixed(0)}% repaid"><i style="width:${pct.toFixed(1)}%"></i></div>` : ""}</div><div class="amt">${short(x.out)}<div class="s">left</div></div></div>`;
+    ${base > 0 && pct >= 0.5 ? `<div class="bar" title="${pct.toFixed(0)}% repaid"><i style="width:${pct.toFixed(1)}%"></i></div>` : ""}</div><div class="amt">${money(x.out)}<div class="s">left</div></div></div>`;   // the full amount (owner, 12 Dec 2026)
 }
 export function loanList(d: MoneyData, loans: LoanX[], emptyMsg: string): string {
   const open = loans.filter(([l, x]) => !isClosed(d, l, x)), closed = loans.filter(([l, x]) => isClosed(d, l, x));
@@ -306,7 +306,7 @@ function payoffPanel(d: MoneyData, host: AccHost): string {
   const zeroLoans = L.filter((a) => a.rate === 0 && !(a.min > 0));
   return `<div class="sh"><h3>Payoff plan</h3><span class="note" style="margin:0">${plan.end ? `debt-free ${mLabel(plan.end)}` : ""}</span></div>
   <div class="card">
-    <div class="grid2">${field(["poExtra", "Extra each month (₹)", "number", { value: extraR || "", step: "1000", ph: "e.g. 20000" }])}${field(["poLump", "One-time amount now (₹)", "number", { value: lumpR || "", step: "10000", ph: "e.g. 100000" }])}</div>
+    <div class="grid2 alend">${field(["poExtra", "Extra each month (₹)", "number", { value: extraR || "", step: "1000", ph: "e.g. 20000" }])}${field(["poLump", "One-time now (₹)", "number", { value: lumpR || "", step: "10000", ph: "e.g. 100000" }])}</div>
     <div class="seg" role="group" aria-label="Which loan first">${[["aval", "Highest interest first"], ["snow", "Smallest first"]].map(([k, t]) => `<button type="button" data-po="${k}" aria-pressed="${order === k}">${t}</button>`).join("")}</div>
     <p class="cnote">${order === "aval" ? "Saves the most interest: extra goes to the dearest loan; interest-free loans come last." : "Clears loans one by one fastest, which some find motivating; usually costs more interest."} When a loan is cleared, its EMI moves to the next one.</p>
     <div class="simout"><div><div class="k">Interest saved</div><div class="v in">${money(Math.max(0, base.int - plan.int))}</div></div><div><div class="k">Bank loans cleared</div><div class="v">${lastBank(plan.A) ? mShort(lastBank(plan.A)!) : "—"}</div></div>

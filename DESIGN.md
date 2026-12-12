@@ -94,3 +94,6 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Habits with times (a Records routine item's): each time is a pill under the name, filled with a tick when done, an empty circle when not; the same pills on Home's Habits card.
 - Records › Routine item form: quick-pick time chips, your own times as filled chips with ×, a dashed "+ Add a time"; an icon row like Habits'.
 - Records › Routine history: a card per item (icon tile, name, Running/Stopped badge, its times now), then a waterfall: date on the left, a copper dot on a line, what changed on the right (old struck through → new). Stopped items fold to one line.
+- Money › Loans: full amounts everywhere (list and loan tiles, never ₹10.33L); Money's pages end with room for the + button on a phone.
+- A loan's History: one card, a waterfall (date, copper dot on a line, what happened, amount on the right): EMIs paid, part payments, borrowing/repaying, rate changes (old struck through → new), statement matches, and "Loan started" (filled dot).
+- What if I pay extra / Payoff plan: short labels, the two boxes level at the bottom; results always show Interest saved, Ends (and how much sooner), Each month (EMI + extra), Interest still to pay, and a folded "Month by month" table.

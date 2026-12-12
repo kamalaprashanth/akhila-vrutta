@@ -12,6 +12,7 @@
  *   bioDek   the data key wrapped by the fingerprint secret   (mode "bio")
  *   dek      the data key as a non-extractable CryptoKey     (mode "remember")
  */
+import { dropSnapshots } from "./store.ts";
 import { TimedOut, withTimeout } from "./timeout.ts";
 import { isNative, nativeCall } from "./native.ts";
 import { aesKey, formatSecretKey, fromB64, needsUpgrade, open, parseSecretKey, rnd, seal, SecretKeyNeeded, toB64, unwrapWithPass, wrapWithPass, type PassWrap, type Sealed } from "./crypto.ts";
@@ -284,4 +285,5 @@ export { currentUser, signIn, SecretKeyNeeded };
 /** Removes everything this device knows (the cloud copy stays). */
 export async function forgetDevice(): Promise<void> {
   await IDB.clear();
+  await dropSnapshots();   // the locked start-up bundles (12 Dec 2026)
 }

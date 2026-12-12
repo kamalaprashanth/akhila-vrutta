@@ -298,7 +298,18 @@ export async function changeWord(current: string, next: string): Promise<void> {
 }
 
 // the emulator build only: lets the cloud test mark a space as made before the fresh start, then run it
-if (typeof window !== "undefined" && config().emulators) Object.assign(window, { __pvOld: () => { const sp = pvSpace(); if (sp) saveSpace({ ...sp, epoch: 1 }); }, __pvFresh: () => freshStart() });
+if (typeof window !== "undefined" && config().emulators) Object.assign(window, { __pvOld: () => { const sp = pvSpace(); if (sp) saveSpace({ ...sp, epoch: 1 }); }, __pvFresh: () => freshStart(),
+  // the cloud tests: a video the way it was sent before 11 Dec 2026 (one sealed file), and how many are left to convert
+  __pvAddOldVideo: async (b64: string): Promise<string> => {
+    const st = pv!, id = newId(), plain = fromB64(b64), sl = await st.sealWith(plain, aad(id)), n = await relayPut(id, sl, st);
+    st.writeMany([{ c: "pvItems", id, r: { id, name: "old.mp4", mime: "video/mp4", size: plain.byteLength, by: me, added: Date.now(), iv: sl.iv, ...(sl.z ? { z: sl.z } : {}), fam: n, chat: 1 } }]);
+    await keepCopy(id, sl.ct, st);
+    return id;
+  },
+  __pvOldLeft: (): number => [...stores.values()].reduce((t, st) => t + oldVideos(st).length, 0),
+  __pvDelete: async (id: string): Promise<void> => { const r = pv ? ownIn<PvItem>(pv, "pvItems").find((x) => x.id === id) : undefined; if (r) await deleteItem(r); },
+  __pvItem: (id: string): PvItem | undefined => (pv ? ownIn<PvItem>(pv, "pvItems").find((x) => x.id === id) : undefined),
+});
 /* ---------- a fresh start for everyone (owner, 10 Dec 2026) ---------- */
 /** Private spaces made before this number are emptied on each phone's next unlock, then made again. */
 export const EPOCH = 2;
@@ -881,11 +892,58 @@ export async function syncPrivate(): Promise<void> {
     let budget = BUDGET;
     for (const st of [...stores.values()]) budget = await syncRoom(st, budget);
     await dropOldCopies().catch((e) => console.warn("private tidy", e));
+    for (const st of [...stores.values()]) await convertOld(st).catch((e) => console.warn("private convert", e));
   } finally {
     running = false;
     if (again) { again = false; later(); }
   }
 }
+/* ---------- old videos into the newer kind (approved, 12 Dec 2026) ----------
+   Videos sent before 11 Dec are one sealed file: opening one downloads all of it, every time. On Wi-Fi, while the
+   app is open, this phone converts them one at a time into pieces (they stream, and are kept on the phone),
+   in its own Drive and linked like a new send. The others' apps copy it into their Drive and drop their old copy
+   (the hourly tidy-up). One phone at a time: the item notes who's converting (cv) for 30 minutes. */
+const onWifi = (): boolean => { const c = (navigator as Navigator & { connection?: { type?: string; saveData?: boolean } }).connection; return !c?.saveData && (!c?.type || c.type === "wifi" || c.type === "ethernet"); };
+let converted = 0;
+export const oldVideos = (st = pv): PvItem[] => (st ? ownIn<PvItem>(st, "pvItems").filter((r) => !isV2(r) && !r.once && !r.up && /^video\//.test(r.mime)) : []);
+async function convertOld(st: Store): Promise<void> {
+  if (!onWifi() || document.hidden || !pvDrive.ready() || converted >= 400 * 1048576) return;
+  const r = oldVideos(st).find((x) => !(x as PvItem & { cv?: { by: string; at: number } }).cv || Date.now() - (x as PvItem & { cv: { at: number } }).cv.at > 30 * 60e3);
+  if (!r || !isOpen(st)) return;
+  st.writeMany([{ c: "pvItems", id: r.id, r: { ...r, cv: { by: me, at: Date.now() } } }]);
+  // the whole thing, as it opens today: this phone's Drive copy, else the relay
+  const seal = (ct: string): Sealed => ({ iv: r.iv, ct, ...(r.z ? { z: r.z } : {}) });
+  const mine = copyOf(r.id, me, st);
+  let plain: Uint8Array<ArrayBuffer> | null = null;
+  if (mine) plain = await st.openWith(seal(toB64(await pvDrive.download(mine.drive))), aad(r.id)).catch(() => null);
+  if (!plain && r.fam) plain = await st.openWith(seal(await relayGet(r, st)), aad(r.id)).catch(() => null);
+  if (!plain) return;   // not here: a phone that has it converts it
+  const n = pieces(plain.byteLength), ivs: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const sl = await st.sealRawWith(plain.slice(i * CHUNK, Math.min(plain.byteLength, (i + 1) * CHUNK)), `${aad(r.id)}#${String(i)}`);
+    ivs.push(sl.iv); await cache.put(r.id, n, i, sl.ct);
+  }
+  plain.fill(0);
+  await cache.mark(r.id, { ivs, sent: 1 });
+  const it = { id: r.id, size: r.size, fam: 0, ivs, v: 2 as const };
+  const src = await linkDrive.upload("Library", `${r.id}.avf`, await allSealed(st, it, true));
+  await linkDrive.share(src);
+  if (!isOpen(st)) { await pvDrive.remove(src).catch(() => {}); return; }
+  await relayDrop(r, st);   // the old relay pieces share the new ones' names
+  let fam = 0;
+  if (!(await linkDrive.keyWorks(src).catch(() => false))) { await pool(n, async (i) => { await st.putBytes("famBlobs", `${r.id}-${i}`, ivs[i]!, (await cache.get(r.id, i))!); }); fam = n; }
+  const cur = ownIn<PvItem>(st, "pvItems").find((x) => x.id === r.id);
+  if (!cur) { await pvDrive.remove(src).catch(() => {}); await cache.drop(r.id); return; }   // deleted meanwhile
+  const next: PvItem & { cv?: unknown } = { ...cur, v: 2, ivs, iv: "", fam, src }; delete next.z; delete next.cv; delete next.off;
+  // everyone's old copy is let go (their apps copy the new one and tidy the old file away); this phone's is the new one
+  const olds = ownIn<Copy>(st, "pvCopies").filter((c) => c.file === r.id);
+  await st.writeNow([{ c: "pvItems", id: r.id, r: next }, ...olds.map((c) => ({ c: "pvCopies", id: c.id, r: null })),
+    { c: "pvCopies", id: `${r.id}_${me}`, r: { id: `${r.id}_${me}`, file: r.id, uid: me, drive: src, made: Date.now() } }]);
+  if (mine) await pvDrive.remove(mine.drive).catch(() => {});
+  converted += r.size;
+  changed(); later();   // the next one
+}
+
 async function syncRoom(st: Store, budget: number): Promise<number> {
   await resumeSends(st).catch(() => {});
   const ready = pvDrive.ready(), who = ownIn<Rec>(st, "pvMembers").map((m) => m.id);
@@ -944,7 +1002,7 @@ async function dropOldCopies(force = false): Promise<number> {
   if (n) notePrivate(`removed ${n} old Drive cop${n === 1 ? "y" : "ies"}`);
   return n;
 }
-export interface DriveReport { files: number; inDrive: number; copying: number; notSent: number; once: number; relay: number; tidied: number }
+export interface DriveReport { files: number; inDrive: number; copying: number; notSent: number; once: number; relay: number; tidied: number ; old?: number}
 /** Every chat's photos, videos and files against what's really in your Drive (only yours: others' Drives aren't seen). */
 export async function driveReport(): Promise<DriveReport> {
   if (!open_) throw new Error("It's closed.");
@@ -965,6 +1023,7 @@ export async function driveReport(): Promise<DriveReport> {
     else if (r.up && r.by === me && (cantSend.has(r.id) || !sending.has(r.id))) rep.notSent++;
     else rep.copying++;
   }
+  rep.old = [...stores.values()].reduce((t, st) => t + oldVideos(st).length, 0);
   return rep;
 }
 /** Copy what's missing now (as far as the 100 MB a round allows; it carries on next time). */

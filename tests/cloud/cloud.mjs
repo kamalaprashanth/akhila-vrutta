@@ -403,6 +403,11 @@ try {
   await A.page.waitForTimeout(500);
   const hhText = await A.page.innerText("#hhView");
   check(/Cloud home/.test(hhText) && /Cloud to-do 9/.test(hhText), "after a Money re-import and a reload, the home and the to-do are still there");
+  // faster start-up (12 Dec 2026): it opened from the locked bundle on the device, then took what was newer
+  const steps = await A.page.evaluate(() => (JSON.parse(localStorage.getItem("av.startup") ?? "[]")[0]?.steps ?? []).map((x) => x[0]));
+  check(steps.includes("data-bundle"), `…opened from the locked bundle on this device (${steps.join(", ")})`);
+  const bundle = await A.page.evaluate(() => new Promise((res) => { const q = indexedDB.open("akhila-vrutta-snap"); q.onsuccess = () => { const t = q.result.transaction("s").objectStore("s").getAll(); t.onsuccess = () => res(JSON.stringify(t.result).slice(0, 200000)); t.onerror = () => res(""); }; q.onerror = () => res(""); }));
+  check(!!bundle && !/Cloud home|Cloud to-do|Walk 30 min/.test(bundle), "…and the bundle is locked: nothing readable in it");
   await A.page.goto(`${BASE}/#/habits`);
   await A.page.waitForSelector("#hbView .hbrow", { timeout: 20000 });
   check(/Walk 30 min/.test(await A.page.innerText("#hbView")) && (await A.page.$$("#hbView .hbtick.on")).length === 1, "…and so are the habit and today's tick");
@@ -1250,6 +1255,14 @@ try {
     await A.page.click(".pvm.me .pvpic").catch(() => {});
     await A.page.click("#mvLayer #pvDel", { timeout: 10000 }).then(() => A.page.click("#mvLayer #cy")).catch(() => {});
     await A.page.waitForFunction(() => !document.querySelector(".pvm .pvpic"), null, { timeout: 20000 }).catch(() => bad("the fallback photo didn't go"));
+    // old videos (sent before 11 Dec 2026 as one sealed file) are converted into pieces on Wi-Fi: they stream (12 Dec 2026)
+    const oldId = await A.page.evaluate((b) => window.__pvAddOldVideo(b), Buffer.alloc(2_500_000, 7).toString("base64"));
+    await A.page.waitForFunction(() => window.__pvOldLeft() === 0, null, { timeout: 90000 }).then(() => ok("old videos: converted into pieces on this phone"), async () => bad(`old videos: not converted (${await A.page.evaluate(() => window.__pvOldLeft())} left)`));
+    const conv = await A.page.evaluate((id) => window.__pvItem(id), oldId);
+    check(conv?.v === 2 && conv.ivs?.length === 3 && !!conv.src && !conv.z, `…the item is now the newer kind: 3 pieces, linked from Drive (v ${conv?.v}, ${conv?.ivs?.length} pieces)`);
+    await X.page.waitForFunction((id) => window.__pvItem(id)?.v === 2, oldId, { timeout: 30000 }).then(() => ok("…the other phone sees it as the newer kind too"), () => bad("old videos: the other phone still sees the old kind"));
+    await A.page.evaluate((id) => window.__pvDelete(id), oldId);
+    await A.page.waitForFunction((id) => !window.__pvItem(id), oldId, { timeout: 20000 }).catch(() => bad("old videos: the test video didn't go"));
   }
   // a clock until the cloud has it (12 Dec 2026): sent with no connection, the clock shows; back online, ✓
   await A.ctx.setOffline(true);
