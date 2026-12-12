@@ -539,6 +539,7 @@ const step = (id: string, done: number): void => { const p = sending.get(id); if
 /** The sealed pieces (kept here) into your Drive, linked for the others; Firebase too only when the link can't be
     read with the app's key (the owner's choice, 12 Dec 2026), or when this phone can't use Drive. */
 async function sendOut(st: Store, id: string, ivs: string[]): Promise<void> {
+  if (!isOpen(st)) return;   // the space closed meanwhile: it carries on from the pieces kept here (resumeSends)
   const r0 = ownIn<PvItem>(st, "pvItems").find((x) => x.id === id);
   if (!r0) { await cache.drop(id); return; }   // deleted meanwhile
   const it = { id, size: r0.size, fam: 0, ivs, v: 2 as const };

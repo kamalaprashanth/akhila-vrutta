@@ -206,8 +206,9 @@ export function wireAdmin(root: HTMLElement): void {
       + (st.own + st.key + st.failed ? row(st.failed === 0, "Fetched by link on this phone", `${String(st.own)} with your sign-in · ${String(st.key)} with the app's key${st.failed ? ` · ${String(st.failed)} couldn't` : ""}`) : "");
   };
   if (adminPart() === "drive") lkDraw();
-  card.querySelector("#lkTest")?.addEventListener("click", (e) => {
-    const b = e.currentTarget as HTMLButtonElement;
+  card.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("#lkTest");
+    if (!b || b.disabled) return;
     if (driveCheckNeedsTap()) { void connectDrive().then(() => b.click(), (x) => toast(err(x))); return; }
     b.disabled = true; b.textContent = "Testing…";
     void testLink().then((t) => lkDraw(t), (x) => toast(err(x))).finally(() => { b.disabled = false; b.textContent = "Test Drive link"; });

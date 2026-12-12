@@ -769,7 +769,7 @@ try {
   let fFiles = [], famLink = null;
   for (let i = 0; i < 30 && !(fFiles.length && famLink); i++) { await X.page.waitForTimeout(500); fFiles = (await api(`${FS}/homes/${famHome}/files?pageSize=20`)).body.documents ?? []; famLink = linkLog.find((l) => l.op === "put" && l.who === "intruder"); }
   const blobs = (await api(`${FS}/homes/${famHome}/famBlobs?pageSize=20`)).body.documents ?? [];
-  check(fFiles.length >= 1 && !!famLink && blobs.length === 0 && ![...links.values()].some((f) => f.b.includes("PNG")), `…and adds a file to it: kept only in their Drive, linked for the family, encrypted, nothing in Firebase (${fFiles.length} record, ${blobs.length} pieces)`);
+  check(fFiles.length >= 1 && !!famLink && blobs.length === 0 && ![...links.values()].some((f) => f.b.includes("PNG")), `…and adds a file to it: kept only in their Drive, linked for the family, encrypted, nothing in Firebase (${fFiles.length} record, ${blobs.length} pieces)${fFiles.length && famLink ? "" : ` | links: ${linkLog.map((l) => `${l.op}:${l.who}`).join(",")} | console: ${consoleLines.filter((l) => /^intruder/.test(l) && /family|link|drive|error|warn/i.test(l)).slice(-8).join(" / ").slice(0, 900)}`}`);
   // the owner's app fetches it by its link into their own Drive; once both have a copy, the link is switched off
   let notes = [], linkOff = false;
   for (let i = 0; i < 60 && (notes.length < 2 || !linkOff); i++) {
@@ -813,7 +813,7 @@ try {
     // Firebase usage (12 Dec 2026): owner only; on the test servers it says Cloud Monitoring isn't there
     check((await fnCall("adminUsage", await idToken("intruder"), {})).status !== 200, "Admin › Firebase usage: only you can read it");
     await A.page.evaluate(() => { location.hash = "#/settings/admin/use"; });
-    await A.page.waitForFunction(() => /test servers[\s\S]*Waiting in Firebase[\s\S]*Claude/.test(document.querySelector("#useBox")?.innerText ?? ""), null, { timeout: 30000 }).then(() => ok("…it opens, and says usage comes from Cloud Monitoring (not on the test servers)"), async () => bad(`Firebase usage: ${(await A.page.innerText("#useBox").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`)); }
+    await A.page.waitForFunction(() => /test servers[\s\S]*Waiting in Firebase[\s\S]*Claude/i.test(document.querySelector("#useBox")?.innerText ?? ""), null, { timeout: 30000 }).then(() => ok("…it opens, and says usage comes from Cloud Monitoring (not on the test servers)"), async () => bad(`Firebase usage: ${(await A.page.innerText("#useBox").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`)); }
   { // Admin › Accounts (11 Dec 2026): everyone with their sign-up name and email; never the owner's email; owner only
     const r = await fnCall("adminUsers", await idToken("owner"), {}), ppl = r.body?.result?.people ?? [];
     const me = ppl.find((p) => p.you), ira = ppl.find((p) => p.uid === "intruder-uid");
