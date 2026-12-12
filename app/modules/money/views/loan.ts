@@ -24,16 +24,21 @@ export interface LoanState { loanId?: string; loanTab?: string; lsim?: LoanSim |
 type L = Loan & { name?: string; lender?: string; categoryId?: string; fee?: Paise; gstRate?: number; principal?: Paise; plans?: { id: string; freq?: string; start: YM; end?: YM; amount?: Paise; accountId?: string }[] };
 type LTx = Txn & { act?: string; part?: string; ym?: YM; covers?: string[]; mode?: string; note?: string; hist?: boolean; updatedAt?: number; cemi?: string; fromLoan?: string; categoryId?: string };
 
-interface SimOut { from: YM; rows: { ym: YM; bal: number; emi: number; int: number; prin: number }[]; int: number; saved: number; months: number; end: YM; newEmi: number | null; oldEmi: number; extra: number; baseEnd: YM }
+interface SimOut { from: YM; rows: { ym: YM; bal: number; emi: number; e: number; int: number; prin: number }[]; int: number; saved: number; months: number; end: YM; newEmi: number | null; oldEmi: number; extra: number; baseEnd: YM; keepEnd: boolean }
 function simLoan(d: MoneyData, l: Loan, sim: LoanSim | null): SimOut | null {
   const s = schedule(d, l); if (!s || !sim || !(+sim.amt > 0 || +sim.extra > 0)) return null;
   const now = ymOf(d.today), from = sim.ym && sim.ym > now ? sim.ym : addM(now, 1), base = s.rows.filter((r) => r.ym >= from); if (!base.length) return null;
   const r0 = base[0]!, r = r0.rate / 1200;
   let bal = Math.max(0, r0.open - (+sim.amt || 0) * 100), ym = from, int = 0;
-  const left = base.length, emi = sim.mode === "emi" && +sim.amt > 0 ? pmt(bal, r, left) : r0.emi, extra = (+sim.extra || 0) * 100, rows: SimOut["rows"] = [];
-  for (let i = 0; i < 720 && bal > 50; i++) { const it = bal * r, pay = Math.min(emi + extra, bal + it); bal = Math.max(0, bal - (pay - it)); int += it; rows.push({ ym, bal, emi: pay, int: it, prin: pay - it }); ym = addM(ym, 1); }
+  // keep the end date (owner, 12 Dec 2026): the EMI is worked out again every month for the months left to the
+  // planned end, so a monthly extra lowers it month by month (it used to be ignored without a one-time payment)
+  const left = base.length, keepEnd = sim.mode === "emi", extra = (+sim.extra || 0) * 100, rows: SimOut["rows"] = [];
+  for (let i = 0; i < 720 && bal > 50; i++) {
+    const emi = keepEnd ? pmt(bal, r, Math.max(1, left - i)) : r0.emi, it = bal * r, pay = Math.min(emi + extra, bal + it);
+    bal = Math.max(0, bal - (pay - it)); int += it; rows.push({ ym, bal, emi: pay, e: Math.min(emi, pay), int: it, prin: pay - it }); ym = addM(ym, 1);
+  }
   const baseInt = base.reduce((a, x) => a + x.int, 0);
-  return { from, rows, int, saved: baseInt - int, months: base.length - rows.length, end: rows.length ? rows[rows.length - 1]!.ym : from, newEmi: sim.mode === "emi" && +sim.amt > 0 ? emi : null, oldEmi: r0.emi, extra, baseEnd: base[base.length - 1]!.ym };
+  return { from, rows, int, saved: baseInt - int, months: base.length - rows.length, end: rows.length ? rows[rows.length - 1]!.ym : from, newEmi: keepEnd ? rows[0]?.e ?? r0.emi : null, oldEmi: r0.emi, extra, baseEnd: base[base.length - 1]!.ym, keepEnd };
 }
 
 /** "7 yrs 2 mo", "5 mo". */
@@ -60,10 +65,11 @@ function loanCharts(d: MoneyData, l: L, x: LoanSum, S: LoanState): string {
     <div class="seg" role="group" aria-label="After the one-time payment" id="spMode">${[["tenure", "Keep EMI, end sooner"], ["emi", "Keep end date, lower EMI"]].map(([k, t]) => `<button type="button" data-spm="${k}" aria-pressed="${v.mode === k}">${t}</button>`).join("")}</div>
     <div class="btns" style="margin-top:12px"><button class="btn pri sm" type="button" id="spGo">Work it out</button>${sim ? '<button class="btn sm" type="button" id="spClr">Clear</button>' : ""}</div>
     ${R ? `<div class="simout"><div><div class="k">Interest saved</div><div class="v in">${money(R.saved)}</div></div><div><div class="k">Ends</div><div class="v">${mShort(R.end)}${R.months > 0 ? ` <span class="cclbl">${sooner(R.months)} sooner</span>` : ""}</div></div>
-      <div><div class="k">Each month</div><div class="v">${money(R.newEmi ?? R.oldEmi)}${R.extra ? ` + ${money(R.extra)}` : ""}</div>${R.newEmi ? `<div class="cclbl">EMI was ${money(R.oldEmi)}</div>` : ""}</div><div><div class="k">Interest still to pay</div><div class="v">${money(R.int)}</div></div></div>
-      ${R.newEmi && R.extra ? `<p class="note">The EMI drops to ${money(R.newEmi)} after the one-time payment; the ${money(R.extra)} extra each month still ends it ${sooner(R.months)} sooner than ${mShort(R.baseEnd)}.</p>` : ""}
+      <div><div class="k">${R.keepEnd && R.extra ? "EMI, first month" : "Each month"}</div><div class="v">${money(R.newEmi ?? R.oldEmi)}${R.extra ? ` + ${money(R.extra)}` : ""}</div>${R.newEmi ? `<div class="cclbl">EMI was ${money(R.oldEmi)}</div>` : ""}</div><div><div class="k">Interest still to pay</div><div class="v">${money(R.int)}</div></div></div>
+      ${R.keepEnd && R.extra && R.rows.length > 12 ? `<p class="note">The EMI is worked out again each month to keep ${mShort(R.baseEnd)} as the end: ${money(R.rows[0]!.e)} now, ${money(R.rows[11]!.e)} in ${mShort(R.rows[11]!.ym)}. With the ${money(R.extra)} extra on top it still clears ${sooner(R.months)} sooner. Banks often recalculate only when you ask, after a part payment.</p>`
+        : R.keepEnd && R.extra ? `<p class="note">The EMI is worked out again each month to keep ${mShort(R.baseEnd)} as the end; with the ${money(R.extra)} extra on top it clears ${sooner(R.months)} sooner.</p>` : ""}
       <details class="fm" style="margin-top:10px"><summary><span class="mn">Month by month</span><span class="sub" style="text-align:right">${R.rows.length} months</span></summary>
-      <div class="list" style="overflow-x:auto"><table class="sched"><thead><tr><th>Month</th><th>Paid</th><th>Interest</th><th>Principal</th><th>Balance</th></tr></thead><tbody>${R.rows.map((q, i) => `<tr><td>${mShort(q.ym)}</td><td>${money(q.emi + (i === 0 ? (+v.amt || 0) * 100 : 0))}${i === 0 && +v.amt > 0 ? '<div class="cclbl">with the one-time</div>' : ""}</td><td>${money(q.int)}</td><td>${money(q.prin)}</td><td>${money(q.bal)}</td></tr>`).join("")}</tbody></table></div></details>
+      <div class="list" style="overflow-x:auto"><table class="sched"><thead><tr><th>Month</th>${R.extra ? "<th>EMI</th>" : ""}<th>Paid</th><th>Interest</th><th>Principal</th><th>Balance</th></tr></thead><tbody>${R.rows.map((q, i) => `<tr><td>${mShort(q.ym)}</td>${R.extra ? `<td>${money(q.e)}</td>` : ""}<td>${money(q.emi + (i === 0 ? (+v.amt || 0) * 100 : 0))}${i === 0 && +v.amt > 0 ? '<div class="cclbl">with the one-time</div>' : ""}</td><td>${money(q.int)}</td><td>${money(q.prin)}</td><td>${money(q.bal)}</td></tr>`).join("")}</tbody></table></div></details>
       <p class="cnote">Assumes today's rate of ${rateTxt(rows.find((r) => r.ym >= R.from)?.rate || 0)}% stays the same. Your bank may charge a fee or ask you to choose how the payment is applied. To record a real one, use Part payment.</p>` : ""}</div>`;
   return chart + form;
 }
