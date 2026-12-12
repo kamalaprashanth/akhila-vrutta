@@ -226,6 +226,10 @@ export const linkDrive = {
     linkStats.last = r ? (config().emulators ? `Google Drive said ${String(r.status)}` : await driveError(r)) : "Google Drive couldn't be reached";
     throw new LinkError(linkStats.last);
   },
+  /** Someone couldn't read one of your links: send the next ones through Firebase too, until the next check. */
+  distrust(): void { linkStats.keyOk = false; linkStats.keyAt = Date.now(); try { localStorage.setItem(KEY_AT, JSON.stringify({ ok: false, at: linkStats.keyAt })); } catch { /* */ } },
+  /** The last Test Drive link result (kept while the app is open: the page may be drawn again). */
+  lastTest: null as LinkTest | null,
   /** Can the app's key read a linked file (checked on your own new file, at most every 6 hours)? */
   async keyWorks(id: string): Promise<boolean> {
     if (linkStats.keyOk !== null && Date.now() - linkStats.keyAt < 6 * 3600e3) return linkStats.keyOk;
@@ -253,6 +257,7 @@ export async function testLink(): Promise<LinkTest> {
     linkStats.keyOk = out.key === "ok"; linkStats.keyAt = Date.now();
     try { localStorage.setItem(KEY_AT, JSON.stringify({ ok: linkStats.keyOk, at: linkStats.keyAt })); } catch { /* */ }
     out.ok = out.key === "ok";
+    linkDrive.lastTest = out;
   } finally { await linkDrive.unshare(id).catch(() => {}); await famBackend().remove(id).catch(() => {}); }
   return out;
 }
@@ -367,7 +372,7 @@ export const fileSize = (n: number): string => (n >= 1048576 ? `${(n / 1048576).
 export async function plainOf(r: FileRec): Promise<Uint8Array<ArrayBuffer>> { return new Uint8Array(await (await readFile(r)).arrayBuffer()); }
 export async function ownFrom(r: FileRec, plain: Uint8Array<ArrayBuffer>): Promise<FileRec> {
   const s = await seal(dek(), plain, `file/${r.id}`), driveId = await backend.upload(`${r.id}.avf`, fromB64(s.ct));
-  const next: FileRec = { ...r, drive: driveId, iv: s.iv, updatedAt: Date.now() }; delete next.fam; if (s.z) next.z = s.z; else delete next.z;
+  const next: FileRec = { ...r, drive: driveId, iv: s.iv, updatedAt: Date.now() }; delete next.fam; delete next.src; delete next.off; if (s.z) next.z = s.z; else delete next.z;
   return next;
 }
 export const dropOwn = (r: FileRec): Promise<void> => backend.remove(r.drive).catch(() => {});

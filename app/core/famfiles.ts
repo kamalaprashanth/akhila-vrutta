@@ -151,6 +151,7 @@ export async function syncFamilyFiles(): Promise<void> {
         try {
           const ct = toB64(await famDrive.download(mine.drive));
           save({ ...r, fam: await relayPut(r.id, { iv: r.iv, ct }) });
+          if (r.src && !r.off) linkDrive.distrust();   // they couldn't read its link: the next files go through Firebase too
           famWrite(needs.map((n) => ({ c: "famNeeds", id: n.id, r: null })));
         } catch (e) { console.warn("family resend", e); }
         continue;

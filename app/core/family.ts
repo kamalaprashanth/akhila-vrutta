@@ -114,7 +114,7 @@ const overlay: Overlay = {
         fam.writeMany([{ c: op.c, id: op.id, r: { ...r, sharer: old?.sharer ?? me } }]);
         const out: WriteOp[] = here(op.c, op.id) ? [{ c: op.c, id: op.id, r: null }] : [];
         // a new paper for a shared item: the files added in its form (already in the family space) join it
-        if (op.c === "docs" && mine) for (const f of mine.own<Owned & { fam?: number }>("files")) if (!f.deleted && f.fam && f.owner?.c === "docs" && f.owner.id === op.id) {
+        if (op.c === "docs" && mine) for (const f of mine.own<Owned & { fam?: number; src?: string }>("files")) if (!f.deleted && (f.fam || f.src) && f.owner?.c === "docs" && f.owner.id === op.id) {   // sealed for the family: its pieces in Firebase, or (Drive only, 12 Dec 2026) linked from Drive
           fam.writeMany([{ c: "files", id: f.id, r: { ...f, sharer: me } }]); out.push({ c: "files", id: f.id, r: null });
         }
         return out;

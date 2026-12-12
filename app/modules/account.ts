@@ -192,7 +192,7 @@ export function wireAdmin(root: HTMLElement): void {
   // Drive links (approved plan, 12 Dec 2026): can the other phones read a linked file; what's waiting in Firebase
   const famWaiting = (): { n: number; bytes: number } => { const w = familyOpen() ? famOwn<FileRec>(FILES).filter((f) => (f.fam ?? 0) > 0) : []; return { n: w.length, bytes: w.reduce((t, f) => t + f.size, 0) }; };
   const mb = (b: number): string => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
-  const lkDraw = (test?: { upload: string; share: string; key: string; ok: boolean }): void => {
+  const lkDraw = (test = linkDrive.lastTest): void => {
     const el = card.querySelector<HTMLElement>("#lkList"); if (!el) return;
     const st = linkDrive.stats(), w = famWaiting();
     const row = (ok: boolean | null, t: string, sub: string): string => html`<div class="row"><span class="drvok ${ok === null ? "" : ok ? "ok" : "bad"}" aria-hidden="true">${ok === null ? "·" : ok ? "✓" : "!"}</span><div class="main"><div class="t">${t}</div><div class="s">${sub}</div></div></div>`;
