@@ -1144,7 +1144,6 @@ try {
   await A.page.click('.pvroomrow:has-text("Plans")');
   await A.page.waitForFunction(() => { const v = [...document.querySelectorAll(".pvm.me .pvpic")]; return v.length > 0 && v.every((b) => !b.classList.contains("pvup")); }, null, { timeout: 90000 }).then(() => ok("…the space closed mid-send; it finished when the space opened again"), async () => bad(`a send cut short didn't finish: ${(await A.page.innerText("#pvMsgs").catch(() => "")).replace(/\s+/g, " ").slice(-200)}`));
   // Drive copies (11 Dec 2026): the chat's files against this phone's Drive
-  await A.page.click("#pvMenu").catch(() => {}); await A.page.keyboard.press("Escape").catch(() => {});
   await A.page.click("#pvBack").catch(() => {});
   await A.page.waitForSelector("#pvSet", { timeout: 10000 }).then(() => A.page.click("#pvSet")).catch(() => {});
   await A.page.waitForSelector("#pvDrive", { timeout: 10000 }).then(() => A.page.click("#pvDrive"), () => bad("private Settings: no Drive copies row"));
