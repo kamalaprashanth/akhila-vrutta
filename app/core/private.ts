@@ -874,7 +874,12 @@ async function syncRoom(st: Store, budget: number): Promise<number> {
     const mine = copyOf(r.id, me, st), needs = ownIn<Need>(st, "pvNeeds").filter((n) => n.file === r.id);
     if (r.up) continue;   // still being sent
     if (!mine && (r.fam || (r.src && !r.off)) && ready && budget > 0 && !r.once) {
-      try { await keepCopy(r.id, await copyBytes(r, st), st); budget -= r.size; } catch (e) { console.warn("private copy", e); }
+      try { await keepCopy(r.id, await copyBytes(r, st), st); budget -= r.size; }
+      catch (e) {
+        console.warn("private copy", e);
+        // its link can't be read from here: the sender's app has Firebase carry it
+        if (e instanceof LinkError && !needs.some((n) => n.uid === me)) st.writeMany([{ c: "pvNeeds", id: `${r.id}_${me}`, r: { id: `${r.id}_${me}`, file: r.id, uid: me } }]);
+      }
     }
     if (needs.some((n) => n.uid !== me) && !r.fam && mine && ready) {
       try {
@@ -886,6 +891,7 @@ async function syncRoom(st: Store, budget: number): Promise<number> {
           fam = r.ivs!.length;
         } else fam = await relayPut(r.id, { iv: r.iv, ct: toB64(all) }, st);
         st.writeMany([{ c: "pvItems", id: r.id, r: { ...r, fam } }, ...needs.map((n) => ({ c: "pvNeeds", id: n.id, r: null }))]);
+        if (r.src && !r.off) linkDrive.distrust();   // they couldn't read its link: the next sends go through Firebase too
       } catch (e) { console.warn("private resend", e); }
       continue;
     }

@@ -1217,14 +1217,17 @@ try {
     let off = false;
     for (let i = 0; i < 60 && !off; i++) { await A.page.waitForTimeout(1000); off = linkLog.some((l) => l.op === "del" && l.id === docLink?.id); }
     check(!!docLink && off, "documents: fetched by its link, kept in each one's own Drive, then the link is switched off");
-    // the link can't be read (the app's key not allowed to read Drive): Firebase carries it until both have a copy
+    // the link can't be read from the other phone (the app's key not allowed to read Drive): it asks, and the
+    // sender's app has Firebase carry it until both have a copy
     linksBlocked = true;
-    await A.page.evaluate(() => localStorage.removeItem("av.link.key"));
     await A.page.setInputFiles("#pvChatFile", { name: "fallback.png", mimeType: "image/png", buffer: png });
+    await X.page.waitForSelector(".pvm.them .pvpic:not(.pvup)", { timeout: 30000 }).then(() => X.page.click(".pvm.them .pvpic:not(.pvup)"));
     let pieces = 0;
     for (let i = 0; i < 40 && !pieces; i++) { await A.page.waitForTimeout(500); pieces = await relayPieces(); }
-    check(pieces > 0, `when a link can't be read, Firebase carries the photo (${pieces} piece${pieces === 1 ? "" : "s"})`);
-    await X.page.waitForSelector(".pvm.them .pvpic:not(.pvup)", { timeout: 30000 }).then(() => X.page.click(".pvm.them .pvpic:not(.pvup)"));
+    check(pieces > 0 && linkLog.some((l) => l.op === "blocked" && l.who === "intruder"), `when a link can't be read on the other phone, Firebase carries the photo (${pieces} piece${pieces === 1 ? "" : "s"})`);
+    await X.page.click("#mvLayer #pvVClose").catch(() => {});
+    await X.page.waitForTimeout(500);
+    await X.page.click(".pvm.them .pvpic:not(.pvup)");
     await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 30000 }).then(() => ok("…the other phone opens it from there"), () => bad("fallback: the photo didn't open on the other phone"));
     await X.page.click("#mvLayer #pvVClose").catch(() => {});
     for (let i = 0; i < 60 && pieces; i++) { await A.page.waitForTimeout(1000); pieces = await relayPieces(); }
