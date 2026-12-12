@@ -7,7 +7,8 @@
  *   rcFields  a field under Details or Values over time: { head, label, type, options?, unit?, hist?, lo?, hi?, sum? }
  *   rcVals    a field's value: { field, v, date, src? } (id = the field's id when it keeps no history)
  *   rcItems   a Routine item: { head, label, slots, from, until?, stopped?, left?, leftOn?, alert?, habit?, by?, note? }
- *   rcLog     a Routine item's history: { item, date, what: start | change | stop, note? }
+ *   rcLog     a Routine item's history: { item, date, what: start | change | stop, note?, ch? (what changed: old → new,
+ *             since 12 Dec 2026), sum? (what it started with) }
  *   rcEvents  an Event: { head, title, date, place?, notes?, cost?, txnId?, next?, nextWhat? } (files owned by it)
  *   rcDocs    a Files entry: { head, title, date, place?, note? } (files owned by it)
  *   rcList    a List item: { head, label, note? }
@@ -23,8 +24,11 @@ export interface RName extends Rec { name: string; order?: number; deleted?: boo
 export interface Head extends Rec { who: string; title: string; kind: Kind; order?: number; sum?: 1; deleted?: boolean }
 export interface Field extends Rec { head: string; label: string; type: FType; options?: string[]; unit?: string; hist?: 1; lo?: number; hi?: number; order?: number; sum?: 1; deleted?: boolean }
 export interface Val extends Rec { field: string; v: string | number | boolean; date: Day; src?: string; deleted?: boolean }
-export interface Item extends Rec { head: string; label: string; slots: string[]; from: Day; until?: Day; stopped?: Day; left?: number; leftOn?: Day; alert?: number; habit?: string; by?: string; note?: string; deleted?: boolean }
-export interface Log extends Rec { item: string; date: Day; what: "start" | "change" | "stop"; note?: string; by?: string; deleted?: boolean }
+export interface Item extends Rec { head: string; label: string; slots: string[]; from: Day; until?: Day; stopped?: Day; left?: number; leftOn?: Day; alert?: number; habit?: string; by?: string; note?: string; deleted?: boolean;
+  /** its icon in Habits (12 Dec 2026) */
+  icon?: string }
+export interface Change { k: string; a?: string; b?: string }
+export interface Log extends Rec { item: string; date: Day; what: "start" | "change" | "stop"; note?: string; by?: string; deleted?: boolean; ch?: Change[]; sum?: string }
 export interface Event extends Rec { head: string; title: string; date: Day; place?: string; notes?: string; cost?: number; txnId?: string; next?: Day; nextWhat?: string; deleted?: boolean }
 export interface Doc extends Rec { head: string; title: string; date: Day; place?: string; note?: string; deleted?: boolean }
 export interface ListItem extends Rec { head: string; label: string; note?: string; deleted?: boolean }
@@ -89,7 +93,37 @@ export function show(f: Field, v: Val | undefined): string {
 export const outside = (f: Field, v: number): "" | "high" | "low" => (f.hi != null && v > f.hi ? "high" : f.lo != null && v < f.lo ? "low" : "");
 export const rangeText = (f: Field): string => (f.lo != null && f.hi != null ? `${f.lo}–${f.hi}` : f.lo != null ? `from ${f.lo}` : f.hi != null ? `up to ${f.hi}` : "");
 
+/** What changed, old → new, for the history (12 Dec 2026). */
+export function changesOf(a: Item, b: Item, t: string): Change[] {
+  const out: Change[] = [], times = (x: Item): string => (x.slots.length === 1 ? `${x.slots[0]!} only` : x.slots.join(", "));
+  const d = (x?: string): string => (x ? dayLabel(x, t) : "");
+  if (a.label !== b.label) out.push({ k: "Renamed", a: a.label, b: b.label });
+  if (a.slots.join("|") !== b.slots.join("|")) out.push({ k: "Times changed", a: times(a), b: times(b) });
+  if (a.from !== b.from) out.push({ k: "Start date changed", a: d(a.from), b: d(b.from) });
+  if ((a.until ?? "") !== (b.until ?? "")) out.push({ k: b.until ? (a.until ? "End date changed" : "End date set") : "End date removed", a: d(a.until) || "none", b: d(b.until) || "none" });
+  if ((a.left ?? null) !== (b.left ?? null)) out.push({ k: "Count left set", a: a.left != null ? String(a.left) : "none", b: b.left != null ? String(b.left) : "none" });
+  if ((a.alert ?? null) !== (b.alert ?? null)) out.push({ k: "Reminder changed", a: a.alert != null ? `at ${String(a.alert)} left` : "none", b: b.alert != null ? `at ${String(b.alert)} left` : "none" });
+  if ((a.icon ?? "") !== (b.icon ?? "")) out.push({ k: "Icon changed", a: a.icon || "none", b: b.icon || "none" });
+  if (!!a.habit !== !!b.habit) out.push({ k: b.habit ? "Shown in Habits" : "Taken out of Habits" });
+  if ((a.note ?? "") !== (b.note ?? "")) out.push({ k: "Note changed", a: a.note || "none", b: b.note || "none" });
+  return out;
+}
+
 /* ---------- Routine: count left, Habits ---------- */
+/** Its habit: its times each ticked on their own when there's more than one (12 Dec 2026), and its icon. */
+export const habitOf = (x: Item): Rec => ({ id: x.habit!, name: x.label, kind: x.slots.length > 1 ? "amount" : "check", ...(x.slots.length > 1 ? { target: x.slots.length, unit: "times", slots: x.slots } : {}), ...(x.icon ? { icon: x.icon } : {}), start: x.from, ...(x.stopped ? { stopped: x.stopped } : {}) });
+/** Habits linked before times were kept one by one (12 Dec 2026): brought in step, once. */
+export function habitFixes(r: Reader): { c: string; r: Rec }[] {
+  const out: { c: string; r: Rec }[] = [];
+  for (const x of live<Item>(r, "rcItems")) {
+    if (!x.habit) continue;
+    const h = r.get<Rec & { slots?: string[]; icon?: string; deleted?: boolean }>("habits", x.habit);
+    if (!h || h.deleted) continue;
+    const want = x.slots.length > 1 ? x.slots.join("|") : "", icon = x.icon ?? h.icon;
+    if ((h.slots ?? []).join("|") !== want || (h.icon ?? "") !== (icon ?? "")) { const o: Rec & { slots?: string[]; icon?: string } = { ...h, ...(icon ? { icon } : {}) }; if (want) o.slots = x.slots; else delete o.slots; out.push({ c: "habits", r: o }); }
+  }
+  return out;
+}
 /** Times a day it's done (its slots). */
 export const perDay = (x: Item): number => Math.max(1, x.slots.length);
 /** How many are left: the count typed, less what Habits has ticked since. */

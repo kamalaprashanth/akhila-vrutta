@@ -159,6 +159,19 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.click(`${V} #hbBack`); await settle();
   ok(await row("Yoga").count() === 1, "…Start again brings it back");
 
+  // a habit with times (a Records routine item's, 12 Dec 2026): each ticked on its own
+  await p.evaluate(() => window.FAKE.writeMany([{ c: "habits", id: "hbT", r: { id: "hbT", name: "Item T", kind: "amount", target: 2, unit: "times", slots: ["After breakfast", "Before bed"], icon: "💊", start: "2026-11-01" } }]));
+  await p.click(`${V} [data-day="2026-11-25"]`); await settle();
+  await row("Item T").locator('[data-name="Before bed"]').click(); await settle();
+  let lt = (await recs("habitLog")).find((l) => l.id === "hbT_2026-11-25");
+  ok(lt?.s?.join() === "Before bed" && lt.v === 1 && /1 of 2 today/.test(await row("Item T").innerText()), "a habit with times: ticking Before bed ticks just that one (1 of 2 today)");
+  await row("Item T").locator('[data-name="After breakfast"]').click(); await settle();
+  await row("Item T").locator('[data-name="Before bed"]').click(); await settle();
+  lt = (await recs("habitLog")).find((l) => l.id === "hbT_2026-11-25");
+  ok(lt?.s?.join() === "After breakfast" && lt.v === 1, "…another ticked, the first unticked: only After breakfast is kept");
+  await row("Item T").locator('[data-name="Before bed"]').click(); await settle();
+  ok(/2 of 2 today/.test(await row("Item T").innerText()), "…both ticked: the day is done (2 of 2)");
+
   if (name === "phone") { await p.screenshot({ path: "test-results/habits-phone.png", fullPage: true }); }
   ok(!errors.length, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   // for the layout check: the records this flow made, as a starting point for every page

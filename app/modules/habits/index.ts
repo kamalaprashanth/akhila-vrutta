@@ -12,8 +12,9 @@ import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
 import { ensureLayer, toast } from "../../core/ui.ts";
 import {
   active, addDays, best, cellOn, dayLabel, dayOf, dayShare, daysLabel, DN, doneOn, dueOn, goalState, habitNotes, habitsOf, heat, last30, logId, logsOf, monthName,
-  nudgeTime, streak, todayCount, valueOn, weekCount, weekScore, weekStart, LOG, HABITS, type Day, type Habit, type Logs, type Reader,
+  nudgeTime, slotsOn, streak, todayCount, valueOn, weekCount, weekScore, weekStart, LOG, HABITS, type Day, type Habit, type Logs, type Reader,
 } from "./data.ts";
+import { habitFixes } from "../records/data.ts";
 import { amountSheet, daySheet, goalDoneSheet, habitForm, nudgeSheet, starterSheet } from "./forms.ts";
 
 export const ICON = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.8 2.8L16.5 9";
@@ -40,6 +41,16 @@ export function setValue(h: Habit, d: Day, v: number): void {
   hbWrite([{ c: LOG, id: logId(h.id, d), r: v > 0 ? { id: logId(h.id, d), h: h.id, d, v } : null }]);
 }
 
+/** Ticks or unticks one of a habit's times (12 Dec 2026). */
+export function toggleSlot(h: Habit, d: Day, slot: string): void {
+  if (!active(h, d)) { toast(d < h.start ? `${h.name} starts on ${dayLabel(h.start, today())}.` : `${h.name} isn't going on then.`); return; }
+  if (d > today() || !h.slots?.includes(slot)) return;
+  const cur = slotsOn(reader(), h, d), s = cur.includes(slot) ? cur.filter((x) => x !== slot) : h.slots.filter((x) => x === slot || cur.includes(x));
+  hbWrite([{ c: LOG, id: logId(h.id, d), r: s.length ? { id: logId(h.id, d), h: h.id, d, v: s.length, s } : null }]);
+}
+/** The times as chips: ticked ones filled. */
+export const slotChips = (h: Habit, on: string[], cls = "hbslot"): string => html`<div class="hbslots">${raw(h.slots!.map((x) => html`<button type="button" class="${cls} ${on.includes(x) ? "on" : ""}" data-slot="${h.id}" data-name="${x}" aria-pressed="${String(on.includes(x))}" aria-label="${x}: ${h.name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${on.includes(x) ? "M5 12l5 5 9-10" : "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z"}"/></svg>${x}</button>`).join(""))}</div>`;
+
 let rootEl: HTMLElement | null = null;
 const redraw = (): void => { if (rootEl && document.body.dataset.mod === "habits") draw(rootEl); };
 const pageId = (): string => decodeURIComponent(location.hash.replace(/^#\/?habits\/?/, "").split("/")[0] ?? "");
@@ -57,6 +68,10 @@ function rowFor(h: Habit, L: Logs, d: Day, t: Day): string {
     const g = goalState(L, h, t), on = doneOn(L, h, d);
     const sub = g.complete ? html`<b>${String(h.goal)} days done</b> 🎉` : html`Day ${String(g.day)} of ${String(h.goal)} · ends ${dayLabel(g.ends, t)}`;
     return html`<div class="hbrow">${raw(icon)}${raw(main(`${h.name} · ${h.goal} days`, sub, html`<div class="hbbar"><i style="width:${String(Math.min(100, Math.round((g.done / h.goal) * 100)))}%"></i></div>`))}${raw(tick(on))}</div>`;
+  }
+  if (h.slots?.length) {   // a Records routine item's times, each its own tick (12 Dec 2026)
+    const on = slotsOn(reader(), h, d);
+    return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, html`${String(on.length)} of ${String(h.slots.length)} ${d === t ? "today" : "that day"} · ${raw(fire(st, ""))}`, slotChips(h, on)))}</div>`;
   }
   if (h.kind === "amount") {
     const tg = h.target ?? 1;
@@ -154,7 +169,7 @@ function draw(root: HTMLElement): void {
 }
 
 function onTap(e: Event): void {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day],[data-tick],[data-plus],[data-minus],[data-slip],[data-habit],[data-cell],[data-calm],[data-goaldone],#addHabit,#hbStarters,#hbNudge,#hbPrev,#hbNext,#hbBack,#hbEdit,#hbStop,#hbRestart");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day],[data-slot],[data-tick],[data-plus],[data-minus],[data-slip],[data-habit],[data-cell],[data-calm],[data-goaldone],#addHabit,#hbStarters,#hbNudge,#hbPrev,#hbNext,#hbBack,#hbEdit,#hbStop,#hbRestart");
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "habits" || (el as HTMLButtonElement).disabled) return;
   const d = el.dataset, r = reader(), t = today();
   const hOf = (x?: string): Habit | undefined => (x ? r.get<Habit>(HABITS, x) : undefined);
@@ -167,6 +182,7 @@ function onTap(e: Event): void {
   const L = logsOf(r);
   if (d.tick) { const h = hOf(d.tick); if (h) setValue(h, viewDay, valueOn(L, h, viewDay) >= 1 ? 0 : 1); return; }
   if (d.slip) { const h = hOf(d.slip); if (h) setValue(h, viewDay, valueOn(L, h, viewDay) >= 1 ? 0 : 1); return; }
+  if (d.slot) { const h = hOf(d.slot); if (h && d.name) toggleSlot(h, viewDay, d.name); return; }
   if (d.plus) { const h = hOf(d.plus); if (h) setValue(h, viewDay, valueOn(L, h, viewDay) + 1); return; }
   if (d.minus) { const h = hOf(d.minus); if (h) setValue(h, viewDay, Math.max(0, valueOn(L, h, viewDay) - 1)); return; }
   if (el.id === "addHabit") return habitForm();
@@ -193,11 +209,17 @@ function onKey(e: KeyboardEvent): void {
   if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); el.click(); }
 }
 
+/** Records routine items' habits kept in step with their times and icon (12 Dec 2026); before drawing Home or Habits. */
+export function fixHabits(): void {
+  if (!ctx.store) return;
+  const fix = habitFixes(reader()); if (fix.length) ctx.store.writeMany(fix.map((o) => ({ ...o, id: o.r.id })));
+}
 let started = false;
 /** The evening nudge joins the phone's reminders (also before the tab is opened). */
 export function startHabits(): void {
   if (started || !ctx.store) return;
   started = true;
+  fixHabits();
   setReminderSource("habits", () => habitNotes(reader(), new Date()));
   scheduleReminders();
 }
@@ -209,6 +231,7 @@ export const habits: Module = {
   render(root) {
     ensureLayer();
     startHabits();
+    fixHabits();
     if (rootEl !== root) {
       rootEl = root;
       root.addEventListener("click", onTap);

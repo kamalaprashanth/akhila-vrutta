@@ -11,6 +11,7 @@ import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
 import { installErrorReports } from "./core/errlog.ts";
 import { MODULES } from "./modules/pages.ts";
 import { MORE_APP, MORE_SECTIONS } from "./modules/more/index.ts";
+import { barTabs } from "./core/bar.ts";
 import type { Module, Sub } from "./modules/types.ts";
 import { todayCount } from "./modules/today/index.ts";
 import { lotus } from "./core/logo.ts";
@@ -43,10 +44,11 @@ const LOCK = "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3";
    The bottom bar is the same five places everywhere: Home, Money, Habits, Documents, More. A section's own pages
    are tabs at the top. Sections that aren't in the bar open from More, with a back arrow to it. On a laptop the
    five places and More's sections make one fixed side list. */
-const BAR = ["today", "money", "habits", "docs", "more"] as const;
 const BAR_LABEL: Record<string, string> = { today: "Home", money: "Money", habits: "Habits", docs: "Documents", more: "More" };
+/** Your four tabs (Settings › Bottom bar, 12 Dec 2026) and More. */
+const bar = (): string[] => [...barTabs((id) => MODULES.some((m) => m.id === id)), "more"];
 /** The place in the bar a page belongs to: its own, or More. */
-const placeOf = (mod: Module): string => mod.place?.() ?? ((BAR as readonly string[]).includes(mod.id) ? mod.id : "more");
+const placeOf = (mod: Module): string => mod.place?.() ?? (bar().includes(mod.id) ? mod.id : "more");
 /** Where the header's back arrow goes ("" = no arrow): sections under More go back to More. */
 const backOf = (mod: Module): string => mod.back?.() || (placeOf(mod) === "more" && mod.id !== "more" ? "#/more" : "");
 
@@ -60,16 +62,21 @@ function renderDrawer(mod: Module): string {
   const by = (id: string): Module | undefined => MODULES.find((m) => m.id === id);
   const locks = ctx.session && ctx.session.mode !== "remember";
   return html`<div class="dhead">${raw(lotus(36))}<b>Akhila Vrutta</b></div>
-    <nav class="dlist" aria-label="Sections">${raw(BAR.filter((id) => id !== "more").map((id) => item(by(id), BAR_LABEL[id])).join(""))}
+    <nav class="dlist" aria-label="Sections">${raw(["today", "money", "habits", "docs"].map((id) => item(by(id), BAR_LABEL[id])).join(""))}
       <div class="dgrp">More</div>${raw(MORE_SECTIONS.map((x) => item(by(x.id), x.label)).join(""))}</nav>
     <div class="dfoot">${raw(MORE_APP.map((x) => item(by(x.id), x.label)).join(""))}${raw(locks ? html`<button type="button" class="dit" id="lockNow">${raw(svg(LOCK))}<span>Lock now</span></button>` : "")}</div>`;
 }
 
-/** The bottom bar on a phone: always the same five places. */
+/** The bottom bar on a phone: your four tabs and More; inside a section that isn't one of them, its own tab
+    next to More while you're in it (approved mockups A and B, 12 Dec 2026). */
 function renderNav(mod: Module): string {
-  const cur = placeOf(mod);
-  return BAR.map((id) => { const m = MODULES.find((x) => x.id === id); if (!m) return "";
-    return html`<a href="#/${id}" data-sub="main:${id}" class="tab${id === cur ? " on" : ""}" ${raw(id === cur ? 'aria-current="page"' : "")}><span class="ti">${raw(svg(m.icon))}</span><span>${BAR_LABEL[id]!}</span></a>`; }).join("");
+  const tabs = bar();
+  let cur = placeOf(mod);
+  if (!tabs.includes(cur)) tabs.splice(4, 0, cur);   // e.g. Money's pages when Money isn't one of your four
+  else if (cur === "more" && mod.id !== "more" && mod.place?.() !== "more") { tabs.splice(4, 0, mod.id); cur = mod.id; }
+  const nav = document.getElementById("nav"); if (nav) nav.dataset.n = String(tabs.length);
+  return tabs.map((id) => { const m = MODULES.find((x) => x.id === id); if (!m) return "";
+    return html`<a href="#/${id}" data-sub="main:${id}" class="tab${id === cur ? " on" : ""}" ${raw(id === cur ? 'aria-current="page"' : "")}><span class="ti">${raw(svg(m.icon))}</span><span>${BAR_LABEL[id] ?? (id === "profile" ? "Profile" : m.label)}</span></a>`; }).join("");
 }
 /** A section's own pages, as tabs at the top. */
 function renderTabs(mod: Module): string {

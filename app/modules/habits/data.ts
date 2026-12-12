@@ -20,8 +20,11 @@ export interface Habit extends Rec {
   /** a set number of done days (missed days move the finish on); completed when reached */
   goal?: number; completed?: Day;
   stopped?: Day; order?: number; deleted?: boolean;
+  /** times in the day, each ticked on its own (a Records routine item's, approved mockup 12 Dec 2026); target = how many */
+  slots?: string[];
 }
-export interface Log extends Rec { h: string; d: Day; v: number; deleted?: boolean }
+/** s: which of the habit's times were ticked that day (v is how many) */
+export interface Log extends Rec { h: string; d: Day; v: number; s?: string[]; deleted?: boolean }
 export interface Prefs extends Rec { nudge: string }
 export const HABITS = "habits", LOG = "habitLog", PREFS = "habitPrefs";
 export const logId = (h: string, d: Day): string => `${h}_${d}`;
@@ -55,6 +58,12 @@ export function logsOf(r: Reader): Logs {
   return m;
 }
 export const valueOn = (L: Logs, h: Habit, d: Day): number => L.get(h.id)?.get(d) ?? 0;
+/** A habit with times: which were ticked that day. A day ticked before times were kept counts its first ones. */
+export function slotsOn(r: Reader, h: Habit, d: Day): string[] {
+  const l = r.get<Log>(LOG, logId(h.id, d));
+  if (!l || l.deleted || !h.slots?.length) return [];
+  return l.s ? l.s.filter((x) => h.slots!.includes(x)) : h.slots.slice(0, Math.max(0, Number(l.v) || 0));
+}
 export const nudgeTime = (r: Reader): string => r.get<Prefs>(PREFS, "prefs")?.nudge ?? DEFAULT_NUDGE;
 
 /** Is the habit asked for on this day (weekly and avoid habits: every day it's going on). */

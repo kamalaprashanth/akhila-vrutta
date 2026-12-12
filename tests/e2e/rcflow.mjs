@@ -82,6 +82,19 @@ ok((await recs("rcLog")).some((l) => l.item === itemA.id && l.what === "start"),
 await p.evaluate(([h]) => { const id = `${h}_2026-12-11`; window.FAKE.writeMany([{ c: "habitLog", id, r: { id, h, d: "2026-12-11", v: 2 } }]); }, [itemA.habit]);
 await go(`#/records/${me.id}/h/${routine.id}`);
 ok(/28 left/.test(await text()), "two ticks in Habits today: 28 left of 30");
+ok((habA?.slots ?? []).join() === "Morning,Night", "…its habit keeps the times, each ticked on its own (12 Dec 2026)");
+// your own time, an icon, and the history saying what changed (approved mockups, 12 Dec 2026)
+await p.click(`${V} [data-item="${itemA.id}"]`); await settle();
+await p.click(`${L} #iadd`); await p.fill(`${L} #inew`, "After lunch"); await p.click(`${L} #inewok`);
+await p.click(`${L} [data-q="Night"]`);
+await p.click(`${L} [data-icon="💊"]`);
+await save();
+const itemA2 = (await recs("rcItems")).find((x) => x.id === itemA.id), habA2 = (await recs("habits")).find((h) => h.id === itemA.habit);
+ok(itemA2.slots.join() === "Morning,After lunch" && itemA2.icon === "💊" && habA2.slots.join() === "Morning,After lunch" && habA2.icon === "💊" && habA2.target === 2, `your own time added, Night taken off, an icon: the habit follows (${itemA2.slots.join()})`);
+const chg = (await recs("rcLog")).find((l) => l.item === itemA.id && l.what === "change");
+ok(chg?.ch?.some((c) => c.k === "Times changed" && c.a === "Morning, Night" && c.b === "Morning, After lunch") && chg.ch.some((c) => c.k === "Icon changed"), "…the history notes what changed, old → new");
+await go(`#/records/${me.id}/h/${routine.id}`);
+ok(/Times changed[\s\S]*Morning, Night[\s\S]*Morning, After lunch/.test(await p.innerText(`${V} .rcfall`)) && /Running/.test(await p.innerText(`${V} .rcfall`)), "…shown as a waterfall under the item, with what it was and what it is now");
 
 // Events: a place, an item started, one stopped, files, next step, amount to Money
 await go(`#/records/${me.id}`);

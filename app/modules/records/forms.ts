@@ -6,9 +6,10 @@ import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core
 import { viewFile, costFields, costOps } from "../household/forms.ts";
 import { fileTiles } from "../shared/filetiles.ts";
 import {
-  copyPlan, dayLabel, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, places, rangeText, running, SLOTS, valsOf, whoOf,
-  type Doc, type Event, type Field, type FType, type Head, type Item, type Kind, type ListItem, type Log, type Place, type RName, type Val,
+  changesOf, copyPlan, dayLabel, habitOf, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, places, rangeText, running, SLOTS, valsOf, whoOf,
+  type Change, type Doc, type Event, type Field, type FType, type Head, type Item, type Kind, type ListItem, type Log, type Place, type RName, type Val,
 } from "./data.ts";
+import { ICONS } from "../habits/data.ts";
 import { rcWrite, reader, today } from "./index.ts";
 
 type Op = { c: string; r: Rec | null; id?: string };
@@ -146,35 +147,58 @@ export function valueForm(fieldId: string, valId?: string): void {
 }
 
 /* ---------- Routine ---------- */
-const habitOf = (x: Item): Rec => ({ id: x.habit!, name: x.label, kind: x.slots.length > 1 ? "amount" : "check", ...(x.slots.length > 1 ? { target: x.slots.length, unit: "times" } : {}), start: x.from, ...(x.stopped ? { stopped: x.stopped } : {}) });
 function stopHabit(habitId: string, day: string): Op[] { const h = reader().get<Rec>("habits", habitId); return h ? [{ c: "habits", r: { ...h, stopped: day } }] : []; }
 /** Saves a Routine item with its history line and its habit (kept in step). */
 export function itemOps(x: Item, prev: Item | undefined, by?: string, when = today(), note?: string): Op[] {
   const ops: Op[] = [{ c: "rcItems", r: x }];
-  const changed = !prev || prev.slots.join() !== x.slots.join() || prev.label !== x.label || prev.until !== x.until;
-  const what: Log["what"] | "" = !prev ? "start" : x.stopped && !prev.stopped ? "stop" : changed ? "change" : "";
-  if (what) ops.push({ c: "rcLog", r: { id: uid(), item: x.id, date: what === "stop" ? x.stopped! : what === "start" ? x.from : when, what, ...(note ? { note } : {}), ...(by ? { by } : {}) } as Log });
+  const ch = prev ? changesOf(prev, x, when) : [];
+  const what: Log["what"] | "" = !prev ? "start" : x.stopped && !prev.stopped ? "stop" : ch.length ? "change" : "";
+  const sum = what === "start" ? [x.slots.join(", "), `from ${dayLabel(x.from, when)}`, x.left != null ? `${String(x.left)} left` : ""].filter(Boolean).join(" · ")
+    : what === "stop" ? `Ran ${dayLabel(x.from, when)} to ${dayLabel(x.stopped!, when)}` : "";
+  if (what) ops.push({ c: "rcLog", r: { id: uid(), item: x.id, date: what === "stop" ? x.stopped! : what === "start" ? x.from : when, what, ...(note ? { note } : {}), ...(by ? { by } : {}), ...(what === "change" ? { ch } : {}), ...(sum ? { sum } : {}) } as Log });
   if (x.habit) ops.push({ c: "habits", r: { ...(reader().get<Rec>("habits", x.habit) ?? {}), ...habitOf(x) } });
   return ops;
 }
 export function itemForm(head: string, id?: string): void {
   const r = reader(), x = id ? r.get<Item>("rcItems", id) : undefined, t = today();
-  const slots = x?.slots ?? ["Morning"], extra = slots.filter((z) => !SLOTS.includes(z));
+  // times (approved mockup, 12 Dec 2026): quick picks, and your own labels added with + and taken off with ×
+  let slots = (x?.slots ?? ["Morning"]).slice(), icon = x?.icon ?? "";
+  const used = [...new Set(r.all<Item>("rcItems").filter((i) => !i.deleted).flatMap((i) => i.slots))].filter((z) => !SLOTS.includes(z));
   openSheet(x ? x.label : "Add an item", html`${raw(field(["il", "Name", "text", { value: x?.label, ph: "Your own words" }]))}
-    <div class="f"><label>When in the day</label><div class="rcchips">${raw(SLOTS.map((z) => html`<label class="hchip rcslot${slots.includes(z) ? " on" : ""}"><input type="checkbox" value="${z}" ${slots.includes(z) ? "checked" : ""}>${z}</label>`).join(""))}</div></div>
-    ${raw(field(["iextra", "Other times (optional, comma-separated)", "text", { value: extra.join(", "), ph: "Before lunch" }]))}
+    <div class="f"><label>Times in the day</label><div class="rcchips" id="iquick"></div><div class="rcchips rcown" id="iown"></div>
+      <div class="rcaddt" id="iaddrow" hidden><input id="inew" list="iused" maxlength="30" placeholder="After breakfast" aria-label="Your own time"><datalist id="iused">${raw(used.map((z) => html`<option value="${z}">`).join(""))}</datalist><button type="button" class="btn sm pri" id="inewok">Add</button></div></div>
+    <div class="f"><label>Icon in Habits</label><div class="hbicons rcicons">${raw(ICONS.map((e) => html`<button type="button" data-icon="${e}" class="${e === icon ? "on" : ""}" aria-pressed="${String(e === icon)}">${e}</button>`).join(""))}</div></div>
     <div class="grid2">${raw(field(["ifrom", "From", "date", { value: x?.from ?? t }]))}${raw(field(["iuntil", "Until (optional)", "date", { value: x?.until ?? "" }]))}</div>
     <div class="grid2">${raw(field(["ileft", "How many left (optional)", "number", { value: x?.left ?? "", step: "1" }]))}${raw(field(["ialert", "Remind me at (optional)", "number", { value: x?.alert ?? "", step: "1" }]))}</div>
     ${raw(check("ihab", "Show in Habits", x ? !!x.habit : true, "A tick for each time, every day it runs"))}
     ${raw(field(["inote", "Note (optional)", "text", { value: x?.note }]))}
     ${raw(x && !x.stopped ? html`<button type="button" class="btn danger wide" id="istop">Stop today</button>` : "")}
     ${raw(btns(!x, x ? "Save" : "Add"))}`, (s) => {
-    s.querySelectorAll<HTMLInputElement>(".rcslot input").forEach((i) => { i.onchange = () => i.parentElement!.classList.toggle("on", i.checked); });
+    const order = (): void => { slots = [...SLOTS.filter((z) => slots.includes(z)), ...slots.filter((z) => !SLOTS.includes(z))]; };
+    const drawTimes = (): void => {
+      order();
+      s.querySelector("#iquick")!.innerHTML = SLOTS.map((z) => html`<button type="button" class="hchip rcslot${slots.includes(z) ? " on" : ""}" data-q="${z}" aria-pressed="${String(slots.includes(z))}">${z}</button>`).join("");
+      s.querySelector("#iown")!.innerHTML = slots.filter((z) => !SLOTS.includes(z)).map((z) => html`<span class="hchip rcslot on rcmine">${z}<button type="button" data-rm="${z}" aria-label="Remove ${z}">×</button></span>`).join("")
+        + html`<button type="button" class="hchip rcplus" id="iadd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a time</button>`;
+    };
+    drawTimes();
+    const addOwn = (): void => { const v = (s.querySelector<HTMLInputElement>("#inew")!.value).trim().slice(0, 30); if (v && !slots.some((z) => z.toLowerCase() === v.toLowerCase())) slots.push(v); s.querySelector<HTMLInputElement>("#inew")!.value = ""; s.querySelector<HTMLElement>("#iaddrow")!.hidden = true; drawTimes(); };
+    s.addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>("[data-q],[data-rm],#iadd,#inewok,[data-icon]"); if (!b) return;
+      if (b.dataset.q) { slots = slots.includes(b.dataset.q) ? slots.filter((z) => z !== b.dataset.q) : [...slots, b.dataset.q]; drawTimes(); }
+      else if (b.dataset.rm) { slots = slots.filter((z) => z !== b.dataset.rm); drawTimes(); }
+      else if (b.id === "iadd") { s.querySelector<HTMLElement>("#iaddrow")!.hidden = false; s.querySelector<HTMLInputElement>("#inew")!.focus(); }
+      else if (b.id === "inewok") addOwn();
+      else if (b.dataset.icon) { icon = icon === b.dataset.icon ? "" : b.dataset.icon; s.querySelectorAll<HTMLElement>("[data-icon]").forEach((y) => { y.classList.toggle("on", y.dataset.icon === icon); y.setAttribute("aria-pressed", String(y.dataset.icon === icon)); }); }
+    });
+    s.querySelector<HTMLInputElement>("#inew")!.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addOwn(); } });
     const read = (): Item | null => {
       const label = val("il"); if (!label) { toast("Type the name."); return null; }
-      const sl = [...s.querySelectorAll<HTMLInputElement>(".rcslot input:checked")].map((i) => i.value).concat(val("iextra").split(",").map((z) => z.trim()).filter(Boolean));
-      if (!sl.length) { toast("Pick at least one time of day."); return null; }
+      if ((s.querySelector<HTMLInputElement>("#inew")!.value).trim()) addOwn();   // typed but not added yet
+      const sl = slots.slice();
+      if (!sl.length) { toast("Pick at least one time."); return null; }
       const o: Item = { ...(x ?? { id: uid(), head }), label, slots: sl, from: val("ifrom") || t } as Item;
+      if (icon) o.icon = icon; else delete o.icon;
       if (val("iuntil")) o.until = val("iuntil"); else delete o.until;
       const left = num(val("ileft")), alert = num(val("ialert"));
       if (left != null) { if (left !== x?.left) o.leftOn = t; o.left = Math.round(left); } else { delete o.left; delete o.leftOn; }

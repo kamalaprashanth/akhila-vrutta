@@ -12,8 +12,8 @@ import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
 import { ensureLayer, toast } from "../../core/ui.ts";
 import { startMoney } from "../money/index.ts";
 import {
-  dayLabel, dayOf, docsOf, eventsOf, fieldsOf, headsOf, itemsOf, kindOf, latest, leftNow, listOf, logOf, names, outside, places, rangeText, recordNotes, running,
-  show, timeline, upcoming, valsOf, yearsSince, type Doc, type Event as REvent, type Field, type Head, type Item, type Reader, type RName,
+  dayLabel, dayOf, docsOf, eventsOf, habitFixes, fieldsOf, headsOf, itemsOf, kindOf, latest, leftNow, listOf, logOf, names, outside, places, rangeText, recordNotes, running,
+  show, timeline, upcoming, valsOf, yearsSince, type Doc, type Event as REvent, type Field, type Head, type Item, type Log, type Reader, type RName,
 } from "./data.ts";
 import { docForm, eventForm, fieldForm, headForm, itemForm, listForm, nameForm, placeForm, valueForm } from "./forms.ts";
 import { textPdf } from "./pdf.ts";
@@ -90,11 +90,25 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
   if (h.kind === "routine") {
     const xs = itemsOf(r, h.id), on = xs.filter((x) => running(x, t)), off = xs.filter((x) => !running(x, t));
     const item = (x: Item): string => { const left = leftNow(r, x, t); return html`<div class="row tap" data-item="${x.id}" role="button" tabindex="0"><div class="main"><div class="t">${x.label}${raw(x.habit && running(x, t) ? ' <span class="rctag">In Habits</span>' : "")}</div><div class="s">${x.slots.join(", ")} · from ${dayLabel(x.from, t)}${x.until ? ` until ${dayLabel(x.until, t)}` : ""}${x.stopped ? ` · stopped ${dayLabel(x.stopped, t)}` : ""}${left != null ? ` · ${left} left` : ""}</div></div>${raw(chev)}</div>`; };
-    const hist = xs.flatMap((x) => logOf(r, x.id).map((l) => ({ l, x }))).sort((a, b) => b.l.date.localeCompare(a.l.date)).slice(0, 30);
+    // history (approved mockup, 12 Dec 2026): a waterfall per item, newest first, saying what changed; stopped ones folded
+    const ev = (l: Log): string => {
+      const by = l.by ? html`<div class="s">from an entry</div>` : "", nt = l.note ? html`<div class="s">${l.note}</div>` : "";
+      const lines = l.what === "change" && l.ch?.length ? l.ch.map((c) => html`<b>${c.k}</b>${raw(c.a !== undefined || c.b !== undefined ? html`<div class="rcchg"><s>${c.a ?? ""}</s><span aria-label="to"> → </span>${c.b ?? ""}</div>` : "")}`).join("")
+        : html`<b>${l.what === "start" ? "Started" : l.what === "stop" ? "Stopped" : "Changed"}</b>${raw(l.sum ? html`<div class="rcchg">${l.sum}</div>` : "")}`;
+      return html`<div class="rcd">${dayLabel(l.date, t)}</div><div class="rcrail"><i class="${l.what === "start" ? "f" : ""}"></i></div><div class="rcev">${raw(lines)}${raw(nt)}${raw(by)}</div>`;
+    };
+    const fall = (x: Item): string => {
+      const ls = logOf(r, x.id); if (!ls.length) return "";
+      const run = running(x, t), left = leftNow(r, x, t);
+      const head = html`<div class="rcfhead"><span class="rcfic" aria-hidden="true">${x.icon || "•"}</span><div class="main"><div class="t">${x.label}<span class="rcbadge${run ? "" : " off"}">${run ? "Running" : "Stopped"}</span></div><div class="s">${run ? `${x.slots.join(", ")}${left != null ? ` · ${left} left` : ""}` : `${dayLabel(x.from, t)} to ${dayLabel(x.stopped ?? x.until ?? t, t)} · ${String(ls.length)} ${ls.length === 1 ? "entry" : "entries"}`}</div></div></div>`;
+      const body = html`<div class="rctl">${raw(ls.map(ev).join(""))}</div>`;
+      return run ? html`<div class="card rcfall">${raw(head)}${raw(body)}</div>` : html`<details class="card rcfall"><summary>${raw(head)}</summary>${raw(body)}</details>`;
+    };
+    const hist = [...xs].filter((x) => logOf(r, x.id).length).sort((a, b) => Number(running(b, t)) - Number(running(a, t)) || (logOf(r, b.id)[0]?.date ?? "").localeCompare(logOf(r, a.id)[0]?.date ?? ""));
     return html`${raw(top)}${raw(sub)}
       ${raw(on.length ? html`<div class="sh"><h3>Running</h3></div><div class="list">${raw(on.map(item).join(""))}</div>` : html`<p class="note">Nothing running.</p>`)}
       ${raw(off.length ? html`<details class="rcold"><summary>Stopped or ended · ${String(off.length)}</summary><div class="list">${raw(off.map(item).join(""))}</div></details>` : "")}
-      ${raw(hist.length ? html`<div class="sh"><h3>History</h3></div><div class="list">${raw(hist.map(({ l, x }) => html`<div class="row"><div class="main"><div class="t">${x.label} ${l.what === "start" ? "started" : l.what === "stop" ? "stopped" : "changed"}</div><div class="s">${dayLabel(l.date, t)}${l.note ? ` · ${l.note}` : ""}${l.by ? " · from an entry" : ""}</div></div></div>`).join(""))}</div>` : "")}
+      ${raw(hist.length ? html`<div class="sh"><h3>History</h3></div>${raw(hist.map(fall).join(""))}` : "")}
       ${raw(fab("rcAddItem", "Add an item"))}`;
   }
   if (h.kind === "events") {
@@ -218,6 +232,7 @@ let started = false;
 export function startRecords(): void {
   if (started || !ctx.store) return;
   started = true;
+  const fix = habitFixes(reader()); if (fix.length) rcWrite(fix);
   setReminderSource("records", () => recordNotes(reader(), new Date()).map((x) => ({ ...x, route: "#/records" })));
   scheduleReminders();
 }

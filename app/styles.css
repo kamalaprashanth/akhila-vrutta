@@ -830,3 +830,35 @@ body[data-mod="private"].pvchat .pvchatwrap.pvsetpage{background:#0A1210;color:#
 #lkList .drvok:not(.ok):not(.bad){color:var(--muted);background:var(--line)}
 /* a message not in the cloud yet: a small clock instead of ✓ (approved mockup, 12 Dec 2026) */
 .pvtk.wait{letter-spacing:0;display:inline-flex;vertical-align:-1px}.pvtk.wait svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+/* six tabs while you're in a section that isn't one of your four (approved mockup A, 12 Dec 2026) */
+.nav[data-n="6"]{grid-template-columns:repeat(6,1fr)}.nav[data-n="6"] .tab{font-size:10.5px}.nav[data-n="6"] .tab span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav[data-n="6"] .tab .ti{width:46px}
+button.setrow{width:100%;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
+/* a habit's times, each its own tick (Records routine items; approved mockup, 12 Dec 2026) */
+.hbslots{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.hbslot{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.hbslot svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.hbslot.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
+.tdslots{flex-wrap:wrap}.tdslots .hbslots{flex-basis:100%;margin:0 0 4px 52px}
+/* Routine item: quick-pick times, your own (× to take off, + to add), and its icon (approved mockup, 12 Dec 2026) */
+.rcown{margin-top:8px}.rcmine{display:inline-flex;align-items:center;gap:2px;padding-right:4px}
+.rcmine button{border:0;background:transparent;color:inherit;font:inherit;font-size:16px;line-height:1;width:26px;height:26px;border-radius:50%;cursor:pointer}
+.rcplus{display:inline-flex;align-items:center;gap:5px;border-style:dashed!important;background:transparent!important;color:var(--muted)!important;cursor:pointer}
+.rcplus svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.rcaddt{display:flex;gap:8px;margin-top:8px}.rcaddt input{flex:1;min-width:0}
+button.rcslot{cursor:pointer;font:inherit}
+/* Records › Routine history: a waterfall per item (approved mockup, 12 Dec 2026) */
+.rcfall{padding:14px;margin-bottom:12px}.rcfall>summary{list-style:none;cursor:pointer}.rcfall>summary::-webkit-details-marker{display:none}
+.rcfhead{display:flex;align-items:center;gap:12px}.rcfhead .main{flex:1;min-width:0}
+details.rcfall>summary .rcfhead::after{content:"›";color:var(--muted);font-size:20px;transition:transform .15s}details.rcfall[open]>summary .rcfhead::after{transform:rotate(90deg)}
+.rcfic{width:36px;height:36px;border-radius:10px;background:var(--accent-soft);display:grid;place-items:center;font-size:18px;flex:none;color:var(--accent)}
+.rcbadge{font-size:11px;font-weight:700;background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:1px 7px;margin-left:8px;vertical-align:2px}
+.rcbadge.off{background:var(--line);color:var(--muted)}
+.rctl{display:grid;grid-template-columns:auto 14px 1fr;column-gap:10px;margin-top:14px}
+.rcd{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap;padding-top:1px;font-variant-numeric:tabular-nums}
+.rcrail{position:relative}.rcrail::before{content:"";position:absolute;left:6px;top:0;bottom:0;width:2px;background:var(--line)}
+.rcrail i{position:absolute;left:1px;top:3px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--accent);box-sizing:border-box}.rcrail i.f{background:var(--accent)}
+.rctl>.rcrail:nth-last-child(2)::before{bottom:auto;height:12px}
+.rcev{padding-bottom:16px;min-width:0}.rcev b{display:block;font-size:14px;font-weight:600}.rcev b+b,.rcchg+b{margin-top:6px}
+.rcchg{font-size:13px;margin-top:2px;overflow-wrap:anywhere}.rcchg s{color:var(--muted)}.rcchg span{color:var(--muted)}
+.rcfall .rctl{margin-bottom:0!important}.rcfhead .t{font-weight:600;font-size:15px}.rcfhead .s,.rcev .s{color:var(--muted);font-size:13px;margin-top:2px}

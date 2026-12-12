@@ -2,8 +2,8 @@
 import { html, raw } from "../../core/dom.ts";
 import { isNative } from "../../core/native.ts";
 import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
-import { dayLabel, DN, habitsOf, HABITS, ICONS, LOG, logsOf, nudgeTime, PREFS, STARTERS, valueOn, type Day, type Habit, type Kind } from "./data.ts";
-import { hbWrite, reader, setValue, timeLabel, today } from "./index.ts";
+import { dayLabel, DN, habitsOf, HABITS, ICONS, LOG, logsOf, nudgeTime, PREFS, slotsOn, STARTERS, valueOn, type Day, type Habit, type Kind } from "./data.ts";
+import { hbWrite, reader, setValue, slotChips, timeLabel, today, toggleSlot } from "./index.ts";
 
 const uid = (): string => "hb" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const $ = <T extends HTMLElement = HTMLElement>(s: HTMLElement, id: string): T => s.querySelector<T>("#" + id)!;
@@ -105,6 +105,15 @@ export function nudgeSheet(): void {
 
 /* ---------- an amount on a past day ---------- */
 export function amountSheet(h: Habit, d: Day): void {
+  if (h.slots?.length) {   // its times, each its own tick (12 Dec 2026)
+    const draw = (s: HTMLElement): void => { s.querySelector("#slx")!.innerHTML = slotChips(h, slotsOn(reader(), h, d)); };
+    openSheet(`${h.name} · ${dayLabel(d, today())}`, html`<div id="slx"></div><div class="btns"><button class="btn" id="cx" type="button">Done</button></div>`, (s) => {
+      draw(s);
+      $(s, "cx").onclick = closeModal;
+      s.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-slot]"); if (b?.dataset.name) { toggleSlot(h, d, b.dataset.name); setTimeout(() => draw(s), 30); } });
+    });
+    return;
+  }
   const v = valueOn(logsOf(reader()), h, d);
   openSheet(`${h.name} · ${dayLabel(d, today())}`, html`${raw(field(["amt", `How many ${h.unit ?? ""} (target ${h.target})`, "number", { value: v || "" }]))}
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
