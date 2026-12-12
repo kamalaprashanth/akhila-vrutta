@@ -342,7 +342,9 @@ export function mainFigures(d: MoneyData): { name: string; cb: Paise; inS: Paise
   // the reserve's set-aside this month, less what it nets off (that money stays in the main account for the card bills)
   const ra = reserveAcc(d), msa = monthSetAside(d), sa = ra ? (msa && msa.from.id === m.id ? msa.reserve : reserveState(d).setAside) : 0;
   // parked bills paid from the reserve's account leave the main account for good (7 Dec 2026); those it pays itself come back
-  const pk = msa?.park ? Math.min(msa.bills, [...msa.park.cards, ...msa.park.budgets].filter((c) => c.acc !== m.id).reduce((x, c) => x + c.amt, 0)) : 0;
+  // (12 Dec 2026: what's left to park is net of money already parked and spare; only the part for the main account's own
+  // bills comes back, so the rest is what leaves: counting the reserve account's bills in full counted the spare twice)
+  const pk = msa?.park ? msa.bills - Math.min(msa.bills, [...msa.park.cards, ...msa.park.budgets].filter((c) => c.acc === m.id).reduce((x, c) => x + c.amt, 0)) : 0;
   // and money already parked for bills the main account pays comes back for them (8 Dec 2026: it was counted out twice)
   const back = parkComingBack(d);
   const saOut = ra && ra.id !== m.id ? sa + pk : 0, saIn = ra && ra.id === m.id ? sa : 0;

@@ -42,9 +42,9 @@ function world(seed: number) {
 
 const ACTIONS = ["parkOn", "loanPark", "park", "parkPart", "editPark", "deletePark", "switchBill", "bringBack", "payBill", "payLoan", "skipLoan", "keepLoan", "nextDay"] as const;
 
-test("parking never changes the main account's month-end, whatever the order (400 random sequences)", () => {
+test("parking never changes the main account's month-end, whatever the order (1,500 random sequences)", () => {
   const fails: string[] = [];
-  for (let seed = 1; seed <= 400; seed++) {
+  for (let seed = 1; seed <= 1500; seed++) {
     const w = world(seed), steps: string[] = [];
     let day = 1 + Math.floor(w.rnd() * 6), n = 0;
     const today = () => `2026-12-${String(day).padStart(2, "0")}`;
@@ -123,4 +123,29 @@ test("parking never changes the main account's month-end, whatever the order (40
     }
   }
   assert.equal(fails.length, 0, `${fails.length} sequences broke the month-end:\n${fails.slice(0, 8).join("\n")}`);
+});
+
+// KP's phone, 12 Dec 2026 ("counted twice (main account lower)"): one bill parked, then switched to the main account
+// and paid from it; the money parked for it stays in the reserve's account as spare and lowers what's left to park.
+// The month-end counted that spare twice: gone from the main account, and not taken off the rest still to park.
+test("a parked bill switched to the main account and paid there: its parked money isn't counted twice", () => {
+  const accounts: Row[] = [
+    { id: "hdfc", name: "HDFC", type: "bank", main: true, opening: rs(150000), openDate: "2026-01-01" },
+    { id: "slice", name: "Slice", type: "bank", reserve: true, park: true, opening: rs(200000), openDate: "2026-01-01" },
+    { id: "sbi", name: "SBI", type: "card", stmtDay: 6, dueDay: 26, payFrom: "slice" },
+    { id: "cred", name: "CRED", type: "card", stmtDay: 22, dueDay: 12 },
+    { id: "tata", name: "TataNeu", type: "card", stmtDay: 1, dueDay: 21, payFrom: "slice", pfx: { "2026-12-01": "hdfc" } },
+  ];
+  const txns: Row[] = [
+    { id: "s1", type: "expense", accountId: "sbi", date: "2026-11-20", amount: rs(20355) },
+    { id: "c1", type: "expense", accountId: "cred", date: "2026-11-10", amount: rs(8507) },
+    { id: "t1", type: "expense", accountId: "tata", date: "2026-11-25", amount: rs(4187) },
+    { id: "sal", type: "income", accountId: "hdfc", date: "2026-12-01", amount: rs(182217) },
+    { id: "pk", type: "transfer", date: "2026-12-06", accountId: "hdfc", toAccountId: "slice", amount: rs(4187), parts: [{ park: "bills", amt: rs(4187), keys: ["c:tata|2026-12-01"] }] },
+    { id: "pay", type: "transfer", date: "2026-12-06", accountId: "hdfc", toAccountId: "tata", amount: rs(4187) },
+  ];
+  const d = new MoneyData({ accounts, txns, recurring: [], categories: [] } as never, "2026-12-06");
+  assert.equal(R.parkPlan(d)?.carry, rs(4187));
+  const c = parkCheck(d)!;
+  assert.ok(c.ok, `shown ${c.shown / 100}, expected ${c.expect / 100}`);
 });
