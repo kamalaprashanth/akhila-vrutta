@@ -1045,16 +1045,6 @@ try {
     check(n2.status !== 200, "…someone not in the chat can't nudge it");
     const tk = await api(`${FS}/pushTokens/intruder-uid`);
     check(!JSON.stringify(tk.body).includes("hi back") && !JSON.stringify(tk.body).includes("hello from"), "…and nothing that was said reaches the server"); }
-  // a clock until the cloud has it (12 Dec 2026): sent with no connection, the clock shows; back online, ✓
-  await A.ctx.setOffline(true);
-  await A.page.fill("#pvText", "sent offline");
-  await A.page.press("#pvText", "Enter");
-  await A.page.waitForFunction(() => [...document.querySelectorAll(".pvm.me")].some((m) => /sent offline/.test(m.textContent) && m.querySelector(".pvtk.wait")), null, { timeout: 10000 }).then(() => ok("chat: with no connection, a sent message shows a clock"), () => bad("chat: no clock on a message sent offline"));
-  await A.ctx.setOffline(false);
-  await A.page.waitForFunction(() => [...document.querySelectorAll(".pvm.me")].some((m) => /sent offline/.test(m.textContent) && m.querySelector(".pvtk:not(.wait)")), null, { timeout: 30000 }).then(() => ok("…back online it reaches the cloud: ✓"), () => bad("chat: the clock stayed after coming back online"));
-  await A.page.click('.pvm.me:has-text("sent offline")', { button: "right" });
-  await A.page.click("#mvLayer #pvMDel"); await A.page.click("#mvLayer #cy");
-  await A.page.waitForFunction(() => ![...document.querySelectorAll(".pvm .pvtxt")].some((m) => /sent offline/.test(m.textContent)), null, { timeout: 10000 }).catch(() => bad("chat: the offline test message didn't go"));
   // edit within 15 minutes (long-press, here a right-click)
   await A.page.click(".pvm.me", { button: "right" });
   await A.page.click("#mvLayer #pvMEdit");
@@ -1261,6 +1251,13 @@ try {
     await A.page.click("#mvLayer #pvDel", { timeout: 10000 }).then(() => A.page.click("#mvLayer #cy")).catch(() => {});
     await A.page.waitForFunction(() => !document.querySelector(".pvm .pvpic"), null, { timeout: 20000 }).catch(() => bad("the fallback photo didn't go"));
   }
+  // a clock until the cloud has it (12 Dec 2026): sent with no connection, the clock shows; back online, ✓
+  await A.ctx.setOffline(true);
+  await A.page.fill("#pvText", "sent offline");
+  await A.page.press("#pvText", "Enter");
+  await A.page.waitForFunction(() => [...document.querySelectorAll(".pvm.me")].some((m) => /sent offline/.test(m.textContent) && m.querySelector(".pvtk.wait")), null, { timeout: 10000 }).then(() => ok("chat: with no connection, a sent message shows a clock"), () => bad("chat: no clock on a message sent offline"));
+  await A.ctx.setOffline(false);
+  await A.page.waitForFunction(() => [...document.querySelectorAll(".pvm.me")].some((m) => /sent offline/.test(m.textContent) && m.querySelector(".pvtk:not(.wait)")), null, { timeout: 30000 }).then(() => ok("…back online it reaches the cloud: ✓"), () => bad("chat: the clock stayed after coming back online"));
   // approved mockups PvMedia / PvRename / PvList (10 Dec 2026): files are listed and found; anyone renames the chat
   await A.page.click("#pvMenu"); await A.page.click("#pvFind"); await A.page.fill("#pvQ", "notes");
   await A.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm.hit").length === 1 && /notes\.txt/.test(document.querySelector("#pvMsgs .pvm.hit")?.textContent ?? ""), null, { timeout: 5000 }).then(() => ok("chat: search finds a file by its name"), () => bad("chat: search didn't find the file"));
