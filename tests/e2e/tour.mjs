@@ -39,7 +39,8 @@ const S = [
   ["household-due", "#/household/due"], ["household-appl", "#/household/appl"], ["household-veh", "#/household/veh"], ["household-lists", "#/household/lists"],
   ["family", "#/family"], ["profile", "#/profile"], ["help", "#/help"], ["search", "#/search"], ["activity", "#/activity"], ["plans", "#/plans"], ["more", "#/more"],
   ["settings", "#/settings"], ...["about", "data", "acc", "sec", "plan", "req", "bk", "sk", "admin"].map((k) => [`settings-${k}`, `#/settings/${k}`]),
-  ...["acct", "claude", "free", "drive", "pv", "err", "health"].map((k) => [`admin-${k}`, `#/settings/admin/${k}`]),
+  ...["acct", "claude", "free", "drive", "pv", "err", "health", "use"].map((k) => [`admin-${k}`, `#/settings/admin/${k}`]),
+  ["admin-use-end", "#/settings/admin/use", async (p) => { await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await p.waitForTimeout(300); }],
   ["rc-names", "#/records"], ["rc-me", "#/records/me"], ["rc-details", "#/records/me/h/h1"], ["rc-values", "#/records/me/h/h2"], ["rc-field", "#/records/me/f/f2"],
   ["rc-routine", "#/records/me/h/h3"], ["rc-events", "#/records/me/h/h4"], ["rc-files", "#/records/me/h/h5"], ["rc-list", "#/records/me/h/h6"],
   ["rc-timeline", "#/records/me/timeline"], ["rc-summary", "#/records/me/summary"], ["rc-places", "#/records/places"],
@@ -62,6 +63,12 @@ const problems = [];
 for (const scheme of ["light", "dark"]) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scheme, hasTouch: true, isMobile: true });
   await ctx.addInitScript(() => { try { localStorage.setItem("av.own.own1", "1"); localStorage.setItem("av.admin.more", "1"); } catch { /* */ } });
+  // Admin › Firebase usage with made-up counts (12 Dec 2026)
+  await ctx.addInitScript(() => {
+    const days = [];
+    for (let d = 1; d <= 12; d++) days.push({ day: `2026-12-${String(d).padStart(2, "0")}`, reads: [21e3, 34e3, 18e3, 62e3, 29e3, 31e3, 44e3, 27e3, 71e3, 33e3, 25e3, 12e3][d - 1], writes: 3000 + d * 400, deletes: 200 + d * 30, calls: 140 + d * 9 });
+    window.AV_USAGE = { at: Date.now(), month: "2026-12", days, ai: { asks: 37, inTok: 412000, outTok: 61000, cacheRead: 980000, cacheWrite: 120000 }, err: "", errCode: "" };
+  });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => problems.push(`${scheme}: error ${String(e).slice(0, 160)}`));
   await page.goto(`${base}#/today`); await page.waitForTimeout(2500);

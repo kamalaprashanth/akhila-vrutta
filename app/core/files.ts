@@ -12,7 +12,9 @@ import { isNative, nativeCall } from "./native.ts";
 import { FILES, type Rec } from "./store.ts";
 import type { BackupDrive } from "./backup.ts";
 
-export interface FileRec extends Rec { drive: string; name: string; mime: string; size: number; iv: string; z?: 0 | 1; owner: { c: string; id: string }; added: number; deleted?: boolean; fam?: number }
+export interface FileRec extends Rec { drive: string; name: string; mime: string; size: number; iv: string; z?: 0 | 1; owner: { c: string; id: string }; added: number; deleted?: boolean; fam?: number;
+  /** a family file kept only in Drive (12 Dec 2026): the Drive file of whoever added it, fetched by link; off: link switched off */
+  src?: string; off?: 1 }
 
 /**
  * Files of items shared with the family (core/famfiles.ts): sealed with the family key, one copy in each
@@ -38,6 +40,11 @@ export interface Backend {
   index?(sub: "" | "Family" | "Library"): Promise<{ id: string; made: number }[]>;
   download(id: string): Promise<Uint8Array<ArrayBuffer>>;
   remove(id: string): Promise<void>;
+  /** A big upload in steps (resumable), with progress: chat photos and videos (12 Dec 2026). */
+  uploadBig?(name: string, bytes: Uint8Array<ArrayBuffer>, sub: "Family" | "Library", onStep?: (sent: number, total: number) => void): Promise<string>;
+  /** Anyone with the file's id can read it (the bytes are sealed): how the other phones fetch it. */
+  share?(id: string): Promise<void>;
+  unshare?(id: string): Promise<void>;
 }
 
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
@@ -84,6 +91,25 @@ async function uploadTo(parent: string, name: string, bytes: Uint8Array<ArrayBuf
   const r = (await (await call(`${UP}?uploadType=multipart&fields=id`, { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${b}` }, body })).json()) as { id: string };
   return r.id;
 }
+/** Resumable upload in 8 MB steps (a phone's connection drops less often mid-step than mid-100 MB). */
+async function uploadSteps(parent: string, name: string, bytes: Uint8Array<ArrayBuffer>, onStep?: (sent: number, total: number) => void): Promise<string> {
+  const total = bytes.byteLength;
+  const init = await call(`${UP}?uploadType=resumable&fields=id`, { method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "application/octet-stream", "X-Upload-Content-Length": String(total) }, body: JSON.stringify({ name, parents: [parent], mimeType: "application/octet-stream" }) });
+  const at = init.headers.get("Location");
+  if (!at) return uploadTo(parent, name, bytes);   // the address wasn't shown to the page: in one go
+  const STEP = 8 * 1024 * 1024;
+  for (let o = 0; o < total;) {
+    const end = Math.min(total, o + STEP);
+    let r: Response | null = null;
+    for (let t = 0; t < 3 && !r; t++) r = await fetch(at, { method: "PUT", headers: { "Content-Range": `bytes ${o}-${end - 1}/${total}` }, body: new Blob([bytes.subarray(o, end)]) }).catch(() => null);
+    if (!r) throw new Error("Google Drive couldn't be reached. It carries on when the connection is back.");
+    if (r.status === 308) { const got = /bytes=0-(\d+)/.exec(r.headers.get("Range") ?? ""); o = got ? Number(got[1]) + 1 : end; onStep?.(o, total); continue; }
+    if (!r.ok) throw new Error(await driveError(r));
+    onStep?.(total, total);
+    return ((await r.json()) as { id: string }).id;
+  }
+  throw new Error("Google Drive didn't finish the upload");
+}
 const subs = new Map<string, Promise<string>>();
 /** A folder inside Akhila Vrutta: "Family" (family copies) or "Library" (the private space's copies). */
 const subFolder = (name: string): Promise<string> => {
@@ -118,6 +144,9 @@ const drive: Backend = {
     return out;
   },
   async download(id) { return new Uint8Array(await (await call(`${API}/${encodeURIComponent(id)}?alt=media`)).arrayBuffer()); },
+  async uploadBig(name, bytes, sub, onStep) { return uploadSteps(await subFolder(sub), name, bytes, onStep); },
+  async share(id) { await call(`${API}/${encodeURIComponent(id)}/permissions?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "reader", type: "anyone", allowFileDiscovery: false }) }); },
+  async unshare(id) { await call(`${API}/${encodeURIComponent(id)}/permissions/anyoneWithLink`, { method: "DELETE" }).catch((e) => { if (!/404/.test(String(e))) throw e; }); },
   // to Drive's Trash, not deleted outright: Google keeps it 30 days (review #8)
   async remove(id) { await call(`${API}/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) }).catch((e) => { if (!/404/.test(String(e))) throw e; }); },
 };
@@ -130,8 +159,13 @@ const testDrive = (): Backend => {
     async download(id) { const b = m.get(id); if (!b) throw new Error("Google Drive said 404"); return b.slice(); },
     async remove(id) { m.delete(id); in_.delete(id); },
     async list(sub = "Family") { return [...in_].filter(([, s]) => s === sub).map(([id]) => id); },
+    async uploadBig(n, b, sub, onStep) { const id = await this.upload(n, b, sub); onStep?.(b.byteLength, b.byteLength); return id; },
+    // a link: the bytes go to a stand-in every test phone reaches (the cloud tests answer TEST_LINKS)
+    async share(id) { const b = m.get(id); if (!b) throw new Error("Google Drive said 404"); const r = await fetch(`${TEST_LINKS}${id}`, { method: "PUT", body: new Blob([b]) }); if (!r.ok) throw new Error(`Google Drive said ${r.status}`); },
+    async unshare(id) { await fetch(`${TEST_LINKS}${id}`, { method: "DELETE" }).catch(() => {}); },
   };
 };
+const TEST_LINKS = "https://testdrive.invalid/files/";
 let backend: Backend = drive;
 let testBackend: Backend | null = null;
 const famBackend = (): Backend => (config().emulators ? (testBackend ??= testDrive()) : backend);
@@ -155,6 +189,73 @@ export const pvDrive = {
 };
 /** What's in the Akhila Vrutta folder itself (vault files), for the Drive check (11 Dec 2026). */
 export const vaultIndex = (): Promise<{ id: string; made: number }[]> => { const b = config().emulators ? famBackend() : backend; return b.index ? b.index("") : Promise.reject(new Error("This can't check Drive here.")); };
+/* ---------- Drive links (approved plan, 12 Dec 2026): chat and family files kept only in Drive ----------
+   The sender's phone puts the sealed file in its own Drive and lets anyone with the file's id read it; the other
+   phones fetch it by that id: with their own Google sign-in when Google allows it, else with the app's key. Once
+   everyone has their own copy, the link is switched off. Where neither works, Firebase carries it meanwhile. */
+export class LinkError extends Error {}
+export interface LinkStats { own: number; key: number; failed: number; last: string; keyOk: boolean | null; keyAt: number }
+const KEY_AT = "av.link.key";
+const linkStats: LinkStats = (() => { let k: { ok: boolean; at: number } | null = null; try { k = JSON.parse(localStorage.getItem(KEY_AT) ?? "null") as { ok: boolean; at: number } | null; } catch { /* */ } return { own: 0, key: 0, failed: 0, last: "", keyOk: k?.ok ?? null, keyAt: k?.at ?? 0 }; })();
+const rangeOf = (from?: number, to?: number): Record<string, string> => (from === undefined ? {} : { Range: `bytes=${String(from)}-${String(to ?? "")}` });
+async function byKey(id: string, from?: number, to?: number, meta = false): Promise<Response> {
+  if (config().emulators) return fetch(`${TEST_LINKS}${id}${meta ? "?meta=1" : ""}`, { headers: rangeOf(from, to) });
+  // the page itself sends no Referer (the site's policy); a key kept to this site's address needs one
+  return fetch(`${API}/${encodeURIComponent(id)}?${meta ? "fields=id" : "alt=media"}&key=${encodeURIComponent(config().firebase?.apiKey ?? "")}`, { headers: rangeOf(from, to), referrerPolicy: "strict-origin" });
+}
+export const linkDrive = {
+  stats: (): LinkStats => ({ ...linkStats }),
+  /** Your Drive can take the upload now (the phone app; the website once allowed). */
+  ready: (): boolean => famDrive.ready(),
+  upload: (sub: "Family" | "Library", name: string, bytes: Uint8Array<ArrayBuffer>, onStep?: (sent: number, total: number) => void): Promise<string> => { const b = famBackend(); return b.uploadBig ? b.uploadBig(name, bytes, sub, onStep) : b.upload(name, bytes, sub); },
+  share: (id: string): Promise<void> => famBackend().share?.(id) ?? Promise.reject(new Error("Links aren't possible here.")),
+  unshare: (id: string): Promise<void> => famBackend().unshare?.(id) ?? Promise.resolve(),
+  /** Someone's linked file (all of it, or bytes from..to): your own sign-in first, then the app's key. */
+  async get(id: string, from?: number, to?: number): Promise<Uint8Array<ArrayBuffer>> {
+    const b = famBackend();
+    if (famDrive.ready()) {
+      try {
+        if (b !== drive) { const all = await b.download(id); linkStats.own++; return from === undefined ? all : all.slice(from, (to ?? all.byteLength - 1) + 1); }
+        const r = await fetch(`${API}/${encodeURIComponent(id)}?alt=media`, { headers: { Authorization: `Bearer ${await auth()}`, ...rangeOf(from, to) } });
+        if (r.ok) { linkStats.own++; return new Uint8Array(await r.arrayBuffer()); }
+      } catch { /* not readable with your sign-in: the key */ }
+    }
+    const r = await byKey(id, from, to).catch(() => null);
+    if (r?.ok) { linkStats.key++; return new Uint8Array(await r.arrayBuffer()); }
+    linkStats.failed++;
+    linkStats.last = r ? (config().emulators ? `Google Drive said ${String(r.status)}` : await driveError(r)) : "Google Drive couldn't be reached";
+    throw new LinkError(linkStats.last);
+  },
+  /** Can the app's key read a linked file (checked on your own new file, at most every 6 hours)? */
+  async keyWorks(id: string): Promise<boolean> {
+    if (linkStats.keyOk !== null && Date.now() - linkStats.keyAt < 6 * 3600e3) return linkStats.keyOk;
+    const r = await byKey(id, undefined, undefined, true).catch(() => null);
+    linkStats.keyOk = !!r?.ok; linkStats.keyAt = Date.now();
+    if (r && !r.ok) linkStats.last = config().emulators ? `Google Drive said ${String(r.status)}` : await driveError(r);
+    try { localStorage.setItem(KEY_AT, JSON.stringify({ ok: linkStats.keyOk, at: linkStats.keyAt })); } catch { /* */ }
+    return linkStats.keyOk;
+  },
+};
+export interface LinkTest { upload: string; share: string; key: string; ok: boolean }
+/** Admin › Drive copies › Test Drive link: a small sealed-looking file up, linked, fetched both ways, removed. */
+export async function testLink(): Promise<LinkTest> {
+  const out: LinkTest = { upload: "", share: "", key: "", ok: false };
+  const bytes = crypto.getRandomValues(new Uint8Array(600 * 1024));
+  let id = "";
+  try { id = await linkDrive.upload("Library", `linktest-${Date.now().toString(36)}.avf`, bytes); out.upload = "ok"; } catch (e) { out.upload = String((e as Error).message ?? e); return out; }
+  try {
+    try { await linkDrive.share(id); out.share = "ok"; } catch (e) { out.share = String((e as Error).message ?? e); return out; }
+    const same = (b: Uint8Array): boolean => b.byteLength === 1000 && b.every((x, i) => x === bytes[300_000 + i]);
+    const r = await byKey(id, 300_000, 300_999).catch((e: unknown) => String((e as Error).message ?? e));
+    if (typeof r === "string") out.key = r;
+    else if (!r.ok) out.key = config().emulators ? `Google Drive said ${String(r.status)}` : await driveError(r);
+    else out.key = same(new Uint8Array(await r.arrayBuffer())) ? "ok" : "the bytes came back wrong";
+    linkStats.keyOk = out.key === "ok"; linkStats.keyAt = Date.now();
+    try { localStorage.setItem(KEY_AT, JSON.stringify({ ok: linkStats.keyOk, at: linkStats.keyAt })); } catch { /* */ }
+    out.ok = out.key === "ok";
+  } finally { await linkDrive.unshare(id).catch(() => {}); await famBackend().remove(id).catch(() => {}); }
+  return out;
+}
 /** The Drive check needs a tap on the website first (not on the phone, nor on the test servers). */
 export const driveCheckNeedsTap = (): boolean => !config().emulators && needsDriveTap();
 

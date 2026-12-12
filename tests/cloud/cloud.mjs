@@ -78,10 +78,37 @@ const pageErrors = [];
 const consoleLines = [];
 const openPages = [];
 
+// Drive links (12 Dec 2026): a stand-in for linked Drive files that every test phone reaches; `linksBlocked` makes
+// reading by link fail (as when the app's key can't read Drive), to test that Firebase carries the file then
+const links = new Map(), linkLog = [];
+let linksBlocked = false;
+async function linkRoute(route, who) {
+  const rq = route.request(), u = new URL(rq.url()), id = u.pathname.split("/").pop();
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,PUT,DELETE,OPTIONS", "access-control-allow-headers": "*", "access-control-expose-headers": "content-range,content-length" };
+  if (rq.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  if (rq.method() === "PUT") { links.set(id, { b: rq.postDataBuffer() ?? Buffer.alloc(0), by: who }); linkLog.push({ op: "put", id, who }); return route.fulfill({ status: 200, headers: cors, body: "{}" }); }
+  if (rq.method() === "DELETE") { const had = links.get(id); links.delete(id); linkLog.push({ op: "del", id, who, owner: had?.by }); return route.fulfill({ status: 204, headers: cors }); }
+  const f = links.get(id);
+  if (linksBlocked) { linkLog.push({ op: "blocked", id, who }); return route.fulfill({ status: 403, headers: cors, body: "blocked" }); }
+  if (!f) return route.fulfill({ status: 404, headers: cors, body: "not found" });
+  linkLog.push({ op: "get", id, who });
+  if (u.searchParams.get("meta")) return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ id }) });
+  const m = /bytes=(\d+)-(\d*)/.exec(rq.headers()["range"] ?? "");
+  if (!m) return route.fulfill({ status: 200, headers: cors, body: f.b });
+  const a = Number(m[1]), z = m[2] ? Math.min(Number(m[2]), f.b.length - 1) : f.b.length - 1;
+  return route.fulfill({ status: 206, headers: { ...cors, "content-range": `bytes ${a}-${z}/${f.b.length}` }, body: f.b.subarray(a, z + 1) });
+}
+/** Every relay piece in the emulator, in every space (Firebase carrying files). */
+async function relayPieces() {
+  const r = await api(`${FS}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "famBlobs", allDescendants: true }], select: { fields: [] } } }) });
+  return Array.isArray(r.body) ? r.body.filter((x) => x.document).length : -1;
+}
+
 async function device(name, { user, bio, forceSk } = {}) {
   // The emulator ports aren't in the production CSP; the real CSP is checked on the preview deploy.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true, permissions: ["camera", "microphone"] });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await ctx.route(/^https:\/\/testdrive\.invalid\//, (r) => linkRoute(r, name));
   await ctx.route((u) => u.origin === new URL(BASE).origin, async (route) => {
     if (!route.request().isNavigationRequest()) return route.fallback();
     const r = await route.fetch(), headers = { ...r.headers() }; delete headers["permissions-policy"];
@@ -739,20 +766,18 @@ try {
   await X.page.setInputFiles("#mvLayer #dPick", { name: "pan.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") });
   await X.page.waitForSelector("#mvLayer [data-file]", { timeout: 30000 }).catch(async (e) => { throw new Error(`no file tile | toast: ${await X.page.innerText("#toast").catch(() => "")} | files: ${(await X.page.innerText("#mvLayer #dFiles").catch(() => "")).replace(/\s+/g, " ")} | pieces: ${((await api(`${FS}/homes/${famHome}/famBlobs?pageSize=5`)).body.documents ?? []).length} | console: ${consoleLines.filter((l) => /intruder/.test(l)).slice(-4).join(" / ").slice(0, 400)} | ${e.message.split("\n")[0]}`); });
   await X.page.click("#mvLayer #sv");
-  let blobs = [];
-  for (let i = 0; i < 30 && !blobs.length; i++) { await X.page.waitForTimeout(500); blobs = (await api(`${FS}/homes/${famHome}/famBlobs?pageSize=20`)).body.documents ?? []; }
-  const fFiles = (await api(`${FS}/homes/${famHome}/files?pageSize=20`)).body.documents ?? [];
-  check(blobs.length >= 1 && fFiles.length >= 1 && blobs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))) && !blobs.some((d) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes("PNG")), `…and adds a file to it: kept in the family space, encrypted (${blobs.length} piece, ${fFiles.length} record)`);
-  // a copy in each member's Drive: the member's own copy note is there; the owner's app copies it from the relay
-  // into their Drive, and once both have a copy the relay is emptied
-  let notes = [], relayLeft = 1;
-  for (let i = 0; i < 60 && (notes.length < 2 || relayLeft); i++) {
+  let fFiles = [], famLink = null;
+  for (let i = 0; i < 30 && !(fFiles.length && famLink); i++) { await X.page.waitForTimeout(500); fFiles = (await api(`${FS}/homes/${famHome}/files?pageSize=20`)).body.documents ?? []; famLink = linkLog.find((l) => l.op === "put" && l.who === "intruder"); }
+  const blobs = (await api(`${FS}/homes/${famHome}/famBlobs?pageSize=20`)).body.documents ?? [];
+  check(fFiles.length >= 1 && !!famLink && blobs.length === 0 && ![...links.values()].some((f) => f.b.includes("PNG")), `…and adds a file to it: kept only in their Drive, linked for the family, encrypted, nothing in Firebase (${fFiles.length} record, ${blobs.length} pieces)`);
+  // the owner's app fetches it by its link into their own Drive; once both have a copy, the link is switched off
+  let notes = [], linkOff = false;
+  for (let i = 0; i < 60 && (notes.length < 2 || !linkOff); i++) {
     await A.page.waitForTimeout(1000);
     notes = ((await api(`${FS}/homes/${famHome}/famCopies?pageSize=20`)).body.documents ?? []).filter((d) => !d.fields.del);
-    relayLeft = ((await api(`${FS}/homes/${famHome}/famBlobs?pageSize=50`)).body.documents ?? []).length;
+    linkOff = linkLog.some((l) => l.op === "del" && l.id === famLink?.id);
   }
-  // re-review 3 Dec 2026: emptied means removed, not kept full size with a "deleted" mark
-  check(notes.length >= 2 && relayLeft === 0, `…both members end up with their own Drive copy and the relay's pieces are removed (${notes.length} copies, ${relayLeft} pieces left)`);
+  check(notes.length >= 2 && linkOff && linkLog.some((l) => l.op === "get" && l.id === famLink?.id && l.who === "device 1") && (await relayPieces()) === 0, `…the other member's app fetches it by the link into their own Drive, then the link is switched off; Firebase never held it (${notes.length} copies)`);
   await X.page.goto(`${BASE}/#/family`); await X.page.waitForSelector("#fmLeave", { timeout: 20000 });
   await X.page.click("#fmLeave"); await X.page.click("#mvLayer #cy");
   let left = false;
@@ -779,7 +804,16 @@ try {
     check(!JSON.stringify(w1.body).includes("@"), "…and no email comes back"); }
   { // Admin › Drive copies (11 Dec 2026): each area's attached files against the Drive folder
     await A.page.evaluate(() => { location.hash = "#/settings/admin/drive"; });
-    await A.page.waitForFunction(() => /Documents, Household[\s\S]*Records/.test(document.querySelector("#drvList")?.innerText ?? ""), null, { timeout: 30000 }).then(async () => ok(`Admin › Drive copies: ${(await A.page.innerText("#drvList")).replace(/\s+/g, " ").slice(0, 160)}`), async () => bad(`Admin › Drive copies: ${(await A.page.innerText("#drvList").catch(() => "")).slice(0, 160)}`)); }
+    await A.page.waitForFunction(() => /Documents, Household[\s\S]*Records/.test(document.querySelector("#drvList")?.innerText ?? ""), null, { timeout: 30000 }).then(async () => ok(`Admin › Drive copies: ${(await A.page.innerText("#drvList")).replace(/\s+/g, " ").slice(0, 160)}`), async () => bad(`Admin › Drive copies: ${(await A.page.innerText("#drvList").catch(() => "")).slice(0, 160)}`));
+    // Drive links (12 Dec 2026): Test Drive link uploads, links, reads it back the way the other phones do, removes it
+    await A.page.click("#lkTest");
+    await A.page.waitForFunction(() => /Read it by the link[\s\S]*Works/.test(document.querySelector("#lkList")?.innerText ?? ""), null, { timeout: 30000 }).then(() => ok("Admin › Drive copies › Test Drive link: the link reads back"), async () => bad(`Test Drive link: ${(await A.page.innerText("#lkList").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
+    const t = [...linkLog].reverse().find((l) => l.op === "put" && l.who === "device 1");
+    check(!!t && !links.has(t.id), "…and the test file's link is gone afterwards");
+    // Firebase usage (12 Dec 2026): owner only; on the test servers it says Cloud Monitoring isn't there
+    check((await fnCall("adminUsage", await idToken("intruder"), {})).status !== 200, "Admin › Firebase usage: only you can read it");
+    await A.page.evaluate(() => { location.hash = "#/settings/admin/use"; });
+    await A.page.waitForFunction(() => /test servers[\s\S]*Waiting in Firebase[\s\S]*Claude/.test(document.querySelector("#useBox")?.innerText ?? ""), null, { timeout: 30000 }).then(() => ok("…it opens, and says usage comes from Cloud Monitoring (not on the test servers)"), async () => bad(`Firebase usage: ${(await A.page.innerText("#useBox").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`)); }
   { // Admin › Accounts (11 Dec 2026): everyone with their sign-up name and email; never the owner's email; owner only
     const r = await fnCall("adminUsers", await idToken("owner"), {}), ppl = r.body?.result?.people ?? [];
     const me = ppl.find((p) => p.you), ira = ppl.find((p) => p.uid === "intruder-uid");
@@ -1009,6 +1043,7 @@ try {
   await A.page.waitForSelector(".pvm.me .pvpic img", { timeout: 30000 }).then(() => ok("…sends a photo in the chat"), () => bad("chat: the photo didn't appear in the chat"));
   // sent in raw-byte pieces after the bubble shows (11 Dec 2026): the bubble stops saying it's sending
   await A.page.waitForFunction(() => { const b = document.querySelector(".pvm.me .pvpic"); return !!b && !b.classList.contains("pvup") && !b.querySelector(".pvring"); }, null, { timeout: 40000 }).then(() => ok("…its bubble shows at once and finishes sending"), () => bad("chat: the photo's bubble still says it's sending"));
+  check((await relayPieces()) === 0 && linkLog.some((l) => l.op === "put" && l.who === "device 1"), "…into the sender's Drive, linked; nothing of it in Firebase (Drive only, 12 Dec 2026)");
   await A.page.click('[data-tab="photos"]');
   await A.page.waitForSelector(".pvtile .pvfrom", { timeout: 10000 }).then(() => ok("…and it's in the chat's photos, marked from chat"), () => bad("chat: the chat's photo isn't in its photos"));
   await A.page.click(".pvtile"); await A.page.click("#mvLayer #pvDel"); await A.page.click("#mvLayer #cy");
@@ -1167,6 +1202,7 @@ try {
   await X.page.click(".pvm.them [data-once]");
   const onceShown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 30000 }).then(() => true, () => false);
   check(onceShown, "…the other person opens it");
+  check(linkLog.some((l) => l.op === "get" && l.who === "intruder"), "…fetched from the sender's Drive by its link");
   await X.page.click("#mvLayer #pvVClose");
   await X.page.waitForSelector('.pvgone:has-text("View once · opened")', { timeout: 15000 }).then(() => ok("…closing it ends it: it can't be opened again"), async () => bad(`view once: still openable (${await X.page.locator("#pvMsgs").innerText()})`));
   await A.page.waitForSelector('.pvgone:has-text("View once · opened")', { timeout: 20000 }).then(() => ok("…and the sender sees it was opened"), () => bad("view once: the sender doesn't see it opened"));
@@ -1176,6 +1212,29 @@ try {
   await A.page.click(".pvm.them .pvdoc");
   await A.page.waitForSelector("#pvView pre.pvtext", { timeout: 30000 }).then(async () => check(/hello doc/.test(await A.page.innerText("#pvView")), "…and opens inside the app"), () => bad("documents: it didn't open in the app"));
   await A.page.click("#mvLayer #pvVClose");
+  { // Drive only (12 Dec 2026): the document came from X's Drive by link; once A has its own copy, X's app switches the link off
+    const docLink = [...linkLog].reverse().find((l) => l.op === "put" && l.who === "intruder");
+    let off = false;
+    for (let i = 0; i < 60 && !off; i++) { await A.page.waitForTimeout(1000); off = linkLog.some((l) => l.op === "del" && l.id === docLink?.id); }
+    check(!!docLink && off, "documents: fetched by its link, kept in each one's own Drive, then the link is switched off");
+    // the link can't be read (the app's key not allowed to read Drive): Firebase carries it until both have a copy
+    linksBlocked = true;
+    await A.page.evaluate(() => localStorage.removeItem("av.link.key"));
+    await A.page.setInputFiles("#pvChatFile", { name: "fallback.png", mimeType: "image/png", buffer: png });
+    let pieces = 0;
+    for (let i = 0; i < 40 && !pieces; i++) { await A.page.waitForTimeout(500); pieces = await relayPieces(); }
+    check(pieces > 0, `when a link can't be read, Firebase carries the photo (${pieces} piece${pieces === 1 ? "" : "s"})`);
+    await X.page.waitForSelector(".pvm.them .pvpic:not(.pvup)", { timeout: 30000 }).then(() => X.page.click(".pvm.them .pvpic:not(.pvup)"));
+    await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 30000 }).then(() => ok("…the other phone opens it from there"), () => bad("fallback: the photo didn't open on the other phone"));
+    await X.page.click("#mvLayer #pvVClose").catch(() => {});
+    for (let i = 0; i < 60 && pieces; i++) { await A.page.waitForTimeout(1000); pieces = await relayPieces(); }
+    check(pieces === 0, "…and it's removed from Firebase once both have their own Drive copy");
+    linksBlocked = false;
+    await A.page.evaluate(() => localStorage.removeItem("av.link.key"));
+    await A.page.click(".pvm.me .pvpic").catch(() => {});
+    await A.page.click("#mvLayer #pvDel", { timeout: 10000 }).then(() => A.page.click("#mvLayer #cy")).catch(() => {});
+    await A.page.waitForFunction(() => !document.querySelector(".pvm .pvpic"), null, { timeout: 20000 }).catch(() => bad("the fallback photo didn't go"));
+  }
   // approved mockups PvMedia / PvRename / PvList (10 Dec 2026): files are listed and found; anyone renames the chat
   await A.page.click("#pvMenu"); await A.page.click("#pvFind"); await A.page.fill("#pvQ", "notes");
   await A.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm.hit").length === 1 && /notes\.txt/.test(document.querySelector("#pvMsgs .pvm.hit")?.textContent ?? ""), null, { timeout: 5000 }).then(() => ok("chat: search finds a file by its name"), () => bad("chat: search didn't find the file"));

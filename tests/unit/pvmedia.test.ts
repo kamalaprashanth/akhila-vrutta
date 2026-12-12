@@ -23,3 +23,13 @@ test("a piece count comes from the item's ivs, not the relay (which is 0 once ev
   assert.equal(count({ id: "a", size: 10, fam: 0, ivs: ["x", "y"], v: 2 }), 2);
   assert.equal(count({ id: "a", size: 10, fam: 3 }), 3);
 });
+
+test("Drive only (12 Dec 2026): a piece is fetched from the sender's Drive file by its own byte range", async () => {
+  const { pieceAt } = await import("../../app/core/pvmedia.ts");
+  const size = 2 * CHUNK + 5;
+  // the pieces lie back to back in the Drive file
+  assert.equal(pieceAt(0), 0);
+  assert.equal(pieceAt(1), ctLen(size, 0));
+  assert.equal(pieceAt(2), ctLen(size, 0) + ctLen(size, 1));
+  assert.equal(pieceAt(2) + ctLen(size, 2), [0, 1, 2].reduce((s, i) => s + ctLen(size, i), 0));
+});

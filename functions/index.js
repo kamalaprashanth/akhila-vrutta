@@ -247,6 +247,12 @@ exports.askClaude = onCall(
     }
     const text = (body.content || []).filter(b => b.type === "text").map(b => b.text).join("").trim();
     if (!text) { console.warn("Claude returned no text", body.stop_reason, (body.content || []).map(b => b.type).join(",")); throw new HttpsError("failed-precondition", `Claude returned no answer (${body.stop_reason || "unknown"}). Try again, or ask a shorter question.`); }
+    // this month's questions and tokens, for Admin › Firebase usage (12 Dec 2026): counts only
+    const u = body.usage || {};
+    await getFirestore().doc(`aiMonth/${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit" }).format(new Date())}`).set({
+      asks: FieldValue.increment(1), inTok: FieldValue.increment(u.input_tokens || 0), outTok: FieldValue.increment(u.output_tokens || 0),
+      cacheRead: FieldValue.increment(u.cache_read_input_tokens || 0), cacheWrite: FieldValue.increment(u.cache_creation_input_tokens || 0),
+    }, { merge: true }).catch(() => {});
     return { text, truncated: body.stop_reason === "max_tokens", model: body.model, usage: body.usage ? { in: body.usage.input_tokens, out: body.usage.output_tokens } : null };
   }
 );
@@ -256,6 +262,7 @@ exports._test = { checkMessages, istDay };
 Object.assign(exports, require("./prices")(OWNER_UID));
 Object.assign(exports, require("./billing")({ OWNER_UID, genuine }));
 Object.assign(exports, require("./errors")({ OWNER_UID }));
+Object.assign(exports, require("./usage")({ OWNER_UID, genuine }));
 
 /* Notifications on the phone (owner, 10 Dec 2026): each phone chooses Off, Badge only, or Notification with sound
    (pushTokens/{uid}.tokens holds "b:<token>" or "s:<token>"; Off keeps no token). The words are always the same,
