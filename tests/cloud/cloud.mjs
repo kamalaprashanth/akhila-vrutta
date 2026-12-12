@@ -1151,6 +1151,10 @@ try {
   await A.page.click("#pvSetBack").catch(() => {}); await A.page.click("#pvSetBack").catch(() => {});
   await A.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 10000 }).then(() => A.page.click('.pvroomrow:has-text("Plans")')).catch(() => {});
   await A.page.waitForSelector("#pvMsgs .pvm", { timeout: 20000 });
+  // the test video goes again (the checks below count the chat's photos and videos)
+  await A.page.click(".pvm.me .pvpic").catch(() => {});
+  await A.page.click("#mvLayer #pvDel", { timeout: 10000 }).then(() => A.page.click("#mvLayer #cy")).catch(() => {});
+  await A.page.waitForFunction(() => !document.querySelector(".pvm .pvpic"), null, { timeout: 20000 }).catch(() => bad("the test video didn't go"));
   await X.page.fill("#pvText", "typing something");
   await A.page.waitForSelector(".pvwho.typing", { timeout: 15000 }).then(async () => ok(`chat: the other phone shows "${await A.page.innerText(".pvwho")}"`), () => bad("chat: no typing… on the other phone"));
   await X.page.fill("#pvText", "");
