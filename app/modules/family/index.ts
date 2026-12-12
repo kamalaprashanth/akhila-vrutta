@@ -11,7 +11,7 @@ import { connectDrive, famDrive } from "../../core/files.ts";
 import { notInMyDrive, syncFamilyFiles } from "../../core/famfiles.ts";
 import { createFamily, familyOpen, forgetFamily, handOver, inviteByEmail, lostAccess, refreshRole, retryFamily, setShared, shares, leaveFamily, members, myUid, onFamily, removeMember, setSharedTags, sharedTags, space, togetherThisMonth } from "../../core/family.ts";
 import { askConfirm, closeModal, ensureLayer, openSheet, toast } from "../../core/ui.ts";
-import { findPerson, type Person } from "../../core/requests.ts";
+import { findPerson, NOT_FOUND, type Person } from "../../core/requests.ts";
 import { FAMILY_MAX, plan } from "../../core/plan.ts";
 
 const ICON = "M8 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM16 8a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM2 20c.8-3.5 11.2-3.5 12 0M13 20c.6-2.6 7.4-2.6 8 0";
@@ -88,7 +88,7 @@ function inviteSheet(): void {
       try {
         if (!who) {
           go.textContent = "Looking…"; who = await findPerson(em.value);
-          if (!who) { go.textContent = "Find"; toast("Nobody with that email uses Akhila Vrutta yet."); return; }
+          if (!who) { go.textContent = "Find"; toast(NOT_FOUND); return; }
           box.innerHTML = html`<span class="lnav" aria-hidden="true">${who.name.slice(0, 1).toUpperCase()}</span><div><b>${who.name}</b><div class="note">They'll be asked to accept</div></div>`;
           box.hidden = false; go.textContent = "Send invitation"; return;
         }

@@ -15,7 +15,7 @@ import { html, raw, toast } from "../../core/dom.ts";
 import { askConfirm, closeModal, ensureLayer, openSheet } from "../../core/ui.ts";
 import { notePrivate } from "../../core/activity.ts";
 import { askPushPermission, dotAvailable, pushAllowed, pushMode, pushTest, setPushMode, type PushMode } from "../../core/dot.ts";
-import { findPerson, securityCode, type Person } from "../../core/requests.ts";
+import { findPerson, NOT_FOUND, securityCode, type Person } from "../../core/requests.ts";
 import { fileSize, pdfPages, shareCopy, type FileRec } from "../../core/files.ts";
 import {
   addItem, addPerson, canEdit, hideMsgs, tickOf, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, itemUrl,
@@ -185,7 +185,7 @@ function emailField(s: HTMLElement, onFound: (p: Person | null) => void): void {
     const b = e.currentTarget as HTMLButtonElement; b.disabled = true; b.textContent = "Looking…";
     try {
       const p = await findPerson(em.value);
-      if (!p) { toast("Nobody with that email uses Akhila Vrutta yet."); onFound(null); return; }
+      if (!p) { toast(NOT_FOUND); onFound(null); return; }
       who.innerHTML = html`<span class="pvav">${p.name.slice(0, 1).toUpperCase()}</span><span><b>${p.name}</b><small>They'll be asked to accept</small></span>`;
       who.hidden = false; onFound(p);
     } catch (x) { toast(x instanceof Error ? x.message : String(x)); onFound(null); }
@@ -211,7 +211,7 @@ function newChatSheet(): void {
       try {
         if (!who) {
           b.textContent = "Looking…"; who = await findPerson(em.value);
-          if (!who) { b.textContent = "Find"; toast("Nobody with that email uses Akhila Vrutta yet."); return; }
+          if (!who) { b.textContent = "Find"; toast(NOT_FOUND); return; }
           box.innerHTML = html`<span class="pvav">${who.name.slice(0, 1).toUpperCase()}</span><span class="main"><b>${who.name}</b><small>The chat will be called ${who.name}</small></span><span class="pvok" aria-hidden="true">✓</span>`;
           box.hidden = false; b.textContent = "Send chat request"; return;
         }

@@ -862,3 +862,13 @@ details.rcfall>summary .rcfhead::after{content:"›";color:var(--muted);font-siz
 .rcev{padding-bottom:16px;min-width:0}.rcev b{display:block;font-size:14px;font-weight:600}.rcev b+b,.rcchg+b{margin-top:6px}
 .rcchg{font-size:13px;margin-top:2px;overflow-wrap:anywhere}.rcchg s{color:var(--muted)}.rcchg span{color:var(--muted)}
 .rcfall .rctl{margin-bottom:0!important}.rcfhead .t{font-weight:600;font-size:15px}.rcfhead .s,.rcev .s{color:var(--muted);font-size:13px;margin-top:2px}
+.setsw{border:0;margin:0;padding:12px 14px}
+.delist{margin:6px 0 8px;padding-left:20px;display:grid;gap:4px;font-size:14px}
+/* Download your data: three kinds of copy as radio cards, then the readable copies kept in the app */
+.xopt{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;margin:0 0 8px;cursor:pointer;background:var(--surface)}
+.xopt input{margin:2px 0 0;accent-color:var(--accent);width:18px;height:18px;flex:none}
+.xopt b{display:block;font-weight:600;font-size:15px}.xopt span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.xopt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.xh{margin:16px 0 6px;font-size:13px;color:var(--muted);font-weight:600}
+.xrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.xrow>div{flex:1;min-width:0}
+.xrow b{display:block;font-weight:500;font-size:14px;overflow-wrap:anywhere}.xrow span{font-size:12.5px;color:var(--muted)}

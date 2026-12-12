@@ -22,7 +22,7 @@ import { money, payerLbl } from "../views/txlist.ts";
 import { needsYou } from "../views/home.ts";
 import { reminderItems } from "../views/more.ts";
 import { ACC_LBL, closeModal, field, openSheet, toast } from "./kit.ts";
-import { XL, type XlSheet } from "./xlsxw.ts";
+import type { XlSheet } from "./xlsxw.ts";
 import { E, prefGet, prefSet } from "./env.ts";
 
 const TYPE_LBL: Record<string, string> = { expense: "Expense", income: "Income", investment: "Investment", transfer: "Transfer" };
@@ -79,11 +79,8 @@ export async function saveFile(filename: string, bytes: BlobPart, mime: string):
   if (isNative()) { try { toast(await saveBlob(filename, mime, blob)); } catch (e) { toast(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`); } return; }
   const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); toast("Downloaded " + filename);
 }
-export function exportExcel(): void {
-  try { const bytes = XL.book(excelSheets(E().data())); void saveFile(`Akhila Vrutta Money ${E().data().today}.xlsx`, bytes as BlobPart, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); }
-  catch (e) { toast("Couldn't build the Excel file (" + ((e as Error).message || "error") + ")."); }
-}
-export const dlJson = (): void => { const d = E().data(); void saveFile(`Akhila_Vrutta_Money_${d.today}.json`, JSON.stringify({ app: "KP Money Planner", exported: new Date().toISOString(), partsRupees: true, data: partsToRupees(plannerData(d)) }), "application/json"); };
+/** The JSON download's text; a check-up copy says so (it can't be restored over real data). */
+export const jsonFile = (d: MoneyData, checkup = false): string => JSON.stringify({ app: "KP Money Planner", exported: new Date().toISOString(), partsRupees: true, ...(checkup ? { checkup: true } : {}), data: partsToRupees(plannerData(d)) });
 /** Parked and set-aside parts of a move are stored in paise and were exported so; from 9 Dec 2026 the file shows them
  *  in rupees like every other amount, marked `partsRupees` so an import knows which (older files stay as they were). */
 function partsToRupees(data: Record<string, unknown>): Record<string, unknown> {
@@ -109,6 +106,7 @@ export function copyJson(): void {
 /** What restoring writes: merge (newer copy of each record wins) or replace everything (the backup wins, the rest is deleted). */
 export function restoreWrites(d: MoneyData, j: unknown, replace: boolean, now = Date.now()): { c: string; r: Rec }[] {
   let x = j as Record<string, unknown>;
+  if (x && x.checkup) throw new Error("This is a check-up copy, with names and notes taken out. Restore from a full copy instead.");
   if (x && x.data && typeof x.data === "object" && !MONEY_COLLECTIONS.some((c) => Array.isArray(x[c]))) x = x.data as Record<string, unknown>;   // a "Download data" file
   if (!x || !MONEY_COLLECTIONS.some((c) => Array.isArray(x[c]))) throw new Error("");
   const { records } = parseOldExport({ data: x });

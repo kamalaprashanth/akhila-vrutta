@@ -187,6 +187,19 @@ try {
   await A.page.waitForFunction(() => /Imported|up to date/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 30000 });
   check(true, `import finished: "${await A.page.innerText("#toast")}"`);
   await shot(A.page, "imported");
+  // Download my data (approved, 13 Dec 2026): a sheet with three kinds of copy; the check-up copy (the default)
+  // keeps the amounts and takes out names and notes
+  { await A.page.waitForSelector("#dlMine", { timeout: 20000 }); await A.page.click("#dlMine");
+    await A.page.waitForSelector("#mvLayer #modal #xGo", { timeout: 20000 });
+    const kinds = await A.page.$$eval("#mvLayer #modal input[name=xk]", (xs) => xs.map((x) => `${x.value}${x.checked ? "*" : ""}`));
+    check(kinds.join(",") === "checkup*,readable,locked", `Download my data offers three kinds of copy, the check-up first (${kinds.join(", ")})`);
+    // the first sync can still be filling Money in: give it a moment
+    await A.page.waitForTimeout(3000);
+    const [dl] = await Promise.all([A.page.waitForEvent("download", { timeout: 30000 }), A.page.click("#mvLayer #modal #xGo")]);
+    const j = JSON.parse((await readFile(await dl.path())).toString("utf8")), txt = JSON.stringify(j);
+    const tx = j.data?.txns ?? [];
+    check(j.checkup === true && /check-up/.test(dl.suggestedFilename()) && tx.some((t) => t.amount === 1234.56) && !txt.includes("sample expense") && !txt.includes("Test Bank") && !tx.some((t) => "note" in t),
+      `…the check-up copy has the amounts, without notes or account names (${dl.suggestedFilename()}, ${tx.length} transactions)`); }
 
   progress("money frame");
   /* 3. The Money tab: the planner frame loads with its styles (today's bug) and shows the data */
@@ -237,9 +250,22 @@ try {
   check(pillOn, "Advisor (drawn by the app): the questions are enabled for the signed-in owner");
   if (pillOn) {
     await A.page.click("#moneyView [data-advq]");
+    // the first question asks first (approved, 13 Dec 2026): what leaves the encryption, once per account
+    const notice = await A.page.waitForFunction(() => /Before you ask Claude/.test(document.querySelector("#mvLayer #modal")?.textContent ?? ""), null, { timeout: 10000 }).then(() => true, () => false);
+    check(notice, "Advisor: the first question shows “Before you ask Claude” (what's sent, and that nothing else is)");
+    if (notice) {
+      await A.page.click("#mvLayer #modal #cnNo"); await A.page.waitForTimeout(800);
+      check(!(await A.page.$("#moneyView .adva:not(#advLive)")), "…Not now sends nothing");
+      await A.page.click("#moneyView [data-advq]");
+      await A.page.waitForSelector("#mvLayer #modal #cnGo", { timeout: 10000 }); await A.page.click("#mvLayer #modal #cnGo");
+    }
     let said = "";
     for (let i = 0; i < 120 && !said; i++) { await A.page.waitForTimeout(500); said = await A.page.evaluate(() => { const t = document.querySelector("#mvLayer .toast"); const a = document.querySelector("#moneyView .adva:not(#advLive)"); return t ? "toast: " + t.textContent : a ? "answer" : ""; }); }
     check(!!said && !/permission|sign in|allowed/i.test(said), `Advisor: the app's own call reaches askClaude (${said || "nothing came back"})`);
+    // once agreed, it isn't asked again
+    await A.page.waitForTimeout(1500);
+    const again = await A.page.$("#moneyView [data-advq]");
+    if (again && await again.evaluate((b) => !b.disabled)) { await again.click(); await A.page.waitForTimeout(1500); check(!/Before you ask Claude/.test(await A.page.evaluate(() => document.querySelector("#mvLayer #modal")?.textContent ?? "")), "…and after Continue it isn't asked again"); }
   }
 
   progress("edit and reload");
@@ -799,9 +825,27 @@ try {
      request under Accounts › Loans and accept it; then they see the loan, view only; the cloud holds only sealed
      boxes (the request's, the loan's); Stop takes it back at once */
   progress("shared loans");
-  { const oT = await idToken("owner");
+  { const oT = await idToken("owner"), iT = await idToken("intruder");
+    // Settings › Privacy › Let people find me by email (approved, 13 Dec 2026): off until switched on
+    const n0 = await fnCall("whoIs", iT, { email: "owner@test.local" });
+    check(n0.status === 200 && !n0.body?.result, `find by email: someone who hasn't switched on “Let people find me” isn't found (${JSON.stringify(n0.body?.result ?? null)})`);
+    const findSw = async (on) => {
+      await A.page.goto(`${BASE}/#/settings`);
+      await A.page.waitForSelector("#findSw:not([disabled])", { timeout: 20000 });
+      if ((await A.page.$eval("#findSw", (x) => x.checked)) !== on) { await A.page.click("#findRow"); await A.page.waitForFunction((v) => { const x = document.querySelector("#findSw"); return x && !x.disabled && x.checked === v; }, on, { timeout: 20000 }); }
+      await A.page.waitForTimeout(1000);
+    };
+    check(!(await (async () => { await A.page.goto(`${BASE}/#/settings`); await A.page.waitForSelector("#findSw:not([disabled])", { timeout: 20000 }); return A.page.$eval("#findSw", (x) => x.checked); })()), "…the switch starts off");
+    await findSw(true);
+    const n1 = await fnCall("whoIs", iT, { email: "owner@test.local" });
+    check(n1.status === 200 && n1.body?.result?.uid === OWNER_UID, `…switched on in Settings › Privacy, they're found (${JSON.stringify(n1.body?.result ?? null)})`);
+    const pk = await api(`${FS}/pubkeys/${OWNER_UID}`);
+    check(pk.body?.fields?.find?.booleanValue === true && !!pk.body?.fields?.pub, "…the choice sits with their public key, which stays");
+    await findSw(false);
+    const n2 = await fnCall("whoIs", iT, { email: "owner@test.local" });
+    check(n2.status === 200 && !n2.body?.result, "…and switched off again, they aren't");
     const w1 = await fnCall("whoIs", oT, { email: "intruder@test.local" });
-    check(w1.status === 200 && w1.body?.result?.uid === "intruder-uid" && w1.body?.result?.name === "Ira Varma", `find by email: someone who uses the app is found, with their sign-up name (${JSON.stringify(w1.body?.result)})`);
+    check(w1.status === 200 && w1.body?.result?.uid === "intruder-uid" && w1.body?.result?.name === "Ira Varma", `the app's owner finds anyone who uses the app (Admin › Accounts lists them anyway), with their sign-up name (${JSON.stringify(w1.body?.result)})`);
     const w2 = await fnCall("whoIs", oT, { email: "visitor@test.local" });
     check(w2.status === 200 && !w2.body?.result, "…someone who never opened the app isn't (no key yet)");
     const w3 = await fnCall("whoIs", oT, { email: "nobody@test.local" });
@@ -1346,6 +1390,14 @@ try {
   const del = await fnAs("deleteAccount", intr, { confirm: "DELETE" });
   check(del.body?.result?.ok === true, `an account deletes itself (${JSON.stringify(del.body).slice(0, 120)})`);
   check((await api(`${FS}/homes/${xHome}`)).status === 404 && (await api(`${FS}/homes/${xHome}/keys/intruder-uid`)).status === 404 && (await api(`${FS}/users/intruder-uid`)).status === 404 && (await api(`${FS}/entitlements/intruder-uid`)).status === 404, "…its home, key, account record and purchases record are gone");
+  { // …and everything else that named them (approved, 13 Dec 2026)
+    const all = async (c) => ((await api(`${FS}/${c}?pageSize=300`)).body?.documents ?? []);
+    const str = (d, k) => d.fields?.[k]?.stringValue;
+    const reqs = (await all("requests")).filter((d) => str(d, "from") === "intruder-uid" || str(d, "to") === "intruder-uid");
+    const shares = (await all("loanShares")).filter((d) => str(d, "owner") === "intruder-uid" || d.fields?.viewers?.mapValue?.fields?.["intruder-uid"]);
+    const rest = [];
+    for (const c of ["pubkeys", "pushTokens", "lookups", "aiAccess", "aiUsage", "seen", "priceWatch"]) if ((await api(`${FS}/${c}/intruder-uid`)).status !== 404) rest.push(c);
+    check(!reqs.length && !shares.length && !rest.length, `…and nothing else names them: requests ${reqs.length}, shared loans ${shares.length}, left: ${rest.join(", ") || "none"}`); }
   check((await api(`${FS}/homes/${home}`)).status === 200, "…and the owner's home is untouched");
   const ownRead = await api(`${FS}/homes/${home}`, {}, owner);
   check(ownRead.status === 200, `rules: the owner can read their home (HTTP ${ownRead.status})`);

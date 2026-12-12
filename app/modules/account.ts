@@ -5,14 +5,14 @@
  */
 import { actAvailable, actOn } from "../core/activity.ts";
 import { createSpace, pvAvailable, pvSpace } from "../core/private.ts";
-import { findPerson } from "../core/requests.ts";
+import { findPerson, NOT_FOUND } from "../core/requests.ts";
 import { lastStarts } from "../core/startup.ts";
 import { html, raw } from "../core/dom.ts";
 import { ctx } from "../core/app.ts";
 import { appCheckError, callable, signOutNow, userName } from "../core/firebase.ts";
 import { isNative } from "../core/native.ts";
 import { forgetDevice } from "../core/vault.ts";
-import { connectDrive, driveBackups, famDrive, driveCheckNeedsTap, linkDrive, removeFile, testLink, vaultIndex, type FileRec } from "../core/files.ts";
+import { connectDrive, driveBackups, famDrive, pvDrive, driveCheckNeedsTap, linkDrive, removeFile, testLink, vaultIndex, type FileRec } from "../core/files.ts";
 import { count, FREE, summarise, usd, CALLS_FREE, type UsageReply } from "../core/usage.ts";
 import { FILES } from "../core/store.ts";
 import { appCheckSeen, isOwner } from "../core/ai.ts";
@@ -46,7 +46,12 @@ export function wireAccount(root: HTMLElement): void {
     // the owner of a family space with others in it hands it over first (or it would go for everyone)
     const sp = space();
     if (sp?.role === "owner" && members().length > 1) { area.innerHTML = html`<p class="note err">You own your family space. Make another member its owner (Profile › Family), or remove them, before deleting your account.</p>`; return; }
-    area.innerHTML = html`<div class="confirm"><p><b>This deletes all your data for good.</b> Type <b>DELETE</b> to confirm.</p>
+    // what goes, said plainly (approved mockup, 13 Dec 2026)
+    const gone = ["Your home and every record in it", "Your files in your Google Drive (the Akhila Vrutta folder, chat copies included)", "Your notification setup on each phone",
+      "Your public key, so nobody can find or invite you", "Requests you sent or received; loans you shared stop", "Chats you started (with everyone in them); you leave the others",
+      "Delivered marks, look-up counts, purchases on this account"];
+    area.innerHTML = html`<div class="confirm"><p><b>This deletes all your data for good:</b></p><ul class="delist">${raw(gone.map((g) => html`<li>${g}</li>`).join(""))}</ul>
+      <p class="note">A family space with others in it stays: the next person becomes its owner.</p><p>Type <b>DELETE</b> to confirm.</p>
       <input class="skin" id="acDelIn" autocomplete="off" aria-label="Type DELETE to confirm"><div class="btns"><button class="btn danger" type="button" id="acDelGo">Delete everything</button><button class="btn" type="button" id="acDelNo">Cancel</button></div><p class="note" id="acDelSt"></p></div>`;
     area.querySelector("#acDelNo")!.addEventListener("click", () => { area.innerHTML = ""; });
     area.querySelector("#acDelGo")!.addEventListener("click", () => void (async () => {
@@ -59,6 +64,8 @@ export function wireAccount(root: HTMLElement): void {
         if (files.length) { st.textContent = `Deleting ${files.length} files from your Google Drive…`; await connectDrive(); for (const f of files) await removeFile(f).catch(() => {}); }
         // your copies of family files (the family keeps its own)
         try { if (famDrive.ready() || files.length) { for (const id of await famDrive.list()) await famDrive.remove(id).catch(() => {}); } } catch { /* no Family folder */ }
+        // private chats' copies (Akhila Vrutta/Library)
+        try { if (famDrive.ready() || files.length) { for (const id of await pvDrive.list()) await pvDrive.remove(id).catch(() => {}); } } catch { /* no Library folder */ }
         try { st.textContent = "Deleting your backups…"; for (const b of await driveBackups.list()) await driveBackups.remove(b.id).catch(() => {}); } catch { /* no backups folder */ }
         // 2. everything in the cloud, and the sign-in
         st.textContent = "Deleting your data in the cloud…";
@@ -299,7 +306,7 @@ export function wireAdmin(root: HTMLElement): void {
     // people are added by their sign-up email (10 Dec 2026; was a pasted user ID)
     const byEmail = async (id: string): Promise<{ uid: string; name: string } | null> => {
       const p = await findPerson(card.querySelector<HTMLInputElement>(id)!.value).catch((x) => { toast(err(x)); return undefined; });
-      if (p === null) toast("Nobody with that email uses Akhila Vrutta yet.");
+      if (p === null) toast(NOT_FOUND);
       return p ?? null;
     };
     if (t.closest("#gfAdd")) {

@@ -96,9 +96,12 @@ service cloud.firestore {
     // Each account's public key (for requests): anyone signed in may read it; only its account writes it.
     match /pubkeys/{uid} {
       allow get: if allowed();
+      allow delete: if allowed() && request.auth.uid == uid;
       allow write: if allowed() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['pub', 'at'])
+        && request.resource.data.keys().hasOnly(['pub', 'at', 'find'])
         && request.resource.data.pub is string && request.resource.data.pub.size() < 400
+        // Settings › Privacy › Let people find me by email (13 Dec 2026)
+        && (!('find' in request.resource.data) || request.resource.data.find is bool)
         && request.resource.data.at == request.time;
     }
 

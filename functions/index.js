@@ -133,16 +133,33 @@ exports.adminUsers = onCall({ region: "asia-south1", memory: "256MiB", maxInstan
 exports.deleteAccount = onCall({ region: "asia-south1", memory: "512MiB", timeoutSeconds: 300, maxInstances: 2 }, async (req) => {
   if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
   if (!req.data || req.data.confirm !== "DELETE") throw new HttpsError("invalid-argument", "Type DELETE to confirm.");
+  genuine(req);
   const uid = req.auth.uid, db = getFirestore();
   const homes = await db.collection("homes").where(`members.${uid}`, "in", ["owner", "member"]).get();
   for (const h of homes.docs) {
     const others = Object.keys(h.data().members || {}).filter((u) => u !== uid);
+    // a private chat they started goes, with everyone in it (approved, 13 Dec 2026)
+    const chat = !(await h.ref.collection("pvSpace").limit(1).get()).empty;
     // a family space with others in it isn't deleted with its owner: the next member becomes its owner (review #2)
-    if (h.data().members[uid] === "owner" && others.length) await h.ref.update({ [`members.${uid}`]: FieldValue.delete(), [`members.${others.sort()[0]}`]: "owner" });
+    if (h.data().members[uid] === "owner" && others.length && !chat) await h.ref.update({ [`members.${uid}`]: FieldValue.delete(), [`members.${others.sort()[0]}`]: "owner" });
     else if (h.data().members[uid] === "owner") await db.recursiveDelete(h.ref);
-    else { await h.ref.collection("keys").doc(uid).delete().catch(() => {}); await h.ref.update({ [`members.${uid}`]: FieldValue.delete() }); }
+    else {
+      await h.ref.collection("keys").doc(uid).delete().catch(() => {});
+      await h.ref.collection("pvRecv").doc(uid).delete().catch(() => {});
+      await h.ref.update({ [`members.${uid}`]: FieldValue.delete() });
+    }
   }
-  for (const c of ["users", "aiAccess", "aiUsage", "priceWatch", "seen", "entitlements", "gifts"]) await db.doc(`${c}/${uid}`).delete().catch(() => {});
+  for (const c of ["users", "aiAccess", "aiUsage", "priceWatch", "seen", "entitlements", "gifts", "pushTokens", "pubkeys", "lookups"]) await db.doc(`${c}/${uid}`).delete().catch(() => {});
+  // everything else that named them (approved, 13 Dec 2026): requests both ways, loans they shared (and their
+  // place in loans shared with them), delivery receipts, and their purchases' records
+  const gone = async (q) => { const s = await q.get().catch(() => null); if (s) for (const d of s.docs) await d.ref.delete().catch(() => {}); };
+  await gone(db.collection("requests").where("from", "==", uid));
+  await gone(db.collection("requests").where("to", "==", uid));
+  await gone(db.collection("loanShares").where("owner", "==", uid));
+  const seenIn = await db.collection("loanShares").where(`viewers.${uid}`, "==", true).get().catch(() => null);
+  if (seenIn) for (const d of seenIn.docs) await d.ref.update({ [`viewers.${uid}`]: FieldValue.delete(), vname: FieldValue.delete() }).catch(() => {});
+  await gone(db.collection("pushReceipts").where("uid", "==", uid));
+  await gone(db.collection("purchases").where("uid", "==", uid));
   await getAuth().deleteUser(uid).catch(() => {});
   return { ok: true, homes: homes.size };
 });
@@ -397,6 +414,10 @@ exports.whoIs = onCall({ region: "asia-south1", memory: "256MiB", maxInstances: 
   if (!ok) throw new HttpsError("resource-exhausted", "That's enough looking up for today. Try again tomorrow.");
   const u = await getAuth().getUserByEmail(email).catch(() => null);
   if (!u) return null;
-  if (!(await db.doc(`pubkeys/${u.uid}`).get()).exists) return null;
+  // only people who let themselves be found (Settings › Privacy, off until switched on: approved, 13 Dec 2026);
+  // the answer for everyone else is the same as for an email nobody uses
+  const pk = await db.doc(`pubkeys/${u.uid}`).get();
+  // the app's owner already sees everyone in Admin › Accounts, and gives Web & family by email
+  if (!pk.exists || (pk.data().find !== true && req.auth.uid !== OWNER_UID.value())) return null;
   return { uid: u.uid, name: u.displayName || "Someone" };
 });

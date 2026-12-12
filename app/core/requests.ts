@@ -44,11 +44,28 @@ export function myKeys(): Promise<{ priv: CryptoKey; pubJ: string }> {
     const pubJ = JSON.stringify({ kty: k.pub.kty, crv: k.pub.crv, x: k.pub.x, y: k.pub.y });
     const { fs, db } = await fb();
     const cur = await fs.getDoc!(fs.doc!(db, "pubkeys", me())).catch(() => null);
-    if (!cur?.exists() || (cur.data() as { pub?: string }).pub !== pubJ) await fs.setDoc!(fs.doc!(db, "pubkeys", me()), { pub: pubJ, at: fs.serverTimestamp!() });
+    // merged, so the find-by-email choice stays (13 Dec 2026)
+    if (!cur?.exists() || (cur.data() as { pub?: string }).pub !== pubJ) await fs.setDoc!(fs.doc!(db, "pubkeys", me()), { pub: pubJ, at: fs.serverTimestamp!() }, { merge: true });
     return { priv: await crypto.subtle.importKey("jwk", k.priv, EC, false, ["deriveBits"]), pubJ };
   })().catch((e) => { mine = null; throw e; }));
 }
 const aad = (rid: string): string => `req/${rid}`;
+
+/** Said when an email finds no one: nobody uses it, or they haven't let themselves be found. */
+export const NOT_FOUND = "Couldn't find anyone with that email. If they use Akhila Vrutta, they can turn on Settings › Privacy › Let people find me by email.";
+
+/* ---------- Settings › Privacy: Let people find me by email (approved, 13 Dec 2026; off until switched on) ---------- */
+export async function findable(): Promise<boolean> {
+  if (!me()) return false;
+  const { fs, db } = await fb();
+  const d = await fs.getDoc!(fs.doc!(db, "pubkeys", me())).catch(() => null);
+  return !!d?.exists() && (d.data() as { find?: boolean }).find === true;
+}
+export async function setFindable(on: boolean): Promise<void> {
+  await myKeys();   // the record exists first
+  const { fs, db } = await fb();
+  await fs.setDoc!(fs.doc!(db, "pubkeys", me()), { find: on, at: fs.serverTimestamp!() }, { merge: true });
+}
 
 /* ---------- finding someone ---------- */
 /** Who signed up with this email and uses the app (null: nobody, or they haven't opened the app since this version). */
