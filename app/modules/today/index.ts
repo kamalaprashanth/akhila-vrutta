@@ -21,8 +21,8 @@ import { checkupsOf, dueOn as medDue, medsOf, people, taken, timeLabel, type Med
 import { takeMed } from "../health/index.ts";
 import { upcoming as recUpcoming } from "../records/data.ts";
 import { ICON as HABIT_ICON } from "../habits/index.ts";
-import { doneOn, dueOn as habitDue, HABITS, habitsOf, logsOf, streak, valueOn, type Habit } from "../habits/data.ts";
-import { setValue } from "../habits/index.ts";
+import { doneOn, dueOn as habitDue, HABITS, habitsOf, logsOf, slotsOn, streak, valueOn, type Habit } from "../habits/data.ts";
+import { fixHabits, setValue, slotChips, toggleSlot } from "../habits/index.ts";
 import { famItems } from "../calendar/index.ts";
 import "../../core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
@@ -42,6 +42,8 @@ export interface Item {
   key: string; area: Area; date: Day; time?: string; title: string; sub: string; amount?: number; href: string;
   /** ticked right here */
   tick?: { kind: "habit" | "med"; id: string; time?: string; on: boolean };
+  /** a habit with times (a Records routine item): each ticked here (12 Dec 2026); done when all are */
+  slots?: { habit: Habit; on: string[] }; done?: boolean;
   late?: boolean;
 }
 
@@ -81,7 +83,8 @@ export function items(r: Reader, t: Day, days = 7): Item[] {
   for (const h of habitsOf(r) as Habit[]) {
     if (!habitDue(h, t) || h.kind === "weekly" || h.kind === "avoid") continue;
     const s = streak(L, h, t), on = doneOn(L, h, t);
-    if (h.kind === "amount") out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${valueOn(L, h, t)} of ${h.target ?? 0} ${h.unit ?? ""}${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}` });
+    if (h.slots?.length) { const sl = slotsOn(r, h, t); out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${sl.length} of ${h.slots.length} today${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}`, slots: { habit: h, on: sl }, done: sl.length >= h.slots.length }); }
+    else if (h.kind === "amount") out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${valueOn(L, h, t)} of ${h.target ?? 0} ${h.unit ?? ""}${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}` });
     else out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: s > 1 ? `${s} days in a row` : h.goal ? `${h.goal}-day practice` : "Habit", href: `#/habits/${encodeURIComponent(h.id)}`, tick: { kind: "habit", id: h.id, on } });
   }
   // Home: jobs, warranties, to-dos, vehicle renewals and service
@@ -110,7 +113,7 @@ function itemsNow(t: Day): Item[] {
 export function todayCount(): number {
   if (!ctx.store) return 0;
   const t = dayOf(new Date());
-  return itemsNow(t).filter((x) => x.date === t && !x.tick?.on).length;
+  return itemsNow(t).filter((x) => x.date === t && !x.tick?.on && !x.done).length;
 }
 
 /** Money is set up (its + only makes sense then). */
@@ -119,6 +122,7 @@ const row = (x: Item): string => {
   const right = x.tick
     ? html`<button type="button" class="tdtick ${x.tick.on ? "on" : ""}" data-tk="${x.tick.kind}" data-id="${x.tick.id}" data-time="${x.tick.time ?? ""}" aria-pressed="${String(x.tick.on)}" aria-label="${x.tick.on ? "Done" : "Mark done"}: ${x.title}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>`
     : x.amount != null ? html`<span class="tdamt">${formatINR(x.amount)}</span>` : "";
+  if (x.slots) return html`<div class="tdrow tdslots"><a class="tdmain" href="${x.href}"><span class="tdic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[x.area]}"/></svg></span><span class="tdt"><b>${x.title}</b><span>${x.sub}</span></span></a>${raw(slotChips(x.slots.habit, x.slots.on, "hbslot sm"))}</div>`;
   return html`<div class="tdrow"><a class="tdmain" href="${x.href}"><span class="tdic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[x.area]}"/></svg></span><span class="tdt"><b>${x.title}</b><span class="${x.late ? "late" : ""}">${x.sub}</span></span></a>${raw(right)}</div>`;
 };
 
@@ -156,7 +160,7 @@ function draw(root: HTMLElement): void {
   if (!ctx.store) { root.innerHTML = html`<div class="tdy"><p class="tddate">${date}</p><h1 class="tdh">${greet}</h1></div>`; return; }
   const all = itemsNow(t), today = all.filter((x) => x.date === t && x.area !== "Habit"), habits = all.filter((x) => x.date === t && x.area === "Habit");
   const next = all.filter((x) => x.date > t), nx = showAll ? next : next.slice(0, 3);
-  const left = today.filter((x) => !x.tick?.on).length, hDone = habits.filter((x) => x.tick?.on).length;
+  const left = today.filter((x) => !x.tick?.on).length, hDone = habits.filter((x) => x.tick?.on || x.done).length;
   root.innerHTML = html`<div class="tdy">
     <p class="tddate">${date}</p>
     <h1 class="tdh">${greet}</h1>
@@ -173,13 +177,14 @@ function draw(root: HTMLElement): void {
 
 let rootEl: HTMLElement | null = null;
 function onTap(e: Event): void {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tk],[data-todo],#tdAll,#tdAdd");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tk],[data-slot],[data-todo],#tdAll,#tdAdd");
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "today") return;
   if (el.id === "tdAll") { showAll = !showAll; draw(rootEl); return; }
   if (el.id === "tdAdd") { addTxn(); return; }
   if (el.dataset.todo) { const i = reader().get<ToDo>("hhItems", el.dataset.todo); if (i) ctx.store?.writeMany([{ c: "hhItems", id: i.id, r: { ...i, doneOn: dayOf(new Date()), updatedAt: Date.now() } }]); return; }
   const t = dayOf(new Date());
   if (__HEALTH__ && el.dataset.tk === "med") takeMed(el.dataset.id!, el.dataset.time!);
+  if (el.dataset.slot) { const h = reader().get<Habit>(HABITS, el.dataset.slot); if (h && el.dataset.name) toggleSlot(h, t, el.dataset.name); return; }
   if (el.dataset.tk === "habit") { const h = reader().get<Habit>(HABITS, el.dataset.id!); if (h) setValue(h, t, el.getAttribute("aria-pressed") === "true" ? 0 : 1); }
 }
 
@@ -189,7 +194,7 @@ export const today: Module = {
   label: "Home",
   icon: DASH,
   render(root) {
-    if (ctx.store) { ensureLayer(); startMoney(); }
+    if (ctx.store) { ensureLayer(); startMoney(); fixHabits(); }
     if (rootEl !== root) { rootEl = root; root.addEventListener("click", onTap); }
     draw(root);
   },

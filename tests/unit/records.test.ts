@@ -49,3 +49,28 @@ test("Records: the Summary's PDF is a real PDF, ₹ written as Rs", () => {
   assert.ok(s.includes("Rs 800 \\(paid\\)"));
   assert.ok(/\/Count [2-9]/.test(s));   // long text runs onto another page
 });
+
+// approved mockups, 12 Dec 2026: the history says what changed; habits follow the item's times and icon
+import { changesOf, habitFixes, type Item } from "../../app/modules/records/data.ts";
+import { slotsOn, type Habit } from "../../app/modules/habits/data.ts";
+const mk = (o: Partial<Item>): Item => ({ id: "i", head: "h", label: "Item A", slots: ["Morning", "Night"], from: "2026-12-02", ...o } as Item);
+test("Records history: what changed, old → new", () => {
+  const ch = changesOf(mk({}), mk({ label: "Item A 500", slots: ["Morning"], until: "2026-12-31", icon: "💊" }), "2026-12-12");
+  assert.deepEqual(ch.map((c) => [c.k, c.a, c.b]), [["Renamed", "Item A", "Item A 500"], ["Times changed", "Morning, Night", "Morning only"], ["End date set", "none", "31 Dec"], ["Icon changed", "none", "💊"]]);
+  assert.deepEqual(changesOf(mk({}), mk({}), "2026-12-12"), []);
+});
+test("Records › Habits: a linked habit gets the item's times and icon; a day ticked before counts its first times", () => {
+  const store: Record<string, Record<string, unknown>[]> = {
+    rcItems: [mk({ habit: "hb", icon: "💊", slots: ["Morning", "After lunch", "Night"] })],
+    habits: [{ id: "hb", name: "Item A", kind: "amount", target: 3, unit: "times", start: "2026-12-02" }],
+    habitLog: [{ id: "hb_2026-12-10", h: "hb", d: "2026-12-10", v: 2 }],
+  };
+  const r = { all: (c: string) => store[c] ?? [], get: (c: string, id: string) => (store[c] ?? []).find((x) => x.id === id) } as never;
+  const fix = habitFixes(r);
+  assert.equal(fix.length, 1);
+  assert.deepEqual((fix[0]!.r as Habit).slots, ["Morning", "After lunch", "Night"]);
+  assert.equal((fix[0]!.r as Habit).icon, "💊");
+  store.habits = [fix[0]!.r as never];
+  assert.equal(habitFixes(r).length, 0);
+  assert.deepEqual(slotsOn(r, fix[0]!.r as Habit, "2026-12-10"), ["Morning", "After lunch"]);
+});

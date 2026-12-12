@@ -137,15 +137,29 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
     ok(/^Household,Calendar,(Health,)?Records,Profile and Family,Settings,Help$/.test(rows), `More lists Household, Calendar, Records, Profile and Family, Settings, Help (${rows})`);
     ok(await p.isHidden("#backBtn"), "…More itself has no back arrow");
     await p.click('#main [data-more="household"]'); await p.waitForTimeout(500);
-    ok(await p.innerText("#title") === "Household" && await onTab('#nav [data-sub="main:more"]'), "Household opens from More, with More lit");
+    ok(await p.innerText("#title") === "Household" && await onTab('#nav [data-sub="main:household"]') && await p.isVisible('#nav [data-sub="main:more"]'), "Household opens from More: its own tab lit next to More (12 Dec 2026)");
     ok(await p.isVisible("#backBtn"), "…and a back arrow in the header");
     const ht = await p.$$eval("#subnav .stab", (l) => l.map((a) => a.textContent.trim()).join(","));
     ok(/Appliances/.test(ht) && /Vehicles/.test(ht), `…its own pages are tabs at the top (${ht})`);
     await p.click("#backBtn"); await p.waitForTimeout(400);
     ok(await hash() === "#/more", "…the back arrow returns to More");
+    ok((await p.$$("#nav .tab")).length === 5 && await onTab('#nav [data-sub="main:more"]'), "…and the bar is back to five, More lit");
+    // Settings › Bottom bar (12 Dec 2026): your four tabs; a chosen section is lit in its own place, with no extra tab
+    await p.evaluate(() => { location.hash = "#/settings"; }); await p.waitForTimeout(400);
+    await p.click("#barRow"); await p.waitForTimeout(300);
+    await p.selectOption("#mvLayer #bar3", "records"); await p.click("#mvLayer #barSv"); await p.waitForTimeout(400);
+    await p.evaluate(() => { location.hash = "#/records"; }); await p.waitForTimeout(500);
+    const labels = await p.$$eval("#nav .tab", (l) => l.map((a) => a.textContent.trim()).join(","));
+    ok(labels === "Home,Money,Habits,Records,More" && await onTab('#nav [data-sub="main:records"]') && await p.isHidden("#backBtn"), `Bottom bar: Records in place of Documents, lit there, no back arrow (${labels})`);
+    await p.evaluate(() => { location.hash = "#/docs"; }); await p.waitForTimeout(500);
+    ok((await p.$$("#nav .tab")).length === 6 && await onTab('#nav [data-sub="main:docs"]'), "…Documents, no longer in the bar, gets its own tab next to More");
+    await p.evaluate(() => { location.hash = "#/settings"; }); await p.waitForTimeout(400);
+    await p.click("#barRow"); await p.waitForTimeout(300); await p.click("#mvLayer #barDef"); await p.waitForTimeout(400);
+    ok(/Home, Money, Habits, Documents and More/.test(await p.innerText("#barRow")), "…Back to the usual restores it");
     for (const id of ["calendar", "settings", "help", "profile"]) {
       await p.evaluate((h) => { location.hash = "#/" + h; }, id); await p.waitForTimeout(300);
-      ok(await onTab('#nav [data-sub="main:more"]') && await p.isVisible("#backBtn"), `${id} sits under More (lit, back arrow)`);
+      ok((await p.$$("#nav .tab")).length === 6, `${id}: six tabs while in it`);
+      ok(await onTab(`#nav [data-sub="main:${id}"]`) && await p.isVisible('#nav [data-sub="main:more"]') && await p.isVisible("#backBtn"), `${id} sits under More (its own tab lit next to More, back arrow)`);
     }
   }
   await p.evaluate(() => { location.hash = "#/household/veh"; }); await p.waitForTimeout(400);
