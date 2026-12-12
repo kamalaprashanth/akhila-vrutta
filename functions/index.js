@@ -271,16 +271,20 @@ Object.assign(exports, require("./usage")({ OWNER_UID, genuine }));
 const { getMessaging } = require("firebase-admin/messaging");
 const NUDGE_GAP_MS = 3e3;   // was 10 s: a quick second message after the first was read got no notification
 const UPDATE = "You have a new update";
-async function pushTo(uid, key) {
+async function pushTo(uid, key, rcpt) {
   const db = getFirestore(), ref = db.doc(`pushTokens/${uid}`);
+  let toks = [];
   const go = await db.runTransaction(async (tx) => {
     const s = await tx.get(ref), d = s.exists ? s.data() : null;
     if (!d || !Array.isArray(d.tokens) || !d.tokens.length) return null;
+    toks = d.tokens.slice(0, 5);
     const last = (d.nudged && d.nudged[key] && d.nudged[key].toMillis && d.nudged[key].toMillis()) || 0;
     if (Date.now() - last < NUDGE_GAP_MS) return null;
     tx.set(ref, { nudged: { [key]: Timestamp.now() } }, { merge: true });
-    return d.tokens.slice(0, 5);
+    return toks;
   });
+  // a delivery receipt (12 Dec 2026): silent, every time (even within the gap), answered by the phone's app in the background
+  if (rcpt && toks.length) await sendReceipt(uid, toks, rcpt).catch((e) => console.warn("receipt", e.message));
   if (!go) return 0;
   if (process.env.FUNCTIONS_EMULATOR === "true") return go.length;   // the emulators have no FCM: everything up to sending is tested
   let sent = 0;
@@ -304,16 +308,56 @@ async function pushTo(uid, key) {
   return sent;
 }
 
+/* Delivered ✓✓ when the notification reaches the phone (approved mockup, 12 Dec 2026): with each nudge, every other
+   member's phones get a silent data message with a one-time code; their app (Android, even closed) sends the code
+   back to pvRcpt, which notes "delivered up to <time of the sender's message>" in homes/{home}/pvRecv/{uid}: a time
+   only, never who wrote what (the owner agreed it may be unencrypted). */
+const crypto = require("node:crypto");
+const RCPT_URL = () => `https://asia-south1-${process.env.GCLOUD_PROJECT || "akhila-vrutta"}.cloudfunctions.net/pvRcpt`;
+async function sendReceipt(uid, toks, { home, upTo }) {
+  // one record per person per chat, holding the last 20 codes (a phone on an older app never answers: nothing piles up)
+  const code = crypto.randomBytes(18).toString("base64url"), key = `${home}_${uid}`, ref = getFirestore().doc(`pushReceipts/${key}`);
+  await getFirestore().runTransaction(async (tx) => {
+    const cur = ((await tx.get(ref)).data() || {}).codes || {};
+    const keep = Object.entries(cur).sort((x, y) => y[1] - x[1]).slice(0, 19);
+    tx.set(ref, { home, uid, codes: Object.fromEntries([...keep, [code, upTo]]) });
+  });
+  if (process.env.FUNCTIONS_EMULATOR === "true") return;   // no FCM here: the cloud tests send the code back themselves
+  await getMessaging().sendEachForMulticast({ tokens: toks.map((t) => t.replace(/^[bs]:/, "")), data: { t: "rcpt", k: key, r: code, u: RCPT_URL() }, android: { priority: "high", ttl: 864e5 } });
+}
+const { onRequest } = require("firebase-functions/v2/https");
+exports.pvRcpt = onRequest({ region: "asia-south1", memory: "256MiB", maxInstances: 4 }, async (req, res) => {
+  const b = req.body || {}, key = String(b.k || ""), code = String(b.r || "");
+  if (req.method !== "POST" || !/^[A-Za-z0-9_-]{20,40}$/.test(code) || !/^[A-Za-z0-9]{10,40}_[A-Za-z0-9_-]{6,128}$/.test(key)) { res.status(400).send("no"); return; }
+  const db = getFirestore(), ref = db.doc(`pushReceipts/${key}`);
+  const got = await db.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data();
+    const upTo = d && d.codes ? d.codes[code] : undefined;
+    if (!upTo) return null;
+    // answered: this code and every older one go
+    tx.set(ref, { ...d, codes: Object.fromEntries(Object.entries(d.codes).filter(([, t]) => t > upTo)) });
+    return { home: d.home, uid: d.uid, upTo };
+  });
+  if (!got) { res.status(404).send("gone"); return; }
+  const h = await db.doc(`homes/${got.home}`).get();
+  if (!h.exists || !(h.data().members || {})[got.uid]) { res.status(404).send("gone"); return; }
+  const rec = db.doc(`homes/${got.home}/pvRecv/${got.uid}`);
+  await db.runTransaction(async (tx) => { const r = await tx.get(rec); if (!r.exists || (r.data().upTo || 0) < got.upTo) tx.set(rec, { upTo: got.upTo, at: FieldValue.serverTimestamp() }); });
+  res.status(204).send("");
+});
+
 /* After someone writes in a private chat, their app calls this with the chat's id; the others get the update. */
 exports.pvNudge = onCall({ region: "asia-south1", memory: "256MiB", maxInstances: 4 }, async (req) => {
   if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
   genuine(req);
-  const home = req.data && req.data.home;
+  const home = req.data && req.data.home, at = Number(req.data && req.data.at) || 0;
   if (typeof home !== "string" || !/^[A-Za-z0-9]{10,40}$/.test(home)) throw new HttpsError("invalid-argument", "That isn't a chat.");
   const m = ((await getFirestore().doc(`homes/${home}`).get()).data() || {}).members || {};
   if (!m[req.auth.uid]) throw new HttpsError("permission-denied", "You're not in that chat.");
+  // the time of the sender's newest message (their clock: the ticks compare it with their own messages' times)
+  const rcpt = at > 1.7e12 && at < Date.now() + 864e5 ? { home, upTo: at } : null;
   let sent = 0;
-  for (const uid of Object.keys(m).filter((u) => u !== req.auth.uid)) sent += await pushTo(uid, home);
+  for (const uid of Object.keys(m).filter((u) => u !== req.auth.uid)) sent += await pushTo(uid, home, rcpt);
   return { sent };
 });
 

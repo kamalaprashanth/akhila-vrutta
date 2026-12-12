@@ -1024,14 +1024,37 @@ try {
     check((await api(`${FS}/pushTokens/intruder-uid`, { method: "PATCH", body: JSON.stringify(tok) }, xT)).status === 200, "the chat's dot: someone keeps their phone's token");
     check((await api(`${FS}/pushTokens/${OWNER_UID}`, { method: "PATCH", body: JSON.stringify(tok) }, xT)).status !== 200, "…but can't write anyone else's");
     check((await api(`${FS}/pushTokens/intruder-uid`, {}, vT)).status !== 200, "…or read anyone else's");
-    const n1 = await fnCall("pvNudge", await idToken("owner"), { home: pvH });
+    const at1 = Date.now() - 1000;
+    const n1 = await fnCall("pvNudge", await idToken("owner"), { home: pvH, at: at1 });
     check(n1.status === 200 && typeof n1.body?.result?.sent === "number", `…writing in the chat nudges the others (${JSON.stringify(n1.body).slice(0, 120)})`);
+    // delivered ✓✓ when the notification arrives (12 Dec 2026): a one-time code goes with it; the phone sends it back
+    const rc = (await api(`${FS}/pushReceipts/${pvH}_intruder-uid`)).body?.fields?.codes?.mapValue?.fields ?? {};
+    const code = Object.keys(rc).find((k) => Number(rc[k].integerValue ?? rc[k].doubleValue) === at1);
+    check(!!code && !JSON.stringify(rc).includes("hi back"), "…with a delivery receipt for the other phone (a code and a time, nothing that was said)");
+    const post = (k, r) => fetch(`${FN}/pvRcpt`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ k, r }) }).then((x) => x.status);
+    check(await post(`${pvH}_intruder-uid`, "x".repeat(24)) === 404, "…a made-up code does nothing");
+    check(await post(`${pvH}_intruder-uid`, code) === 204, "…the phone's app sends the code back");
+    const rv = (await api(`${FS}/homes/${pvH}/pvRecv/intruder-uid`, {}, xT)).body?.fields;
+    check(Number(rv?.upTo?.integerValue ?? rv?.upTo?.doubleValue) === at1 && Object.keys(rv ?? {}).every((k) => ["upTo", "at"].includes(k)), "…and the chat notes delivered up to that time (a time only), which its members can read");
+    check(await post(`${pvH}_intruder-uid`, code) === 404, "…a code works once");
+    check((await api(`${FS}/homes/${pvH}/pvRecv/intruder-uid`, {}, vT)).status !== 200, "…someone not in the chat can't read it");
+    check((await api(`${FS}/homes/${pvH}/pvRecv/intruder-uid`, { method: "PATCH", body: JSON.stringify({ fields: { upTo: { integerValue: String(Date.now() + 9e9) } } }) }, xT)).status !== 200, "…and no one can write it from the app (only the server)");
     const pt = await fnCall("pushTest", xT, {});
     check(pt.status === 200 && pt.body?.result?.sent === 1, `…Send test reaches your own phones (${JSON.stringify(pt.body?.result)})`);
     const n2 = await fnCall("pvNudge", vT, { home: pvH });
     check(n2.status !== 200, "…someone not in the chat can't nudge it");
     const tk = await api(`${FS}/pushTokens/intruder-uid`);
     check(!JSON.stringify(tk.body).includes("hi back") && !JSON.stringify(tk.body).includes("hello from"), "…and nothing that was said reaches the server"); }
+  // a clock until the cloud has it (12 Dec 2026): sent with no connection, the clock shows; back online, ✓
+  await A.ctx.setOffline(true);
+  await A.page.fill("#pvText", "sent offline");
+  await A.page.press("#pvText", "Enter");
+  await A.page.waitForFunction(() => [...document.querySelectorAll(".pvm.me")].some((m) => /sent offline/.test(m.textContent) && m.querySelector(".pvtk.wait")), null, { timeout: 10000 }).then(() => ok("chat: with no connection, a sent message shows a clock"), () => bad("chat: no clock on a message sent offline"));
+  await A.ctx.setOffline(false);
+  await A.page.waitForFunction(() => [...document.querySelectorAll(".pvm.me")].some((m) => /sent offline/.test(m.textContent) && m.querySelector(".pvtk:not(.wait)")), null, { timeout: 30000 }).then(() => ok("…back online it reaches the cloud: ✓"), () => bad("chat: the clock stayed after coming back online"));
+  await A.page.click('.pvm.me:has-text("sent offline")', { button: "right" });
+  await A.page.click("#mvLayer #pvMDel"); await A.page.click("#mvLayer #cy");
+  await A.page.waitForFunction(() => ![...document.querySelectorAll(".pvm .pvtxt")].some((m) => /sent offline/.test(m.textContent)), null, { timeout: 10000 }).catch(() => bad("chat: the offline test message didn't go"));
   // edit within 15 minutes (long-press, here a right-click)
   await A.page.click(".pvm.me", { button: "right" });
   await A.page.click("#mvLayer #pvMEdit");
