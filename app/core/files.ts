@@ -244,7 +244,8 @@ export interface LinkTest { upload: string; share: string; key: string; ok: bool
 /** Admin › Drive copies › Test Drive link: a small sealed-looking file up, linked, fetched both ways, removed. */
 export async function testLink(): Promise<LinkTest> {
   const out: LinkTest = { upload: "", share: "", key: "", ok: false };
-  const bytes = crypto.getRandomValues(new Uint8Array(600 * 1024));
+  const bytes = new Uint8Array(600 * 1024);
+  for (let o = 0; o < bytes.length; o += 65536) crypto.getRandomValues(bytes.subarray(o, o + 65536));   // at most 64 KB a call
   let id = "";
   try { id = await linkDrive.upload("Library", `linktest-${Date.now().toString(36)}.avf`, bytes); out.upload = "ok"; } catch (e) { out.upload = String((e as Error).message ?? e); return out; }
   try {
