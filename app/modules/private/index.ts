@@ -268,9 +268,9 @@ function drawMsgs(toEnd = false): void {
     const d = dayOf(m.at);
     if (d !== day) { day = d; out += html`<div class="pvday">${d}</div>`; }
     const mine = m.by === me, it = m.item ? items.get(m.item) : undefined;
-    // ✓ sent, ✓✓ delivered, blue ✓✓ read (like WhatsApp, 10 Dec 2026)
+    // ✓ sent, ✓✓ delivered, blue ✓✓ read (like WhatsApp, 10 Dec 2026); a clock until the cloud has it (12 Dec 2026)
     const tk = mine ? tickOf(m) : null;
-    const tick = tk === "read" ? `<span class="pvtk seen" aria-label="Read">✓✓</span>` : tk === "delivered" ? `<span class="pvtk" aria-label="Delivered">✓✓</span>` : tk ? `<span class="pvtk" aria-label="Sent">✓</span>` : "";
+    const tick = tk === "wait" ? `<span class="pvtk wait" aria-label="Sending"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span>` : tk === "read" ? `<span class="pvtk seen" aria-label="Read">✓✓</span>` : tk === "delivered" ? `<span class="pvtk" aria-label="Delivered">✓✓</span>` : tk ? `<span class="pvtk" aria-label="Sent">✓</span>` : "";
     const meta = html`<small>${m.edited ? "edited · " : ""}${hm(m.at)}${m.item && !m.gone && it && isMedia(it) ? " · also in Photos" : ""}${raw(tick)}</small>`;
     const body = m.gone ? html`<span class="pvgone">${m.once ? "View once · opened" : "Photo deleted"}</span>`
       : m.item && it && it.once ? onceBubble(it, mine)

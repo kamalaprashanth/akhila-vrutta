@@ -179,6 +179,7 @@ async function openRooms(): Promise<void> {
     try {
       const st = await Store.open(r.home, me, await aesKey(fromB64(r.key)), undefined, PRIVATE_COLLECTIONS);
       stores.set(r.home, st);
+      void watchRecv(r.home);
       st.subscribe(() => { changed(); later(); if (ownIn<Grant>(st, "pvGrants").some((g) => g.to === me)) void takeGrants(); });   // a new chat can arrive while it's open
       const word = ownIn<Rec & { word: string; gone?: 1 }>(st, "pvRules").find((x) => x.id === "rules");
       if (word?.gone) { st.close(); stores.delete(r.home); saveRoom(null, r.home); continue; }   // the owner deleted it
@@ -265,7 +266,7 @@ export function closeSpace(why = "closed"): void {
   open_ = false; gate = false; wanted = "";
   clearTimeout(idle);
   for (const st of stores.values()) st.close();
-  stores.clear(); pv = null; active = "";
+  stores.clear(); pv = null; active = ""; stopRecv();
   for (const u of urls) URL.revokeObjectURL(u);
   urls.clear();
   changed();
@@ -423,7 +424,7 @@ export async function deleteRoom(quiet = false): Promise<void> {
 }
 function st0(home: string): void {
   const st = stores.get(home); if (pv === st) enterRoomQuiet("");
-  st?.close(); stores.delete(home); saveRoom(null, home); changed();
+  st?.close(); stores.delete(home); stopRecv(home); saveRoom(null, home); changed();
 }
 
 /* ---------- the relay, copies, and the items ---------- */
@@ -695,17 +696,21 @@ export function hideMsgs(ids: string[]): void {
 }
 const seenUpTo = (uid: string): number => own<Seen>("pvSeen").find((x) => x.id === uid)?.upTo ?? 0;
 /** Sends text, or a photo or video already added (its id). */
+/** Messages from this phone the cloud hasn't confirmed yet: a clock instead of ✓ (approved mockup, 12 Dec 2026). */
+const unsent = new Set<string>();
 export function sendMsg(text: string, item?: string, re?: string): void {
   if (!pv || !open_) throw new Error("It's closed.");
   const t = text.trim().slice(0, MSG_MAX);
   if (!t && !item) return;
-  const id = newId();
-  pv.writeMany([{ c: "pvMsgs", id, r: { id, by: me, at: Date.now(), ...(t ? { text: t } : {}), ...(item ? { item } : {}), ...(re ? { re } : {}) } }]);
+  const id = newId(), at = Date.now(), home = active;
+  unsent.add(id);
+  // on this phone at once; the clock goes once the cloud has it (it waits there while there's no connection)
+  void pv.writeNow([{ c: "pvMsgs", id, r: { id, by: me, at, ...(t ? { text: t } : {}), ...(item ? { item } : {}), ...(re ? { re } : {}) } }])
+    .then(() => { unsent.delete(id); changed(); nudge(home, at); }, (e) => console.warn("private message", e));
   typing(false);
   const it = item ? own<PvItem>("pvItems").find((x) => x.id === item) : undefined;
   notePrivate(it ? `sent ${kindOf(it)}` : re ? "replied to a message" : "sent a message");
   poke();
-  nudge(active);   // the others' dot (approved mockup BadgeOnly, 10 Dec 2026)
 }
 /** Only your own text, within 15 minutes of sending. */
 export const canEdit = (m: PvMsg): boolean => m.by === me && !!m.text && Date.now() - m.at < EDIT_MS;
@@ -759,13 +764,27 @@ export async function deleteMsg(m: PvMsg): Promise<void> {
 type Got = Rec & { upTo: number };
 const gotUpTo = (uid: string): number => own<Got>("pvGot").find((x) => x.id === uid)?.upTo ?? 0;
 /** ✓ sent, ✓✓ delivered (on everyone else's phone), blue ✓✓ read by everyone else (like WhatsApp). */
-export function tickOf(m: PvMsg): "sent" | "delivered" | "read" {
+export function tickOf(m: PvMsg): "wait" | "sent" | "delivered" | "read" {
+  if (unsent.has(m.id)) return "wait";
   const others = pvMembers().filter((x) => x.id !== m.by);
   if (!others.length) return "sent";
   if (others.every((x) => seenUpTo(x.id) >= m.at)) return "read";
-  if (others.every((x) => Math.max(gotUpTo(x.id), seenUpTo(x.id)) >= m.at)) return "delivered";
+  const recv = recvIn.get(active);
+  if (others.every((x) => Math.max(gotUpTo(x.id), seenUpTo(x.id), recv?.get(x.id) ?? 0) >= m.at)) return "delivered";
   return "sent";
 }
+/* Delivered when the notification reached their phone (12 Dec 2026): the server notes a time per person per chat
+   (homes/<chat>/pvRecv/<uid>, a time only), read here while the chat's store is open. */
+const recvIn = new Map<string, Map<string, number>>(), recvStop = new Map<string, () => void>();
+async function watchRecv(home: string): Promise<void> {
+  const fb = await initFirebase(); if (!fb || recvStop.has(home) || !fb.fs.onSnapshot || !stores.has(home)) return;
+  const stop = fb.fs.onSnapshot(fb.fs.collection!(fb.db, "homes", home, "pvRecv"), (q: { docs: { id: string; data(): { upTo?: number } }[] }) => {
+    recvIn.set(home, new Map(q.docs.map((d) => [d.id, Number(d.data().upTo) || 0])));
+    changed();
+  }, () => { /* not allowed (left the chat): no ✓✓ from it */ }) as () => void;
+  recvStop.set(home, stop);
+}
+function stopRecv(home?: string): void { for (const [h, f] of [...recvStop]) if (!home || h === home) { f(); recvStop.delete(h); recvIn.delete(h); } }
 const gotSent = new Map<string, number>();
 /**
  * Says which messages reached this phone, in every chat you're in, without opening the private space: the newest

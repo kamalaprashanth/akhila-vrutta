@@ -25,6 +25,15 @@
 
         </activity>
 
+        <!-- delivered ✓✓ in private chats: answers the server's silent receipt in the background (12 Dec 2026) -->
+        <service
+            android:name=".AvMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -76,10 +76,17 @@ export async function pushTest(): Promise<number> {
 /** Opening the app takes the notification away. */
 export function clearDot(): void { if (dotAvailable()) void nativeCall("AkhilaNative", "clearDot").catch(() => {}); }
 
-const lastNudge = new Map<string, number>();
-/** After writing in a chat: the others get the update (at most once every 3 seconds per chat from here). */
-export function nudge(home: string): void {
-  if (!home || Date.now() - (lastNudge.get(home) ?? 0) < 3e3) return;
+const lastNudge = new Map<string, number>(), later = new Map<string, number>();
+/** After writing in a chat: the others get the update (at most once every 3 seconds per chat from here). `at` is the
+    newest message's time: the other phones send back that it arrived (delivered ✓✓, 12 Dec 2026); a message within
+    the 3 seconds is nudged once they're over, so its time is sent too. */
+export function nudge(home: string, at?: number): void {
+  if (!home) return;
+  const wait = 3e3 - (Date.now() - (lastNudge.get(home) ?? 0));
+  if (wait > 0) {
+    if (at) { clearTimeout(later.get(home)); later.set(home, window.setTimeout(() => nudge(home, at), wait + 50)); }
+    return;
+  }
   lastNudge.set(home, Date.now());
-  void callable("pvNudge", 15000).then((fn) => fn({ home })).catch(() => {});
+  void callable("pvNudge", 15000).then((fn) => fn({ home, ...(at ? { at } : {}) })).catch(() => {});
 }
