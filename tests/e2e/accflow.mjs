@@ -110,7 +110,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
     await p.fill(`${V} #f_spAmt`, "1,00,000"); await p.click(`${V} #spGo`); await settle();
     ok(!!(await p.$(`${V} .simout`)) && /Interest saved/.test(await p.textContent(`${V} .simout`)), "a part payment of ₹1,00,000 shows the interest saved");
     await p.click(`${V} [data-spm="emi"]`); await settle();
-    ok(/New EMI/.test(await p.textContent(`${V} .simout`)) && /^1,?00,?000$/.test(await p.inputValue(`${V} #f_spAmt`)), "keep end date: a new EMI, the amount kept");
+    ok(/Each month[\s\S]*EMI was/.test(await p.textContent(`${V} .simout`)) && /^1,?00,?000$/.test(await p.inputValue(`${V} #f_spAmt`)), "keep end date: a new EMI, the amount kept");
     await p.click(`${V} #spClr`); await settle();
     ok(!(await p.$(`${V} .simout`)), "Clear");
   } else ok(false, "the calculator shows");

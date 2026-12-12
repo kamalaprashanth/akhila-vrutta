@@ -590,3 +590,13 @@
 .mv .rcchev{color:var(--muted);font-size:20px;margin-left:6px}
 #mvLayer .rclinks .row .main{display:grid;gap:2px}#mvLayer .rclinks .row input{margin-top:3px}
 #mvLayer .f textarea{font-family:var(--body,inherit)}
+@media (max-width:899px){.mv #view{padding-bottom:84px}}
+/* a loan's history as a waterfall (approved mockup, 12 Dec 2026) */
+.mv .lnhist{display:grid;grid-template-columns:auto 14px minmax(0,1fr) auto;column-gap:10px;padding:14px}
+.mv .lnd{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap;padding-top:2px;font-variant-numeric:tabular-nums}
+.mv .lnrail{position:relative}.mv .lnrail::before{content:"";position:absolute;left:6px;top:0;bottom:0;width:2px;background:var(--line)}.mv .lnrail.last::before{bottom:auto;height:12px}
+.mv .lnrail i{position:absolute;left:1px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--card,#fff);border:2px solid var(--accent);box-sizing:border-box}.mv .lnrail i.f{background:var(--accent)}
+.mv .lnev{padding-bottom:16px;min-width:0}.mv .lnev b{display:block;font-size:14px;font-weight:600}.mv .lnev .s{font-size:12.5px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}.mv .lnev .s s{opacity:.85}
+.mv .lnev.tap{cursor:pointer}
+.mv .lna{font-size:13.5px;font-weight:600;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;padding-top:1px}.mv .lna.in{color:var(--good,#1f7a4d)}
+.mv .grid2.alend{align-items:end}
