@@ -620,8 +620,8 @@ function drawSettings(): void {
       const ok = x.inDrive === x.files;
       const parts = [`${x.files} file${x.files === 1 ? "" : "s"}`, `${x.inDrive} in Drive`, x.copying ? `${x.copying} still copying` : "", x.notSent ? `${x.notSent} not sent` : ""].filter(Boolean).join(" · ");
       el.innerHTML = html`<div class="list pvsetlist">
-        <div class="row"><div class="main"><div class="t">${ok ? "✓ " : "⚠ "}Your copies</div><div class="s">${parts}</div>${raw(x.once ? html`<div class="s">Not in Drive on purpose: ${String(x.once)} view once</div>` : "")}</div>${raw(ok ? "" : html`<button type="button" class="lnk" id="pvCopyNow">Copy now</button>`)}</div>
-        <div class="row"><div class="main"><div class="t">Still in the relay</div><div class="s">${x.relay ? `${x.relay} waiting for another phone · removed once everyone has them` : "Nothing: everyone has their copies"}</div></div></div></div>
+        <div class="row"><div class="main"><div class="t">${ok ? "✓ " : "⚠ "}Your copies</div><div class="s">${parts}</div>${raw(x.once ? html`<div class="s">View once: ${String(x.once)}, in the sender's Drive only until opened</div>` : "")}</div>${raw(ok ? "" : html`<button type="button" class="lnk" id="pvCopyNow">Copy now</button>`)}</div>
+        <div class="row"><div class="main"><div class="t">Waiting in Firebase</div><div class="s">${x.relay ? `${x.relay} (a Drive link couldn't be read) · removed once everyone has their copy` : "Nothing: photos, videos and files go Drive to Drive"}</div></div></div></div>
         ${raw(x.notSent ? html`<p class="note pvlistnote pvwarnnote">${String(x.notSent)} never finished sending. Open the chat, delete it (it says Not sent), and send it again.</p>` : "")}
         ${raw(x.tidied ? html`<p class="note pvlistnote">Removed ${String(x.tidied)} old cop${x.tidied === 1 ? "y" : "ies"} whose chats are gone.</p>` : "")}
         <p class="note pvlistnote">Your Drive only, in Akhila Vrutta/Library. The others' copies are in their own Drives.</p>`;

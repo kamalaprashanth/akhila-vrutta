@@ -12,10 +12,11 @@ import { ctx } from "../core/app.ts";
 import { appCheckError, callable, signOutNow, userName } from "../core/firebase.ts";
 import { isNative } from "../core/native.ts";
 import { forgetDevice } from "../core/vault.ts";
-import { connectDrive, driveBackups, famDrive, driveCheckNeedsTap, removeFile, vaultIndex, type FileRec } from "../core/files.ts";
+import { connectDrive, driveBackups, famDrive, driveCheckNeedsTap, linkDrive, removeFile, testLink, vaultIndex, type FileRec } from "../core/files.ts";
+import { count, FREE, summarise, usd, CALLS_FREE, type UsageReply } from "../core/usage.ts";
 import { FILES } from "../core/store.ts";
 import { appCheckSeen, isOwner } from "../core/ai.ts";
-import { members, space } from "../core/family.ts";
+import { famOwn, familyOpen, members, space } from "../core/family.ts";
 import { askConfirm, closeModal, openSheet, toast } from "../core/ui.ts";
 
 const short = (uid: string): string => (uid.length > 10 ? `${uid.slice(0, 4)}…${uid.slice(-4)}` : uid);
@@ -79,6 +80,7 @@ const ADMIN_PARTS: [string, string, string, string][] = [
   ["acct", "Accounts", "Everyone who uses the app", "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6"], ["claude", "Claude access", "Who can ask Claude · add by email", "M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"], ["free", "Free Web & family", "Given without payment · add by email", "M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C10 3 6 4 7 7M12 7c2-4 6-3 5 0"],
   ["pv", "Private space", "Your hidden chats", "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3"], ["act", "Activity log", "Each open of the app on this phone", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"],
   ["drive", "Drive copies", "Your files against what's in your Drive", "M4 15a4 4 0 0 1 2-7.5A6 6 0 0 1 17.5 9 4 4 0 0 1 18 17H6a2 2 0 0 1-2-2zM12 11v5M9.5 13.5L12 16l2.5-2.5"], ["err", "Errors", "When the app breaks for someone", "M12 3l10 18H2zM12 10v5M12 18v.01"], ["health", "App Check, trash and speed", "Is this device genuine; the daily clean-up; start-up time", "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8 12l3 3 5-5"],
+  ["use", "Firebase usage", "Cost so far and this month's forecast", "M4 20V10M10 20V4M16 20v-7M22 20H2"],
 ];
 /** Private space and Activity log stay out of Admin's list until the version in About is tapped 7 times (owner,
     11 Dec 2026); their pages still open by their address. */
@@ -93,7 +95,7 @@ export function adminCard(): string {
   const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d, ic] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}><span class="setic adic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ic}"/></svg></span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
   return html`<section class="adpage" id="adCard">
     <div class="adstats" id="adStats" ${part ? "hidden" : ""}><span><span class="note">Accounts</span><b>…</b></span><span><span class="note">Active this week</span><b>…</b></span><span><span class="note">Claude today</span><b>…</b></span></div>
-    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3>People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(adminMore() ? html`<div class="sh setsh"><h3>Private</h3></div>${raw(rows(["pv", ...(actAvailable() ? ["act"] : [])]))}` : "")}<div class="sh setsh"><h3>Health of the app</h3></div>${raw(rows(["drive", "err", "health"]))}</div>
+    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3>People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(adminMore() ? html`<div class="sh setsh"><h3>Private</h3></div>${raw(rows(["pv", ...(actAvailable() ? ["act"] : [])]))}` : "")}<div class="sh setsh"><h3>Health of the app</h3></div>${raw(rows(["drive", "use", "err", "health"]))}</div>
     ${raw(sec("acct", html`<section class="card"><div class="list" id="auList"><p class="note">Loading…</p></div>
       <p class="note">The name and email each person signed up with. Tap someone to switch Claude on or give a free plan.</p></section>`))}
     ${raw(sec("claude", html`<section class="card"><div id="adList"><p class="note">Loading…</p></div>
@@ -107,7 +109,12 @@ export function adminCard(): string {
     ${raw(sec("pv", html`<section class="card">${raw(pvAvailable() ? (pvSpace() ? html`<p class="note">Open it by typing its secret word in Search. Start chats with + (each has its own lock); change your word and PIN in its Settings.</p>` : html`<p class="note">Hidden from everyone: chats, photos and videos only you and the people you invite see. Choose a secret word (typed in Search, it opens the space), then a PIN.</p>
       <form class="gfadd" id="pvNew"><input class="skin" id="pvNewWord" type="text" placeholder="Secret word (at least 6 letters)" aria-label="Secret word" autocomplete="off"><button class="btn pri" type="submit" id="pvStart">Start the private space</button></form>`) : "")}</section>`))}
     ${raw(sec("drive", html`<section class="card"><div class="list" id="drvList"><p class="note">Checking your Drive…</p></div>
-      <p class="note">Files you attached are kept only in your Drive, in the Akhila Vrutta folder (encrypted). Private chats are checked inside the private space: its Settings › Drive copies.</p></section>`))}
+      <p class="note">Files you attached are kept only in your Drive, in the Akhila Vrutta folder (encrypted). Private chats are checked inside the private space: its Settings › Drive copies.</p></section>
+      <div class="sh setsh"><h3>Drive links</h3></div>
+      <section class="card"><div class="list" id="lkList"></div>
+      <div class="btns"><button type="button" class="btn" id="lkTest">Test Drive link</button></div>
+      <p class="note">Chat and family files go from the sender's Drive to the others' by a link (the files are encrypted). The test puts a small file in your Drive, reads it back the way the other phones do, and removes it.</p></section>`))}
+    ${raw(sec("use", html`<section class="card" id="useBox"><p class="note">Reading this month's usage…</p></section>`))}
     ${raw(sec("err", html`<section class="card"><div id="erList"><p class="note">Loading…</p></div>
       <p class="note">What broke, and where in the code: never anyone's data. <button class="lnk" type="button" id="erClear">Clear</button></p></section>`))}
     ${raw(sec("health", html`<section class="card"><p class="note" id="adAc">${appCheckSeen === null ? "App Check on this device: not checked yet (reopen the app)" : appCheckSeen ? "App Check on this device: verified ✓ (this device would keep working when it's enforced)" : "App Check on this device: NOT verified ✗ (this device would be blocked if it were enforced)"}</p><p class="note" id="adTrash">Trash emptied: …</p></section>
@@ -182,6 +189,61 @@ export function wireAdmin(root: HTMLElement): void {
     } catch (e) { el.innerHTML = html`<p class="note err">Couldn't check: ${err(e)}</p>`; }
   };
   if (adminPart() === "drive") void drvCheck();
+  // Drive links (approved plan, 12 Dec 2026): can the other phones read a linked file; what's waiting in Firebase
+  const famWaiting = (): { n: number; bytes: number } => { const w = familyOpen() ? famOwn<FileRec>(FILES).filter((f) => (f.fam ?? 0) > 0) : []; return { n: w.length, bytes: w.reduce((t, f) => t + f.size, 0) }; };
+  const mb = (b: number): string => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+  const lkDraw = (test?: { upload: string; share: string; key: string; ok: boolean }): void => {
+    const el = card.querySelector<HTMLElement>("#lkList"); if (!el) return;
+    const st = linkDrive.stats(), w = famWaiting();
+    const row = (ok: boolean | null, t: string, sub: string): string => html`<div class="row"><span class="drvok ${ok === null ? "" : ok ? "ok" : "bad"}" aria-hidden="true">${ok === null ? "·" : ok ? "✓" : "!"}</span><div class="main"><div class="t">${t}</div><div class="s">${sub}</div></div></div>`;
+    const step = (v: string): boolean => v === "ok";
+    el.innerHTML = (test ? [
+      row(step(test.upload), "Put a test file in your Drive", step(test.upload) ? "Done" : test.upload),
+      ...(test.upload === "ok" ? [row(step(test.share), "Made a link to it", step(test.share) ? "Done" : test.share)] : []),
+      ...(test.share === "ok" ? [row(step(test.key), "Read it by the link, as another phone would", step(test.key) ? "Works: chat and family files stay out of Firebase" : `${test.key}. Until this works, Firebase carries each file until the other phones have their own copy.`)] : []),
+    ] : [row(st.keyOk, "Other phones can read a linked file", st.keyOk === null ? "Not checked yet: tap Test Drive link" : st.keyOk ? `Yes (checked ${new Date(st.keyAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })})` : `No: ${st.last || "the app's key can't read Drive"}. Firebase carries files meanwhile.`)]).join("")
+      + row(w.n === 0, "Family files waiting in Firebase", w.n ? `${String(w.n)} (${mb(w.bytes)}), until every member has their own copy` : "None")
+      + (st.own + st.key + st.failed ? row(st.failed === 0, "Fetched by link on this phone", `${String(st.own)} with your sign-in · ${String(st.key)} with the app's key${st.failed ? ` · ${String(st.failed)} couldn't` : ""}`) : "");
+  };
+  if (adminPart() === "drive") lkDraw();
+  card.querySelector("#lkTest")?.addEventListener("click", (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    if (driveCheckNeedsTap()) { void connectDrive().then(() => b.click(), (x) => toast(err(x))); return; }
+    b.disabled = true; b.textContent = "Testing…";
+    void testLink().then((t) => lkDraw(t), (x) => toast(err(x))).finally(() => { b.disabled = false; b.textContent = "Test Drive link"; });
+  });
+  // Firebase usage (approved mockup, 12 Dec 2026): an estimate at list prices, from Cloud Monitoring's counts
+  const useLoad = async (): Promise<void> => {
+    const el = card.querySelector<HTMLElement>("#useBox"); if (!el) return;
+    try {
+      // the look check (tests/e2e/tour.mjs) hands in made-up counts; the app asks the function
+      const r = (window as { AV_USAGE?: UsageReply }).AV_USAGE ?? (await (await callable("adminUsage"))({})).data as UsageReply;
+      const sm = summarise(r), w = famWaiting(), monthName = new Date(`${r.month}-15T12:00:00Z`).toLocaleDateString("en-IN", { month: "long" });
+      const lastDay = new Date(Date.UTC(Number(r.month.slice(0, 4)), Number(r.month.slice(5, 7)), 0)).getUTCDate();
+      const when = (d: string): string => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+      const meter = (k: "reads" | "writes" | "deletes", label: string): string => {
+        const d = sm.busiest[k], n = d?.[k] ?? 0, pct = Math.round((n / FREE[k]) * 100);
+        return html`<div class="userow"><div class="usehd"><b>${label}</b><span class="note">${count(n)} of ${count(FREE[k])} free${d ? ` · ${when(d.day)}` : ""}</span></div><div class="usebar${pct > 100 ? " over" : ""}" role="img" aria-label="${label}: ${String(pct)}% of the free daily allowance"><i style="width:${String(Math.min(100, Math.max(n ? 2 : 0, pct)))}%"></i></div></div>`;
+      };
+      const maxR = Math.max(FREE.reads, ...sm.days.map((d) => d.reads));
+      const chart = sm.days.length ? html`<div class="usechart" role="img" aria-label="Reads each day this month, against the free 50,000">${raw(sm.days.map((d) => html`<span title="${when(d.day)}: ${count(d.reads)} reads, ${count(d.writes)} writes" class="${d.reads > FREE.reads ? "over" : ""}"><i style="height:${String(Math.max(d.reads ? 2 : 0, Math.round((d.reads / maxR) * 100)))}%"></i></span>`).join(""))}<em style="bottom:${String(Math.round((FREE.reads / maxR) * 100))}%"></em></div><p class="note usekey">Reads each day · the line is the free 50,000</p>` : "";
+      const ai = r.ai;
+      el.outerHTML = html`<div id="useBox">
+        ${raw(r.err ? html`<section class="card"><p class="note err">${r.err}</p>${raw(r.errCode === "denied" ? html`<p class="note">To allow it: Google Cloud console › IAM & Admin › IAM › the "Default compute service account" › Edit › Add another role › <b>Monitoring Viewer</b> › Save. Then open this again.</p>` : "")}</section>` : html`
+        <div class="adstats usestats"><span><span class="note">So far in ${monthName}</span><b>${usd(sm.soFar)}</b></span><span><span class="note">Forecast by ${String(lastDay)} ${monthName.slice(0, 3)}</span><b>${usd(sm.forecast)}</b></span></div>
+        <p class="note">${sm.overFree ? `The free daily allowance was passed on ${String(sm.overFree)} day${sm.overFree === 1 ? "" : "s"} this month.` : "Within the free daily allowance every day this month."} The forecast assumes the last 7 days' pace for the ${String(sm.daysLeft)} day${sm.daysLeft === 1 ? "" : "s"} left. An estimate at Google's list prices; the real bill is in the Firebase console › Usage and billing.</p>
+        <div class="sh setsh"><h3>Busiest day against the free daily allowance</h3></div>
+        <section class="card">${raw(meter("reads", "Reads"))}${raw(meter("writes", "Writes"))}${raw(meter("deletes", "Deletes"))}${raw(chart)}</section>
+        <div class="sh setsh"><h3>Cloud Functions</h3></div>
+        <section class="card"><div class="row"><div class="main"><div class="t">${count(sm.calls)} calls this month</div><div class="s">${CALLS_FREE / 1e5} lakh a month are free${sm.callsCost ? ` · ${usd(sm.callsCost)} past that` : ""}</div></div></div></section>`)}
+        <div class="sh setsh"><h3>Waiting in Firebase</h3></div>
+        <section class="card"><div class="row"><div class="main"><div class="t">Family files: ${w.n ? `${String(w.n)} (${mb(w.bytes)})` : "none"}</div><div class="s">Only when a Drive link couldn't be read; removed once everyone has their own copy. Private chats: their Settings › Drive copies.</div></div></div></section>
+        <div class="sh setsh"><h3>Claude (billed by Anthropic, not Google)</h3></div>
+        <section class="card"><div class="row"><div class="main"><div class="t">${ai ? `${count(ai.asks)} question${ai.asks === 1 ? "" : "s"} this month` : "No questions counted yet this month"}</div><div class="s">${ai ? `${count(ai.inTok + ai.cacheRead + ai.cacheWrite)} tokens in (${count(ai.cacheRead)} from the cache) · ${count(ai.outTok)} out · ` : "Counted from 12 Dec 2026 · "}its bill is in the Claude Console</div></div></div></section>
+      </div>`;
+    } catch (e) { el.innerHTML = html`<p class="note err">Couldn't load: ${err(e)}</p>`; }
+  };
+  if (adminPart() === "use") void useLoad();
   const personSheet = (p: AU): void => {
     const nm = p.name || p.email || "them";
     openSheet(nm, html`<p class="note">${p.email ?? ""}</p>

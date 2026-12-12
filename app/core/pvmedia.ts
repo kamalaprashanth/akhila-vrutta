@@ -9,12 +9,13 @@
  * Items made before this (one sealed blob in text pieces) still open the old way.
  */
 import type { Store } from "./store.ts";
+import { linkDrive } from "./files.ts";
 
 export const CHUNK = 900 * 1024;              // plain bytes in a piece (sealed: +16)
 export const CACHE_MAX = 2 * 1024 ** 3;       // the owner's choice, 11 Dec 2026
 const PARALLEL = 6;
 
-export interface ChunkItem { id: string; size: number; fam: number; ivs?: string[]; v?: 2 }
+export interface ChunkItem { id: string; size: number; fam: number; ivs?: string[]; v?: 2; src?: string }
 export const isV2 = (r: { v?: number; ivs?: string[] }): boolean => r.v === 2 && Array.isArray(r.ivs);
 /** How many pieces it has: its ivs (fam counts what's still in the relay, 0 once everyone has a copy). */
 export const count = (r: ChunkItem): number => r.ivs?.length || r.fam;
@@ -31,7 +32,7 @@ export async function pool(n: number, fn: (i: number) => Promise<void>, par = PA
 }
 
 /* ---------- this phone's copy: sealed pieces in IndexedDB ---------- */
-type Meta = { id: string; n: number; have: number; bytes: number; used: number; sent?: 1; ivs?: string[] };
+type Meta = { id: string; n: number; have: number; bytes: number; used: number; sent?: 1; ivs?: string[]; src?: string; shared?: 1; fam?: number };
 let dbp: Promise<IDBDatabase> | null = null;
 const openDb = (): Promise<IDBDatabase> => (dbp ??= new Promise((res, rej) => {
   const r = indexedDB.open("akhila-vrutta-media", 1);
@@ -84,14 +85,19 @@ async function trim(): Promise<void> {
 }
 
 /* ---------- fetching and sending pieces ---------- */
-/** One sealed piece: this phone's copy, else the relay (kept here afterwards unless `keep` is false). */
+/** Where piece i starts in a Drive copy (the pieces back to back; every piece but the last is full). */
+export const pieceAt = (i: number): number => i * (CHUNK + 16);
+/** One sealed piece: this phone's copy, else the relay (only when Firebase had to carry it), else the sender's
+    Drive file by its link (12 Dec 2026); kept here afterwards unless `keep` is false. */
 export async function sealedPiece(st: Store, r: ChunkItem, i: number, keep = true): Promise<Uint8Array<ArrayBuffer>> {
   const c = await cache.get(r.id, i);
   if (c) return c;
-  const p = await st.getBytes("famBlobs", `${r.id}-${String(i)}`);
-  if (!p) throw new Error("A piece of this is missing.");
-  if (keep) await cache.put(r.id, count(r), i, p.ct);
-  return p.ct;
+  let ct: Uint8Array<ArrayBuffer> | undefined;
+  if (r.fam) ct = (await st.getBytes("famBlobs", `${r.id}-${String(i)}`))?.ct;
+  if (!ct && r.src) ct = await linkDrive.get(r.src, pieceAt(i), pieceAt(i) + ctLen(r.size, i) - 1);
+  if (!ct) throw new Error("A piece of this is missing.");
+  if (keep) await cache.put(r.id, count(r), i, ct);
+  return ct;
 }
 /** Every sealed piece, 6 at a time, back to back (for a Drive copy). */
 export async function allSealed(st: Store, r: ChunkItem, keep = true, onPiece?: (done: number) => void): Promise<Uint8Array<ArrayBuffer>> {
