@@ -777,6 +777,9 @@ try {
     const w3 = await fnCall("whoIs", oT, { email: "nobody@test.local" });
     check(w3.status === 200 && !w3.body?.result, "…nor an email nobody signed up with");
     check(!JSON.stringify(w1.body).includes("@"), "…and no email comes back"); }
+  { // Admin › Drive copies (11 Dec 2026): each area's attached files against the Drive folder
+    await A.page.evaluate(() => { location.hash = "#/settings/admin/drive"; });
+    await A.page.waitForFunction(() => /Documents, Household[\s\S]*Records/.test(document.querySelector("#drvList")?.innerText ?? ""), null, { timeout: 30000 }).then(async () => ok(`Admin › Drive copies: ${(await A.page.innerText("#drvList")).replace(/\s+/g, " ").slice(0, 160)}`), async () => bad(`Admin › Drive copies: ${(await A.page.innerText("#drvList").catch(() => "")).slice(0, 160)}`)); }
   { // Admin › Accounts (11 Dec 2026): everyone with their sign-up name and email; never the owner's email; owner only
     const r = await fnCall("adminUsers", await idToken("owner"), {}), ppl = r.body?.result?.people ?? [];
     const me = ppl.find((p) => p.you), ira = ppl.find((p) => p.uid === "intruder-uid");
@@ -1121,9 +1124,6 @@ try {
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 1 && !!document.querySelector("#pvMsgs .pvm mark"), null, { timeout: 5000 }).then(() => ok("chat: search shows only matching messages, the words marked (any case)"), async () => bad(`chat: search didn't filter (${await X.page.locator("#pvMsgs").innerText()})`));
   await X.page.click("#pvMsgs .pvm.hit");
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length >= 2 && document.querySelector("#pvFindBar").hidden, null, { timeout: 5000 }).then(() => ok("…tapping a result goes to it in the chat"), () => bad("chat: tapping a search result didn't go back to the chat"));
-  // a send cut short (11 Dec 2026): a 3 MB file sent, then the space closed at once; it finishes when it opens again
-  const big = Buffer.alloc(3 * 1048576, 7);
-  const sentCut = await A.page.$("#pvChatFile").then(async (inp) => { if (!inp) return false; await A.page.setInputFiles("#pvChatFile", { name: "cut.mp4", mimeType: "video/mp4", buffer: big }); await A.page.waitForTimeout(150); return true; });
   // part 2b (9 Dec 2026): typing, view once, documents, voice notes; both in the chat at once
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
@@ -1132,7 +1132,26 @@ try {
   await A.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 30000 });
   await A.page.click('.pvroomrow:has-text("Plans")');
   await A.page.waitForSelector("#pvMsgs .pvm", { timeout: 20000 });
-  if (sentCut) await A.page.waitForFunction(() => { const v = [...document.querySelectorAll(".pvm.me .pvpic")]; return v.length > 0 && v.every((b) => !b.classList.contains("pvup")); }, null, { timeout: 60000 }).then(() => ok("…a send cut short by the space closing finishes when it opens again"), async () => bad(`a send cut short didn't finish: ${(await A.page.innerText("#pvMsgs").catch(() => "")).replace(/\s+/g, " ").slice(-200)}`));
+  // a send cut short (11 Dec 2026): 3 MB sent in the chat, the space closed at once; it finishes when it opens again
+  await A.page.setInputFiles("#pvChatFile", { name: "cut.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(3 * 1048576, 7) });
+  await A.page.waitForSelector(".pvm.me .pvpic.pvup", { timeout: 15000 }).then(() => ok("a send cut short: its bubble shows at once"), () => bad("a send cut short: no bubble"));
+  await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
+  await A.page.waitForTimeout(3000);
+  await A.page.fill("#srIn", "mango rain");
+  await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
+  await pinIn(A.page, "123456");
+  await A.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 30000 });
+  await A.page.click('.pvroomrow:has-text("Plans")');
+  await A.page.waitForFunction(() => { const v = [...document.querySelectorAll(".pvm.me .pvpic")]; return v.length > 0 && v.every((b) => !b.classList.contains("pvup")); }, null, { timeout: 90000 }).then(() => ok("…the space closed mid-send; it finished when the space opened again"), async () => bad(`a send cut short didn't finish: ${(await A.page.innerText("#pvMsgs").catch(() => "")).replace(/\s+/g, " ").slice(-200)}`));
+  // Drive copies (11 Dec 2026): the chat's files against this phone's Drive
+  await A.page.click("#pvMenu").catch(() => {}); await A.page.keyboard.press("Escape").catch(() => {});
+  await A.page.click("#pvBack").catch(() => {});
+  await A.page.waitForSelector("#pvSet", { timeout: 10000 }).then(() => A.page.click("#pvSet")).catch(() => {});
+  await A.page.waitForSelector("#pvDrive", { timeout: 10000 }).then(() => A.page.click("#pvDrive"), () => bad("private Settings: no Drive copies row"));
+  await A.page.waitForFunction(() => /in Drive/.test(document.querySelector("#pvDrv")?.innerText ?? ""), null, { timeout: 30000 }).then(async () => ok(`private Settings › Drive copies: ${(await A.page.innerText("#pvDrv")).replace(/\s+/g, " ").slice(0, 160)}`), async () => bad(`Drive copies didn't check: ${(await A.page.innerText("#pvDrv").catch(() => "")).slice(0, 160)}`));
+  await A.page.click("#pvSetBack").catch(() => {}); await A.page.click("#pvSetBack").catch(() => {});
+  await A.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 10000 }).then(() => A.page.click('.pvroomrow:has-text("Plans")')).catch(() => {});
+  await A.page.waitForSelector("#pvMsgs .pvm", { timeout: 20000 });
   await X.page.fill("#pvText", "typing something");
   await A.page.waitForSelector(".pvwho.typing", { timeout: 15000 }).then(async () => ok(`chat: the other phone shows "${await A.page.innerText(".pvwho")}"`), () => bad("chat: no typing… on the other phone"));
   await X.page.fill("#pvText", "");

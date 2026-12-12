@@ -814,3 +814,5 @@ body[data-mod="private"].pvchat .pvchatwrap.pvsetpage{background:#0A1210;color:#
 .pvchip.pvwait{position:absolute;left:6px;top:6px;font-size:12px;color:#fff;background:rgba(0,0,0,.55);border-radius:6px;padding:1px 6px}
 .pvup img{filter:brightness(.8)}
 .pvview video+.pvvnote{text-align:center;margin:8px 0 0}
+.drvok{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;flex:none;margin-right:10px}.drvok.ok{color:var(--good);background:var(--good-soft,transparent)}.drvok.bad{color:var(--bad)}
+.pvsetpage .pvwarnnote{color:#F2B28A}

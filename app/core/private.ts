@@ -826,6 +826,7 @@ export async function syncPrivate(): Promise<void> {
   try {
     let budget = BUDGET;
     for (const st of [...stores.values()]) budget = await syncRoom(st, budget);
+    await dropOldCopies().catch((e) => console.warn("private tidy", e));
   } finally {
     running = false;
     if (again) { again = false; later(); }
@@ -865,6 +866,46 @@ async function syncRoom(st: Store, budget: number): Promise<number> {
   }
   return budget;
 }
+/* ---------- the Drive check (approved mockup, 11 Dec 2026) ---------- */
+let tidied = false;
+/** Copies in Akhila Vrutta/Library that no chat of yours knows any more (chats deleted, the fresh start): removed
+    on their own (owner, 11 Dec 2026), once a session, only with every chat open, and only copies over an hour old. */
+async function dropOldCopies(force = false): Promise<number> {
+  if ((tidied && !force) || !pvDrive.ready() || !open_ || stores.size < pvRooms().length) return 0;
+  tidied = true;
+  const known = new Set<string>();
+  for (const st of stores.values()) for (const c of ownIn<Copy>(st, "pvCopies")) if (c.uid === me) known.add(c.drive);
+  let n = 0;
+  for (const f of await pvDrive.index()) if (!known.has(f.id) && Date.now() - f.made > 3600e3) { await pvDrive.remove(f.id).catch(() => {}); n++; }
+  if (n) notePrivate(`removed ${n} old Drive cop${n === 1 ? "y" : "ies"}`);
+  return n;
+}
+export interface DriveReport { files: number; inDrive: number; copying: number; notSent: number; once: number; relay: number; tidied: number }
+/** Every chat's photos, videos and files against what's really in your Drive (only yours: others' Drives aren't seen). */
+export async function driveReport(): Promise<DriveReport> {
+  if (!open_) throw new Error("It's closed.");
+  if (!pvDrive.ready()) throw new Error("Google Drive isn't connected on this phone.");
+  const tidiedNow = await dropOldCopies(true);
+  const there = new Set((await pvDrive.index()).map((f) => f.id));
+  const rep: DriveReport = { files: 0, inDrive: 0, copying: 0, notSent: 0, once: 0, relay: 0, tidied: tidiedNow };
+  for (const st of stores.values()) for (const r of ownIn<PvItem>(st, "pvItems")) {
+    if (r.fam) rep.relay++;
+    if (r.once) { rep.once++; continue; }
+    rep.files++;
+    const c = copyOf(r.id, me, st);
+    if (c && there.has(c.drive)) rep.inDrive++;
+    else if (c) {   // the copy went from Drive (removed by hand): forget it, so it's copied again (sent again if the relay is empty)
+      st.writeMany([{ c: "pvCopies", id: c.id, r: null }, ...(r.fam ? [] : [{ c: "pvNeeds", id: `${r.id}_${me}`, r: { id: `${r.id}_${me}`, file: r.id, uid: me } }])]);
+      rep.copying++;
+    }
+    else if (r.up && r.by === me && (cantSend.has(r.id) || !sending.has(r.id))) rep.notSent++;
+    else rep.copying++;
+  }
+  return rep;
+}
+/** Copy what's missing now (as far as the 100 MB a round allows; it carries on next time). */
+export const copyNow = (): Promise<void> => syncPrivate();
+
 const later = (ms = 3000): void => { clearTimeout(timer); timer = window.setTimeout(() => void syncPrivate(), ms); };
 
 export const __test = { normWord, wordHash, pinHash };

@@ -12,7 +12,7 @@ import { ctx } from "../core/app.ts";
 import { appCheckError, callable, signOutNow, userName } from "../core/firebase.ts";
 import { isNative } from "../core/native.ts";
 import { forgetDevice } from "../core/vault.ts";
-import { connectDrive, driveBackups, famDrive, removeFile, type FileRec } from "../core/files.ts";
+import { connectDrive, driveBackups, famDrive, driveCheckNeedsTap, removeFile, vaultIndex, type FileRec } from "../core/files.ts";
 import { FILES } from "../core/store.ts";
 import { appCheckSeen, isOwner } from "../core/ai.ts";
 import { members, space } from "../core/family.ts";
@@ -78,7 +78,7 @@ export function wireAccount(root: HTMLElement): void {
 const ADMIN_PARTS: [string, string, string, string][] = [
   ["acct", "Accounts", "Everyone who uses the app", "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6"], ["claude", "Claude access", "Who can ask Claude · add by email", "M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"], ["free", "Free Web & family", "Given without payment · add by email", "M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C10 3 6 4 7 7M12 7c2-4 6-3 5 0"],
   ["pv", "Private space", "Your hidden chats", "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3"], ["act", "Activity log", "Each open of the app on this phone", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"],
-  ["err", "Errors", "When the app breaks for someone", "M12 3l10 18H2zM12 10v5M12 18v.01"], ["health", "App Check, trash and speed", "Is this device genuine; the daily clean-up; start-up time", "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8 12l3 3 5-5"],
+  ["drive", "Drive copies", "Your files against what's in your Drive", "M4 15a4 4 0 0 1 2-7.5A6 6 0 0 1 17.5 9 4 4 0 0 1 18 17H6a2 2 0 0 1-2-2zM12 11v5M9.5 13.5L12 16l2.5-2.5"], ["err", "Errors", "When the app breaks for someone", "M12 3l10 18H2zM12 10v5M12 18v.01"], ["health", "App Check, trash and speed", "Is this device genuine; the daily clean-up; start-up time", "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8 12l3 3 5-5"],
 ];
 /** Private space and Activity log stay out of Admin's list until the version in About is tapped 7 times (owner,
     11 Dec 2026); their pages still open by their address. */
@@ -93,7 +93,7 @@ export function adminCard(): string {
   const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d, ic] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}><span class="setic adic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ic}"/></svg></span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
   return html`<section class="adpage" id="adCard">
     <div class="adstats" id="adStats" ${part ? "hidden" : ""}><span><span class="note">Accounts</span><b>…</b></span><span><span class="note">Active this week</span><b>…</b></span><span><span class="note">Claude today</span><b>…</b></span></div>
-    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3>People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(adminMore() ? html`<div class="sh setsh"><h3>Private</h3></div>${raw(rows(["pv", ...(actAvailable() ? ["act"] : [])]))}` : "")}<div class="sh setsh"><h3>Health of the app</h3></div>${raw(rows(["err", "health"]))}</div>
+    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3>People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(adminMore() ? html`<div class="sh setsh"><h3>Private</h3></div>${raw(rows(["pv", ...(actAvailable() ? ["act"] : [])]))}` : "")}<div class="sh setsh"><h3>Health of the app</h3></div>${raw(rows(["drive", "err", "health"]))}</div>
     ${raw(sec("acct", html`<section class="card"><div class="list" id="auList"><p class="note">Loading…</p></div>
       <p class="note">The name and email each person signed up with. Tap someone to switch Claude on or give a free plan.</p></section>`))}
     ${raw(sec("claude", html`<section class="card"><div id="adList"><p class="note">Loading…</p></div>
@@ -106,6 +106,8 @@ export function adminCard(): string {
       <p class="note">For family, friends and colleagues. No payment; you can take it back any time (their data stays; only the web, inviting and extra documents stop). Your wife needs nothing here: your family space covers her.</p></section>`))}
     ${raw(sec("pv", html`<section class="card">${raw(pvAvailable() ? (pvSpace() ? html`<p class="note">Open it by typing its secret word in Search. Start chats with + (each has its own lock); change your word and PIN in its Settings.</p>` : html`<p class="note">Hidden from everyone: chats, photos and videos only you and the people you invite see. Choose a secret word (typed in Search, it opens the space), then a PIN.</p>
       <form class="gfadd" id="pvNew"><input class="skin" id="pvNewWord" type="text" placeholder="Secret word (at least 6 letters)" aria-label="Secret word" autocomplete="off"><button class="btn pri" type="submit" id="pvStart">Start the private space</button></form>`) : "")}</section>`))}
+    ${raw(sec("drive", html`<section class="card"><div class="list" id="drvList"><p class="note">Checking your Drive…</p></div>
+      <p class="note">Files you attached are kept only in your Drive, in the Akhila Vrutta folder (encrypted). Private chats are checked inside the private space: its Settings › Drive copies.</p></section>`))}
     ${raw(sec("err", html`<section class="card"><div id="erList"><p class="note">Loading…</p></div>
       <p class="note">What broke, and where in the code: never anyone's data. <button class="lnk" type="button" id="erClear">Clear</button></p></section>`))}
     ${raw(sec("health", html`<section class="card"><p class="note" id="adAc">${appCheckSeen === null ? "App Check on this device: not checked yet (reopen the app)" : appCheckSeen ? "App Check on this device: verified ✓ (this device would keep working when it's enforced)" : "App Check on this device: NOT verified ✗ (this device would be blocked if it were enforced)"}</p><p class="note" id="adTrash">Trash emptied: …</p></section>
@@ -162,6 +164,24 @@ export function wireAdmin(root: HTMLElement): void {
     } catch (e) { el.innerHTML = html`<p class="note err">Couldn't load: ${err(e)}</p>`; }
   };
   if (adminPart() === "acct") void accounts();
+  // Drive copies (approved mockup, 11 Dec 2026): each area's attached files against the Akhila Vrutta folder
+  const drvCheck = async (): Promise<void> => {
+    const el = card.querySelector<HTMLElement>("#drvList"); if (!el) return;
+    if (driveCheckNeedsTap()) { el.innerHTML = html`<div class="row"><div class="main"><div class="t">Google Drive needs your OK on this browser</div></div><button type="button" class="btn sm" id="drvAllow">Allow Drive</button></div>`; el.querySelector("#drvAllow")!.addEventListener("click", () => void connectDrive().then(drvCheck, (e) => toast(err(e)))); return; }
+    try {
+      const there = new Set((await vaultIndex()).map((f) => f.id));
+      const groups = new Map<string, { n: number; ok: number }>();
+      const area = (c: string): string => (/^rc/.test(c) ? "Records" : /^hl/.test(c) ? (__HEALTH__ ? "Health" : "Other") : /^(doc|hh)/.test(c) ? "Documents, Household" : "Other");
+      for (const f of (ctx.store?.all<FileRec>(FILES) ?? []).filter((x) => !x.deleted && x.drive)) {
+        const g = groups.get(area(f.owner?.c ?? "")) ?? { n: 0, ok: 0 };
+        g.n++; if (there.has(f.drive)) g.ok++;
+        groups.set(area(f.owner?.c ?? ""), g);
+      }
+      for (const k of ["Documents, Household", "Records"]) if (!groups.has(k)) groups.set(k, { n: 0, ok: 0 });
+      el.innerHTML = [...groups].map(([k, g]) => html`<div class="row"><span class="drvok ${g.ok === g.n ? "ok" : "bad"}" aria-hidden="true">${g.ok === g.n ? "✓" : "!"}</span><div class="main"><div class="t">${k}</div><div class="s">${g.n ? `${g.n} file${g.n === 1 ? "" : "s"} · ${g.ok === g.n ? `all ${g.n}` : `${g.ok}`} in Drive${g.ok < g.n ? ` · ${g.n - g.ok} missing (removed from Drive?)` : ""}` : "No files"}</div></div></div>`).join("");
+    } catch (e) { el.innerHTML = html`<p class="note err">Couldn't check: ${err(e)}</p>`; }
+  };
+  if (adminPart() === "drive") void drvCheck();
   const personSheet = (p: AU): void => {
     const nm = p.name || p.email || "them";
     openSheet(nm, html`<p class="note">${p.email ?? ""}</p>

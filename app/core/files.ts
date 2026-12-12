@@ -34,6 +34,8 @@ export const isFamFile = (r: FileRec): boolean => !r.drive;
 export interface Backend {
   upload(name: string, bytes: Uint8Array<ArrayBuffer>, sub?: "Family" | "Library"): Promise<string>;
   list?(sub?: "Family" | "Library"): Promise<string[]>;
+  /** What's in a folder (the Akhila Vrutta folder itself when "" ), with when each was made: for the Drive check. */
+  index?(sub: "" | "Family" | "Library"): Promise<{ id: string; made: number }[]>;
   download(id: string): Promise<Uint8Array<ArrayBuffer>>;
   remove(id: string): Promise<void>;
 }
@@ -104,15 +106,27 @@ const drive: Backend = {
     const q = encodeURIComponent(`'${await subFolder(sub)}' in parents and trashed=false`);
     return ((await (await call(`${API}?q=${q}&fields=files(id)&pageSize=1000&spaces=drive`)).json()) as { files: { id: string }[] }).files.map((f) => f.id);
   },
+  async index(sub) {
+    const parent = sub ? await subFolder(sub) : await folderId(), out: { id: string; made: number }[] = [];
+    let page = "";
+    do {
+      const q = encodeURIComponent(`'${parent}' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'`);
+      const r = (await (await call(`${API}?q=${q}&fields=nextPageToken,files(id,createdTime)&pageSize=1000&spaces=drive${page ? `&pageToken=${encodeURIComponent(page)}` : ""}`)).json()) as { files: { id: string; createdTime: string }[]; nextPageToken?: string };
+      out.push(...r.files.map((f) => ({ id: f.id, made: Date.parse(f.createdTime) || 0 })));
+      page = r.nextPageToken ?? "";
+    } while (page);
+    return out;
+  },
   async download(id) { return new Uint8Array(await (await call(`${API}/${encodeURIComponent(id)}?alt=media`)).arrayBuffer()); },
   // to Drive's Trash, not deleted outright: Google keeps it 30 days (review #8)
   async remove(id) { await call(`${API}/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) }).catch((e) => { if (!/404/.test(String(e))) throw e; }); },
 };
 /** The local test servers (emulators): a stand-in Drive kept in this tab's memory (each tab = one person's Drive). */
 const testDrive = (): Backend => {
-  const m = new Map<string, Uint8Array<ArrayBuffer>>(), in_ = new Map<string, string>();
+  const m = new Map<string, Uint8Array<ArrayBuffer>>(), in_ = new Map<string, string>(), made = new Map<string, number>();
   return {
-    async upload(_n, b, sub) { const id = `t${m.size}-${Math.random().toString(36).slice(2, 8)}`; m.set(id, b.slice()); if (sub) in_.set(id, sub); return id; },
+    async upload(_n, b, sub) { const id = `t${m.size}-${Math.random().toString(36).slice(2, 8)}`; m.set(id, b.slice()); made.set(id, Date.now()); in_.set(id, sub ?? ""); return id; },
+    async index(sub) { return [...in_].filter(([, s]) => s === sub).map(([id]) => ({ id, made: made.get(id) ?? 0 })); },
     async download(id) { const b = m.get(id); if (!b) throw new Error("Google Drive said 404"); return b.slice(); },
     async remove(id) { m.delete(id); in_.delete(id); },
     async list(sub = "Family") { return [...in_].filter(([, s]) => s === sub).map(([id]) => id); },
@@ -137,7 +151,12 @@ export const pvDrive = {
   download: (id: string): Promise<Uint8Array<ArrayBuffer>> => famBackend().download(id),
   remove: (id: string): Promise<void> => famBackend().remove(id),
   list: (): Promise<string[]> => famBackend().list?.("Library") ?? Promise.resolve([]),
+  index: (): Promise<{ id: string; made: number }[]> => famBackend().index?.("Library") ?? Promise.resolve([]),
 };
+/** What's in the Akhila Vrutta folder itself (vault files), for the Drive check (11 Dec 2026). */
+export const vaultIndex = (): Promise<{ id: string; made: number }[]> => { const b = config().emulators ? famBackend() : backend; return b.index ? b.index("") : Promise.reject(new Error("This can't check Drive here.")); };
+/** The Drive check needs a tap on the website first (not on the phone, nor on the test servers). */
+export const driveCheckNeedsTap = (): boolean => !config().emulators && needsDriveTap();
 
 /* ---------- the activity log: "Akhila Vrutta/Activity" (the owner's, 9 Dec 2026) ---------- */
 export interface ActFile { id: string; name: string; made: number; size: number }
