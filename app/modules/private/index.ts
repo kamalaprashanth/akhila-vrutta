@@ -21,7 +21,7 @@ import {
   addItem, addPerson, canEdit, hideMsgs, tickOf, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, itemUrl,
   markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvRooms,
   pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, changeWord, shotsOn, shotsTold,
-  startChat, takeShot, unread, renameRoom, sending, fetchAhead, keptHere, onSending, itemUrlWhole, cantSend, type PvItem, type PvMsg,
+  startChat, takeShot, unread, renameRoom, sending, fetchAhead, keptHere, onSending, itemUrlWhole, cantSend, driveReport, copyNow, type PvItem, type PvMsg,
 } from "../../core/private.ts";
 
 const ICON = "M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5z";
@@ -596,13 +596,15 @@ function closeViewer(): void { viewing = null; if (viewUrl) { dropUrl(viewUrl); 
 
 /** The private space's Settings (approved mockups, 11 Dec 2026): four plain rows; Secret word and Notifications are
     pages of their own. */
-let setOpen = false, setView: "" | "word" | "notif" = "";
+let setOpen = false, setView: "" | "word" | "notif" | "drive" = "", driveAgain = false;
 function settings(): void { setOpen = true; setView = ""; listShown = ""; draw(); }
 function drawSettings(): void {
   if (!root) return;
   if (setView === "word" && root.querySelector("#pvWordCur")) return;   // a sync mustn't wipe what's being typed
+  if (setView === "drive" && root.querySelector("#pvDrv") && !driveAgain) return;   // checked once per visit (or Copy now)
+  driveAgain = false;
   const sp = pvSpace(); if (!sp) return;
-  const title = setView === "word" ? "Secret word" : setView === "notif" ? "Notifications" : "Settings";
+  const title = setView === "word" ? "Secret word" : setView === "notif" ? "Notifications" : setView === "drive" ? "Drive copies" : "Settings";
   const head = html`<div class="pvhead"><button type="button" class="pvhb" id="pvSetBack" aria-label="Back">${raw(ic("back"))}</button><span class="pvroom pvlisttitle"><b>${title}</b></span></div>`;
   let body = "";
   if (setView === "word") {
@@ -611,6 +613,19 @@ function drawSettings(): void {
       <label for="pvWordNew">New word</label><input id="pvWordNew" type="text" autocomplete="off" spellcheck="false" placeholder="At least 6 letters">
       <label for="pvWordNew2">Again</label><div class="pvagain"><input id="pvWordNew2" type="text" autocomplete="off" spellcheck="false"><span id="pvWordMatch" aria-live="polite"></span></div>
       <button type="button" class="btn pri" id="pvWordGo">Save</button></div>`;
+  } else if (setView === "drive") {
+    body = html`<div id="pvDrv"><p class="note pvlistnote">Checking your Drive…</p></div>`;
+    void driveReport().then((x) => {
+      const el = root?.querySelector<HTMLElement>("#pvDrv"); if (!el) return;
+      const ok = x.inDrive === x.files;
+      const parts = [`${x.files} file${x.files === 1 ? "" : "s"}`, `${x.inDrive} in Drive`, x.copying ? `${x.copying} still copying` : "", x.notSent ? `${x.notSent} not sent` : ""].filter(Boolean).join(" · ");
+      el.innerHTML = html`<div class="list pvsetlist">
+        <div class="row"><div class="main"><div class="t">${ok ? "✓ " : "⚠ "}Your copies</div><div class="s">${parts}</div>${raw(x.once ? html`<div class="s">Not in Drive on purpose: ${String(x.once)} view once</div>` : "")}</div>${raw(ok ? "" : html`<button type="button" class="lnk" id="pvCopyNow">Copy now</button>`)}</div>
+        <div class="row"><div class="main"><div class="t">Still in the relay</div><div class="s">${x.relay ? `${x.relay} waiting for another phone · removed once everyone has them` : "Nothing: everyone has their copies"}</div></div></div></div>
+        ${raw(x.notSent ? html`<p class="note pvlistnote pvwarnnote">${String(x.notSent)} never finished sending. Open the chat, delete it (it says Not sent), and send it again.</p>` : "")}
+        ${raw(x.tidied ? html`<p class="note pvlistnote">Removed ${String(x.tidied)} old cop${x.tidied === 1 ? "y" : "ies"} whose chats are gone.</p>` : "")}
+        <p class="note pvlistnote">Your Drive only, in Akhila Vrutta/Library. The others' copies are in their own Drives.</p>`;
+    }, (e) => { const el = root?.querySelector<HTMLElement>("#pvDrv"); if (el) el.innerHTML = html`<p class="note pvlistnote">${e instanceof Error ? e.message : String(e)}</p>`; });
   } else if (setView === "notif") {
     const opts: [PushMode, string, string][] = [["off", "Off", ""], ["badge", "Badge only", "A silent dot on the app icon"], ["sound", "With sound", "Says only “You have a new update”"]];
     body = html`<div id="pvPerm"></div><div class="list pvsetlist pvnotif" role="radiogroup" aria-label="Notifications">${raw(opts.map(([k, t, d]) => html`<button type="button" class="row pvradio${pushMode() === k ? " on" : ""}" role="radio" aria-checked="${String(pushMode() === k)}" data-push="${k}"><span class="pvrad" aria-hidden="true"></span><span class="main"><span class="t">${t}</span>${raw(d ? html`<span class="s">${d}</span>` : "")}</span></button>`).join(""))}</div>
@@ -623,6 +638,7 @@ function drawSettings(): void {
       <button type="button" class="row pvlinkrow" id="pvPin"><span class="main"><span class="t">PIN</span></span><span class="pvchev" aria-hidden="true">›</span></button>
       <div class="row"><div class="main"><div class="t">Photo at every PIN</div></div><button type="button" class="pvswitch${shotsOn() ? " on" : ""}" id="pvShots" role="switch" aria-checked="${String(shotsOn())}" aria-label="Photo at every PIN"><span class="pvsr">${shotsOn() ? "On" : "Off"}</span></button></div>
       ${raw(pvShots().length ? html`<button type="button" class="row pvlinkrow" id="pvShotsAll"><span class="main"><span class="t">PIN photos</span></span><span class="s">${String(pvShots().length)}</span><span class="pvchev" aria-hidden="true">›</span></button>` : "")}</div>
+      <div class="list pvsetlist"><button type="button" class="row pvlinkrow" id="pvDrive"><span class="main"><span class="t">Drive copies</span></span><span class="pvchev" aria-hidden="true">›</span></button></div>
       ${raw(dotAvailable() ? html`<div class="list pvsetlist"><button type="button" class="row pvlinkrow" id="pvNotif"><span class="main"><span class="t">Notifications</span><span class="s">${nm}</span></span><span class="pvchev" aria-hidden="true">›</span></button></div>` : "")}
       <p class="note pvlistnote">Closes after a minute away.</p>`;
   }
@@ -714,6 +730,8 @@ function onTap(e: Event): void {
   if (t.closest("#pvSetBack")) { if (setView) setView = ""; else setOpen = false; draw(); return; }
   if (t.closest("#pvWordCh")) { setView = "word"; draw(); return; }
   if (t.closest("#pvNotif")) { setView = "notif"; draw(); return; }
+  if (t.closest("#pvDrive")) { setView = "drive"; draw(); return; }
+  if (t.closest("#pvCopyNow")) { toast("Copying…"); void copyNow().then(() => { if (setView === "drive") { driveAgain = true; draw(); } toast("Done for now. Anything left carries on next time."); }); return; }
   if (t.closest("#pvWordGo")) {
     const v = (id: string): string => root?.querySelector<HTMLInputElement>(id)?.value ?? "";
     if (v("#pvWordNew").trim().toLowerCase() !== v("#pvWordNew2").trim().toLowerCase()) { toast("The two new words don't match."); return; }

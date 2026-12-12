@@ -66,3 +66,6 @@ export { anoop as addItem, anoop as addPerson, anoop as deleteItem, anoop as del
 export const itemUrl = async (): Promise<string> => "";
 export const startChat = async (): Promise<string> => "r1";
 export const fromSearch = async (): Promise<null> => null;
+export const cantSend = new Set<string>();
+export const driveReport = async () => ({ files: 14, inDrive: 11, copying: 2, notSent: 1, once: 2, relay: 3, tidied: 4 });
+export const copyNow = async (): Promise<void> => {};
