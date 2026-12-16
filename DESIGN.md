@@ -109,3 +109,6 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Sheets close by pulling down from their top (when not scrolled), besides tapping outside.
 - Money: swipe left or right on a tab page for the next or previous tab (the page follows the finger and settles); each tab keeps its scroll; Money reopens on the last tab used.
 - Records history: every item's card is folded, with "Last: date · what changed · N entries"; opened, the last 3 entries and "Show N older".
+- Touch areas: a control smaller than 44px gets an invisible 44px area (an absolutely placed ::after, or padding with a matching negative margin); its look doesn't change.
+- A sheet's last button row is sticky and padded by `--sa-bottom`, painted down to the screen's edge, inside Money's layer too; button rows go last in a sheet.
+- The Records history waterfall is `.rcwf` (with `.rctl`); the timeline and visits lists are plain `.rctl`, one column.

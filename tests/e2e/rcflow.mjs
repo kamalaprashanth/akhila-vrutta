@@ -155,6 +155,9 @@ ok(!!dl && /\.pdf$/.test(dl.suggestedFilename()) && pdfBytes.slice(0, 5).toStrin
 await go(`#/records/${me.id}/timeline`);
 const tl = await text();
 ok(tl.indexOf("Test, December") < tl.indexOf("Review") && /Item B started/.test(tl) && /HbA1c: 6\.1/.test(tl), "one timeline across headings, newest first");
+// one column (16 Dec 2026: the history waterfall's grid had laid it out in overlapping columns)
+{ const xs = await p.$$eval(`${V} .rctle`, (es) => es.map((e) => Math.round(e.getBoundingClientRect().left)));
+  ok(xs.length > 2 && new Set(xs).size === 1, `…entries one under another, not in columns (${[...new Set(xs)].join(", ")})`); }
 
 // a second name copying the first's headings, no values
 await go("#/records");

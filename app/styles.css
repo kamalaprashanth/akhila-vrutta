@@ -581,9 +581,12 @@ body.hlppub{padding:0}
 /* Phase 3 of the revamp (10 Dec 2026): keyboard, sticky Save, pull to refresh */
 body.kb #nav,body.kb .fab{display:none}
 body.kb #moneyView{bottom:0}
-.sheet>.btns:last-child{position:sticky;bottom:calc(-24px - var(--sa-bottom));z-index:2;margin:16px -20px calc(-24px - var(--sa-bottom));
-  padding:12px 20px calc(12px + var(--sa-bottom));background:var(--surface);border-top:1px solid var(--line)}
-@media (min-width:700px){.sheet>.btns:last-child{bottom:-28px;margin:16px -28px -28px;padding:12px 28px 16px}}
+/* (16 Dec 2026) also inside Money's layer, whose older .sheet .btns rule loads later and won: the row sat under
+   Android's navigation bar and ran off the right edge on narrow phones */
+.sheet>.btns:last-child,.mv .sheet>.btns:last-child{position:sticky;bottom:calc(-24px - var(--sa-bottom));z-index:2;margin:16px -20px calc(-24px - var(--sa-bottom));
+  padding:12px 20px calc(12px + var(--sa-bottom));background:var(--surface);border-top:1px solid var(--line);
+  box-shadow:0 48px 0 0 var(--surface)}   /* covers to the screen's edge, so nothing shows through behind the navigation bar */
+@media (min-width:700px){.sheet>.btns:last-child,.mv .sheet>.btns:last-child{bottom:-28px;margin:16px -28px -28px;padding:12px 28px 16px}}
 .ptr{position:fixed;left:50%;top:calc(56px + var(--sa-top));z-index:40;transform:translate(-50%,calc(var(--pull,0px) - 60px));opacity:0;
   padding:8px 14px;border-radius:999px;background:var(--surface);color:var(--ink);border:1px solid var(--line);font:600 13px var(--sans);
   box-shadow:0 4px 14px rgba(0,0,0,.12);pointer-events:none;transition:opacity .15s}
@@ -859,11 +862,12 @@ details.rcfall>summary .rcfhead::after{content:"›";color:var(--muted);font-siz
 .rcfic{width:36px;height:36px;border-radius:10px;background:var(--accent-soft);display:grid;place-items:center;font-size:18px;flex:none;color:var(--accent)}
 .rcbadge{font-size:11px;font-weight:700;background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:1px 7px;margin-left:8px;vertical-align:2px}
 .rcbadge.off{background:var(--line);color:var(--muted)}
-.rctl{display:grid;grid-template-columns:auto 14px 1fr;column-gap:10px;margin-top:14px}
+/* the history waterfall only (16 Dec 2026: as plain .rctl it also laid the timeline and visits out in three overlapping columns) */
+.rcwf{display:grid;grid-template-columns:auto 14px 1fr;column-gap:10px;margin-top:14px}
 .rcd{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap;padding-top:1px;font-variant-numeric:tabular-nums}
 .rcrail{position:relative}.rcrail::before{content:"";position:absolute;left:6px;top:0;bottom:0;width:2px;background:var(--line)}
 .rcrail i{position:absolute;left:1px;top:3px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--accent);box-sizing:border-box}.rcrail i.f{background:var(--accent)}
-.rctl>.rcrail:nth-last-child(2)::before{bottom:auto;height:12px}
+.rcwf>.rcrail:nth-last-child(2)::before{bottom:auto;height:12px}
 .rcev{padding-bottom:16px;min-width:0}.rcev b{display:block;font-size:14px;font-weight:600}.rcev b+b,.rcchg+b{margin-top:6px}
 .rcchg{font-size:13px;margin-top:2px;overflow-wrap:anywhere}.rcchg s{color:var(--muted)}.rcchg span{color:var(--muted)}
 .rcfall .rctl{margin-bottom:0!important}.rcfhead .t{font-weight:600;font-size:15px}.rcfhead .s,.rcev .s{color:var(--muted);font-size:13px;margin-top:2px}
@@ -885,3 +889,11 @@ details.rcfall>summary .rcfhead::after{content:"›";color:var(--muted);font-siz
 /* folded history (16 Dec 2026): the latest change under the name; Show older under the last 3 */
 .rcfall>summary .rclast{color:var(--muted);font-size:13px;margin:6px 0 0 calc(36px + 12px)}
 .rcmore{display:block;margin:10px 0 0 auto}
+/* Bigger touch areas, same look (approved, 16 Dec 2026): small controls get an invisible 44px area around them */
+.mv .chg,.mv .term,.mv a.gcal,.rcupr,.pvx,.rcmine button[data-rm],.hbnudge{position:relative}
+.mv .chg::after,.mv .term::after,.mv a.gcal::after,.rcupr::after,.pvx::after,.rcmine button[data-rm]::after,.hbnudge::after{
+  content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+.pvswitch{position:relative}.pvswitch::before{content:"";position:absolute;left:50%;top:50%;width:max(100%,48px);height:44px;transform:translate(-50%,-50%)}
+.mv .seg button{min-height:36px}
+.mv #mpick{padding-block:10px;margin-block:-10px}
+.mv button.ptt{padding-block:10px;margin-block:-10px}
