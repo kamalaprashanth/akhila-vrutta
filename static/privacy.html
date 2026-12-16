@@ -18,36 +18,41 @@
 <body>
 <main>
   <h1>Akhila Vrutta: privacy</h1>
-  <p class="muted">Last updated 3 December 2026. Applies to the website kp-akhila-vrutta.web.app and the Android app (in.kp.akhilavrutta).</p>
+  <p class="muted">Last updated 13 December 2026. Applies to the website kp-akhila-vrutta.web.app and the Android app (in.kp.akhilavrutta).</p>
   <section>
     <h2>What the app is</h2>
     <p>A private place for your money, home, documents and habits (and, on the website, health records). Anyone can use it with a Google account; each account's data is kept apart and encrypted.</p>
     <h2>Your data is encrypted before it leaves your device</h2>
     <p>Everything you enter is encrypted on your device (AES-256-GCM) with a key made from your passphrase (Argon2id) and, if you turn it on, a Secret Key. Google Cloud (Firebase), where it is stored, holds only the encrypted form. Nobody else, including the developer, Google or Anthropic, can read it, and nobody can reset your passphrase for you.</p>
-    <p>What the encrypted form still shows: how many records of each kind an account has (for example, how many transactions), when they were changed, and their size. Never what they say.</p>
+    <p>What the encrypted form still shows: how many records of each kind an account has (for example, how many transactions), when they were changed, and their size. Never what they say. Each record's name in the cloud is a scrambled code made with your key, so the names don't show dates or what a record is either.</p>
     <h2>Files</h2>
     <p>Bills, reports, warranty cards and photos you add are encrypted on your device and kept in a folder named "Akhila Vrutta" in your own Google Drive, with your encrypted backups. The app asks Google Drive only for access to the files it created itself; it cannot see anything else in your Drive.</p>
     <p>If you share with a family space, what you share is encrypted with the family's own key. Each member keeps their own encrypted copy of shared files in their own Drive (a folder named "Family"), and the family space carries a file across, encrypted, until every member has a copy.</p>
     <h2>Sign-in</h2>
-    <p>You sign in with your Google account through Google. The app uses it only to recognise you; it shows your first name and never your email address. To keep the service working, the app notes when an account was last used (a date, nothing else).</p>
+    <p>You sign in with your Google account through Google. The app uses it only to recognise you. To run the service, the app's owner can see each account's name, sign-up email, when it was last used, and what it bought; never your records.</p>
+    <h2>Finding you by email</h2>
+    <p>Someone can invite you to a chat, a family space or a shared loan by typing your sign-up email, but only if you turn on Settings › Privacy › Let people find me by email. It is off until you do; while it's off, your email finds no one. When found, they see the name on your Google account. The app keeps a public key for your account (so invitations can be sealed for you) and a count of look-ups per day.</p>
     <h2>Purchases (Web &amp; family)</h2>
     <p>The Android app is free. The website and a family space are one-time purchases made in the Android app through Google Play; Google handles the payment, and the app never sees your card or UPI details. To unlock what you bought, the app's server keeps: which product, Google Play's order number, that it belongs to your account, and whether Google Play later refunded it. The app's owner may also give Web or Web + Family free to an account; then the account and a name the owner chose are kept.</p>
     <h2>Error reports</h2>
     <p>When the app breaks, it sends the error's message and where in the app's code it happened, the app's version, which page was open, and whether it was the website or the phone. Never your data: no amounts, names or records, and long numbers and email addresses are blanked. Only the app's owner sees these, to fix the app.</p>
     <h2>Claude (the Advisor and "Read with Claude")</h2>
-    <p>These are switched off unless the app's owner switches them on for your account. When they are on and you use them, the question and the figures or report text they need are sent to Anthropic's Claude through the app's own server to write the answer. They are not used to train models and are not kept by the app; only a count of questions per day is kept.</p>
+    <p>These are available only to accounts the app's owner allows, and even then they are off until you turn on Settings › Privacy › Ask Claude, which first says what is sent. When they are on and you use them, the question and the figures or report text they need are sent to Anthropic's Claude through the app's own server to write the answer. They are not used to train models and are not kept by the app; only a count of questions per day is kept.</p>
     <h2>On your phone</h2>
     <p>Fingerprint unlock uses a key kept in your phone's secure hardware; your fingerprint never leaves the phone. Reminders are scheduled on the phone itself and never show amounts or other details. Search runs on the device. The camera is used only when you choose to photograph a document. Google Play Integrity and reCAPTCHA (Firebase App Check) check that requests come from the genuine app.</p>
     <h2>What isn't done</h2>
     <ul>
       <li>No advertising, analytics or tracking (error reports above say only what broke).</li>
       <li>No data is sold or shared with anyone.</li>
+      <li>Downloading your data: Settings › Download my data offers a check-up copy (amounts and dates, with names, notes and numbers taken out), a full readable copy (anyone who gets it can read it; on the phone it is kept inside the app and removed after 7 days unless you keep it), or an encrypted backup.</li>
       <li>No full bank account or folio numbers are kept. ID numbers you choose to save in Documents (Aadhaar, PAN, passport, PRAN and the like) are encrypted on your device like everything else, so only you can read them.</li>
     </ul>
     <h2>Deleting your account and data</h2>
-    <p>In the app: Settings › Account › Delete my account and data. It deletes your encrypted records in the cloud, your encrypted files and backups in your Google Drive, and your sign-in, straight away and for good. If you can no longer open the app, write to the address below from your Google account's email and it will be done within 30 days.</p>
-    <h2>Contact</h2>
-    <p>Akhila Vrutta is made by an individual developer in Bengaluru, India. Email: <a href="mailto:akhilavrutta.support@gmail.com">akhilavrutta.support@gmail.com</a>.</p>
+    <p>In the app: Settings › Account › Delete my account and data. It deletes your encrypted records in the cloud, your encrypted files and backups in your Google Drive, chats you started, your requests and shared loans, your public key, notification and look-up records, your agreement record, and your sign-in, straight away and for good. A family space with others in it stays for them. If you can no longer open the app, write to the address below from your Google account's email and it will be done within 30 days.</p>
+    <h2>Agreeing to this policy</h2>
+    <p>After your first sign-in the app asks you to agree to this policy and the terms; it keeps the version and date you agreed to with your account, and asks again if they change in a way that matters.</p>
+    <h2>Contact and grievances</h2>
+    <p>Akhila Vrutta is made by an individual developer in Bengaluru, India. For questions or complaints about your data, email <a href="mailto:akhilavrutta.support@gmail.com">akhilavrutta.support@gmail.com</a>; you'll get a reply within 30 days.</p>
   </section>
 </main>
 </body>

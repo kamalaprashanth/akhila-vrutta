@@ -70,7 +70,7 @@ function loanCharts(d: MoneyData, l: L, x: LoanSum, S: LoanState): string {
         : R.keepEnd && R.extra ? `<p class="note">The EMI is worked out again each month to keep ${mShort(R.baseEnd)} as the end; with the ${money(R.extra)} extra on top it clears ${sooner(R.months)} sooner.</p>` : ""}
       <details class="fm" style="margin-top:10px"><summary><span class="mn">Month by month</span><span class="sub" style="text-align:right">${R.rows.length} months</span></summary>
       <div class="list" style="overflow-x:auto"><table class="sched"><thead><tr><th>Month</th>${R.extra ? "<th>EMI</th>" : ""}<th>Paid</th><th>Interest</th><th>Principal</th><th>Balance</th></tr></thead><tbody>${R.rows.map((q, i) => `<tr><td>${mShort(q.ym)}</td>${R.extra ? `<td>${money(q.e)}</td>` : ""}<td>${money(q.emi + (i === 0 ? (+v.amt || 0) * 100 : 0))}${i === 0 && +v.amt > 0 ? '<div class="cclbl">with the one-time</div>' : ""}</td><td>${money(q.int)}</td><td>${money(q.prin)}</td><td>${money(q.bal)}</td></tr>`).join("")}</tbody></table></div></details>
-      <p class="cnote">Assumes today's rate of ${rateTxt(rows.find((r) => r.ym >= R.from)?.rate || 0)}% stays the same. Your bank may charge a fee or ask you to choose how the payment is applied. To record a real one, use Part payment.</p>` : ""}</div>`;
+      <p class="cnote">Assumes today's rate of ${rateTxt(rows.find((r) => r.ym >= R.from)?.rate || 0)}% stays the same. Your bank may charge a fee or ask you to choose how the payment is applied. To record a real one, use Part payment. A guide to check, not financial advice.</p>` : ""}</div>`;
   return chart + form;
 }
 

@@ -45,7 +45,7 @@ const S = [
   ["rc-names", "#/records"], ["rc-history", "#/records/me/h/h3", async (p) => { await p.evaluate(() => document.querySelector(".rcfall")?.scrollIntoView()); await p.waitForTimeout(200); }], ["rc-me", "#/records/me"], ["rc-details", "#/records/me/h/h1"], ["rc-values", "#/records/me/h/h2"], ["rc-field", "#/records/me/f/f2"],
   ["rc-routine", "#/records/me/h/h3"], ["rc-events", "#/records/me/h/h4"], ["rc-files", "#/records/me/h/h5"], ["rc-list", "#/records/me/h/h6"],
   ["rc-timeline", "#/records/me/timeline"], ["rc-summary", "#/records/me/summary"], ["rc-places", "#/records/places"],
-  ["settings-export", "#/settings/data", click("#dlMine")], ["settings-delete", "#/settings/acc", click("#acDel")], ["settings-privacy", "#/settings", async (p) => { await p.evaluate(() => document.querySelector("#findRow")?.scrollIntoView()); await p.waitForTimeout(300); }],
+  ["settings-export", "#/settings/data", click("#dlMine")], ["settings-agree", "#/settings/agree"], ["settings-delete", "#/settings/acc", click("#acDel")], ["settings-privacy", "#/settings", async (p) => { await p.evaluate(() => document.querySelector("#findRow")?.scrollIntoView()); await p.waitForTimeout(300); }],
   ["rc-add-head", "#/records/me", click("#rcAddHead")], ["rc-add-field", "#/records/me/h/h1", click("#rcAddField")], ["rc-item", "#/records/me/h/h3", click('[data-item="i1"]')],
   ["rc-event", "#/records/me/h/h4", click('[data-event="e1"]')], ["rc-doc", "#/records/me/h/h5", click('[data-doc="d1"]')], ["rc-value", "#/records/me/h/h1", click('[data-field="f1"]')],
   ["pv-pin", "#/private", null, { pin: true, open: false, active: "" }], ["pv-list", "#/private", null, { pin: true, open: true, active: "" }],

@@ -1,26 +1,28 @@
 /**
- * Before the first question to Claude (approved mockup, 13 Dec 2026): what leaves the encryption, said once per
- * account. Kept as a record in the account's own (encrypted) store, so it shows once on every device together.
+ * Claude, off until turned on (approved, 13 Dec 2026). Turning it on in Settings › Privacy shows what leaves the
+ * encryption first; asking while it's off says where to turn it on and sends nothing.
  */
-import { ctx } from "./app.ts";
-import { META } from "./store.ts";
-import { closeModal, openSheet } from "./ui.ts";
+import { claudeOn, CLAUDE_OFF, setClaude } from "./claudeswitch.ts";
+import { closeModal, openSheet, toast } from "./ui.ts";
 import { html } from "./dom.ts";
 
-const ID = "claudeNotice";
-const seen = (): boolean => !!ctx.store?.get(META, ID) && !(ctx.store.get(META, ID) as { deleted?: boolean }).deleted;
-/** Resolves true to go ahead (seen before, or Continue now); false for Not now. */
+/** Resolves true when Claude may be asked now. */
 export function claudeOk(): Promise<boolean> {
-  if (seen() || !ctx.store) return Promise.resolve(true);
+  if (claudeOn()) return Promise.resolve(true);
+  toast(CLAUDE_OFF);
+  return Promise.resolve(false);
+}
+
+/** Turning Claude on: what's sent, then Turn on / Not now. Resolves whether it was turned on. */
+export function turnOnClaude(): Promise<boolean> {
   return new Promise((res) => {
     let done = false;
-    const end = (ok: boolean): void => { if (done) return; done = true; if (ok) ctx.store?.writeMany([{ c: META, id: ID, r: { id: ID, at: Date.now() } }]); closeModal(); res(ok); };
-    openSheet("Before you ask Claude", html`<p>To answer, Claude reads the figures this question needs, unencrypted. They go through Akhila Vrutta's server to Anthropic, aren't stored by the app, and Anthropic doesn't train on them.</p>
-      <p class="note">Everything else stays encrypted, and nothing is sent until you ask.</p>
-      <div class="btns"><button type="button" class="btn pri" id="cnGo">Continue</button><button type="button" class="btn" id="cnNo">Not now</button></div>`, (s) => {
+    const end = (ok: boolean): void => { if (done) return; done = true; if (ok) setClaude(true); closeModal(); res(ok); };
+    openSheet("Before you turn on Claude", html`<p>When you ask, Claude reads the figures that question needs, unencrypted. They go through Akhila Vrutta's server to Anthropic, aren't stored by the app, and Anthropic doesn't train on them.</p>
+      <p class="note">Everything else stays encrypted, and nothing is sent until you ask. You can turn it off here at any time.</p>
+      <div class="btns"><button type="button" class="btn pri" id="cnGo">Turn on</button><button type="button" class="btn" id="cnNo">Not now</button></div>`, (s) => {
       s.querySelector("#cnGo")!.addEventListener("click", () => end(true));
       s.querySelector("#cnNo")!.addEventListener("click", () => end(false));
-      // closed another way (the scrim, Back): not now
       const ob = new MutationObserver(() => { if (!s.isConnected) { ob.disconnect(); end(false); } }); ob.observe(document.body, { childList: true, subtree: true });
     });
   });

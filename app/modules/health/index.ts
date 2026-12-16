@@ -126,7 +126,8 @@ function draw(root: HTMLElement): void {
   if (!ctx.store) { root.innerHTML = html`<section class="card"><h2>Health</h2><p>Readings, lab reports, medicines and check-ups for each person. Sign in to open it.</p></section>`; return; }
   const r = reader(), t = today(), lid = labPage(), lab = lid ? r.get<Lab>("hlLabs", lid) : undefined;
   const scroll = window.scrollY;
-  root.innerHTML = html`<div class="mv hlv"><div class="wrap" id="hlView">${raw(lab && !lab.deleted ? labView(r, lab, t) : mainPage(r, t))}</div></div>`;
+  // not medical advice (approved, 13 Dec 2026): one quiet line under Health
+  root.innerHTML = html`<div class="mv hlv"><div class="wrap" id="hlView">${raw(lab && !lab.deleted ? labView(r, lab, t) : mainPage(r, t))}<p class="note hlnote">For your records, not medical advice. Check with your doctor before changing anything.</p></div></div>`;
   if (!lid) window.scrollTo(0, scroll);
 }
 

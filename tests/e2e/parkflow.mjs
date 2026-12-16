@@ -86,8 +86,17 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
     upsert("txns", { id: "pkx", type: "transfer", date: today(), accountId: "x2", toAccountId: "sv", amount: 30000, parts: [{ park: "bills", amt: 30000 }] });
     upsert("txns", { id: "pkspend", type: "expense", date: today(), accountId: m.id, amount: 150000, note: "Big spend" }); });
   await p.evaluate(() => { location.hash = "#/money/home"; }); await p.waitForTimeout(900);
+  // the Loan Repayment budget is on the 28th: from then to the month's end there's nothing left to bring back
+  const late = await p.evaluate(() => +today().slice(8) >= 28);
+  if (late) console.log("  · parked money coming back: not checked after the 28th (the bill is past)");
+  else {
+  // within a week of its move-by date it's on the Pay by Tuesday card instead of the alert (late in a month, always);
+  // both say Bring back from the parked money's account (16 Dec 2026: the card used to pick another bank)
   const bb = await p.$eval(`${V} .rdyal`, (e) => `${e.className} ${e.textContent}`).catch(() => "");
-  ok(/\bbb\b/.test(bb) && /Bring back/.test(bb) && /Parked for Loan Repayment/.test(bb) && !/short by/.test(bb), `parked money coming back says Bring back (${bb.replace(/\s+/g, " ").slice(0, 120)})`);
+  const pt = bb ? "" : await p.$$eval(`${V} .ptrow`, (rs) => rs.map((r) => r.textContent).find((t) => /Bring back from/.test(t)) ?? "").catch(() => "");
+  ok(bb ? /\bbb\b/.test(bb) && /Bring back/.test(bb) && /Parked for Loan Repayment/.test(bb) && !/short by/.test(bb) : /Bring back from Saver/.test(pt) && /parked for Loan Repayment/i.test(pt),
+    `parked money coming back says Bring back (${(bb || pt).replace(/\s+/g, " ").slice(0, 120)})`);
+  }
   ok(errors.length === 0, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await ctx.close();
 }

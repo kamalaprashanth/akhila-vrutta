@@ -872,3 +872,8 @@ details.rcfall>summary .rcfhead::after{content:"›";color:var(--muted);font-siz
 .xh{margin:16px 0 6px;font-size:13px;color:var(--muted);font-weight:600}
 .xrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.xrow>div{flex:1;min-width:0}
 .xrow b{display:block;font-weight:500;font-size:14px;overflow-wrap:anywhere}.xrow span{font-size:12.5px;color:var(--muted)}
+/* Before you start (13 Dec 2026): three points with line icons on copper tiles, then the agree tick */
+.agpt{display:flex;gap:12px;align-items:flex-start;margin:10px 0;font-size:14.5px;line-height:1.45}.agpt .setic{flex:none}
+.agok{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;margin:14px 0 4px;cursor:pointer;background:var(--surface);font-size:14.5px}
+.agok input{margin:2px 0 0;accent-color:var(--accent);width:18px;height:18px;flex:none}.agok.need{border-color:var(--neg)}
+.hlnote{margin:18px 2px 8px}

@@ -1,5 +1,6 @@
 /** Health's sheets: readings, lab reports (values read by Claude or typed), medicines, check-ups, visits. */
 import { claudeOk } from "../../core/claudenotice.ts";
+import { claudeOn } from "../../core/claudeswitch.ts";
 import { aiOn } from "../../core/ai.ts";
 import { html, raw } from "../../core/dom.ts";
 import type { Rec } from "../../core/store.ts";
@@ -76,7 +77,7 @@ export function heightForm(person: string): void {
 /* ---------- lab reports ---------- */
 /** Tests swap in a stand-in for Claude. */
 let readValues = async (text: string): Promise<string> => {
-  if (!(await claudeOk())) throw new Error("Not sent to Claude.");   // the one-time notice (13 Dec 2026)
+  if (!(await claudeOk())) throw new Error("Not sent to Claude.");   // Claude off until turned on (13 Dec 2026)
   const fn = await callable("askClaude", 300000);
   const r = (await fn({ messages: [{ role: "user", content: LAB_PROMPT + text.slice(0, 120000) }] })) as { data?: { text?: string } };
   return r.data?.text ?? "";
@@ -91,7 +92,7 @@ export function labForm(person: string, id?: string, again?: LabDraft): void {
   openSheet(isNew ? "Add lab report" : `Lab report · ${dayLabel(lab.date, t)}`, html`<div class="grid2">${raw(field(["lperson", "Whose", "select", { value: lab.person, options: personOpts() }]))}${raw(field(["ldate", "Date", "date", { value: lab.date }]))}</div>
     ${raw(field(["llab", "Lab (optional)", "text", { value: lab.lab, ph: "e.g. the diagnostics centre" }]))}
     <div class="f"><label>Report (PDF or photos) <span class="hhenc">encrypted, in your Google Drive</span></label><div class="hhfiles" id="lFiles"></div></div>
-    ${raw(aiOn() ? html`<div class="btns"><button class="btn" type="button" id="lread">✨ Read values with Claude</button><button class="btn" type="button" id="ltype">✎ Type values</button></div>
+    ${raw(aiOn() && claudeOn() ? html`<div class="btns"><button class="btn" type="button" id="lread">✨ Read values with Claude</button><button class="btn" type="button" id="ltype">✎ Type values</button></div>
     <p class="note">Read with Claude: the report's text is sent to Claude (through the app's own server) to pick out the values. It isn't kept or used for training. Check every value before saving.</p>` : html`<div class="btns"><button class="btn" type="button" id="ltype">✎ Type values</button></div>`)}
     <div id="lvals"></div>
     ${raw(btns(isNew))}`, (s) => {

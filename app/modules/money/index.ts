@@ -155,7 +155,7 @@ function onStoreChange(ch: Changes): void {
 /** The Advisor asks Claude through Akhila Vrutta's askClaude function (signed in, same session). */
 function startAsk(): void {
   setAsk(async (turns, signal) => {
-    if (!(await claudeOk())) throw { code: "cancelled", message: "Not asked." };   // the one-time notice (13 Dec 2026)
+    if (!(await claudeOk())) throw { code: "cancelled", message: "Not asked." };   // Claude off until turned on (13 Dec 2026)
     const fn = await callable("askClaude", 300000);
     const stop = new Promise<never>((_, rej) => { signal?.addEventListener("abort", () => rej({ code: "cancelled" }), { once: true }); });
     try {

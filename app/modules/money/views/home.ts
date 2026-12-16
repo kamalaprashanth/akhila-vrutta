@@ -113,7 +113,10 @@ function setAsideCard(d: MoneyData): string {
 
 /* ---------- pay by Tuesday, short balances, invest day, renewals ---------- */
 function payTueCard(d: MoneyData, st: HomeState): string {
-  const td = d.today, T = payTue(d), isTue = T === td, end = addDays(T, 6), O = obligations(d, 21), Rd = readiness(d, 45), rst = reserveState(d), dd = dayDiff(td, T);
+  const td = d.today, T = payTue(d), isTue = T === td, end = addDays(T, 6), O = obligations(d, 21), rst = reserveState(d), dd = dayDiff(td, T);
+  // looks as far ahead as the short-balance alert (to the month's end, or this card's week when that's later), so both
+  // pick the same account to move from: parked money first (fix, 16 Dec 2026: 45 days ahead chose another bank)
+  const endM = lastDay(ymOf(td)), Rd = readiness(d, Math.max(1, dayDiff(td, end > endM ? end : endM)));
   const bill = (o: typeof O[number]): boolean => o.type !== "income" && o.type !== "investment" && !o.budget;
   const pay = O.filter((o) => !o.auto && bill(o) && o.date <= end), auto = O.filter((o) => o.auto && bill(o) && o.date >= td && o.date <= end);
   const next = O.filter((o) => !o.auto && bill(o) && o.date > end && o.date <= addDays(end, 7)), nextT = addDays(T, 7), nextSum = next.reduce((x, o) => x + o.amount, 0);
