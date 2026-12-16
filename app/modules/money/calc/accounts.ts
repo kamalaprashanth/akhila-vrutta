@@ -30,6 +30,9 @@ export interface BalTxn extends Txn {
 
 /** Hidden accounts, and ones marked "not in totals", are left out of totals, card dues, forecast and net worth. */
 export const countsAcc = (a: Account | undefined | null): boolean => !!a && !a.hidden && !a.noTotal;
+/** Money coming into this account counts as income (16 Dec 2026: an account can be set not to, e.g. a savings
+ *  account whose interest only grows its balance). Paid by someone else (no account) counts. */
+export const countsIncome = (d: MoneyData, accId: string | null | undefined): boolean => !accId || !d.byId<Account & { noIncome?: boolean }>("accounts", accId)?.noIncome;
 /** Imported Money Manager history shows in lists and reports but never moves today's balances. */
 export const isHist = (t: Txn): boolean => !!t.hist;
 
@@ -89,6 +92,7 @@ export function monthActuals(d: MoneyData, ym: YM): { income: Paise; expense: Pa
   const a = { income: 0, expense: 0, investment: 0 };
   for (const t of d.live<BalTxn>("txns")) {
     if (ymOf(t.date ?? "") !== ym) continue;
+    if (t.type === "income" && !countsIncome(d, t.accountId)) continue;
     if (t.type === "income" || t.type === "expense" || t.type === "investment") a[t.type] += num(t.amount);
     else if (t.type === "carry" && t.dir === "in") a.income += num(t.carry);
   }

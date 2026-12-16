@@ -8,7 +8,7 @@
  */
 import { addM, ymOf, type YM } from "./dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
-import { countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "./accounts.ts";
+import { countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account, countsIncome } from "./accounts.ts";
 import { catName, catTop, cemiDue, paidMap, planFor, type Recurring } from "./plan.ts";
 import { resvPaid, resvPlanned, setAsideOf } from "./reserve.ts";
 
@@ -37,13 +37,17 @@ export interface MonthFigures {
   byInv: Map<string, Paise>;
   setAside: Paise;
   balance: Paise;
+  /** Money in that isn't counted as income (its account is set so), and where it went. */
+  outside: Paise;
+  outAcc: string[];
 }
 
 export function monthFigures(d: MoneyData, ym: YM): MonthFigures {
   return d.memo(`mf:${ym}`, () => {
     const now = ymOf(d.today);
     const r: MonthFigures = { income: 0, expense: 0, investment: 0, kind: ym < now ? "actual" : ym === now ? "projected" : "plan",
-      byCat: new Map(), byInc: new Map(), sub: new Map(), byInv: new Map(), setAside: 0, balance: 0 };
+      byCat: new Map(), byInc: new Map(), sub: new Map(), byInv: new Map(), setAside: 0, balance: 0, outside: 0, outAcc: [] };
+    const out = (acc: string | null | undefined, v: number): void => { r.outside += v; if (acc && !r.outAcc.includes(acc)) r.outAcc.push(acc); };
     const addS = (top: string, id: string, v: number): void => {
       if (!r.sub.has(top)) r.sub.set(top, new Map());
       const m = r.sub.get(top)!;
@@ -57,6 +61,7 @@ export function monthFigures(d: MoneyData, ym: YM): MonthFigures {
       if ((t.type === "expense" ? expMonth(d, t) : ymOf(t.date ?? "")) !== ym) continue;
       if (offBook(t) || histCovered(d, t) || resvPaid(d, t)) continue;
       if (t.type === "expense") { r.expense += num(t.amount); addC(r.byCat, top(t.categoryId), num(t.amount)); addS(top(t.categoryId), t.categoryId || "none", num(t.amount)); }
+      else if (t.type === "income" && !countsIncome(d, t.accountId)) out(t.accountId, num(t.amount));
       else if (t.type === "income") { r.income += num(t.amount); addC(r.byInc, top(t.categoryId), num(t.amount)); addS(top(t.categoryId), t.categoryId || "none", num(t.amount)); }
       else if (t.type === "investment") { r.investment += invNet(t); addC(r.byInv, t.instrument || "Investment", invNet(t)); const c = invChg(t); if (c) fee(c); }
       else if (t.type === "carry" && t.dir === "in") { r.income += num(t.carry); addC(r.byInc, "carry", num(t.carry)); }
@@ -75,7 +80,8 @@ export function monthFigures(d: MoneyData, ym: YM): MonthFigures {
         if (it.src === "c" || it.type === "transfer" || (it._m === now && paid.has(it.key)) || resvPlanned(d, it)) continue;
         const v = num(it.amount);
         if (!v) continue;
-        if (it.type === "income") { r.income += v; addC(r.byInc, top(it.categoryId), v); addS(top(it.categoryId), it.categoryId || "none", v); }
+        if (it.type === "income" && !countsIncome(d, (it as { accountId?: string }).accountId)) out((it as { accountId?: string }).accountId, v);
+        else if (it.type === "income") { r.income += v; addC(r.byInc, top(it.categoryId), v); addS(top(it.categoryId), it.categoryId || "none", v); }
         else if (it.type === "investment") {
           const c = Math.min(v, it.chg || 0);
           r.investment += v - c;

@@ -204,6 +204,31 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.focus(`${V} .row[data-tx]`); await p.keyboard.press("Enter"); await settle();
   await p.press("#mvLayer #modal #cx", "Enter"); await settle();
 
+  // Make it a normal transfer (approved, 16 Dec 2026): a parked transfer keeps its accounts, date and amount; the
+  // parked label comes off; the account stops parking only when ticked
+  {
+    // in the month the list shows (the sample's)
+    const ym = await f.evaluate(() => S.data.txns.find((t) => /sample expense 18000/.test(t.note || "")).date.slice(0, 7));
+    await f.evaluate((ym) => {
+      const [a, b] = S.data.accounts.filter((x) => x.type !== "card" && !x.deleted);
+      upsert("accounts", { ...b, park: true, updatedAt: Date.now() });
+      upsert("txns", { id: "pk1", type: "transfer", date: `${ym}-08`, amount: 1200.50, accountId: a.id, toAccountId: b.id, note: "Parked for Dec's bills", parts: [{ park: "bills", amt: 1200.50, keys: ["x"] }], updatedAt: Date.now() });
+    }, ym);
+    await p.evaluate(() => { location.hash = "#/money/home"; }); await p.waitForTimeout(300);
+    await p.evaluate(() => { location.hash = "#/money/activity"; }); await settle();
+    await p.click(`${V} .row[data-tx="pk1"]`); await settle();
+    ok(!!(await p.$(`${L} #mkNormal`)), "a parked transfer offers Make it a normal transfer");
+    await p.click(`${L} #mkNormal`); await settle();
+    ok(/Make it a normal transfer\?/.test(await p.textContent(`${L} h3`)) && !!(await p.$(`${L} #f_unpark`)) && !(await p.$eval(`${L} #f_unpark`, (e) => e.checked)), "…it asks first, with Also stop parking unticked");
+    await p.click(`${L} #mnGo`); await settle();
+    const t = await f.evaluate(() => S.data.txns.find((x) => x.id === "pk1"));
+    const b = await f.evaluate(() => S.data.accounts.find((x) => x.id === S.data.txns.find((t) => t.id === "pk1").toAccountId));
+    ok(t && !t.parts && t.note === "" && t.amount === 1200.50 && t.type === "transfer" && b.park === true, `…the label comes off; date, accounts and amount stay; the account still parks (${JSON.stringify({ parts: t?.parts, note: t?.note, amount: t?.amount, park: b?.park })})`);
+    await p.click(`${V} .row[data-tx="pk1"]`); await settle();
+    ok(!(await p.$(`${L} #mkNormal`)), "…and a normal transfer doesn't offer it");
+    await p.click(`${L} #cx`); await settle();
+  }
+
   ok(errors.length === 0, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await ctx.close();
 }
