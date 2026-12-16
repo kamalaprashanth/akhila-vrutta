@@ -582,7 +582,9 @@ export class Store {
         const old = cur.get(id);
         if (!old || stableJSON(old) !== stableJSON(r)) ops.push({ c, id, r });
       }
-      for (const id of cur.keys()) if (!next.has(id)) ops.push({ c, id, r: null });
+      // meta holds more than the import's own record (what was agreed, Claude on or off: 16 Dec 2026): only the
+      // records the import brings are replaced there
+      if (c !== META) for (const id of cur.keys()) if (!next.has(id)) ops.push({ c, id, r: null });
     }
     this.noteEdits(ops);
     await this.commit(ops, onProgress);
