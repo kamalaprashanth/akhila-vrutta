@@ -105,7 +105,7 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
       const l0 = ls[0]!, what0 = l0.what === "change" && l0.ch?.length ? l0.ch.map((c) => c.k).join(", ") : l0.what === "start" ? "started" : l0.what === "stop" ? "stopped" : "changed";
       const last = html`<div class="s rclast">Last: ${dayLabel(l0.date, t)} · ${what0} · ${String(ls.length)} ${ls.length === 1 ? "entry" : "entries"}</div>`;
       const all = histMore.has(x.id), shown = all ? ls : ls.slice(0, 3);
-      const body = html`<div class="rctl">${raw(shown.map(ev).join(""))}</div>${raw(!all && ls.length > 3 ? html`<button type="button" class="lnk rcmore" data-histmore="${x.id}">Show ${String(ls.length - 3)} older</button>` : "")}`;
+      const body = html`<div class="rctl rcwf">${raw(shown.map(ev).join(""))}</div>${raw(!all && ls.length > 3 ? html`<button type="button" class="lnk rcmore" data-histmore="${x.id}">Show ${String(ls.length - 3)} older</button>` : "")}`;
       return html`<details class="card rcfall" data-hist="${x.id}" ${raw(histOpen.has(x.id) ? "open" : "")}><summary>${raw(head)}${raw(last)}</summary>${raw(body)}</details>`;
     };
     const hist = [...xs].filter((x) => logOf(r, x.id).length).sort((a, b) => Number(running(b, t)) - Number(running(a, t)) || (logOf(r, b.id)[0]?.date ?? "").localeCompare(logOf(r, a.id)[0]?.date ?? ""));

@@ -27,10 +27,10 @@ export function txFilterSheet(): void {
     ${allTags(d).length ? field(["tag", "Tag", "select", { value: f.tag || "", options: [["", "Any tag"], ...allTags(d).map((g) => [g, g] as [string, string])] }]) : ""}
     ${field(["period", "Period", "select", { value: f.period, options: PERIODS }])}
     <div class="grid2" id="w_range">${field(["from", "From", "date", { value: f.from }])}${field(["to", "To", "date", { value: f.to }])}</div>
-    <div class="btns"><button class="btn pri" id="sv" type="button">Apply</button><button class="btn" id="rs" type="button">Reset</button><button class="btn" id="cx" type="button">Cancel</button></div>
     <p class="sect">Saved views</p>
     <div class="grid2" style="align-items:end">${field(["vname", "Save these filters as", "text", { ph: "e.g. Big spends, Trip 2026" }])}<div class="f"><button class="btn" id="vsave" type="button" style="width:100%">Save view</button></div></div>
-    ${views.length ? `<div class="list">${views.map((v) => `<div class="row"><div class="main"><div class="t">★ ${esc(v.name)}</div></div><button class="btn sm danger" type="button" data-vdel="${esc(v.id)}">Remove</button></div>`).join("")}</div>` : '<p class="note">Saved views show as chips at the top of Transactions and sync to all your devices.</p>'}`, (s) => {
+    ${views.length ? `<div class="list">${views.map((v) => `<div class="row"><div class="main"><div class="t">★ ${esc(v.name)}</div></div><button class="btn sm danger" type="button" data-vdel="${esc(v.id)}">Remove</button></div>`).join("")}</div>` : '<p class="note">Saved views show as chips at the top of Transactions and sync to all your devices.</p>'}
+    <div class="btns"><button class="btn pri" id="sv" type="button">Apply</button><button class="btn" id="rs" type="button">Reset</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
     const sync = (): void => { $("#mvLayer #w_range")!.hidden = val("period") !== "custom"; };
     $<HTMLSelectElement>("#mvLayer #f_period")!.onchange = sync;
     sync();

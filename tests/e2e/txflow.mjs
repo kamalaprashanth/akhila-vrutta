@@ -257,6 +257,9 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
     await p.click(`${V} .row[data-tx]`); await settle();
     const m = await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector("#mvLayer .sheet")).paddingBottom));
     ok(m >= 72, `Android's bottom edge keeps a sheet's buttons clear of the navigation bar (${m}px)`);
+    // the button row itself (16 Dec 2026: Money's older rule won and it sat on the navigation bar)
+    const br = await p.evaluate(() => { const b = [...document.querySelectorAll("#mvLayer .sheet .btns")].pop(), r = b.getBoundingClientRect(), last = [...b.querySelectorAll("button")].pop().getBoundingClientRect(); return { pad: parseFloat(getComputedStyle(b).paddingBottom), btnBottom: Math.round(last.bottom), right: Math.round(last.right), w: innerWidth, h: innerHeight }; });
+    if (vp.width < 700) ok(br.pad >= 60 && br.btnBottom <= br.h - 48 && br.right <= br.w, `…the Save / Delete row sits above it and fits the width (${JSON.stringify(br)})`);
     // pull a sheet down to close it (approved, 16 Dec 2026)
     await p.evaluate(async () => {
       const s = document.querySelector("#mvLayer .sheet"), r = s.getBoundingClientRect(), x = r.left + 100, y = r.top + 30;
