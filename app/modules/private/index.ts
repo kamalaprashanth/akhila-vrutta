@@ -811,6 +811,14 @@ export const privateSpace: Module = {
     if (root !== r) {
       root = r;
       r.addEventListener("click", onTap);
+      // the PIN from a keyboard (approved, 16 Dec 2026): digits (top row or number pad), Backspace, Esc closes
+      document.addEventListener("keydown", (ev) => {
+        if (document.body.dataset.mod !== "private" || !root?.querySelector(".pvlock .pvkeys") || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        if (document.querySelector("#mvLayer #modal .sheet")) return;   // a sheet over it takes its own keys
+        if (/^[0-9]$/.test(ev.key)) { ev.preventDefault(); void digit(ev.key); }
+        else if (ev.key === "Backspace") { ev.preventDefault(); void digit("del"); }
+        else if (ev.key === "Escape") { ev.preventDefault(); root.querySelector<HTMLAnchorElement>(".pvx")?.click(); }
+      });
       // Back inside a chat goes to the list of chats; from the list it leaves (and the space closes)
       onBackClose(() => { if (document.body.dataset.mod !== "private" || !pvOpen() || !pvActive()) return false; stopEditing(); stopReply(); finding = false; q = ""; enterRoom(""); return true; });
       r.addEventListener("change", (e) => void onFiles(e));

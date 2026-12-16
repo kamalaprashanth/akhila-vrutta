@@ -1072,8 +1072,11 @@ try {
   await pinIn(A.page, "000000");
   check(!(await A.page.$("#pvClose")), "a wrong PIN doesn't open it");
   await A.page.waitForTimeout(2500);
-  await pinIn(A.page, "123456");
-  await A.page.waitForSelector("#pvClose", { timeout: 30000 });
+  // typed on a keyboard (approved, 16 Dec 2026): digits fill the dots, Backspace takes one back
+  await A.page.keyboard.type("129"); await A.page.keyboard.press("Backspace");
+  check((await A.page.$$(".pvdots i.f")).length === 2, "the PIN can be typed on a keyboard, and Backspace takes a digit back");
+  await A.page.keyboard.type("3456"); await A.page.waitForTimeout(300);
+  await A.page.waitForSelector("#pvClose", { timeout: 30000 }).then(() => ok("…the right PIN typed on the keyboard opens it"), () => bad("…the typed PIN didn't open it"));
   await A.page.waitForSelector('.pvroomrow:has-text("Ravi") .pvdot', { timeout: 15000 }).then(() => ok("chat: the owner's list shows 1 unread on the chat (only inside the space)"), () => bad("chat: no unread count on the chat in the list"));
   let shotList = "";
   for (let i = 0; i < 8 && !(/wrong PIN/.test(shotList) && /right PIN/.test(shotList)); i++) {   // the camera takes a moment
@@ -1268,6 +1271,11 @@ try {
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
+  await A.page.keyboard.press("Escape");
+  await A.page.waitForFunction(() => !document.querySelector(".pvkeys"), null, { timeout: 5000 }).then(() => ok("…Esc closes the PIN screen"), () => bad("Esc didn't close the PIN screen"));
+  await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
+  await A.page.fill("#srIn", "mango rain");
+  await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
   await pinIn(A.page, "123456");
   await A.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 30000 });
   await A.page.click('.pvroomrow:has-text("Plans")');
@@ -1277,6 +1285,11 @@ try {
   await A.page.waitForSelector(".pvm.me .pvpic.pvup", { timeout: 15000 }).then(() => ok("a send cut short: its bubble shows at once"), () => bad("a send cut short: no bubble"));
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.waitForTimeout(3000);
+  await A.page.fill("#srIn", "mango rain");
+  await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
+  await A.page.keyboard.press("Escape");
+  await A.page.waitForFunction(() => !document.querySelector(".pvkeys"), null, { timeout: 5000 }).then(() => ok("…Esc closes the PIN screen"), () => bad("Esc didn't close the PIN screen"));
+  await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
   await pinIn(A.page, "123456");
