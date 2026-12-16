@@ -213,6 +213,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     <div class="swl">${swRow("pot", t.pot === "reserve", "Paid from the big-bills reserve", "The reserve pays for this bill (not your emergency fund). Paid by card or from another account? Pay by Tuesday will ask you to move it from the reserve account in the week the card bill is due.", true)}${swRow("hist", !!t.hist, "Already in my balances", "For a past entry you're adding late, when your account balances already include it. It shows in Insights and reports but doesn't change any balance, card bill or loan.")}</div>
     <button type="button" class="btn txsplit" id="spl">Split across categories</button>
     </div>
+    ${!isNew && t.type === "transfer" && (t as { parts?: unknown[] }).parts?.length ? `<button type="button" class="btn mknorm" id="mkNormal">Make it a normal transfer</button>` : ""}
     <div class="btns"><button class="btn pri" id="sv" type="button">${isNew ? "Add" : "Save"}</button>${isNew ? "" : '<button class="btn danger" id="dl" type="button">Delete</button>'}<button class="btn" id="cx" type="button">Cancel</button></div>`;
   openSheet(isNew ? "Add transaction" : "Edit transaction", body, (s) => {
     const getTags = tagPicker(d, s, t.tags);
@@ -343,6 +344,8 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     el("cx").onclick = closeModal;
     const dl = s.querySelector<HTMLElement>("#dl");
     if (dl) dl.onclick = () => askConfirm("Delete this transaction?", "Delete", () => del("txns", t.id!));
+    const mk = s.querySelector<HTMLElement>("#mkNormal");
+    if (mk) mk.onclick = () => { closeModal(); normalTransfer(t.id!); };
     el("spl").onclick = () => {
       const amount = parseFloat(val("amount"));
       if (!(amount > 0)) { toast("Enter the full amount first."); return; }
@@ -463,3 +466,30 @@ export function carrySheet(t: Tx): void {
   });
 }
 export { catName };
+
+/**
+ * Make it a normal transfer (approved, 16 Dec 2026): a parked or set-aside transfer keeps its date, accounts and
+ * amount; only what it was for comes off, so the bills and reserve it covered show as not done. Optionally the
+ * account stops parking bills too.
+ */
+export function normalTransfer(id: string): void {
+  const d = E().data(), t = d.byId<Txn & { parts?: Array<{ park?: string }>; note?: string }>("txns", id);
+  if (!t || !t.parts?.length) return;
+  const to = d.byId<Rec & { name?: string; park?: boolean }>("accounts", String(t.toAccountId ?? "")), from = accName(d, String(t.accountId ?? ""));
+  const parked = t.parts.some((x) => x.park), mon = mLabel(ymOf(t.date ?? todayOf()));
+  openSheet("Make it a normal transfer?", `<p>${esc(from)} → ${esc(to?.name ?? "")}, ${money(num(t.amount))} on ${esc(fmtD(d, t.date ?? todayOf()))} stays as it is; only "${esc(t.note || "set aside")}" comes off. Balances don't change.</p>
+    <p class="note">${parked ? `${esc(mon)}'s parked bills then show as not parked, and are paid from wherever each one is set to be paid.` : `${esc(mon)}'s set-aside then shows as not done.`}</p>
+    ${parked && to?.park ? `<label class="opt"><input type="checkbox" id="f_unpark"><div><b>Also stop parking bills in ${esc(to.name ?? "")}</b><span>The Park card won't come back on the 1st. You can turn it on again by editing ${esc(to.name ?? "the account")}.</span></div></label>` : ""}
+    <div class="btns"><button class="btn pri" type="button" id="mnGo">Make it normal</button><button class="btn" type="button" id="cx">Cancel</button></div>`, (sh) => {
+    sh.querySelector<HTMLElement>("#cx")!.onclick = closeModal;
+    sh.querySelector<HTMLElement>("#mnGo")!.onclick = () => {
+      const r: Record<string, unknown> = { ...t, updatedAt: Date.now() };
+      delete r.parts;
+      if (/^(Parked for|Set aside for)/.test(String(t.note ?? ""))) r.note = "";
+      const ops: { c: string; r: Rec }[] = [{ c: "txns", r: r as Rec }];
+      if (to && sh.querySelector<HTMLInputElement>("#f_unpark")?.checked) ops.push({ c: "accounts", r: { ...to, park: false, updatedAt: Date.now() } as Rec });
+      E().write(ops);
+      closeModal(); toast("Now a normal transfer");
+    };
+  });
+}

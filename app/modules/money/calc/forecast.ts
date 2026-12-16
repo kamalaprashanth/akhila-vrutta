@@ -3,7 +3,7 @@
  */
 import { addM, lastDay, ymOf, type YM } from "./dates.ts";
 import type { MoneyData, Paise } from "./data.ts";
-import { accEff, balances, countsAcc, isHist, monthNet, type Account, type BalTxn } from "./accounts.ts";
+import { accEff, balances, countsAcc, isHist, monthNet, type Account, type BalTxn, countsIncome } from "./accounts.ts";
 import { paidMap, planned, type PlanItem } from "./plan.ts";
 
 /** The account the month-end balance and carry-overs follow: marked main, else "HDFC", else the first bank. */
@@ -115,7 +115,8 @@ export function forecast(d: MoneyData, h: number): { months: ForecastMonth[]; st
         run += (ta && countsAcc(ta) ? it.amount : 0) - (fa && countsAcc(fa) ? it.amount : 0);
         continue;
       }
-      if (it.type === "income") inc += it.amount;
+      if (it.type === "income" && !countsIncome(d, (it as { accountId?: string }).accountId)) run += it.amount;   // in the balance, not in income
+      else if (it.type === "income") inc += it.amount;
       else if (it.type === "investment") inv += it.amount;
       else { out += it.amount; if (it.src === "l") emi += it.amount; }
     }

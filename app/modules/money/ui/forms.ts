@@ -40,6 +40,7 @@ export function accForm(a0: Partial<Acc> = {}): void {
     <div class="grid2">${field(["type", "Type", "select", { value: a.type, options: Object.entries(ACC_LBL) }])}${field(["group", "Group", "text", { value: a.group, ph: "e.g. Savings, Cards", list: "grpl" }])}</div><datalist id="grpl">${accGroups(d).map((g) => `<option value="${esc(g)}">`).join("")}</datalist>
     ${field(["opening", "Balance when you start (₹)", "number", { value: mv("opening"), step: "0.01", neg: 1, hint: "For a credit card, enter what you owe as a negative number, e.g. -12000: type the amount, then tap − / +." }])}
     <label class="opt"><input type="checkbox" id="f_hidden" ${a.hidden ? "checked" : ""}><div><b>Hide this account</b><span>Not shown on the Accounts tab or when adding transactions, and not counted in totals. Its history still shows in Transactions and reports.</span></div></label>
+    <label class="opt"><input type="checkbox" id="f_inc" ${(a as { noIncome?: boolean }).noIncome ? "" : "checked"}><div><b>Count money coming in here as income</b><span>Off: interest, dividends and refunds landing here still add to the balance, but not to income, savings rate or the forecast's income.</span></div></label>
     <label class="opt"><input type="checkbox" id="f_noTotal" ${a.noTotal ? "checked" : ""}><div><b>Leave out of totals</b><span>Still shown with its balance, but not added to bank totals, card dues, forecast or net worth.</span></div></label>
     <div id="g_bank">${field(["minBal", "Keep at least (₹, optional)", "number", { value: mv("minBal"), step: "100", hint: "The readiness check warns you before this account drops below it" }])}
       <label class="opt"><input type="checkbox" id="f_reserve" ${a.reserve ? "checked" : ""}><div><b>Holds my big-bills reserve and emergency fund</b><span>The app splits this account's balance into the two pots. Only one account can hold them.</span></div></label>
@@ -70,6 +71,7 @@ export function accForm(a0: Partial<Acc> = {}): void {
       const ops: { c: string; r: Rec }[] = [];
       if ($s<HTMLInputElement>(s, "f_hidden").checked) o.hidden = true; else delete o.hidden;
       if ($s<HTMLInputElement>(s, "f_noTotal").checked) o.noTotal = true; else delete o.noTotal;
+      if ($s<HTMLInputElement>(s, "f_inc").checked) delete (o as { noIncome?: boolean }).noIncome; else (o as { noIncome?: boolean }).noIncome = true;
       const setPos = (k: string): void => { const v = parseFloat(val(k)); if (v > 0) o[k] = MONEY_K.has(k) ? Math.round(v * 100) : v; else delete o[k]; };
       if (type === "card") {
         o.stmtDay = (sd >= 1 && sd <= 31) ? sd : null; o.dueDay = (dd >= 1 && dd <= 31) ? dd : null; o.payFrom = val("payFrom") || null;

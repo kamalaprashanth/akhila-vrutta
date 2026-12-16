@@ -203,6 +203,7 @@ function monthView(d: MoneyData, st: InsState): string {
     ${sa ? `<div><div class="k">Set aside</div><div class="v">${money(f.setAside)}</div></div>` : ""}
     <div class="${sa ? "kpw" : ""}"><div class="k">Balance</div><div class="v ${f.balance < -50 ? "neg" : ""}">${money(f.balance)}</div></div>
   </div>
+  ${f.outside > 50 ? `<p class="note outinc">Not counted as income: ${money(f.outside)} into ${esc(f.outAcc.map((a) => accName(d, a)).join(", "))}. Accounts › edit to change.</p>` : ""}
   <div class="btns" style="margin-top:10px"><button class="btn sm" type="button" data-ym="${ym}">See ${MN[+ym.slice(5) - 1]} transactions ›</button></div>
   ${resvMonthCard(d, ym)}
   </div><div>
