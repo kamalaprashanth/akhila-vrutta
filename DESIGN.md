@@ -105,3 +105,7 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Advice lines: one quiet note under What-if, Payoff plan ("A guide to check, not financial advice") and at the foot of Health ("not medical advice").
 - Make it a normal transfer: a full-width secondary button above Save on a parked or set-aside transfer's form; it opens a confirm sheet (what stays, what comes off, an unticked "Also stop parking bills in …" option card when the account parks).
 - Account form: "Count money coming in here as income" option card, ticked by default; when an account is set not to, Insights shows one quiet note under the month's figures ("Not counted as income: ₹… into …").
+- Phone edges: every inset uses `--sa-top/bottom/left/right` (Capacitor's `--safe-area-inset-*`, falling back to `env()`), never `env()` alone: Android 16 draws under the system bars.
+- Sheets close by pulling down from their top (when not scrolled), besides tapping outside.
+- Money: swipe left or right on a tab page for the next or previous tab (the page follows the finger and settles); each tab keeps its scroll; Money reopens on the last tab used.
+- Records history: every item's card is folded, with "Last: date · what changed · N entries"; opened, the last 3 entries and "Show N older".

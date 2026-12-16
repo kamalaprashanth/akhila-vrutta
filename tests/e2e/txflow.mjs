@@ -229,6 +229,47 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
     await p.click(`${L} #cx`); await settle();
   }
 
+  // Swipe between Money's tabs (approved, 16 Dec 2026): left goes to the next tab, right back; a short drag settles
+  {
+    const swipe = (dx) => p.evaluate(async (dx) => {
+      const b = document.querySelector("#moneyView"), r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + 200;
+      const t = (cx) => new Touch({ identifier: 1, target: b, clientX: cx, clientY: y });
+      b.dispatchEvent(new TouchEvent("touchstart", { touches: [t(x)], bubbles: true, cancelable: true }));
+      for (let i = 1; i <= 8; i++) { b.dispatchEvent(new TouchEvent("touchmove", { touches: [t(x + (dx * i) / 8)], bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 16)); }
+      b.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [t(x + dx)], bubbles: true, cancelable: true }));
+    }, dx);
+    await p.evaluate(() => { location.hash = "#/money/activity"; }); await settle();
+    await swipe(-260); await p.waitForTimeout(700);
+    ok(/#\/money\/plan$/.test(await p.evaluate(() => location.hash)), `swiping left on Transactions opens Plan (${await p.evaluate(() => location.hash)})`);
+    await swipe(260); await p.waitForTimeout(700);
+    ok(/#\/money\/activity$/.test(await p.evaluate(() => location.hash)), "…swiping right goes back to Transactions");
+    await swipe(-40); await p.waitForTimeout(500);
+    ok(/#\/money\/activity$/.test(await p.evaluate(() => location.hash)) && await p.evaluate(() => !document.querySelector("#view").style.transform), "…a short drag settles back");
+    await p.evaluate(() => { location.hash = "#/money/home"; }); await settle();
+    await swipe(260); await p.waitForTimeout(500);
+    ok(/#\/money\/home$/.test(await p.evaluate(() => location.hash)), "…and Overview, the first tab, only gives a little");
+    ok(await p.evaluate(() => localStorage.getItem("av.mtab")) === "home", "…Money remembers the last tab");
+  }
+
+  // The phone's edges (16 Dec 2026): the values Capacitor passes on Android move the header, tab bar and sheets clear
+  {
+    await p.evaluate(() => { document.documentElement.style.setProperty("--safe-area-inset-top", "30px"); document.documentElement.style.setProperty("--safe-area-inset-bottom", "48px"); });
+    await p.click(`${V} .row[data-tx]`); await settle();
+    const m = await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector("#mvLayer .sheet")).paddingBottom));
+    ok(m >= 72, `Android's bottom edge keeps a sheet's buttons clear of the navigation bar (${m}px)`);
+    // pull a sheet down to close it (approved, 16 Dec 2026)
+    await p.evaluate(async () => {
+      const s = document.querySelector("#mvLayer .sheet"), r = s.getBoundingClientRect(), x = r.left + 100, y = r.top + 30;
+      const t = (cy) => new Touch({ identifier: 2, target: s, clientX: x, clientY: cy });
+      s.dispatchEvent(new TouchEvent("touchstart", { touches: [t(y)], bubbles: true, cancelable: true }));
+      for (let i = 1; i <= 8; i++) { s.dispatchEvent(new TouchEvent("touchmove", { touches: [t(y + 20 * i)], bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 16)); }
+      s.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [t(y + 160)], bubbles: true, cancelable: true }));
+    });
+    await p.waitForTimeout(500);
+    ok(!(await p.$(`${L} .sheet`)), "pulling a sheet down closes it");
+    await p.evaluate(() => { document.documentElement.style.removeProperty("--safe-area-inset-top"); document.documentElement.style.removeProperty("--safe-area-inset-bottom"); });
+  }
+
   ok(errors.length === 0, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await ctx.close();
 }

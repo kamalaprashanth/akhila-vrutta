@@ -100,9 +100,13 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
     const fall = (x: Item): string => {
       const ls = logOf(r, x.id); if (!ls.length) return "";
       const run = running(x, t), left = leftNow(r, x, t);
-      const head = html`<div class="rcfhead"><span class="rcfic" aria-hidden="true">${x.icon || "•"}</span><div class="main"><div class="t">${x.label}<span class="rcbadge${run ? "" : " off"}">${run ? "Running" : "Stopped"}</span></div><div class="s">${run ? `${x.slots.join(", ")}${left != null ? ` · ${left} left` : ""}` : `${dayLabel(x.from, t)} to ${dayLabel(x.stopped ?? x.until ?? t, t)} · ${String(ls.length)} ${ls.length === 1 ? "entry" : "entries"}`}</div></div></div>`;
-      const body = html`<div class="rctl">${raw(ls.map(ev).join(""))}</div>`;
-      return run ? html`<div class="card rcfall">${raw(head)}${raw(body)}</div>` : html`<details class="card rcfall"><summary>${raw(head)}</summary>${raw(body)}</details>`;
+      const head = html`<div class="rcfhead"><span class="rcfic" aria-hidden="true">${x.icon || "•"}</span><div class="main"><div class="t">${x.label}<span class="rcbadge${run ? "" : " off"}">${run ? "Running" : "Stopped"}</span></div><div class="s">${run ? `${x.slots.join(", ")}${left != null ? ` · ${left} left` : ""}` : `${dayLabel(x.from, t)} to ${dayLabel(x.stopped ?? x.until ?? t, t)}`}</div></div></div>`;
+      // folded (approved, 16 Dec 2026): the latest change in one line; open, the last 3, then Show older
+      const l0 = ls[0]!, what0 = l0.what === "change" && l0.ch?.length ? l0.ch.map((c) => c.k).join(", ") : l0.what === "start" ? "started" : l0.what === "stop" ? "stopped" : "changed";
+      const last = html`<div class="s rclast">Last: ${dayLabel(l0.date, t)} · ${what0} · ${String(ls.length)} ${ls.length === 1 ? "entry" : "entries"}</div>`;
+      const all = histMore.has(x.id), shown = all ? ls : ls.slice(0, 3);
+      const body = html`<div class="rctl">${raw(shown.map(ev).join(""))}</div>${raw(!all && ls.length > 3 ? html`<button type="button" class="lnk rcmore" data-histmore="${x.id}">Show ${String(ls.length - 3)} older</button>` : "")}`;
+      return html`<details class="card rcfall" data-hist="${x.id}" ${raw(histOpen.has(x.id) ? "open" : "")}><summary>${raw(head)}${raw(last)}</summary>${raw(body)}</details>`;
     };
     const hist = [...xs].filter((x) => logOf(r, x.id).length).sort((a, b) => Number(running(b, t)) - Number(running(a, t)) || (logOf(r, b.id)[0]?.date ?? "").localeCompare(logOf(r, a.id)[0]?.date ?? ""));
     return html`${raw(top)}${raw(sub)}
@@ -186,10 +190,14 @@ function draw(root: HTMLElement): void {
   }
 }
 let opened = "";
+/** Medicine history cards open, and those showing all their entries, kept across redraws (16 Dec 2026). */
+const histOpen = new Set<string>(), histMore = new Set<string>();
 
 function onTap(ev: Event): void {
   const t = ev.target as HTMLElement;
   if (!rootEl?.contains(t) || document.body.dataset.mod !== "records" || t.closest("a")) return;
+  const more = t.closest<HTMLElement>("[data-histmore]");
+  if (more) { histMore.add(more.dataset.histmore!); histOpen.add(more.dataset.histmore!); draw(rootEl); return; }
   const [who, part, id] = route(), r = reader();
   const head = part === "h" ? id! : part === "f" ? r.get<Field>("rcFields", id!)?.head ?? "" : "";
   const el = t.closest<HTMLElement>("button,[role=button]");
@@ -258,7 +266,8 @@ export const records: Module = {
     ensureLayer();
     startMoney();   // Money's accounts and categories, for an amount
     startRecords();
-    if (rootEl !== root) { rootEl = root; root.addEventListener("click", onTap); root.addEventListener("keydown", onKey); }
+    if (rootEl !== root) { rootEl = root; root.addEventListener("click", onTap); root.addEventListener("keydown", onKey);
+      root.addEventListener("toggle", (e) => { const d = e.target as HTMLDetailsElement; const id = d.dataset?.hist; if (!id) return; if (d.open) histOpen.add(id); else { histOpen.delete(id); histMore.delete(id); } }, true); }
     draw(root);
   },
 };

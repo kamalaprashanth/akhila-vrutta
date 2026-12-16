@@ -165,6 +165,13 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
   await p.evaluate(() => { location.hash = "#/household/veh"; }); await p.waitForTimeout(400);
   ok(await p.innerText("#title") === "Household" && !!(await p.$("#hhView #addVeh")), "Household opens on the tab in the address (Vehicles)");
   ok(await onTab('#subnav [data-sub="household:veh"]'), "…with Vehicles shown as the open tab");
+  // The phone's edges (16 Dec 2026): the values Capacitor passes on Android move the header and bottom bar clear
+  if (vp.width < 700) {
+    await p.evaluate(() => { document.documentElement.style.setProperty("--safe-area-inset-top", "30px"); document.documentElement.style.setProperty("--safe-area-inset-bottom", "48px"); });
+    const m = await p.evaluate(() => ({ top: document.querySelector(".top").getBoundingClientRect().height, pad: parseFloat(getComputedStyle(document.querySelector(".top")).paddingTop), nav: parseFloat(getComputedStyle(document.querySelector("#nav")).paddingBottom) }));
+    ok(m.top >= 86 && m.pad >= 30 && m.nav >= 48, `Android's edges keep the header under the status bar and the bottom bar above the navigation bar (${JSON.stringify(m)})`);
+    await p.evaluate(() => { document.documentElement.style.removeProperty("--safe-area-inset-top"); document.documentElement.style.removeProperty("--safe-area-inset-bottom"); });
+  }
   ok(errors.length === 0, `no errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   await ctx.close();
 }

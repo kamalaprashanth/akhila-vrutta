@@ -11,9 +11,9 @@
   .mv .cols.tx>div:first-child{max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 4px 16px;margin:0 -4px}
 }
 /* The bar for selected rows sits above the app's tabs (phone) and in the money area (laptop). */
-.mv .bulkbar{bottom:calc(146px + env(safe-area-inset-bottom))}
+.mv .bulkbar{bottom:calc(146px + var(--sa-bottom))}
 @container mv (min-width:900px){ .mv .bulkbar{bottom:24px;left:calc(50% + 48px)} }
-.mv .toast{bottom:calc(162px + env(safe-area-inset-bottom))}
+.mv .toast{bottom:calc(162px + var(--sa-bottom))}
 @container mv (min-width:900px){ .mv .toast{bottom:32px;left:calc(50% + 48px)} }
 
 /* Household (drawn with Money's look) */
@@ -500,7 +500,7 @@
 .mv .hbico{background:var(--accent-soft)}
 .mv .hbtick{border:2px solid var(--line2);color:#fff}
 .mv .hbtick.on{background:var(--good);border-color:var(--good)}
-.mv .hbadd{position:fixed;z-index:6;right:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px));width:56px;height:56px;margin:0;border-radius:16px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.2);cursor:pointer}
+.mv .hbadd{position:fixed;z-index:6;right:16px;bottom:calc(80px + var(--sa-bottom));width:56px;height:56px;margin:0;border-radius:16px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.2);cursor:pointer}
 .mv .hbadd svg,.mv .hhfab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
 .mv .hbnudge{display:flex;align-items:center;justify-content:center;gap:6px}
 .mv .hbnudge svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -510,7 +510,7 @@
 .mv .hhic svg{width:20px;height:20px;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .mv .hhside{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
 .mv .hhgo{padding:5px 10px;border-radius:10px;border:1px solid var(--accent);color:var(--accent);font:700 13px var(--body)}
-.mv .hhfab{position:fixed;z-index:6;right:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:16px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.2);cursor:pointer}
+.mv .hhfab{position:fixed;z-index:6;right:16px;bottom:calc(80px + var(--sa-bottom));width:56px;height:56px;border-radius:16px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.2);cursor:pointer}
 .mv .hhbody{padding-bottom:84px}
 @media (min-width:900px){.mv .hbadd,.mv .hhfab{bottom:24px;right:24px}}
 /* Bank EMIs on a hybrid loan (approved 10 Dec 2026): one list; a month not recorded yet has its two buttons below */
@@ -540,7 +540,7 @@
 .mv .cols.tx .sumcard .sr{display:grid;gap:2px;border:0;padding:0;text-align:center}.mv .cols.tx .sumcard .sr span{font-size:12px;color:var(--muted)}
 .mv .cols.tx .sumcard .sr.cnt{grid-column:1/-1;text-align:center}
 /* Health: one + (approved mockup, 10 Dec 2026); its five choices open above it */
-.hlmenu{position:fixed;z-index:7;right:16px;bottom:calc(144px + env(safe-area-inset-bottom,0px));display:grid;gap:8px;padding:10px;border-radius:16px;background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.hlmenu{position:fixed;z-index:7;right:16px;bottom:calc(144px + var(--sa-bottom));display:grid;gap:8px;padding:10px;border-radius:16px;background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.18)}
 .hlmenu .btn{justify-content:flex-start;min-width:160px}
 @media (min-width:900px){.hlmenu{bottom:92px;right:24px}}
 #hlPlus.fab{display:grid;place-items:center}#hlPlus.fab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
