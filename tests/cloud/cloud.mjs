@@ -661,7 +661,7 @@ try {
   const intr = await idToken("intruder");
 
   const xUser = await api(`${FS}/users/intruder-uid`, {}, intr), xHome = xUser.body?.fields?.home?.stringValue;
-  { const h = await api(`${FS}/homes/${xHome}/settings/help`, {}, intr); check(h.status === 200 && !!h.body?.fields?.ct && !h.body?.fields?.tips, "…its Help settings are saved encrypted, like every record"); }
+  { const h = await api(`${FS}/homes/${xHome}/settings/${await X.page.evaluate(() => window.__avName("settings", "help"))}`, {}, intr); check(h.status === 200 && !!h.body?.fields?.ct && !h.body?.fields?.tips, "…its Help settings are saved encrypted, like every record"); }
   check(xUser.status === 200 && !!xHome && xHome !== home, `…its own home, not the owner's (${xHome})`);
   check((await api(`${FS}/homes/${xHome}`, {}, intr)).status === 200 && (await api(`${FS}/homes/${xHome}`, {}, owner)).status === 403, "…which it can read, and the owner can't");
   check((await api(`${FS}/homes/${xHome}/keys/intruder-uid`)).body?.fields?.sk?.integerValue === "1", "…and its key needs the Secret Key from the start");
