@@ -94,6 +94,9 @@ ok(itemA2.slots.join() === "Morning,After lunch" && itemA2.icon === "💊" && ha
 const chg = (await recs("rcLog")).find((l) => l.item === itemA.id && l.what === "change");
 ok(chg?.ch?.some((c) => c.k === "Times changed" && c.a === "Morning, Night" && c.b === "Morning, After lunch") && chg.ch.some((c) => c.k === "Icon changed"), "…the history notes what changed, old → new");
 await go(`#/records/${me.id}/h/${routine.id}`);
+// folded (16 Dec 2026): the latest change in one line; opened, the waterfall
+ok(/Last: .*Times changed/.test(await p.innerText(`${V} .rcfall summary`)) && !(await p.$eval(`${V} .rcfall`, (d) => d.open)), "…history starts folded, its latest change in one line");
+await p.click(`${V} .rcfall summary`); await p.waitForTimeout(200);
 ok(/Times changed[\s\S]*Morning, Night[\s\S]*Morning, After lunch/.test(await p.innerText(`${V} .rcfall`)) && /Running/.test(await p.innerText(`${V} .rcfall`)), "…shown as a waterfall under the item, with what it was and what it is now");
 
 // Events: a place, an item started, one stopped, files, next step, amount to Money

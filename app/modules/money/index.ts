@@ -66,7 +66,11 @@ const PARENT: Record<string, string> = {
 const tabOf = (v: string) => PARENT[v] ?? v;
 
 /** The page state the planner kept in its S (filters, month, tabs, open loan / card / holding). */
-const S = { view: "home", month: ymOf(todayOf()), fcH: 12, f: blankFilter() } as PlannerState & Record<string, unknown>;
+const S = { view: lastTab(), month: ymOf(todayOf()), fcH: 12, f: blankFilter() } as PlannerState & Record<string, unknown>;
+/** Money opens on the tab used last (approved, 16 Dec 2026), on this device. */
+function lastTab(): string { try { const t = localStorage.getItem("av.mtab") ?? ""; return SUBTABS.some(([id]) => id === t) ? t : "home"; } catch { return "home"; } }
+/** Where each tab was scrolled to, so going back to it (a swipe or a tap) lands where you were. */
+const scrolls = new Map<string, number>();
 let box: HTMLElement | null = null;
 let pages: { render(first?: boolean): void } | null = null;
 let shown = false;
@@ -79,7 +83,10 @@ function go(v0: string): void {
   if (v === "year") { S.insTab = "year"; v = "insights"; }
   if (v === "props") { S.accTab = "props"; v = "accounts"; }
   if (!isView(v)) v = "home";
+  if (box && !box.hidden) scrolls.set(S.view, box.scrollTop);
+  const changed = v !== S.view;
   S.view = v;
+  if (SUBTABS.some(([id]) => id === v)) { try { localStorage.setItem("av.mtab", v); } catch { /* private window */ } }
   const t = tabOf(v);
   // the shell's tabs (bottom bar and side menu) follow the page shown
   document.querySelectorAll<HTMLElement>("[data-sub^='money:']").forEach((b) => {
@@ -93,6 +100,8 @@ function go(v0: string): void {
   if (location.hash.startsWith("#/money") && location.hash !== want && !(v === "more" && location.hash.startsWith("#/money/more/"))) history.replaceState(null, "", want);
   notePage(want);
   show();
+  // a tab comes back where it was; another page starts at the top
+  if (changed && box) { const b = box, y = SUBTABS.some(([id]) => id === v) ? scrolls.get(v) ?? 0 : 0; requestAnimationFrame(() => { b.scrollTop = y; }); }
 }
 function show(): void {
   const first = !shown;
@@ -108,6 +117,7 @@ function ensureBox(): HTMLElement {
   box.id = "moneyView";
   box.hidden = true;
   box.innerHTML = '<div class="mv"><div class="wrap" id="view" role="main"></div></div>';
+  swipeTabs(box);
   document.body.appendChild(box);
   pages = mountPages(box, PAGES, {
     data: currentData,
@@ -290,4 +300,53 @@ export function addTxn(): void {
 export function hideMoney(): void {
   if (box) box.hidden = true;
   shown = false;
+}
+
+/**
+ * Swipe between Money's tabs (approved, 16 Dec 2026): left for the next tab, right for the one before, on the five
+ * tab pages. The page follows the finger and settles; past a quarter of the width (or a quick flick) it moves on.
+ * Not when the touch starts on something that scrolls sideways itself (charts, wide tables, chips), on a field, or
+ * while a sheet is open; at the first and last tab it only gives a little.
+ */
+function swipeTabs(b: HTMLElement): void {
+  let x0 = 0, y0 = 0, t0 = 0, dx = 0, on = false, dead = true;
+  const order = SUBTABS.map(([id]) => id);
+  const view = (): HTMLElement | null => b.querySelector<HTMLElement>("#view");
+  const sideways = (t: EventTarget | null): boolean => {
+    for (let e = t as HTMLElement | null; e && e !== b; e = e.parentElement) {
+      if (e.matches("input, textarea, select, [contenteditable], canvas, .nosw")) return true;
+      const ox = getComputedStyle(e).overflowX;
+      if ((ox === "auto" || ox === "scroll") && e.scrollWidth > e.clientWidth + 2) return true;
+    }
+    return false;
+  };
+  b.addEventListener("touchstart", (e) => {
+    const p = e.touches[0];
+    dead = !p || e.touches.length > 1 || !order.includes(S.view) || !!document.querySelector("#mvLayer #modal .scrim") || sideways(e.target);
+    on = false; dx = 0;
+    if (p) { x0 = p.clientX; y0 = p.clientY; t0 = Date.now(); }
+  }, { passive: true });
+  b.addEventListener("touchmove", (e) => {
+    const p = e.touches[0]; if (dead || !p) return;
+    const mx = p.clientX - x0, my = p.clientY - y0;
+    if (!on) { if (Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.5) on = true; else { if (Math.abs(my) > 12) dead = true; return; } }
+    e.preventDefault();
+    const i = order.indexOf(S.view), edge = (mx > 0 && i === 0) || (mx < 0 && i === order.length - 1);
+    dx = edge ? mx / 4 : mx;
+    const v = view(); if (v) { v.style.transition = "none"; v.style.transform = `translateX(${dx}px)`; v.style.opacity = String(1 - Math.min(0.35, Math.abs(dx) / b.clientWidth)); }
+  }, { passive: false });
+  const settle = (v: HTMLElement): void => { v.style.transition = "transform .18s ease-out, opacity .18s"; v.style.transform = ""; v.style.opacity = ""; };
+  const end = (): void => {
+    if (!on) return; on = false;
+    const v = view(); if (!v) return;
+    const i = order.indexOf(S.view), dir = dx < 0 ? 1 : -1, next = order[i + dir], w = b.clientWidth;
+    const fast = Math.abs(dx) / Math.max(1, Date.now() - t0) > 0.5 && Math.abs(dx) > 40;
+    if (!next || !(Math.abs(dx) > w * 0.25 || fast)) { settle(v); return; }
+    v.style.transition = "transform .15s ease-in, opacity .15s"; v.style.transform = `translateX(${-dir * w}px)`; v.style.opacity = "0";
+    setTimeout(() => {
+      location.hash = `#/money/${next}`;
+      requestAnimationFrame(() => { const n = view(); if (!n) return; n.style.transition = "none"; n.style.transform = `translateX(${dir * w * 0.3}px)`; n.style.opacity = "0"; requestAnimationFrame(() => settle(n)); });
+    }, 150);
+  };
+  b.addEventListener("touchend", end); b.addEventListener("touchcancel", () => { if (on) { on = false; const v = view(); if (v) settle(v); } });
 }

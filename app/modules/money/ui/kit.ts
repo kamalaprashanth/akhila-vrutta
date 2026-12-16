@@ -55,6 +55,7 @@ export function openSheet(title: string, bodyHtml: string, onMount?: (s: HTMLEle
   modal().innerHTML = `<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${bodyHtml}</div></div>`;
   $("#scrim")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).id === "scrim") closeModal(); });
   const s = modal().querySelector<HTMLElement>(".sheet")!;
+  pullToClose(s);
   onMount?.(s);
   // Like the planner: a category or account field gets its picker once the sheet is drawn.
   try { attachPickers(E().data(), s); } catch { /* no money data yet */ }
@@ -64,6 +65,31 @@ export function openSheet(title: string, bodyHtml: string, onMount?: (s: HTMLEle
   const phone = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const f = phone ? modal().querySelector<HTMLElement>(title === "Add transaction" ? "#f_amount" : "input[type=search][data-autofocus]") : modal().querySelector<HTMLElement>("input, select");
   f?.focus({ preventScroll: true });
+}
+/** Pull a sheet down to close it (approved, 16 Dec 2026): from its top, when it isn't scrolled, by finger only.
+ *  Past 90px, or a quick flick, it slides away; otherwise it settles back. */
+function pullToClose(s: HTMLElement): void {
+  let y0 = 0, x0 = 0, t0 = 0, dy = 0, on = false, dead = false;
+  const skip = (t: EventTarget | null): boolean => !!(t as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable], .hscroll, canvas");
+  s.addEventListener("touchstart", (e) => {
+    const p = e.touches[0]; dead = e.touches.length > 1 || s.scrollTop > 0 || skip(e.target) || !p; on = false; dy = 0;
+    if (p) { y0 = p.clientY; x0 = p.clientX; t0 = Date.now(); }
+  }, { passive: true });
+  s.addEventListener("touchmove", (e) => {
+    const p = e.touches[0]; if (dead || !p) return;
+    const d = p.clientY - y0, dx = Math.abs(p.clientX - x0);
+    if (!on) { if (d > 8 && d > dx * 1.2 && s.scrollTop <= 0) on = true; else if (dx > 8 || d < -4) { dead = true; return; } else return; }
+    dy = Math.max(0, d); e.preventDefault();
+    s.style.transition = "none"; s.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  const end = (): void => {
+    if (!on) return; on = false;
+    const fast = dy / Math.max(1, Date.now() - t0) > 0.6;
+    s.style.transition = "transform .2s ease-out";
+    if (dy > 90 || (fast && dy > 30)) { s.style.transform = "translateY(110%)"; setTimeout(() => { if (s.isConnected) closeModal(); }, 180); }
+    else s.style.transform = "";
+  };
+  s.addEventListener("touchend", end); s.addEventListener("touchcancel", end);
 }
 export function askConfirm(msg: string, yesLbl: string, fn: () => void): void {
   openSheet("Are you sure?", `<p>${esc(msg)}</p><div class="btns"><button class="btn danger" id="cy" type="button">${esc(yesLbl)}</button><button class="btn" id="cn" type="button">Cancel</button></div>`, (s) => {
