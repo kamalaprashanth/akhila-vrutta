@@ -143,6 +143,15 @@ service cloud.firestore {
     }
 
     // Which home an account belongs to.
+    // "Before you start" (13 Dec 2026): which version of the policy and terms this account agreed to, and when.
+    match /consents/{uid} {
+      allow read, delete: if allowed() && request.auth.uid == uid;
+      allow create, update: if allowed() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['v', 'at'])
+        && request.resource.data.v is string && request.resource.data.v.size() < 20
+        && request.resource.data.at == request.time;
+    }
+
     match /users/{uid} {
       allow read: if allowed() && request.auth.uid == uid;
       allow create: if allowed() && request.auth.uid == uid
@@ -222,8 +231,9 @@ service cloud.firestore {
           && request.resource.data.at == request.time
           && request.resource.data.by == request.auth.uid
           && (!('del' in request.resource.data) || request.resource.data.del == true);
-        // Emptying the trash.
-        allow delete: if member(home) && coll != 'keys' && resource.data.get('del', false) == true;
+        // Emptying the trash; and a record moving to its scrambled name (h~…, 13 Dec 2026) removes its plain one.
+        allow delete: if member(home) && coll != 'keys'
+          && (!id.matches('^h~.*') || resource.data.get('del', false) == true);
       }
     }
   }

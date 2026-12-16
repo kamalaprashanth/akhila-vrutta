@@ -8,6 +8,7 @@ import { isNative } from "../core/native.ts";
 import { parseSecretKey } from "../core/crypto.ts";
 import { localSecretKey } from "../core/vault.ts";
 import { BACKUP_LOG } from "../core/store.ts";
+import { keptBackup } from "../core/rename.ts";
 
 const when = (t: number | string): string => new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 const WHERE: Record<LogRec["where"], string> = { drive: "to your Google Drive", file: "downloaded", "before-restore": "before a restore" };
@@ -22,6 +23,7 @@ export function backupCard(): string {
     <p class="note" id="bkLast">${last ? `Last backup: ${when(last.made)} (${WHERE[last.where]}) · ${fileSize(last.size)}` : "No backup yet."}</p>
     <label class="bksw"><span><b>Weekly backup to Google Drive</b><span class="note">Every Sunday (the first time the app opens), into “Akhila Vrutta/Backups”. The last 8 are kept.${isNative() ? "" : " On the website it needs a tap on Back up to Drive."}</span></span><input type="checkbox" id="bkWeekly" role="switch" ${on ? "checked" : ""}></label>
     <div class="btns"><button class="btn pri" type="button" id="bkDown">Download a backup now</button><button class="btn" type="button" id="bkDrive">Back up to Drive now</button><button class="btn" type="button" id="bkRestore">Restore from a backup</button></div>
+    <p class="note" id="bkKept" hidden></p>
     <div id="bkArea"></div>
   </section>`;
 }
@@ -30,6 +32,12 @@ export function wireBackup(root: HTMLElement): void {
   const card = root.querySelector<HTMLElement>("#bkCard");
   if (!card) return;
   const area = card.querySelector<HTMLElement>("#bkArea")!;
+  // the backup made before records moved to scrambled names, kept on this phone for 30 days (13 Dec 2026)
+  void keptBackup().then((k) => {
+    const p = card.querySelector<HTMLElement>("#bkKept"); if (!k || !p) return;
+    p.innerHTML = html`A backup from before the ${when(k.at)} update is on this phone. <button type="button" class="lnk" id="bkKeptDl">Download it</button>`; p.hidden = false;
+    p.querySelector("#bkKeptDl")!.addEventListener("click", () => { void saveBlob(k.name, "application/octet-stream", new Blob([k.bytes])).then(toast, (e) => toast(`Couldn't save it: ${err(e)}`)); });
+  });
   const busy = (b: HTMLButtonElement, on: boolean, txt: string): void => { b.disabled = on; if (on) { b.dataset.lbl = b.textContent ?? ""; b.textContent = txt; } else b.textContent = b.dataset.lbl ?? b.textContent; };
   const err = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 

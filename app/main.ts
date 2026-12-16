@@ -17,7 +17,7 @@ import { todayCount } from "./modules/today/index.ts";
 import { lotus } from "./core/logo.ts";
 import { html, raw, $, toast } from "./core/dom.ts";
 import { AWAY_OK_MS, awayExpected, installNative, isNative, onBackClose } from "./core/native.ts";
-import { config, initFirebase } from "./core/firebase.ts";
+import { config, initFirebase, signOutNow } from "./core/firebase.ts";
 import { ctx } from "./core/app.ts";
 import { closeLock, lockProgress, unlock } from "./core/lock.ts";
 import { Store } from "./core/store.ts";
@@ -31,6 +31,8 @@ import { startFamily } from "./core/family.ts";
 import { startFamilyFiles } from "./core/famfiles.ts";
 import { userName } from "./core/firebase.ts";
 import { startBackups } from "./core/backup-auto.ts";
+import { moveNames } from "./core/rename.ts";
+import { askAgree } from "./core/consent.ts";
 import { addTip, installHelp, newAccountTips } from "./core/helptips.ts";
 import "./core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
@@ -152,7 +154,7 @@ async function boot(): Promise<void> {
   markStart();
   lockProgress("Opening your data…");
   try {
-    ctx.store = await Store.open(session.home, session.uid, session.dek, lockProgress);
+    ctx.store = await Store.open(session.home, session.uid, session.dek, lockProgress, undefined, true);
   } catch (e) {
     lockProgress(`Couldn't open your data: ${e instanceof Error ? e.message : String(e)}. Reload to try again.`);
     return;
@@ -208,6 +210,8 @@ async function boot(): Promise<void> {
     if (!isNative() && !plan().web) { location.reload(); return; }
     if (changed) render();
   });
+  // Before you start (approved, 13 Dec 2026): once per account, and when the policy changes
+  void askAgree(() => { void signOutNow().then(() => location.reload()); });
   // Phone reminders from Money, Household, Habits, Documents and Health, whichever tab is open
   startMoney();
   startHousehold();
@@ -216,6 +220,9 @@ async function boot(): Promise<void> {
   if (__HEALTH__) startHealth();
   startCalendar();
   startBackups();
+  // records saved before scrambled names move once, after a backup (approved, 13 Dec 2026)
+  setTimeout(() => { void moveNames(); }, config().emulators ? 20_000 : 30_000);
+  if (config().emulators) Object.assign(window, { __avName: (c: string, id: string) => ctx.store!.nameOf(c, id), __avPutPlain: (c: string, r: { id: string }) => ctx.store!.putPlainForTest(c, r), __avToMove: () => ctx.store!.toMove(), __avMove: () => moveNames() });
   // the family space, if this account is in one: its shared items join yours
   startFamilyFiles();
   void userName().then((n) => startFamily(ctx.store!, n ?? "")).catch((e) => console.warn("family", e));

@@ -30,6 +30,8 @@ const j = await (await fetch("/export.json")).json();
 const p = parseOldExport(j);
 const fake = new FakeStore();
 for (const [c, list] of Object.entries(p.records)) fake.data.set(c, new Map(list.map((r) => [r.id, r])));
+// Claude turned on for this account (Settings › Privacy › Ask Claude, 13 Dec 2026)
+fake.data.set("meta", new Map([...(fake.data.get("meta") ?? new Map()), ["claude", { id: "claude", on: true }]]));
 fake.data.set("props", new Map([["prA", { id: "prA", name: "Test Plot", kind: "plot" }], ["prB", { id: "prB", name: "Test Flat", kind: "flat" }]]));
 const W = window as unknown as Record<string, unknown>;
 W.FAKE = fake;

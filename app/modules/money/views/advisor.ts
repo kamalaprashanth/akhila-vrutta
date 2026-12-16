@@ -3,6 +3,7 @@
  * (through Akhila Vrutta's askClaude function), and the monthly check-up. What Claude sees is built here,
  * from the stored data, in rupees (the same text the planner sent).
  */
+import { claudeOn, CLAUDE_OFF } from "../../../core/claudeswitch.ts";
 import { aiOn } from "../../../core/ai.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, mLabel, ymOf } from "../calc/dates.ts";
@@ -230,19 +231,19 @@ export function advisorHtml(d: MoneyData, st: AdvState, on: boolean): string {
     ${busy ? '<div class="btns" style="margin-top:8px"><button class="btn sm" type="button" id="advStop">Stop</button></div>' : ""}</div>` : ""}
   ${on ? `<div class="txsearch" style="margin-top:12px"><input type="text" id="advIn" placeholder="${chat.length ? "Ask a follow-up" : "Or ask anything about your money"}" autocomplete="off" aria-label="Ask your advisor"><button class="btn sm pri" type="button" id="advGo" ${busy ? "disabled" : ""}>Ask</button></div>
     ${chat.length && !busy ? '<div class="btns" style="margin-top:6px"><button class="btn sm" type="button" id="advNew">New chat</button></div>' : ""}`
-    : `<p class="cnote">The Advisor isn't switched on for this account. Everything else in Money works as usual.</p>`}
+    : aiOn() && !claudeOn() ? `<p class="cnote">${esc(CLAUDE_OFF)} <a href="#/settings">Open Settings</a></p>` : `<p class="cnote">The Advisor isn't switched on for this account. Everything else in Money works as usual.</p>`}
   <p class="note">${P.updated ? `Profile updated ${dFull(P.updated)} · ` : ""}<a href="#/profile">Edit profile</a>. This chat is cleared when you close the app.</p>`;
 }
 
 /** As the planner: the first time Overview or the Advisor is shown, this month's check-up is written in the background (once a day at most). */
 export function advAuto(h: PageHost): void {
   const S = h.state() as unknown as { advAuto?: boolean; view: string };
-  if (S.advAuto || !ask) return;
+  if (S.advAuto || !ask || !claudeOn()) return;
   S.advAuto = true;
   window.setTimeout(() => { const d = h.data(); void advRunCheck(d, () => E().refresh(), () => advContext(h.data()), false, () => (h.state() as unknown as { view: string }).view === "advisor"); }, 2500);
 }
 export const advisorPage: Page = {
-  html(d, h) { return aiOn() ? advisorHtml(d, h.state() as unknown as AdvState, !!ask) : '<div class="card" style="margin-top:16px"><h2 style="margin-top:0">Advisor</h2><p style="margin:0">The advisor isn\'t switched on for this account.</p></div>'; },
+  html(d, h) { return aiOn() ? advisorHtml(d, h.state() as unknown as AdvState, !!ask && claudeOn()) : '<div class="card" style="margin-top:16px"><h2 style="margin-top:0">Advisor</h2><p style="margin:0">The advisor isn\'t switched on for this account.</p></div>'; },
   act(el, h, redraw) {
     const S = h.state() as unknown as AdvState, x = el.dataset, d = h.data(), ctxText = (): string => advContext(d);
     if (x.advq !== undefined) { const [l, q] = ADV_Q[+x.advq]!; S.advChat = []; void advAsk(S, redraw, ctxText, q, l); return; }

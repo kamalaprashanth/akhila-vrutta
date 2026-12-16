@@ -104,7 +104,7 @@ async function relayPieces() {
   return Array.isArray(r.body) ? r.body.filter((x) => x.document).length : -1;
 }
 
-async function device(name, { user, bio, forceSk } = {}) {
+async function device(name, { user, bio, forceSk, manualAgree } = {}) {
   // The emulator ports aren't in the production CSP; the real CSP is checked on the preview deploy.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true, permissions: ["camera", "microphone"] });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
@@ -116,6 +116,10 @@ async function device(name, { user, bio, forceSk } = {}) {
   });
   if (user) await ctx.addInitScript((u) => { window.AV_TEST_USER = u; }, user);
   if (forceSk) await ctx.addInitScript(() => { window.AV_FORCE_SK = true; });
+  // "Before you start" (13 Dec 2026): the other test phones agree as a person would; device 1 checks it step by step
+  if (!manualAgree) await ctx.addInitScript(() => {
+    new MutationObserver(() => { const c = document.querySelector("#agreeChk"), g = document.querySelector("#agreeGo"); if (c && g && !c.checked) { c.click(); g.click(); } }).observe(document, { childList: true, subtree: true });
+  });
   const page = await ctx.newPage();
   openPages.push([name, page]);
   page.on("console", (m) => { if (!/ERR_FAILED/.test(m.text())) consoleLines.push(`${name} [${m.type()}] ${m.text().slice(0, 300)}`); });
@@ -173,9 +177,23 @@ const plannerTxns = (f) => f.evaluate(() => S.data.txns.filter((t) => !t.deleted
 try {
   progress("first device");
   /* 1. First device: sign in, create the passphrase, choose "passphrase every time" */
-  const A = await device("device 1");
+  const A = await device("device 1", { manualAgree: true });
   await signInAndSetup(A.page, { create: true, pass: PASS1 });
   ok("first device: signed in, passphrase created, unlocked");
+  // Before you start (approved, 13 Dec 2026): once per account, can't go on without the tick, recorded
+  { await A.page.waitForSelector("#agreeGo", { timeout: 20000 }).then(() => ok("“Before you start” shows after the first unlock"), () => bad("“Before you start” didn't show"));
+    const txt = await A.page.innerText("#mvLayer #modal").catch(() => "");
+    check(/encrypted/.test(txt) && /sign-up email/.test(txt) && /not financial advice/.test(txt), "…with the three points");
+    await A.page.click("#agreeGo"); await A.page.waitForTimeout(500);
+    check(!!(await A.page.$("#agreeGo")), "…Continue does nothing until I agree is ticked");
+    await A.page.click("#agreeChk"); await A.page.click("#agreeGo");
+    await A.page.waitForFunction(() => document.body.dataset.agree === "ok", null, { timeout: 10000 });
+    let rec = null;
+    for (let i = 0; i < 20 && !rec; i++) { await A.page.waitForTimeout(500); const r = await api(`${FS}/consents/${OWNER_UID}`); if (r.status === 200) rec = r.body.fields; }
+    check(rec?.v?.stringValue === "2026-12-13" && !!rec?.at?.timestampValue, `…and the agreement is recorded with its version and date (${rec?.v?.stringValue})`);
+    await A.page.reload(); await unlockWithPass(A.page, PASS1); await A.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
+    await A.page.waitForTimeout(2500);
+    check(!(await A.page.$("#agreeGo")), "…and isn't asked again"); }
   await shot(A.page, "unlocked");
 
   progress("import");
@@ -245,27 +263,26 @@ try {
 
   // The Advisor drawn by the app asks Claude itself: the call must reach askClaude as the owner (signed in),
   // and whatever comes back (an answer, or why Claude couldn't be reached here) is shown, not a sign-in error.
+  // Claude is off until turned on in Settings › Privacy (approved, 13 Dec 2026), the owner included
+  await moneyFrame(A.page, "advisor");
+  check(await A.page.$eval("#moneyView [data-advq]", (b) => b.disabled).catch(() => false) && /Claude is off/.test(await A.page.innerText("#moneyView #view")), "Advisor: Claude is off at first, and it says where to turn it on");
+  await A.page.goto(`${BASE}/#/settings`); await A.page.waitForSelector("#aiSw", { timeout: 20000 });
+  check(!(await A.page.$eval("#aiSw", (x) => x.checked)), "…Settings › Privacy › Ask Claude starts off");
+  await A.page.click("#aiRow");
+  await A.page.waitForFunction(() => /Before you turn on Claude/.test(document.querySelector("#mvLayer #modal")?.textContent ?? ""), null, { timeout: 10000 }).then(() => ok("…turning it on first says what's sent"), () => bad("…no notice when turning Claude on"));
+  await A.page.click("#mvLayer #modal #cnNo"); await A.page.waitForTimeout(500);
+  check(!(await A.page.$eval("#aiSw", (x) => x.checked)), "…Not now leaves it off");
+  await A.page.click("#aiRow"); await A.page.waitForSelector("#mvLayer #modal #cnGo", { timeout: 10000 }); await A.page.click("#mvLayer #modal #cnGo");
+  await A.page.waitForFunction(() => document.querySelector("#aiSw")?.checked === true, null, { timeout: 10000 }).then(() => ok("…Turn on turns it on"), () => bad("…Turn on didn't"));
+  await A.page.waitForTimeout(1500);
   await moneyFrame(A.page, "advisor");
   const pillOn = await A.page.$eval("#moneyView [data-advq]", (b) => !b.disabled).catch(() => false);
-  check(pillOn, "Advisor (drawn by the app): the questions are enabled for the signed-in owner");
+  check(pillOn, "Advisor (drawn by the app): the questions are enabled for the signed-in owner once Claude is on");
   if (pillOn) {
     await A.page.click("#moneyView [data-advq]");
-    // the first question asks first (approved, 13 Dec 2026): what leaves the encryption, once per account
-    const notice = await A.page.waitForFunction(() => /Before you ask Claude/.test(document.querySelector("#mvLayer #modal")?.textContent ?? ""), null, { timeout: 10000 }).then(() => true, () => false);
-    check(notice, "Advisor: the first question shows “Before you ask Claude” (what's sent, and that nothing else is)");
-    if (notice) {
-      await A.page.click("#mvLayer #modal #cnNo"); await A.page.waitForTimeout(800);
-      check(!(await A.page.$("#moneyView .adva:not(#advLive)")), "…Not now sends nothing");
-      await A.page.click("#moneyView [data-advq]");
-      await A.page.waitForSelector("#mvLayer #modal #cnGo", { timeout: 10000 }); await A.page.click("#mvLayer #modal #cnGo");
-    }
     let said = "";
     for (let i = 0; i < 120 && !said; i++) { await A.page.waitForTimeout(500); said = await A.page.evaluate(() => { const t = document.querySelector("#mvLayer .toast"); const a = document.querySelector("#moneyView .adva:not(#advLive)"); return t ? "toast: " + t.textContent : a ? "answer" : ""; }); }
     check(!!said && !/permission|sign in|allowed/i.test(said), `Advisor: the app's own call reaches askClaude (${said || "nothing came back"})`);
-    // once agreed, it isn't asked again
-    await A.page.waitForTimeout(1500);
-    const again = await A.page.$("#moneyView [data-advq]");
-    if (again && await again.evaluate((b) => !b.disabled)) { await again.click(); await A.page.waitForTimeout(1500); check(!/Before you ask Claude/.test(await A.page.evaluate(() => document.querySelector("#mvLayer #modal")?.textContent ?? "")), "…and after Continue it isn't asked again"); }
   }
 
   progress("edit and reload");
@@ -287,6 +304,31 @@ try {
     return ["cloud test", "Test Bank", "sample expense", "777.77", "77777"].some((t) => bytes.includes(t));
   }).length;
   check(shapes && plainHits === 0, `records in the cloud hold only ciphertext (fields ${shapes ? "ok" : "unexpected"}, plain text found in ${plainHits})`);
+  // Scrambled names (approved, 13 Dec 2026): the cloud sees h~… names, never a record's own id
+  { const names = docs.map((d) => d.name.split("/").pop());
+    check(names.every((n) => /^h~[A-Za-z0-9_-]{22}$/.test(n)), `records in your home have scrambled names, not their ids (${names.slice(0, 2).join(", ")}…)`);
+    // a record saved under its plain name (as an older version did) moves once: backup first, then the new name,
+    // read back from the cloud, then the old name goes; the record stays the same, here and on another phone
+    const f0 = await moneyFrame(A.page, "activity");
+    const acc = await f0.evaluate(() => S.data.accounts.find((a) => a.name === "Test Bank").id);
+    const old = { id: "oldname-2026-01-05", type: "expense", amount: 4242, date: "2026-01-05", ym: "2026-01", accountId: acc, note: "saved by an older version", updatedAt: Date.now() };
+    await A.page.evaluate((r) => window.__avPutPlain("txns", r), old);
+    check((await api(`${FS}/homes/${home}/txns/${old.id}`)).status === 200, "…a record saved by an older version has its plain name");
+    await A.page.reload(); await unlockWithPass(A.page, PASS1); await A.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
+    const left0 = await A.page.evaluate(() => window.__avToMove());
+    check(left0 >= 1, `…the app sees it still to move (${left0})`);
+    await A.page.evaluate(() => window.__avMove());
+    const nm = await A.page.evaluate(() => window.__avName("txns", "oldname-2026-01-05"));
+    const [plainGone, newThere, left1] = [(await api(`${FS}/homes/${home}/txns/${old.id}`)).status === 404, (await api(`${FS}/homes/${home}/txns/${nm}`)).status === 200, await A.page.evaluate(() => window.__avToMove())];
+    check(plainGone && newThere && left1 === 0, `…moved: the plain name is gone, the scrambled one is there (left to move: ${left1})`);
+    const kept = await A.page.evaluate(async () => { const r = indexedDB.open("akhila-vrutta-device"); const db = await new Promise((res) => { r.onsuccess = () => res(r.result); }); return new Promise((res) => { const q = db.transaction("k").objectStore("k").getAllKeys(); q.onsuccess = () => res(q.result.filter((k) => String(k).startsWith("premove:")).length); }); });
+    check(kept === 1, "…after a backup kept on this phone (Settings › Backup offers it)");
+    const f1 = await moneyFrame(A.page, "activity");
+    check(await f1.evaluate(() => (S.data.txns || []).some((t) => t.id === "oldname-2026-01-05" && t.amount === 42.42)), "…and the record is unchanged in Money");
+    await A.page.reload(); await unlockWithPass(A.page, PASS1); await A.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
+    const f2 = await moneyFrame(A.page, "activity");
+    check(await f2.evaluate(() => (S.data.txns || []).some((t) => t.id === "oldname-2026-01-05")) && (await A.page.evaluate(() => window.__avToMove())) === 0, "…and after a reload it's read from its new name, nothing left to move");
+    await f2.evaluate(() => upsert("txns", { ...S.data.txns.find((t) => t.id === "oldname-2026-01-05"), deleted: true, updatedAt: Date.now() })); }
   await A.page.reload();
   await unlockWithPass(A.page, "not the passphrase");
   await A.page.waitForSelector("#lk_e:not([hidden])", { timeout: 20000 });
@@ -740,7 +782,7 @@ try {
   for (let i = 0; i < 30 && !famTx.length; i++) { await A.page.waitForTimeout(500); famTx = (await api(`${FS}/homes/${famHome}/txns?pageSize=20`)).body.documents ?? []; }
   const famPlain = famTx.filter((d) => ["shared vegetables", "Home", "9900"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
   check(famTx.length >= 1 && famPlain === 0 && famTx.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `a transaction tagged Home goes to the family space, as ciphertext only (${famTx.length})`);
-  const priv = await api(`${FS}/homes/${home}/txns/famtx1`);
+  const priv = await api(`${FS}/homes/${home}/txns/${await A.page.evaluate(() => window.__avName("txns", "famtx1"))}`);
   check(priv.status === 404 || priv.body?.fields?.del?.booleanValue === true, "…and not into the owner's own home");
   let shared = "";
   for (let i = 0; i < 30 && !/₹99/.test(shared); i++) { await X.page.goto(`${BASE}/#/family`); await X.page.waitForTimeout(1000); shared = await X.page.innerText("main").catch(() => ""); }
@@ -752,7 +794,8 @@ try {
   const cym = await A.page.evaluate(() => { const now = ymOf(today()); for (let k = 10; k > 2; k--) { const y = addM(now, -k); if (!live("txns").some((t) => t.ym === y)) return y; } return ""; });
   const aMain = await A.page.evaluate(() => mainId());
   await A.page.evaluate((ym) => rawPut("txns", { id: "owncarry1", type: "expense", amount: 10, date: `${ym}-11`, accountId: mainId(), note: "mine, long ago" }), cym);
-  for (let i = 0; i < 30; i++) { await A.page.waitForTimeout(500); if ((await api(`${FS}/homes/${home}/txns/owncarry1`)).status === 200) break; }
+  const ownName = await A.page.evaluate(() => window.__avName("txns", "owncarry1"));
+  for (let i = 0; i < 30; i++) { await A.page.waitForTimeout(500); if ((await api(`${FS}/homes/${home}/txns/${ownName}`)).status === 200) break; }
   await A.page.waitForTimeout(1500);
   await A.page.goto("about:blank");
   const famN = ((await api(`${FS}/homes/${famHome}/txns?pageSize=50`)).body.documents ?? []).length;

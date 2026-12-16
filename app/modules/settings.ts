@@ -1,7 +1,10 @@
 import { accountCard, adminCard, adminPart, adminTitle, toggleAdminMore, wireAccount, wireAdmin } from "./account.ts";
+import { agreed, POINTS } from "../core/consent.ts";
+import { claudeOn, setClaude } from "../core/claudeswitch.ts";
+import { turnOnClaude } from "../core/claudenotice.ts";
 import { privacyCard } from "./privacy.ts";
 import type { Module } from "./types.ts";
-import { isOwner } from "../core/ai.ts";
+import { aiOn, isOwner } from "../core/ai.ts";
 import { plan } from "../core/plan.ts";
 import { isNative, nativeCall } from "../core/native.ts";
 import { scheduleReminders } from "../core/reminders.ts";
@@ -210,7 +213,14 @@ const SECTIONS: Record<string, [string, () => string]> = {
   admin: ["Admin", () => adminCard()],
   about: ["About", () => aboutCard()],
   req: ["Requests", () => requestsCard()],
+  agree: ["Privacy policy and terms", () => agreeCard()],
 };
+/** Settings › Privacy › Privacy policy and terms: what was agreed, and when. */
+function agreeCard(): string {
+  const a = agreed();
+  return html`<section class="card"><p class="note">${a?.at ? `You agreed on ${new Date(a.at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}.` : "Not agreed yet."}</p>${raw(POINTS())}
+    <div class="btns"><a class="btn" href="/privacy" target="_blank" rel="noopener">Privacy policy</a><a class="btn" href="/terms" target="_blank" rel="noopener">Terms of use</a></div></section>`;
+}
 const sub = (): string => { const k = location.hash.replace(/^#\/?/, "").split("/")[1] ?? ""; return SECTIONS[k] ? k : ""; };
 const SI: Record<string, string> = {
   bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", lock: "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3", cloud: "M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.5 3.5 0 0 0 7 18z",
@@ -281,7 +291,7 @@ function indexPage(): string {
   return html`${raw(pv)}
     ${raw(group("This phone", [isNative() ? html`<div id="notifRow"></div>` : "", html`<button type="button" class="row morow setrow" id="barRow"><span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${SI.bar!}"/></svg></span><span class="main"><span class="t">Bottom bar</span><span class="s">${barTabs((id) => MODULES_IDS().includes(id)).map(barLabel).join(", ")} and More</span></span><span class="chev" aria-hidden="true">›</span></button>`, s ? srow("#/settings/sec", "lock", "Unlock", "How this device opens, passphrase, lock, sign out") : ""]))}
     ${raw(group("Your data", [s ? srow("#/settings/bk", "cloud", "Backup", "A full encrypted copy, weekly or now") : "", ctx.store ? srow("#/money/more", "rupee", "Money", "About you, reminders, people, tags, categories, setup checklist", "moneySet") : "", s ? srow("#/settings/data", "down", "Download my data", isOwner() ? "JSON or Excel, and import" : "JSON or Excel") : ""]))}
-    ${raw(s ? group("Privacy", [html`<label class="bksw setsw" id="findRow"><span><b>Let people find me by email</b><span class="note">Turn this on when someone wants to invite you to a chat, the family or a shared loan: they'll see your name and can send a request. While it's off, your email finds no one.</span></span><input type="checkbox" id="findSw" role="switch" disabled></label>`]) : "")}
+    ${raw(s ? group("Privacy", [aiOn() ? html`<label class="bksw setsw" id="aiRow"><span><b>Ask Claude</b><span class="note">Off: no question goes to Claude. On: what a question needs is sent when you ask, and nothing else.</span></span><input type="checkbox" id="aiSw" role="switch" ${raw(claudeOn() ? "checked" : "")}></label>` : "", html`<label class="bksw setsw" id="findRow"><span><b>Let people find me by email</b><span class="note">Turn this on when someone wants to invite you to a chat, the family or a shared loan: they'll see your name and can send a request. While it's off, your email finds no one.</span></span><input type="checkbox" id="findSw" role="switch" disabled></label>`, srow("#/settings/agree", "info", "Privacy policy and terms", "What you agreed to")]) : "")}
     ${raw(group("Account", [incoming().length ? srow("#/settings/req", "bell", `Requests · ${String(incoming().length)}`, "Someone asked to share with you") : "", s ? srow("#/settings/sk", "key", "Passphrase and Secret Key", "Your Emergency Kit") : "", s ? srow("#/settings/plan", "web", "Web & family", "What this account has") : "", s ? srow("#/settings/acc", "user", "Your account", "Name, photo, delete account") : "", srow("#/settings/about", "info", "About", `Version ${version(config())}`)]))}
     ${raw(s && isOwner() ? group("Only you", [srow("#/settings/admin", "star", "Admin", "People, private space, errors")]) : "")}`;
 }
@@ -317,6 +327,13 @@ export const settings: Module = {
       body.hidden = !body.hidden; b.setAttribute("aria-expanded", String(!body.hidden));
     });
     void notifRow(root);
+    // Settings › Privacy › Ask Claude (approved, 13 Dec 2026): off until turned on, with what's sent shown first
+    const asw = root.querySelector<HTMLInputElement>("#aiSw");
+    asw?.addEventListener("change", () => {
+      if (!asw.checked) { setClaude(false); toast("Claude is off"); return; }
+      asw.checked = false;
+      void turnOnClaude().then((on) => { asw.checked = on; if (on) toast("Claude is on"); });
+    });
     // Settings › Privacy (approved, 13 Dec 2026): off until switched on
     const fsw = root.querySelector<HTMLInputElement>("#findSw");
     if (fsw) {

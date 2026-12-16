@@ -1,6 +1,8 @@
 /**
  * Records: every item is its own encrypted Firestore document.
  *   homes/{home}/{collection}/{id} = { iv, ct, z?, at, by, del? }
+ * Your own home names its documents by a keyed hash of the record's id (h~…, 13 Dec 2026), so the cloud can't read
+ * dates or kinds from the names; the record's id is inside the ciphertext. Older plain names are moved once.
  * The plaintext lives only in memory while the app is unlocked.
  * Sync is incremental: on open, decrypt what this device has cached, then listen for
  * anything newer than the latest change it has seen ("at" is the server time of each write).
@@ -89,7 +91,17 @@ const STALE_MS = 60 * 86400000;
    phone also keeps one locked bundle of what it has (sealed with the same key, never readable without it) and
    unlocks that at start, then takes only what's newer from Firestore. Forgetting the device removes it. */
 const SNAP_DB = "akhila-vrutta-snap";
-interface Snap { v: 1; colls: Record<string, Rec[]>; cur: Record<string, number> }
+interface Snap { v: 1; colls: Record<string, Rec[]>; cur: Record<string, number>; h?: Record<string, [string, string, number][]>; p?: Record<string, [string, number][]> }
+/** A scrambled document name starts with this; a record's own id never does. */
+export const HASHED = "h~";
+const TE = new TextEncoder();
+const b64url = (u: Uint8Array): string => btoa(String.fromCharCode(...u)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+/** The key for document names, worked out from the data key (which can't be read out): the AES keystream for one
+ *  fixed nonce, used for nothing else, made into an HMAC key. */
+async function nameKey(dek: CryptoKey): Promise<CryptoKey> {
+  const ks = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: new Uint8Array(12).fill(0xa5), additionalData: TE.encode("akhila-vrutta document names v1") }, dek, new Uint8Array(32)));
+  return crypto.subtle.importKey("raw", ks.slice(0, 32), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+}
 function snapDb(): Promise<IDBDatabase> {
   return new Promise((res, rej) => { const q = indexedDB.open(SNAP_DB, 1); q.onupgradeneeded = () => q.result.createObjectStore("s"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
 }
@@ -120,6 +132,12 @@ export class Store {
   private started = false;
   readonly home: string;
   readonly uid: string;
+  /* scrambled names (your own home only) */
+  private hk: CryptoKey | null = null;
+  private nameCache = new Map<string, string>();   // c/id → its scrambled name
+  private back = new Map<string, string>();        // c/name → id
+  private hashed = new Map<string, number>();      // c/id → server time of its scrambled document
+  private plain = new Map<string, number>();       // c/id → server time of a plain-named document still there
 
   private constructor(fb: Fb, home: string, uid: string, dek: CryptoKey, colls: readonly string[]) {
     this.fb = fb;
@@ -130,10 +148,11 @@ export class Store {
     for (const c of colls) this.data.set(c, new Map());
   }
 
-  static async open(home: string, uid: string, dek: CryptoKey, onProgress?: (msg: string) => void, colls: readonly string[] = COLLECTIONS): Promise<Store> {
+  static async open(home: string, uid: string, dek: CryptoKey, onProgress?: (msg: string) => void, colls: readonly string[] = COLLECTIONS, hashNames = false): Promise<Store> {
     const fb = await initFirebase();
     if (!fb) throw new Error("Firebase isn't configured for this build.");
     const s = new Store(fb, home, uid, dek, colls);
+    if (hashNames) s.hk = await nameKey(dek);
     await s.start(onProgress);
     return s;
   }
@@ -144,22 +163,118 @@ export class Store {
 
   /** Applies one document; returns true when it changed what the app sees. */
   private async apply(c: string, id: string, d: Doc | null): Promise<boolean> {
-    const m = this.data.get(c)!;
-    if (!d || d.del) return m.delete(id);
+    const m = this.data.get(c)!, at = d?.at?.toMillis?.() ?? 0;
+    if (id.startsWith(HASHED)) {
+      const bk = `${c}/${id}`;
+      if (!d || d.del) {
+        const rid = this.back.get(bk); if (rid === undefined) return false;
+        const k = `${c}/${rid}`; this.hashed.delete(k);
+        // a plain copy saved after it was trashed (an older phone) stays; otherwise both go
+        if ((this.plain.get(k) ?? -1) > at) return false;
+        this.plain.delete(k); return m.delete(rid);
+      }
+      try {
+        const r = await openJSON<Rec>(this.dek, d, bk), k = `${c}/${r.id}`;
+        this.back.set(bk, r.id); this.nameCache.set(k, id); this.hashed.set(k, at);
+        // a plain copy saved later (by a phone still on an older version) wins until it is moved
+        if ((this.plain.get(k) ?? -1) > at) return false;
+        m.set(r.id, r);
+        return true;
+      } catch { console.warn(`Couldn't decrypt ${c}/(scrambled)`); return false; }
+    }
+    const k = `${c}/${id}`;
+    if (this.hk && this.hashed.has(k)) {
+      // moved already: the old name going is the move itself; an older copy is ignored; a newer one is taken
+      if (!d || d.del) { this.plain.delete(k); return false; }
+      if (at && at <= this.hashed.get(k)!) { this.plain.set(k, at); return false; }
+    }
+    if (!d || d.del) { this.plain.delete(k); return m.delete(id); }
     try {
-      m.set(id, await openJSON<Rec>(this.dek, d, `${c}/${id}`));
+      m.set(id, await openJSON<Rec>(this.dek, d, k));
+      if (this.hk) this.plain.set(k, at || Date.now());
       return true;
     } catch {
       console.warn(`Couldn't decrypt ${c}/${id}`);
       return false;
     }
   }
+  /** A record's scrambled document name. */
+  async nameOf(c: string, id: string): Promise<string> {
+    const k = `${c}/${id}`, have = this.nameCache.get(k);
+    if (have) return have;
+    const n = HASHED + b64url(new Uint8Array(await crypto.subtle.sign("HMAC", this.hk!, TE.encode(k)))).slice(0, 22);
+    this.nameCache.set(k, n);
+    return n;
+  }
+  /** Test servers only: saves a record the way an older version did (plain name), to test the move. */
+  async putPlainForTest(c: string, r: Rec): Promise<void> {
+    const { fs, db } = this.fb;
+    await fs.setDoc!(fs.doc!(db, "homes", this.home, c, r.id), await this.docFor(c, r));
+  }
+  /** Records still under a plain name (moved once, after a backup: see rename.ts). */
+  toMove(): number { return this.hk ? this.plain.size : 0; }
+  /** Moves records from plain names to scrambled ones: writes each under its new name, reads it back from the
+   *  cloud and opens it, and only then removes the old name. Returns how many moved. */
+  async moveNames(onProgress?: (done: number, total: number) => void): Promise<number> {
+    if (!this.hk) return 0;
+    const { fs, db } = this.fb, keys = [...this.plain.keys()];
+    let done = 0;
+    for (let i = 0; i < keys.length; i += 200) {
+      const split = keys.slice(i, i + 200).map((k) => { const j = k.indexOf("/"); return { k, c: k.slice(0, j), id: k.slice(j + 1) }; });
+      // already moved by another phone (this one saw both names): only an old name still there, and not newer, goes
+      const seen = split.filter((x) => this.hashed.has(x.k)), part = split.filter((x) => !this.hashed.has(x.k) && this.data.get(x.c)?.has(x.id));
+      const gone = fs.writeBatch!(db);
+      await Promise.all(seen.map(async (x) => {
+        const d = await fs.getDocFromServer!(fs.doc!(db, "homes", this.home, x.c, x.id)).catch(() => null);
+        const at = (d?.exists() ? (d.data() as Doc).at?.toMillis() : 0) ?? 0;
+        if (!d?.exists()) { this.plain.delete(x.k); return; }
+        if (at <= (this.hashed.get(x.k) ?? 0)) { gone.delete(fs.doc!(db, "homes", this.home, x.c, x.id)); this.plain.delete(x.k); }
+        else part.push(x);   // newer than the moved copy: moved again
+      }));
+      await gone.commit();
+      done += seen.length - part.filter((x) => this.hashed.has(x.k)).length;
+      const b = fs.writeBatch!(db), names: string[] = [];
+      for (const x of part) { const n = await this.nameOf(x.c, x.id); names.push(n); b.set(fs.doc!(db, "homes", this.home, x.c, n), await this.docFor(x.c, this.data.get(x.c)!.get(x.id)!, n)); }
+      await b.commit();
+      // checked from the cloud before the old names go
+      const ok = await Promise.all(part.map(async (x, j) => {
+        const d = await fs.getDocFromServer!(fs.doc!(db, "homes", this.home, x.c, names[j]!)).catch(() => null);
+        if (!d?.exists()) return false;
+        const r = await openJSON<Rec>(this.dek, d.data() as Doc, `${x.c}/${names[j]}`).catch(() => null);
+        return !!r && r.id === x.id;
+      }));
+      const del = fs.writeBatch!(db);
+      part.forEach((x, j) => {
+        if (!ok[j]) return;
+        del.delete(fs.doc!(db, "homes", this.home, x.c, x.id));
+        this.back.set(`${x.c}/${names[j]}`, x.id); this.hashed.set(x.k, Date.now()); this.plain.delete(x.k);
+      });
+      await del.commit();
+      done += ok.filter(Boolean).length;
+      onProgress?.(done, keys.length);
+    }
+    this.snapSoon();
+    return done;
+  }
 
+  /** Applies a set of documents: plain names first, then scrambled ones. Returns the newest server time. */
+  private async applyAll(c: string, docs: { id: string; data(): Doc }[]): Promise<number> {
+    let max = 0;
+    const one = (d: { id: string; data(): Doc }): Promise<boolean> => { const x = d.data(); max = Math.max(max, x.at?.toMillis() ?? 0); return this.apply(c, d.id, x); };
+    await Promise.all(docs.filter((d) => !d.id.startsWith(HASHED)).map(one));
+    await Promise.all(docs.filter((d) => d.id.startsWith(HASHED)).map(one));
+    return max;
+  }
   private snapKey(): string { return `${this.home}|${this.uid}`; }
   private async loadSnap(): Promise<Snap | null> {
     const sealed = await snapIO<Sealed | undefined>("readonly", (s) => s.get(this.snapKey())).catch(() => undefined);
     if (!sealed) return null;
-    try { const x = await openJSON<Snap>(this.dek, sealed, `snap/${this.home}`); return x?.v === 1 ? x : null; } catch { return null; }
+    try {
+      const x = await openJSON<Snap>(this.dek, sealed, `snap/${this.home}`);
+      // a bundle from before scrambled names doesn't know which name each record has: start from Firestore once
+      if (this.hk && !x?.h) return null;
+      return x?.v === 1 ? x : null;
+    } catch { return null; }
   }
   /** Saves the bundle a few seconds after things settle (and at once when the app goes to the background). */
   private snapSoon(now = false): void {
@@ -171,6 +286,11 @@ export class Store {
     if (!this.started || !this.unsubs.length) return;
     const x: Snap = { v: 1, colls: {}, cur: {} };
     for (const c of this.colls) { x.colls[c] = [...(this.data.get(c)?.values() ?? [])]; x.cur[c] = this.cur.get(c) ?? 0; }
+    if (this.hk) {
+      x.h = {}; x.p = {};
+      for (const [k, at] of this.hashed) { const j = k.indexOf("/"), c = k.slice(0, j), id = k.slice(j + 1), n = this.nameCache.get(k); if (n) (x.h[c] ??= []).push([id, n, at]); }
+      for (const [k, at] of this.plain) { const j = k.indexOf("/"); (x.p[k.slice(0, j)] ??= []).push([k.slice(j + 1), at]); }
+    }
     const sealed = await sealJSON(this.dek, x, `snap/${this.home}`).catch(() => null);
     if (sealed) await snapIO("readwrite", (s) => s.put(sealed, this.snapKey())).catch(() => {});
   }
@@ -186,10 +306,14 @@ export class Store {
       const fromSnap = bundle?.colls[c];
       const snap = fromSnap ? null : await fs.getDocsFromCache!(this.col(c)).catch(() => null);
       let max = fromSnap ? bundle!.cur[c] ?? 0 : 0;
-      if (fromSnap) { const m = this.data.get(c)!; for (const r of fromSnap) m.set(r.id, r); }
+      if (fromSnap) {
+        const m = this.data.get(c)!; for (const r of fromSnap) m.set(r.id, r);
+        for (const [id, n, at] of bundle!.h?.[c] ?? []) { this.nameCache.set(`${c}/${id}`, n); this.back.set(`${c}/${n}`, id); this.hashed.set(`${c}/${id}`, at); }
+        for (const [id, at] of bundle!.p?.[c] ?? []) this.plain.set(`${c}/${id}`, at);
+      }
       if (snap) {
         const docs: { id: string; data(): Doc }[] = snap.docs;
-        await Promise.all(docs.map((d) => { const x = d.data(); max = Math.max(max, x.at?.toMillis() ?? 0); return this.apply(c, d.id, x); }));
+        max = Math.max(max, await this.applyAll(c, docs));
       }
       // A device away for a long time (re-review 3 Dec 2026): records trashed meanwhile may already be gone from
       // the cloud (the trash is emptied after 90 days), so it starts this collection again from the cloud.
@@ -200,7 +324,7 @@ export class Store {
           this.data.get(c)!.clear();
           max = 0;
           const docs: { id: string; data(): Doc }[] = all.docs;
-          await Promise.all(docs.map((d) => { const x = d.data(); max = Math.max(max, x.at?.toMillis() ?? 0); return this.apply(c, d.id, x); }));
+          max = await this.applyAll(c, docs);
         }
       }
       cursors.set(c, max); this.cur.set(c, max);
@@ -221,7 +345,11 @@ export class Store {
             if (ch.doc.metadata?.hasPendingWrites) continue; // our own write, already applied in memory
             // "removed" only means it left this query: a record saved here has no server time yet, so it drops out
             // of "newer than" until the cloud stamps it (4 Dec 2026). Trashing is a 'del' record, never a removal.
-            if (ch.type === "removed") continue;
+            if (ch.type === "removed") {
+              // a plain name removed while its record has a scrambled one is that record being moved
+              if (this.hk && !ch.doc.id.startsWith(HASHED) && this.hashed.has(`${c}/${ch.doc.id}`)) this.plain.delete(`${c}/${ch.doc.id}`);
+              continue;
+            }
             const at = ch.doc.data().at?.toMillis?.() ?? 0; if (at > (this.cur.get(c) ?? 0)) this.cur.set(c, at);
             if (await this.apply(c, ch.doc.id, ch.doc.data())) keys.push({ c, id: ch.doc.id });
           }
@@ -297,8 +425,8 @@ export class Store {
     return n;
   }
 
-  private async docFor(c: string, r: Rec): Promise<Record<string, unknown>> {
-    const s = await sealJSON(this.dek, r, `${c}/${r.id}`);
+  private async docFor(c: string, r: Rec, name = r.id): Promise<Record<string, unknown>> {
+    const s = await sealJSON(this.dek, r, `${c}/${name}`);
     return { ...s, at: this.fb.fs.serverTimestamp!(), by: this.uid };
   }
 
@@ -322,6 +450,7 @@ export class Store {
     if (!this.data.has(c)) throw new Error(`Unknown collection ${c}`);
     if (!this.overlay?.colls.has(c)) this.noteEdits([{ c, id: r.id, r }]);
     if (this.overlay?.colls.has(c)) { this.writeMany([{ c, id: r.id, r }]); return; }
+    if (this.hk) { this.data.get(c)!.set(r.id, structuredClone(r)); this.emit({ keys: [{ c, id: r.id }], local: true }); this.track(this.sendHashed([{ c, id: r.id, r }])); return; }
     const { fs, db } = this.fb;
     const d = await this.docFor(c, r);
     this.data.get(c)!.set(r.id, structuredClone(r));
@@ -336,6 +465,7 @@ export class Store {
     const { fs, db } = this.fb;
     this.data.get(c)!.delete(id);
     this.emit({ keys: [{ c, id }], local: true });
+    if (this.hk) { this.track(this.sendHashed([{ c, id, r: null }])); return; }
     this.track(fs.updateDoc!(fs.doc!(db, "homes", this.home, c, id), { del: true, at: fs.serverTimestamp!(), by: this.uid }));
   }
 
@@ -352,6 +482,11 @@ export class Store {
         else this.data.get(op.c)!.delete(op.id);
       }
       this.emit({ keys: slice.map(({ c, id }) => ({ c, id })), local: true });
+      if (this.hk) {
+        const p = this.sendHashed(slice);
+        if (onProgress) { await p; onProgress(Math.min(ops.length, i + 400), ops.length); } else inFlight.push(p);
+        continue;
+      }
       const b = fs.writeBatch!(db);
       for (const op of slice) {
         const ref = fs.doc!(db, "homes", this.home, op.c, op.id);
@@ -363,6 +498,29 @@ export class Store {
       else inFlight.push(b.commit());
     }
     await Promise.all(inFlight);
+  }
+
+  /** Sends changes under scrambled names; a record still under its plain name moves at the same time. At most 200
+   *  records a batch (each may be two writes). */
+  private async sendHashed(ops: WriteOp[]): Promise<void> {
+    const { fs, db } = this.fb, all: Promise<unknown>[] = [];
+    for (let i = 0; i < ops.length; i += 200) {
+      const b = fs.writeBatch!(db);
+      for (const op of ops.slice(i, i + 200)) {
+        const k = `${op.c}/${op.id}`, n = await this.nameOf(op.c, op.id), ref = fs.doc!(db, "homes", this.home, op.c, n), old = this.plain.has(k);
+        if (op.r) {
+          b.set(ref, await this.docFor(op.c, op.r, n));
+          if (old) b.delete(fs.doc!(db, "homes", this.home, op.c, op.id));
+          this.back.set(`${op.c}/${n}`, op.id); this.hashed.set(k, Date.now()); this.plain.delete(k);
+        } else {
+          if (this.hashed.has(k)) b.update(ref, { del: true, at: fs.serverTimestamp!(), by: this.uid });
+          if (old) b.delete(fs.doc!(db, "homes", this.home, op.c, op.id));
+          this.plain.delete(k);
+        }
+      }
+      all.push(b.commit());
+    }
+    await Promise.all(all);
   }
 
   /** Saves a set of changes in the background (batched); returns once they are on this device. */
