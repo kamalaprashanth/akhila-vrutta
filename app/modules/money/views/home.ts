@@ -125,11 +125,51 @@ function setAsideCard(d: MoneyData): string {
 }
 
 /* ---------- pay by Tuesday, short balances, invest day, renewals ---------- */
+/** The readiness check Pay by Tuesday uses: as far ahead as the short-balance alert (to the month's end, or the card's
+    week when that's later), so both pick the same account to move from. */
+function tueReadiness(d: MoneyData): Shortfall[] {
+  const td = d.today, end = addDays(payTue(d), 6), endM = lastDay(ymOf(td));
+  return readiness(d, Math.max(1, dayDiff(td, end > endM ? end : endM)));
+}
+/** What the Dashboard's Money card offers (approved mockup, 17 Dec 2026), from the same sums as the Overview's cards;
+    each with its "why", shown on a tap. Strings are escaped here. */
+export interface DashMoney {
+  name: string; cb: Paise; end: Paise; endWhy: string;
+  tue: Day; isTue: boolean; pay: { name: string; amount: Paise; date: Day }[];
+  moves: { from: string; to: string; amt: Paise; act: string; why: string }[];
+  park: { to: string; amt: Paise; till: Day | null; earns: Paise; why: string } | null;
+  confirm: { t: string; s: string; a: Paise; act: string }[];
+}
+export function dashMoney(d: MoneyData): DashMoney | null {
+  const f = mainFigures(d), mn = mainAcc(d);
+  if (!f || !mn) return null;
+  const td = d.today, T = payTue(d), end = addDays(T, 6), endM = lastDay(ymOf(td));
+  const pay = obligations(d, 21).filter((o) => !o.auto && o.type !== "income" && o.type !== "investment" && !o.budget && o.date <= end).map((o) => ({ name: o.name, amount: o.amount, date: o.date }));
+  const moves = tueReadiness(d).filter((s) => s.from && s.by! <= end).map((s) => isBringBack(d, s)
+    ? { from: String(s.from!.name), to: String(s.acc.name), amt: s.first, act: `data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(parkedFor(d, s))}"`, why: `Parked for ${esc(parkedFor(d, s))}; ${esc(s.acc.name)} pays them on ${dShort(s.date)}.` }
+    : { from: String(s.from!.name), to: String(s.acc.name), amt: s.first, act: `data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(s.item.name)}"`, why: `${esc(s.acc.name)} is ${shortHead(s)}: ${shortWhy(s)}.` });
+  let park: DashMoney["park"] = null;
+  const m = monthSetAside(d);
+  if (m?.park) {
+    const pick = parkPick(m), all = [...m.park.cards, ...m.park.budgets];
+    const none = all.length > 0 && m.fits.size === 0 && m.room + m.park.carry < Math.min(...all.map((l) => l.amt));
+    if (!none && pick.total > 50) {
+      const earns = parkEarns(d, pick.lines), till = pick.lines.map((l) => backBy(l.due, td)).sort().pop() ?? null;
+      const names = pick.lines.map((l) => esc(l.name.replace(/ bill$/, ""))).join(", ");
+      park = { to: String(m.to.name), amt: pick.total, till, earns,
+        why: `${esc(m.from.name)} can spare ${money(pick.total)} until ${dShort(m.firstBack ?? till ?? td)}${names ? `, for ${names}` : ""}.${earns > 50 && till ? ` In ${esc(m.to.name)} it earns about ${money(earns)} till ${dShort(till)}, when it comes back.` : ""}` };
+    }
+  }
+  const confirm = needsYou(d).filter((x) => x.w === 0).map((x) => ({ t: x.t, s: x.s, a: x.a, act: x.act.replace(/<span class="pill[^"]*">[^<]*<\/span>/g, "") }));
+  const endWhy = `${esc(f.name)} has ${money(f.cb)} today. ${money(f.inS)} comes in and ${money(f.outS)} goes out by ${dShort(endM)}, leaving ${money(f.end)}.`;
+  return { name: f.name, cb: f.cb, end: f.end, endWhy, tue: T, isTue: T === td, pay, moves, park, confirm };
+}
+
 function payTueCard(d: MoneyData, st: HomeState): string {
   const td = d.today, T = payTue(d), isTue = T === td, end = addDays(T, 6), O = obligations(d, 21), rst = reserveState(d), dd = dayDiff(td, T);
   // looks as far ahead as the short-balance alert (to the month's end, or this card's week when that's later), so both
   // pick the same account to move from: parked money first (fix, 16 Dec 2026: 45 days ahead chose another bank)
-  const endM = lastDay(ymOf(td)), Rd = readiness(d, Math.max(1, dayDiff(td, end > endM ? end : endM)));
+  const Rd = tueReadiness(d);
   const bill = (o: typeof O[number]): boolean => o.type !== "income" && o.type !== "investment" && !o.budget;
   const pay = O.filter((o) => !o.auto && bill(o) && o.date <= end), auto = O.filter((o) => o.auto && bill(o) && o.date >= td && o.date <= end);
   const next = O.filter((o) => !o.auto && bill(o) && o.date > end && o.date <= addDays(end, 7)), nextT = addDays(T, 7), nextSum = next.reduce((x, o) => x + o.amount, 0);
