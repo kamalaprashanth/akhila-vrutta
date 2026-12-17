@@ -121,3 +121,4 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Records episodes: an open episode is a card on top of its Events heading (label/value rows: readings "first → last · N readings", the same amount each time "5 ml · 8am, 2pm"), with + Add, End episode and Save as PDF; ended, it joins the timeline with its summary.
 - Records timeline: a From/To card at the top with "Save this period as a PDF".
 - Read values with Claude (Records files): only for the owner with Claude on; the note says what's sent; values land in the inputs to check before saving.
+- Dashboard Money (approved mockup, 17 Dec 2026): the pine card keeps the balance and month-end; below it, white cards for Pay by Tuesday (count to pay, Move rows), Park, and To confirm (Paid/Missed), using Money's own buttons. Every suggested amount is a dotted-underlined button: a tap shows its "why" in a soft box under the row, a second tap hides it.

@@ -54,6 +54,20 @@ console.log("Dashboard");
 const dash = await p.innerText("#main");
 ok((await p.innerText("#title")) === "Home" && (await p.textContent('#nav [data-sub="main:today"]'))?.includes("Home"), "Today is called Home (title and bottom bar; was Dashboard until 10 Dec 2026)");
 ok(/Money/.test(dash) && !!(await p.$(".dbmoney")) && /Month-end/.test(await p.innerText(".dbmoney")) && /Spent this month/.test(await p.innerText(".dbmoney")), "a Money card: today, month-end, Pay by Tuesday, spent this month");
+
+// Money on the Dashboard (approved mockup, 17 Dec 2026): what to do, each amount's why on a tap, the buttons work here
+ok(!(await p.$(".dbwhy")), "…no why shown until asked");
+await p.click(".dbmoney [data-why=end]"); await settle();
+ok(/has ₹[\d,.]+ today\. ₹[\d,.]+ comes in and ₹[\d,.]+ goes out by .*, leaving ₹/.test(await p.innerText(".dbmoney .dbwhy")), "…tapping the month-end amount says how it's worked out");
+await p.click(".dbmoney [data-why=end]"); await settle();
+ok(!(await p.$(".dbmoney .dbwhy")), "…and tapping again hides it");
+{ const pay = await p.$(".dbmc [data-why=pay]");
+  if (pay) { await pay.click(); await settle(); ok(/₹/.test(await p.innerText(".dbmc .dbwhy")), "…Pay by Tuesday's amount lists the bills it's for"); } }
+{ const n0 = await p.$$eval(".dbmc [data-pay]", (e) => e.length);
+  if (n0) { await p.click(".dbmc [data-pay] >> nth=0"); await settle(); await p.waitForTimeout(600);
+    const n1 = await p.$$eval(".dbmc [data-pay]", (e) => e.length);
+    ok(n1 < n0 || !!(await p.$("#mvLayer .sheet")), `…Paid on a bill to confirm works from the Dashboard (${n0} → ${n1})`);
+    await p.keyboard.press("Escape").catch(() => {}); await settle(); } }
 ok(/Habits · 0 of 1 today/i.test(dash) && /Morning walk/.test(dash), "a Habits card with today's habits");
 ok(/To do · 1/i.test(dash) && /Call the plumber/.test(dash), "a To do card from Household › Lists");
 ok(/Next up/i.test(dash) && !/Nothing in the next 7 days/.test(dash) && (await p.$$(".dbnext .dbday")).length >= 1, "Next up shows what's next with its day");

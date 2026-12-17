@@ -10,7 +10,8 @@ import { ctx } from "../../core/app.ts";
 import type { Rec } from "../../core/store.ts";
 import { formatINR } from "../../core/money.ts";
 import { addTxn, moneyNow, startMoney } from "../money/index.ts";
-import { moneySummary } from "../money/views/home.ts";
+import { dashMoney, moneySummary } from "../money/views/home.ts";
+import { appAct } from "../money/ui/actions.ts";
 import { ensureLayer } from "../../core/ui.ts";
 import { obligations } from "../money/calc/reserve.ts";
 import { dueRows } from "../household/data.ts";
@@ -131,18 +132,30 @@ const DAYTILE = (d: Day, t: Day): string => html`<span class="dbday"><small>${d 
 const inDays = (d: Day, t: Day): string => { const n = Math.round((+parse(d) - +parse(t)) / 864e5); return n === 1 ? "tomorrow" : `in ${n} days`; };
 const nextRow = (x: Item, t: Day): string => html`<a class="dbnext" href="${x.href}">${raw(DAYTILE(x.date, t))}<span class="tdt"><b>${x.title}</b><span>${x.area === "Family" ? "Family" : x.area === "Papers" ? "Documents" : x.area === "Home" ? "Household" : x.area} · ${inDays(x.date, t)}</span></span>${raw(x.amount != null ? html`<span class="tdamt">${formatINR(x.amount)}</span>` : "")}</a>`;
 
+/** Money on the Dashboard (approved mockup, 17 Dec 2026): the balance and month-end, then what to do (Pay by Tuesday's
+    moves, the Park, bills to confirm), each amount with its "why" on a tap. */
+const whyOpen = new Set<string>();
 function moneyCard(): string {
-  let m: ReturnType<typeof moneySummary> = null;
-  try { m = moneySummary(moneyNow()); } catch { return ""; }
-  if (!m) return "";
-  const pay = m.n ? html`<b>${m.isTue ? "Pay today" : `Pay by Tue ${String(+m.tue.slice(8, 10))} ${MN[+m.tue.slice(5, 7) - 1]!}`}</b><span>${String(m.n)} to pay · ${formatINR(m.tot)}</span>`
-    : html`<b>✓ Nothing to pay till Tue ${String(+m.tue.slice(8, 10))} ${MN[+m.tue.slice(5, 7) - 1]!}</b><span></span>`;
-  return html`<a class="dbmoney" href="#/money/home"><div class="dbh"><span>Money</span><span>Open ›</span></div>
+  let m: ReturnType<typeof moneySummary> = null, dm: ReturnType<typeof dashMoney> = null;
+  try { const d = moneyNow(); m = moneySummary(d); dm = dashMoney(d); } catch { return ""; }
+  if (!m || !dm) return "";
+  const tue = `${String(+m.tue.slice(8, 10))} ${MN[+m.tue.slice(5, 7) - 1]!}`;
+  const amt = (key: string, a: number, label: string): string => html`<button type="button" class="dbamt" data-why="${key}" aria-expanded="${String(whyOpen.has(key))}" aria-label="${label}: why">${formatINR(a)}</button>`;
+  const why = (key: string, text: string): string => (whyOpen.has(key) ? html`<p class="dbwhy">${raw(text)}</p>` : "");
+  const hero = html`<section class="dbmoney"><a class="dbh" href="#/money/home"><span>Money</span><span>Open ›</span></a>
     <div class="dbm2"><span>${m.name} today</span><span>Month-end</span></div>
-    <div class="dbm2"><b class="dbbig">${formatINR(m.cb)}</b><b>${formatINR(m.end)}</b></div>
-    ${raw(m.sa ? html`<div class="dbm2 dbline"><b>${m.sa.replace(/ · .*/, "")}</b><span>${m.sa.replace(/^[^·]*· /, "")}</span></div>` : "")}
-    <div class="dbm2 dbline">${raw(pay)}</div>
-    <div class="dbm2"><span>Spent this month</span><b>${formatINR(m.spent)}</b></div></a>`;
+    <div class="dbm2"><b class="dbbig">${formatINR(m.cb)}</b>${raw(amt("end", m.end, "Month-end"))}</div>
+    ${raw(whyOpen.has("end") ? html`<p class="dbwhy on">${raw(dm.endWhy)}</p>` : "")}
+    <div class="dbm2 dbline"><span>${m.end < -5000 ? "Short at month end" : "On track"}</span><span>Spent this month <b>${formatINR(m.spent)}</b></span></div></section>`;
+  const payTot = dm.pay.reduce((x, o) => x + o.amount, 0);
+  const payWhy = dm.pay.map((o) => `${o.name} ${formatINR(o.amount)}${o.date < moneyNow().today ? " (was due)" : ""}`).join(" · ");
+  const moves = dm.moves.map((v, i) => html`<div class="dbrow"><div class="dbt"><b>${v.from} → ${v.to}</b><span>by Tue ${tue}</span></div>${raw(amt(`mv${String(i)}`, v.amt, `${v.from} to ${v.to}`))}<button type="button" class="btn sm pri" ${raw(v.act)}>Move</button></div>${raw(why(`mv${String(i)}`, v.why))}`).join("");
+  const payCard = dm.pay.length || dm.moves.length ? html`<section class="tdcard dbmc"><div class="dbh2"><h2>${dm.isTue ? "Pay today" : `Pay by Tue ${tue}`}</h2><a href="#/money/home">Money ›</a></div>
+    ${raw(dm.pay.length ? html`<div class="dbrow"><div class="dbt"><b>${String(dm.pay.length)} to pay</b><span>bills and EMIs</span></div>${raw(amt("pay", payTot, "To pay"))}</div>${raw(why("pay", html`${payWhy}`))}` : "")}
+    ${raw(moves)}</section>` : "";
+  const pk = dm.park, park = pk ? html`<section class="tdcard dbmc"><div class="dbrow"><div class="dbt"><b>Park in ${pk.to}</b><span>${pk.till ? `back by Tue ${String(+pk.till.slice(8, 10))} ${MN[+pk.till.slice(5, 7) - 1]!}` : ""}${pk.earns > 5000 ? ` · earns about ${formatINR(pk.earns)}` : ""}</span></div>${raw(amt("park", pk.amt, "Park"))}<button type="button" class="btn sm" data-samove="1">Park</button></div>${raw(why("park", pk.why))}</section>` : "";
+  const conf = dm.confirm.length ? html`<section class="tdcard dbmc"><div class="dbh2"><h2>To confirm · ${String(dm.confirm.length)}</h2></div>${raw(dm.confirm.slice(0, 3).map((c) => html`<div class="dbrow"><div class="dbt"><b>${c.t}</b><span class="late">${c.s}</span></div><span class="dbamt0">${formatINR(c.a)}</span><span class="dbacts">${raw(c.act)}</span></div>`).join(""))}${raw(dm.confirm.length > 3 ? html`<a class="dbmore" href="#/money/home">${String(dm.confirm.length - 3)} more ›</a>` : "")}</section>` : "";
+  return hero + payCard + park + conf;
 }
 function todoCard(t: Day): string {
   const r = reader(), list = (r.all<ToDo>("hhItems")).filter((i) => !i.deleted && i.list === "todo" && !i.doneOn)
@@ -177,8 +190,10 @@ function draw(root: HTMLElement): void {
 
 let rootEl: HTMLElement | null = null;
 function onTap(e: Event): void {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tk],[data-slot],[data-todo],#tdAll,#tdAdd");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tk],[data-slot],[data-todo],#tdAll,#tdAdd,[data-why],.dbmc [data-ptmove],.dbmc [data-samove],.dbmc [data-pay],.dbmc [data-miss]");
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "today") return;
+  if (el.dataset.why) { const k = el.dataset.why; if (whyOpen.has(k)) whyOpen.delete(k); else whyOpen.add(k); draw(rootEl); return; }
+  if (el.closest(".dbmc")) { try { appAct(el, moneyNow()); } catch { location.hash = "#/money/home"; } return; }
   if (el.id === "tdAll") { showAll = !showAll; draw(rootEl); return; }
   if (el.id === "tdAdd") { addTxn(); return; }
   if (el.dataset.todo) { const i = reader().get<ToDo>("hhItems", el.dataset.todo); if (i) ctx.store?.writeMany([{ c: "hhItems", id: i.id, r: { ...i, doneOn: dayOf(new Date()), updatedAt: Date.now() } }]); return; }
