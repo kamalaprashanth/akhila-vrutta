@@ -36,7 +36,7 @@ export interface Item extends Rec { head: string; label: string; slots: string[]
   icon?: string }
 export interface Change { k: string; a?: string; b?: string }
 export interface Log extends Rec { item: string; date: Day; what: "start" | "change" | "stop"; note?: string; by?: string; deleted?: boolean; ch?: Change[]; sum?: string }
-export interface Event extends Rec { head: string; title: string; date: Day; place?: string; notes?: string; cost?: number; txnId?: string; next?: Day; nextWhat?: string; deleted?: boolean }
+export interface Event extends Rec { head: string; title: string; date: Day; place?: string; notes?: string; cost?: number; txnId?: string; next?: Day; nextWhat?: string; early?: 1; deleted?: boolean }
 export interface Doc extends Rec { head: string; title: string; date: Day; place?: string; note?: string; deleted?: boolean }
 export interface ListItem extends Rec { head: string; label: string; note?: string; deleted?: boolean }
 export interface Place extends Rec { name: string; phone?: string; address?: string; note?: string; deleted?: boolean }
@@ -199,6 +199,44 @@ export function leftNow(r: Reader, x: Item, today: Day): number | null {
   if (x.habit) for (const l of r.all<Rec & { h: string; d: Day; v: number; deleted?: boolean }>("habitLog")) if (!l.deleted && l.h === x.habit && l.d >= (x.leftOn ?? x.from) && l.d <= today) used += Number(l.v) || 0;
   return Math.max(0, x.left - used);
 }
+const addD = (d: Day, n: number): Day => { const x = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+/** The last day the count left covers, at its times a day (step 3, approved 17 Dec 2026); null with no count or once stopped. */
+export function lastsTill(r: Reader, x: Item, today: Day): Day | null {
+  const n = leftNow(r, x, today);
+  if (n == null || !running(x, today)) return null;
+  return addD(today, Math.ceil(n / perDay(x)) - 1);
+}
+/** Each day this month (before today, from its first tick) it ran in Habits with times left unticked: "9 Dec night". */
+export function skipped(r: Reader, x: Item, today: Day): { d: Day; slots: string[] }[] {
+  if (!x.habit) return [];
+  const got = new Map<Day, { v: number; s?: string[] }>();
+  for (const l of r.all<Rec & { h: string; d: Day; v: number; s?: string[]; deleted?: boolean }>("habitLog")) if (!l.deleted && l.h === x.habit) got.set(l.d, { v: (got.get(l.d)?.v ?? 0) + (Number(l.v) || 0), s: l.s });
+  const first = [...got.keys()].sort()[0];
+  const out: { d: Day; slots: string[] }[] = [];
+  if (!first) return out;
+  const n = perDay(x);
+  for (let d = today.slice(0, 8) + "01"; d < today; d = addD(d, 1)) {
+    if (d < first || !running(x, d)) continue;
+    const g = got.get(d), v = g?.v ?? 0;
+    if (v >= n) continue;
+    // which times: the ones not ticked (a day ticked before times were kept counts its first ones)
+    const done = g?.s ? g.s : x.slots.slice(0, v);
+    out.push({ d, slots: x.slots.length > 1 ? x.slots.filter((t) => !done.includes(t)) : [] });
+  }
+  return out;
+}
+/** The routine line's extra: "18 left · 9 days" (approved mockup, 17 Dec 2026). */
+export function stockLine(r: Reader, x: Item, today: Day): string {
+  const left = leftNow(r, x, today), till = lastsTill(r, x, today);
+  if (left == null) return "";
+  return till ? `${String(left)} left · ${String(Math.ceil(left / perDay(x)))} ${Math.ceil(left / perDay(x)) === 1 ? "day" : "days"}` : `${String(left)} left`;
+}
+/** The day the count left reaches the refill reminder's number, at its times a day. */
+export function refillOn(r: Reader, x: Item, today: Day): Day | null {
+  const left = leftNow(r, x, today);
+  if (left == null || x.alert == null || !running(x, today)) return null;
+  return left <= x.alert ? today : addD(today, Math.floor((left - x.alert) / perDay(x)));
+}
 export const lowNow = (r: Reader, x: Item, today: Day): boolean => { const n = leftNow(r, x, today); return n != null && x.alert != null && n <= x.alert && running(x, today); };
 
 /* ---------- what's coming up, for a name, Home and Calendar ---------- */
@@ -213,7 +251,7 @@ export function upcoming(r: Reader, today: Day, who?: string, days = 60): Upcomi
   }
   for (const x of live<Item>(r, "rcItems")) {
     const h = heads.get(x.head); if (!h || (who && h.who !== who)) continue;
-    if (lowNow(r, x, today)) out.push({ key: `rl:${x.id}`, who: h.who, date: today, title: `${x.label}: ${String(leftNow(r, x, today))} left`, sub: `${nm.get(h.who) ?? ""} · ${h.title} · get more`, href: `#/records/${h.who}/h/${h.id}` });
+    if (lowNow(r, x, today)) out.push({ key: `rl:${x.id}`, who: h.who, date: today, title: `${x.label}: ${stockLine(r, x, today)}`, sub: `${nm.get(h.who) ?? ""} · ${h.title} · get more`, href: `#/records/${h.who}/h/${h.id}` });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -247,6 +285,10 @@ const strip = <T extends Rec>(x: T): T => { const { updatedAt: _u, ...rest } = x
 /** The phone's reminders: next steps on their day at 9 AM (only "Records" on the lock screen, never what it's about). */
 export function recordNotes(r: Reader, now: Date, horizon = 7): { title: string; at: Date }[] {
   const t = dayOf(now), end = new Date(now.getTime() + horizon * 864e5), out: { title: string; at: Date }[] = [];
-  for (const u of upcoming(r, t, undefined, horizon)) if (u.key.startsWith("rn:")) { const at = parseDay(u.date); at.setHours(9, 0, 0, 0); if (at > now && at <= end) out.push({ title: "Something is due today in Records", at }); }
+  for (const u of upcoming(r, t, undefined, horizon + 1)) if (u.key.startsWith("rn:")) {
+    const at = parseDay(u.date); at.setHours(9, 0, 0, 0); if (at > now && at <= end) out.push({ title: "Something is due today in Records", at });
+    // remind a day before too (step 4, approved mockup 17 Dec 2026)
+    if (r.get<Event>("rcEvents", u.key.slice(3))?.early) { const b = new Date(at); b.setDate(b.getDate() - 1); if (b > now && b <= end) out.push({ title: "Something is due tomorrow in Records", at: b }); }
+  }
   return out;
 }

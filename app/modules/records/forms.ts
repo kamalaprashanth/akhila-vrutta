@@ -277,6 +277,7 @@ export function eventForm(head: string, id?: string, opt: { event?: Partial<Even
       return html`<label class="row"><input type="checkbox" data-stop="${x.id}" ${l?.what === "stop" ? "checked disabled" : x.stopped ? "disabled" : ""}><span class="main"><span class="t">${x.label} · ${x.slots.join(", ")}</span><span class="s">${l?.what === "start" ? `started here, ${dl(x.from)}` : l?.what === "stop" ? `stopped here, ${dl(x.stopped)}` : x.stopped ? `stopped ${dl(x.stopped)}` : `running since ${dl(x.from)} · tick to stop it from this entry's date`}</span></span></label>`; }).join("") || html`<p class="note">Nothing running.</p>`)}</div>
       <div class="rcnew" id="eNew"></div><button type="button" class="btn sm" id="eAdd">+ Start an item here</button></div>` : "")}
     <div class="grid2">${raw(field(["enext", "Next step (optional)", "date", { value: e.next ?? "" }]))}${raw(field(["enw", "What", "text", { value: e.nextWhat, ph: "Follow-up" }]))}</div>
+    ${raw(check("enearly", "Remind me a day before too", !!e.early))}
     ${raw(e.txnId ? html`<p class="note">₹${String((e.cost ?? 0) / 100)} is in Money.</p>` : costFields([/personal/i, /other/i], "Amount (₹, optional)"))}
     ${raw(btns(isNew))}`, (s) => {
     const draft = (): Event => ({ ...e, title: val("et"), date: val("ed") || t, notes: val("en") });
@@ -297,7 +298,7 @@ export function eventForm(head: string, id?: string, opt: { event?: Partial<Even
       const o = draft(); if (!o.title) return toast("Type a title.");
       if (val("place") && val("place") !== "+") o.place = val("place"); else delete o.place;
       if (!o.notes) delete o.notes;
-      if (val("enext")) { o.next = val("enext"); if (val("enw")) o.nextWhat = val("enw"); else delete o.nextWhat; } else { delete o.next; delete o.nextWhat; }
+      if (val("enext")) { o.next = val("enext"); if (val("enw")) o.nextWhat = val("enw"); else delete o.nextWhat; if (checked(s, "enearly")) o.early = 1; else delete o.early; } else { delete o.next; delete o.nextWhat; delete o.early; }
       if (!e.txnId) Object.assign(o, costOps(s, o.title, o.date));
       const ops: Op[] = [{ c: "rcEvents", r: o }];
       for (const b of s.querySelectorAll<HTMLInputElement>("[data-stop]:checked:not(:disabled)")) { const x = r.get<Item>("rcItems", b.dataset.stop!); if (x && !x.stopped) ops.push(...itemOps({ ...x, stopped: o.date }, x, o.id)); }

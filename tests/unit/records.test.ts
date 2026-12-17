@@ -26,6 +26,10 @@ test("Records: what's coming up goes to Home, Calendar and the phone's reminders
   assert.equal(notes.length, 1);
   assert.equal(notes[0]!.at.getDate(), 15);
   assert.ok(!/Follow|Review|Item/.test(notes[0]!.title));
+  // remind a day before too (17 Dec 2026): a second note at 9 the day before, still saying nothing private
+  const r2 = store({ ...Object.fromEntries(["rcNames", "rcHeads", "rcItems", "habitLog"].map((c) => [c, r.all(c)])), rcEvents: [{ id: "e1", head: "h1", title: "Review", date: "2026-12-02", next: "2026-12-15", nextWhat: "Follow-up", early: 1 }] });
+  const n2 = recordNotes(r2, new Date(2026, 11, 11, 10));
+  assert.deepEqual(n2.map((x) => [x.at.getDate(), x.at.getHours(), x.title]), [[15, 9, "Something is due today in Records"], [14, 9, "Something is due tomorrow in Records"]]);
 });
 test("Records: count left, ranges, years, the timeline, copying headings", () => {
   assert.equal(leftNow(r, r.get("rcItems", "i1")!, "2026-12-11"), 5);
