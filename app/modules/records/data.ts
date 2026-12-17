@@ -13,12 +13,13 @@
  *   rcEvents  an Event: { head, title, date, place?, notes?, cost?, txnId?, next?, nextWhat? } (files owned by it)
  *   rcDocs    a Files entry: { head, title, date, place?, note? } (files owned by it)
  *   rcList    a List item: { head, label, note? }
+ *   rcDue     a Due item: { head, label, how: date | age | every, date?, age? (months), every? (months), from?, done?[], note? }
  *   rcPlaces  a place or person: { name, phone?, address?, note? }
  */
 import type { Rec } from "../../core/store.ts";
 
 export type Day = string;
-export type Kind = "details" | "values" | "routine" | "events" | "files" | "list";
+export type Kind = "details" | "values" | "routine" | "events" | "files" | "list" | "due";
 export type FType = "date" | "check" | "choice" | "dropdown" | "amount" | "number" | "text" | "long";
 
 export interface RName extends Rec { name: string; order?: number; deleted?: boolean }
@@ -36,9 +37,14 @@ export interface Item extends Rec { head: string; label: string; slots: string[]
   icon?: string }
 export interface Change { k: string; a?: string; b?: string }
 export interface Log extends Rec { item: string; date: Day; what: "start" | "change" | "stop"; note?: string; by?: string; deleted?: boolean; ch?: Change[]; sum?: string }
-export interface Event extends Rec { head: string; title: string; date: Day; place?: string; notes?: string; cost?: number; txnId?: string; next?: Day; nextWhat?: string; early?: 1; deleted?: boolean }
+export interface Event extends Rec { head: string; title: string; date: Day; place?: string; notes?: string; cost?: number; txnId?: string; next?: Day; nextWhat?: string; early?: 1; deleted?: boolean;
+  /** an episode (17 Dec 2026): readings and what was given, at times, until it ends */
+  ep?: 1; end?: Day; log?: EpLog[] }
+export interface EpLog { at: string; what: string; v?: number; unit?: string }
 export interface Doc extends Rec { head: string; title: string; date: Day; place?: string; note?: string; deleted?: boolean }
 export interface ListItem extends Rec { head: string; label: string; note?: string; deleted?: boolean }
+/** Something due by a date, at an age, or every so often (step 5, approved mockup 17 Dec 2026). */
+export interface Due extends Rec { head: string; label: string; how: "date" | "age" | "every"; date?: Day; age?: number; every?: number; from?: Day; done?: Day[]; note?: string; deleted?: boolean }
 export interface Place extends Rec { name: string; phone?: string; address?: string; note?: string; deleted?: boolean }
 
 export const KINDS: { k: Kind; label: string; sub: string; icon: string }[] = [
@@ -48,6 +54,7 @@ export const KINDS: { k: Kind; label: string; sub: string; icon: string }[] = [
   { k: "events", label: "Events", sub: "Dated entries with notes, files and linked items", icon: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5" },
   { k: "files", label: "Files", sub: "Dated attachments, linked to a place", icon: "M8 12l5-5a3 3 0 0 1 4 4l-7 7a5 5 0 0 1-7-7l6-6" },
   { k: "list", label: "List", sub: "Simple named items with a note", icon: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" },
+  { k: "due", label: "Due", sub: "Things due on a date, at an age, or every so often", icon: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M9 15l2 2 4-4" },
 ];
 export const kindOf = (k: Kind): (typeof KINDS)[number] => KINDS.find((x) => x.k === k) ?? KINDS[0]!;
 export const FTYPES: [FType, string][] = [["date", "Date"], ["check", "Checkbox"], ["choice", "Choice"], ["dropdown", "Dropdown"], ["amount", "Amount ₹"], ["number", "Number"], ["text", "Text"], ["long", "Long text"]];
@@ -78,6 +85,92 @@ export const itemsOf = (r: Reader, head: string): Item[] => live<Item>(r, "rcIte
 export const logOf = (r: Reader, item: string): Log[] => live<Log>(r, "rcLog").filter((l) => l.item === item).sort((a, b) => b.date.localeCompare(a.date));
 export const eventsOf = (r: Reader, head: string): Event[] => live<Event>(r, "rcEvents").filter((x) => x.head === head).sort((a, b) => b.date.localeCompare(a.date));
 export const docsOf = (r: Reader, head: string): Doc[] => live<Doc>(r, "rcDocs").filter((x) => x.head === head).sort((a, b) => b.date.localeCompare(a.date));
+export const dueOf = (r: Reader, head: string): Due[] => live<Due>(r, "rcDue").filter((x) => x.head === head);
+/** A name's date of birth: a date field called "Date of birth" (or born, DOB) under one of its Details headings. */
+export function dobOf(r: Reader, who: string): Day | null {
+  for (const h of live<Head>(r, "rcHeads").filter((x) => x.who === who && x.kind === "details"))
+    for (const f of live<Field>(r, "rcFields").filter((x) => x.head === h.id && x.type === "date" && /birth|born|dob/i.test(x.label))) {
+      const v = live<Val>(r, "rcVals").filter((x) => x.field === f.id).sort((a, b) => b.date.localeCompare(a.date))[0]?.v;
+      if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    }
+  return null;
+}
+export const addMonths = (d: Day, m: number): Day => {
+  const y = +d.slice(0, 4), mo = +d.slice(5, 7) - 1 + m, day = +d.slice(8, 10), ny = y + Math.floor(mo / 12), nm = ((mo % 12) + 12) % 12;
+  const last = new Date(ny, nm + 1, 0).getDate();
+  return `${String(ny)}-${String(nm + 1).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
+};
+const lastDone = (x: Due): Day | undefined => [...(x.done ?? [])].sort().pop();
+/** When it's next due; null once done (a date or an age), or when an age has no date of birth to count from. */
+export function nextDue(x: Due, dob: Day | null): Day | null {
+  if (x.how === "date") return x.done?.length ? null : x.date ?? null;
+  if (x.how === "age") return x.done?.length || !dob || x.age == null ? null : addMonths(dob, x.age);
+  const base = lastDone(x) ?? x.from;
+  return base && x.every ? addMonths(base, x.every) : null;
+}
+/** "5 yrs", "18 mths", "1 yr 6 mths". */
+export const monthsText = (m: number): string => { const y = Math.floor(m / 12), mo = m % 12; return [y ? `${String(y)} ${y === 1 ? "yr" : "yrs"}` : "", mo ? `${String(mo)} ${mo === 1 ? "mth" : "mths"}` : ""].filter(Boolean).join(" ") || "0 mths"; };
+const everyText = (m: number): string => (m === 12 ? "every year" : m % 12 === 0 ? `every ${String(m / 12)} years` : m === 1 ? "every month" : `every ${String(m)} months`);
+/** The right-hand words: "overdue 3 days", "due today", "in 5 days", "at 5 yrs · Mar 2031", "every year · Jun", "done 4 Mar". */
+export function dueText(x: Due, nd: Day | null, today: Day): { text: string; late: boolean } {
+  if (!nd) {
+    const ld = lastDone(x);
+    if (ld) return { text: `done ${dayLabel(ld, today)}`, late: false };
+    return { text: x.how === "age" ? "needs a date of birth" : "no date", late: false };
+  }
+  const days = Math.round((+parseDay(nd) - +parseDay(today)) / 864e5);
+  if (days < 0) return { text: `overdue ${String(-days)} ${days === -1 ? "day" : "days"}`, late: true };
+  if (days === 0) return { text: "due today", late: false };
+  if (days <= 30) return { text: `in ${String(days)} ${days === 1 ? "day" : "days"}`, late: false };
+  const mon = `${MN[+nd.slice(5, 7) - 1]!}${nd.slice(0, 4) === today.slice(0, 4) ? "" : ` ${nd.slice(0, 4)}`}`;
+  return { text: x.how === "age" ? `at ${monthsText(x.age ?? 0)} · ${mon}` : x.how === "every" ? `${everyText(x.every ?? 12)} · ${mon}` : `due ${dayLabel(nd, today)}`, late: false };
+}
+/* ---------- episodes (step 5, approved mockup 17 Dec 2026) ---------- */
+/** "8am", "2:30pm". */
+export const clock = (at: string): string => { const h = +at.slice(11, 13), m = at.slice(14, 16), h12 = h % 12 || 12; return `${String(h12)}${m === "00" ? "" : `:${m}`}${h < 12 ? "am" : "pm"}`; };
+const unitOf = (u?: string): string => (u ? (/^[a-z%°]/i.test(u) && !/^[%°]/.test(u) ? ` ${u}` : u) : "");
+/** One line per thing logged: numbers that change "101.2 → 99.1 · 6 readings"; the rest "5 ml · 8am, 2pm, 9pm" (times, with the day once it runs over days). */
+export function epSummary(e: Event, today: Day): [string, string][] {
+  const by = new Map<string, EpLog[]>();
+  for (const l of [...(e.log ?? [])].sort((a, b) => a.at.localeCompare(b.at))) { const k = l.what.trim(); if (!by.has(k)) by.set(k, []); by.get(k)!.push(l); }
+  const out: [string, string][] = [];
+  for (const [what, ls] of by) {
+    const nums = ls.filter((l) => typeof l.v === "number"), oneDay = new Set(ls.map((l) => l.at.slice(0, 10))).size === 1;
+    const when = (l: EpLog): string => (oneDay ? clock(l.at) : `${clock(l.at)} ${dayLabel(l.at.slice(0, 10), today)}`);
+    // numbers that change are readings; the same amount each time is something given (5 ml at 8am, 2pm…)
+    if (nums.length === ls.length && (nums.length === 1 || new Set(nums.map((l) => l.v)).size > 1)) {
+      const u = unitOf(ls[ls.length - 1]!.unit), f = nums[0]!.v!, z = nums[nums.length - 1]!.v!;
+      out.push([what, nums.length === 1 ? `${String(f)}${u} · ${when(ls[0]!)}` : `${String(f)} → ${String(z)}${u} · ${String(nums.length)} readings`]);
+    } else {
+      const last = ls[ls.length - 1]!, amt = last.v != null ? `${String(last.v)}${unitOf(last.unit)} · ` : "";
+      out.push([what, ls.length <= 4 ? `${amt}${ls.map(when).join(", ")}` : `${amt}${String(ls.length)} times, last ${when(last)}`]);
+    }
+  }
+  return out;
+}
+/** Every log line, oldest first, for the episode's PDF. */
+export const epLines = (e: Event, today: Day): [string, string][] =>
+  [...(e.log ?? [])].sort((a, b) => a.at.localeCompare(b.at)).map((l) => [`${dayLabel(l.at.slice(0, 10), today)} ${clock(l.at)}`, `${l.what}${l.v != null ? ` ${String(l.v)}${unitOf(l.unit)}` : ""}`]);
+/* ---------- reading values from a file (step 5, approved mockup 17 Dec 2026; the owner, with Claude on) ---------- */
+/** What Claude is asked: only the field names and units, and the file's text. */
+export function readPrompt(fields: Field[], text: string): string {
+  const names = fields.map((f) => `- ${f.label}${f.unit ? ` (${f.unit})` : ""}`).join("\n");
+  return `From the text below, find a value for each of these names. Match the names in the text to them even when worded differently, and convert to the unit given if needed. Reply with JSON only: {"<name exactly as listed>": <number or null>}. Use null when a name isn't in the text; never guess.\n\nNames:\n${names}\n\nText:\n${text.slice(0, 120000)}`;
+}
+/** Claude's reply → field id → number; names matched without case or spacing; anything else ignored. */
+export function parseRead(reply: string, fields: Field[]): Map<string, number> {
+  const out = new Map<string, number>(), m = reply.match(/\{[\s\S]*\}/);
+  if (!m) return out;
+  let o: unknown; try { o = JSON.parse(m[0]); } catch { return out; }
+  if (!o || typeof o !== "object") return out;
+  const key = (x: string): string => x.toLowerCase().replace(/\(.*?\)|\s+/g, "");
+  const byName = new Map(fields.map((f) => [key(f.label), f.id]));
+  for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
+    const id = byName.get(key(k)), n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+    if (id && Number.isFinite(n)) out.set(id, n);
+  }
+  return out;
+}
 export const listOf = (r: Reader, head: string): ListItem[] => live<ListItem>(r, "rcList").filter((x) => x.head === head).sort((a, b) => a.label.localeCompare(b.label));
 export const places = (r: Reader): Place[] => live<Place>(r, "rcPlaces").sort((a, b) => a.name.localeCompare(b.name));
 /** Is a Routine item going on that day. */
@@ -249,6 +342,14 @@ export function upcoming(r: Reader, today: Day, who?: string, days = 60): Upcomi
     if (live<Event>(r, "rcEvents").some((o) => o.head === e.head && o.date >= e.next! && o.id !== e.id)) continue;   // done: a later entry
     out.push({ key: `rn:${e.id}`, who: h.who, date: e.next, late: e.next < today, title: e.nextWhat || `Next: ${e.title}`, sub: `${nm.get(h.who) ?? ""} · ${h.title}`, href: `#/records/${h.who}/e/${e.id}` });
   }
+  // Due items (17 Dec 2026): on the day, or overdue
+  const dobs = new Map<string, Day | null>();
+  for (const x of live<Due>(r, "rcDue")) {
+    const h = heads.get(x.head); if (!h || (who && h.who !== who)) continue;
+    if (!dobs.has(h.who)) dobs.set(h.who, dobOf(r, h.who));
+    const nd = nextDue(x, dobs.get(h.who) ?? null); if (!nd || nd > end) continue;
+    out.push({ key: `rd:${x.id}`, who: h.who, date: nd, late: nd < today, title: x.label, sub: `${nm.get(h.who) ?? ""} · ${h.title}`, href: `#/records/${h.who}/h/${h.id}` });
+  }
   for (const x of live<Item>(r, "rcItems")) {
     const h = heads.get(x.head); if (!h || (who && h.who !== who)) continue;
     if (lowNow(r, x, today)) out.push({ key: `rl:${x.id}`, who: h.who, date: today, title: `${x.label}: ${stockLine(r, x, today)}`, sub: `${nm.get(h.who) ?? ""} · ${h.title} · get more`, href: `#/records/${h.who}/h/${h.id}` });
@@ -262,13 +363,17 @@ export function timeline(r: Reader, who: string): Line[] {
   const out: Line[] = [];
   for (const h of headsOf(r, who)) {
     const at = (id: string, k: string): string => `#/records/${who}/${k}/${id}`;
-    if (h.kind === "events") for (const e of eventsOf(r, h.id)) out.push({ date: e.date, head: h, title: e.title, sub: [e.notes?.split("\n")[0], e.next ? `next ${dayLabel(e.next, "0000")}` : ""].filter(Boolean).join(" · "), href: at(e.id, "e"), kind: h.kind });
+    if (h.kind === "events") for (const e of eventsOf(r, h.id)) out.push({ date: e.date, head: h, title: e.ep ? `Episode · ${e.title}${e.end ? ` till ${dayLabel(e.end, "0000")}` : ""}` : e.title, sub: [e.notes?.split("\n")[0], ...(e.ep ? epSummary(e, "0000").map(([k, v]) => `${k} ${v}`) : []), e.next ? `next ${dayLabel(e.next, "0000")}` : ""].filter(Boolean).join(" · "), href: at(e.id, "e"), kind: h.kind });
     if (h.kind === "files") for (const d of docsOf(r, h.id)) out.push({ date: d.date, head: h, title: d.title, sub: d.note ?? "", href: at(d.id, "d"), kind: h.kind });
     if (h.kind === "routine") for (const x of itemsOf(r, h.id)) for (const l of logOf(r, x.id)) out.push({ date: l.date, head: h, title: `${x.label} ${l.what === "start" ? "started" : l.what === "stop" ? "stopped" : "changed"}`, sub: l.note ?? "", href: `#/records/${who}/h/${h.id}`, kind: h.kind });
     if (h.kind === "values" || h.kind === "details") for (const f of fieldsOf(r, h.id)) if (h.kind === "values" || f.hist) for (const v of valsOf(r, f.id)) out.push({ date: v.date, head: h, title: `${f.label}: ${show(f, v)}`, sub: v.tag ?? "", href: `#/records/${who}/f/${f.id}`, kind: h.kind });
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
+
+/** The timeline between two dates, oldest first, as PDF lines (step 5, approved mockup 17 Dec 2026). */
+export const periodLines = (r: Reader, who: string, from: Day, to: Day): [string, string][] =>
+  timeline(r, who).filter((l) => l.date >= from && l.date <= to).reverse().map((l) => [`${dayLabel(l.date, "0000")} · ${l.head.title}`, `${l.title}${l.sub ? ` (${l.sub})` : ""}`]);
 
 /* ---------- copying a name's headings (without values) ---------- */
 export function copyPlan(r: Reader, from: string, to: string, uid: () => string): { c: string; r: Rec }[] {
@@ -285,10 +390,10 @@ const strip = <T extends Rec>(x: T): T => { const { updatedAt: _u, ...rest } = x
 /** The phone's reminders: next steps on their day at 9 AM (only "Records" on the lock screen, never what it's about). */
 export function recordNotes(r: Reader, now: Date, horizon = 7): { title: string; at: Date }[] {
   const t = dayOf(now), end = new Date(now.getTime() + horizon * 864e5), out: { title: string; at: Date }[] = [];
-  for (const u of upcoming(r, t, undefined, horizon + 1)) if (u.key.startsWith("rn:")) {
+  for (const u of upcoming(r, t, undefined, horizon + 1)) if (u.key.startsWith("rn:") || u.key.startsWith("rd:")) {
     const at = parseDay(u.date); at.setHours(9, 0, 0, 0); if (at > now && at <= end) out.push({ title: "Something is due today in Records", at });
     // remind a day before too (step 4, approved mockup 17 Dec 2026)
-    if (r.get<Event>("rcEvents", u.key.slice(3))?.early) { const b = new Date(at); b.setDate(b.getDate() - 1); if (b > now && b <= end) out.push({ title: "Something is due tomorrow in Records", at: b }); }
+    if (u.key.startsWith("rn:") && r.get<Event>("rcEvents", u.key.slice(3))?.early) { const b = new Date(at); b.setDate(b.getDate() - 1); if (b > now && b <= end) out.push({ title: "Something is due tomorrow in Records", at: b }); }
   }
   return out;
 }

@@ -1,13 +1,18 @@
 /** Records' sheets: names, headings, fields and values, Routine items, Events, Files, List items, places. */
 import { html, raw } from "../../core/dom.ts";
 import type { Rec } from "../../core/store.ts";
-import { filesOf, removeFile } from "../../core/files.ts";
+import { filesOf, readFile, removeFile } from "../../core/files.ts";
+import { claudeOk } from "../../core/claudenotice.ts";
+import { claudeOn } from "../../core/claudeswitch.ts";
+import { aiOn } from "../../core/ai.ts";
+import { callable } from "../../core/firebase.ts";
+import { pdfLines } from "../money/ui/pdf.ts";
 import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
 import { viewFile, costFields, costOps } from "../household/forms.ts";
 import { fileTiles } from "../shared/filetiles.ts";
 import {
-  changesOf, copyPlan, dayLabel, evalFormula, habitOf, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, pinLines, places, rangeText, refsOf, running, SLOTS, valsOf, whoOf,
-  type Change, type Doc, type Event, type Field, type FType, type Head, type Item, type Kind, type ListItem, type Log, type Place, type RName, type Val,
+  changesOf, copyPlan, dayLabel, parseRead, readPrompt, evalFormula, habitOf, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, pinLines, places, rangeText, refsOf, running, SLOTS, valsOf, whoOf,
+  type Change, type Doc, type Due, type EpLog, type Event, type Field, type FType, type Head, type Item, type Kind, type ListItem, type Log, type Place, type RName, type Val,
 } from "./data.ts";
 import { ICONS } from "../habits/data.ts";
 import { rcWrite, reader, today } from "./index.ts";
@@ -50,6 +55,7 @@ function dropHead(h: Head): Op[] {
   for (const x of own<Item>("rcItems")) { ops.push({ c: "rcItems", id: x.id, r: null }); if (x.habit) ops.push(...stopHabit(x.habit, today())); }
   for (const c of ["rcEvents", "rcDocs"]) for (const x of own<Rec & { head: string }>(c)) { ops.push({ c, id: x.id, r: null }); for (const f of filesOf({ c, id: x.id })) void removeFile(f); }
   for (const x of own<ListItem>("rcList")) ops.push({ c: "rcList", id: x.id, r: null });
+  for (const x of own<Due>("rcDue")) ops.push({ c: "rcDue", id: x.id, r: null });
   return ops;
 }
 
@@ -272,6 +278,7 @@ export function eventForm(head: string, id?: string, opt: { event?: Partial<Even
   openSheet(isNew ? "Add an entry" : e.title, html`<div class="grid2">${raw(field(["et", "Title", "text", { value: e.title, ph: "Your own words" }]))}${raw(field(["ed", "Date", "date", { value: e.date }]))}</div>
     ${raw(field(["place", "Place or person", "select", { value: e.place ?? "", options: placeOpts() }]))}
     ${raw(field(["en", "Notes", "textarea", { value: e.notes }]))}
+    ${raw(!e.log?.length ? check("eep", "An episode", !!e.ep, "Log readings and what was given, at times, until you end it") : "")}
     <div class="f"><label>Files</label><div class="hhfiles" id="eFiles"></div></div>
     ${raw(rts.length ? html`<div class="f"><label>Routine items from this entry</label><div class="list rclinks">${raw(runningNow.map((x) => { const l = links.find((k) => k.item.id === x.id); const dl = (d?: string): string => (d ? dayLabel(d, t) : "");
       return html`<label class="row"><input type="checkbox" data-stop="${x.id}" ${l?.what === "stop" ? "checked disabled" : x.stopped ? "disabled" : ""}><span class="main"><span class="t">${x.label} · ${x.slots.join(", ")}</span><span class="s">${l?.what === "start" ? `started here, ${dl(x.from)}` : l?.what === "stop" ? `stopped here, ${dl(x.stopped)}` : x.stopped ? `stopped ${dl(x.stopped)}` : `running since ${dl(x.from)} · tick to stop it from this entry's date`}</span></span></label>`; }).join("") || html`<p class="note">Nothing running.</p>`)}</div>
@@ -298,6 +305,7 @@ export function eventForm(head: string, id?: string, opt: { event?: Partial<Even
       const o = draft(); if (!o.title) return toast("Type a title.");
       if (val("place") && val("place") !== "+") o.place = val("place"); else delete o.place;
       if (!o.notes) delete o.notes;
+      if (!o.log?.length) { if (checked(s, "eep")) o.ep = 1; else { delete o.ep; delete o.end; } }
       if (val("enext")) { o.next = val("enext"); if (val("enw")) o.nextWhat = val("enw"); else delete o.nextWhat; if (checked(s, "enearly")) o.early = 1; else delete o.early; } else { delete o.next; delete o.nextWhat; delete o.early; }
       if (!e.txnId) Object.assign(o, costOps(s, o.title, o.date));
       const ops: Op[] = [{ c: "rcEvents", r: o }];
@@ -330,10 +338,27 @@ export function docForm(head: string, id?: string, opt: { doc?: Partial<Doc>; is
     ${raw(field(["place", "Place or person", "select", { value: d.place ?? "", options: placeOpts() }]))}
     <div class="f"><label>Files</label><div class="hhfiles" id="dFiles"></div></div>
     ${raw(field(["dn", "Note (optional)", "textarea", { value: d.note }]))}
-    ${raw(vfs.length ? html`<details class="rcvals" ${mine.size ? "open" : ""}><summary>Values from this file</summary><div class="grid2">${raw(vfs.map((f) => field([`dv_${f.id}`, `${f.label}${f.unit ? ` (${f.unit})` : ""}`, "number", { value: mine.get(f.id)?.v as number ?? "", step: "any" }])).join(""))}</div><p class="note">They go into ${raw([...new Set(vfs.map((f) => r.get<Head>("rcHeads", f.head)?.title ?? ""))].map((x) => html`<b>${x}</b>`).join(", "))}, dated with this file.</p></details>` : "")}
+    ${raw(vfs.length ? html`<details class="rcvals" ${mine.size ? "open" : ""}><summary>Values from this file</summary><div class="grid2">${raw(vfs.map((f) => field([`dv_${f.id}`, `${f.label}${f.unit ? ` (${f.unit})` : ""}`, "number", { value: mine.get(f.id)?.v as number ?? "", step: "any" }])).join(""))}</div><p class="note">They go into ${raw([...new Set(vfs.map((f) => r.get<Head>("rcHeads", f.head)?.title ?? ""))].map((x) => html`<b>${x}</b>`).join(", "))}, dated with this file.</p>${raw(aiOn() && claudeOn() ? html`<div class="btns"><button class="btn" type="button" id="dread">✨ Read values with Claude</button></div><p class="note">The PDF text and these names are sent to Claude (through the app's own server) to pick out the numbers. It isn't kept or used for training. Check every value before saving.</p>` : "")}</details>` : "")}
     ${raw(btns(isNew))}`, (s) => {
     const draft = (): Doc => ({ ...d, title: val("dt"), date: val("dd") || t, note: val("dn") });
-    fileTiles(s, "dFiles", owner, (f) => { const x = draft(); viewFile(f, () => docForm(head, d.id, { doc: x, isNew })); });
+    const tiles = fileTiles(s, "dFiles", owner, (f) => { const x = draft(); viewFile(f, () => docForm(head, d.id, { doc: x, isNew })); });
+    s.querySelector<HTMLButtonElement>("#dread")?.addEventListener("click", async () => {
+      const b = $<HTMLButtonElement>(s, "dread");
+      try {
+        b.disabled = true; b.textContent = "Reading the file…";
+        let text = "";
+        for (const f of tiles.picked.filter((x) => x.type === "application/pdf")) text += (await pdfLines(f)).join("\n") + "\n";
+        if (!text.trim()) for (const f of filesOf(owner).filter((x) => x.mime === "application/pdf")) text += (await pdfLines(await readFile(f))).join("\n") + "\n";
+        if (!text.trim()) { toast(filesOf(owner).length || tiles.picked.length ? "This file has no text to read (a scan or a photo). Type the values instead." : "Add the PDF first."); return; }
+        b.textContent = "Claude is reading the values…";
+        const got = parseRead(await askRead(readPrompt(vfs, text)), vfs);
+        if (!got.size) { toast("No values found. Type them instead."); return; }
+        for (const [id, v] of got) { const i = s.querySelector<HTMLInputElement>(`#f_dv_${id}`); if (i) i.value = String(v); }
+        s.querySelector<HTMLDetailsElement>("details.rcvals")!.open = true;
+        toast(`${String(got.size)} ${got.size === 1 ? "value" : "values"} read. Check them, then Save.`);
+      } catch (e) { toast(`Couldn't read the values: ${e instanceof Error ? e.message : String(e)}`); }
+      finally { b.disabled = false; b.textContent = "✨ Read values with Claude"; }
+    });
     const sel = s.querySelector<HTMLSelectElement>("#f_place");
     if (sel) sel.onchange = () => { if (sel.value !== "+") return; const x = draft(); placeForm(undefined, (p) => docForm(head, d.id, { doc: { ...x, place: p.id }, isNew })); };
     $(s, "cx").onclick = closeModal;
@@ -357,6 +382,15 @@ export function docForm(head: string, id?: string, opt: { doc?: Partial<Doc>; is
   });
 }
 
+/** Tests swap in a stand-in for Claude. */
+let askRead = async (prompt: string): Promise<string> => {
+  if (!(await claudeOk())) throw new Error("Not sent to Claude.");
+  const fn = await callable("askClaude", 300000);
+  const r = (await fn({ messages: [{ role: "user", content: prompt }] })) as { data?: { text?: string } };
+  return r.data?.text ?? "";
+};
+export const setRecordsReader = (f: (prompt: string) => Promise<string>): void => { askRead = f; };
+
 /* ---------- List ---------- */
 export function listForm(head: string, id?: string): void {
   const r = reader(), x = id ? r.get<ListItem>("rcList", id) : undefined;
@@ -369,6 +403,72 @@ export function listForm(head: string, id?: string): void {
       closeModal(); rcWrite([{ c: "rcList", r: o }]);
     };
     s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => { closeModal(); rcWrite([{ c: "rcList", id: x!.id, r: null }]); });
+  });
+}
+
+/* ---------- episode log (step 5, approved mockup 17 Dec 2026) ---------- */
+export function epLogForm(id: string): void {
+  const r = reader(), e = r.get<Event>("rcEvents", id); if (!e) return;
+  const now = new Date(), pad = (x: number): string => String(x).padStart(2, "0");
+  const at0 = `${today()}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const seen = [...new Map((e.log ?? []).map((l) => [l.what, l])).values()];
+  openSheet(`${e.title} · add`, html`${raw(seen.length ? html`<div class="rcchips" id="epseen">${raw(seen.map((l) => html`<button type="button" class="hchip" data-epw="${l.what}" data-epu="${l.unit ?? ""}">${l.what}</button>`).join(""))}</div>` : "")}
+    ${raw(field(["ew", "What", "text", { ph: "A reading, or what was given" }]))}
+    <div class="grid2">${raw(field(["ev", "Number (optional)", "number", {}]))}${raw(field(["eu", "Unit (optional)", "text", {}]))}</div>
+    ${raw(field(["eat", "When", "datetime-local", { value: at0 }]))}
+    ${raw(btns(true, "Add"))}`, (s) => {
+    s.querySelectorAll<HTMLElement>("[data-epw]").forEach((b) => { b.onclick = () => { $<HTMLInputElement>(s, "f_ew").value = b.dataset.epw!; $<HTMLInputElement>(s, "f_eu").value = b.dataset.epu ?? ""; $<HTMLInputElement>(s, "f_ev").focus(); }; });
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => {
+      const what = val("ew"); if (!what) return toast("Type what it is.");
+      const at = val("eat") || at0; if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(at)) return toast("Pick when.");
+      const l: EpLog = { at: at.slice(0, 16), what };
+      if (val("ev") !== "") { const v = Number(val("ev")); if (!Number.isFinite(v)) return toast("Type a number."); l.v = v; }
+      if (val("eu")) l.unit = val("eu");
+      const cur = reader().get<Event>("rcEvents", id)!;
+      closeModal(); rcWrite([{ c: "rcEvents", r: { ...cur, log: [...(cur.log ?? []), l] } }]);
+    };
+  });
+}
+
+/* ---------- Due (step 5, approved mockup 17 Dec 2026) ---------- */
+const HOWS: [Due["how"], string][] = [["date", "On a date"], ["age", "At an age"], ["every", "Every so often"]];
+export function dueForm(head: string, id?: string): void {
+  const r = reader(), x = id ? r.get<Due>("rcDue", id) : undefined, t = today();
+  let how: Due["how"] = x?.how ?? "date";
+  const ev = x?.every ?? 12, inYears = ev % 12 === 0;
+  const done = [...(x?.done ?? [])].sort().reverse();
+  openSheet(x ? x.label : "Add something due", html`${raw(field(["dl_l", "Name", "text", { value: x?.label, ph: "Your own words" }]))}
+    <div class="f"><label>When</label><div class="rcchips" id="dhows">${raw(HOWS.map(([k, l]) => html`<button type="button" class="hchip${k === how ? " on" : ""}" data-how="${k}" aria-pressed="${String(k === how)}">${l}</button>`).join(""))}</div></div>
+    <div id="dw_date">${raw(field(["dl_d", "Date", "date", { value: x?.date ?? "" }]))}</div>
+    <div id="dw_age"><div class="grid2">${raw(field(["dl_ay", "Years", "number", { value: x?.age != null ? String(Math.floor(x.age / 12)) : "" }]))}${raw(field(["dl_am", "Months", "number", { value: x?.age != null ? String(x.age % 12) : "" }]))}</div><p class="note">Counted from a "Date of birth" field under one of this name's Details headings.</p></div>
+    <div id="dw_every"><div class="grid2">${raw(field(["dl_en", "Every", "number", { value: String(inYears ? ev / 12 : ev) }]))}${raw(field(["dl_eu", "Unit", "select", { value: inYears ? "y" : "m", options: [["m", "months"], ["y", "years"]] }]))}</div>
+      ${raw(field(["dl_f", "Last done or start", "date", { value: x?.from ?? t }]))}</div>
+    ${raw(field(["dl_n", "Note (optional)", "text", { value: x?.note }]))}
+    ${raw(x ? html`<div class="f"><label>Done</label><div class="grid2">${raw(field(["dl_done", "On", "date", { value: t }]))}<div class="f"><label>&nbsp;</label><button type="button" class="btn" id="dmark">Mark done</button></div></div>${raw(done.length ? html`<p class="note">Done: ${done.map((d) => dayLabel(d, t)).join(", ")}</p>` : "")}</div>` : "")}
+    ${raw(btns(!x, x ? "Save" : "Add"))}`, (s) => {
+    const sync = (): void => { for (const [k] of HOWS) $(s, `dw_${k}`).hidden = k !== how; };
+    sync();
+    s.querySelectorAll<HTMLElement>("[data-how]").forEach((b) => { b.onclick = () => { how = b.dataset.how as Due["how"]; s.querySelectorAll<HTMLElement>("[data-how]").forEach((y) => { const on = y === b; y.classList.toggle("on", on); y.setAttribute("aria-pressed", String(on)); }); sync(); }; });
+    const build = (): Due | null => {
+      const label = val("dl_l"); if (!label) { toast("Type the name."); return null; }
+      const o: Due = { ...(x ?? { id: uid(), head }), label, how } as Due;
+      delete o.date; delete o.age; delete o.every; delete o.from;
+      if (how === "date") { if (!val("dl_d")) { toast("Pick the date."); return null; } o.date = val("dl_d"); }
+      if (how === "age") { const m = (Number(val("dl_ay")) || 0) * 12 + (Number(val("dl_am")) || 0); if (m <= 0) { toast("Type the age."); return null; } o.age = m; }
+      if (how === "every") { const n = Number(val("dl_en")); if (!(n > 0)) { toast("Type how often."); return null; } o.every = Math.round(val("dl_eu") === "y" ? n * 12 : n); o.from = val("dl_f") || t; }
+      if (val("dl_n")) o.note = val("dl_n"); else delete o.note;
+      return o;
+    };
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => { const o = build(); if (!o) return; closeModal(); rcWrite([{ c: "rcDue", r: o }]); };
+    s.querySelector<HTMLElement>("#dmark")?.addEventListener("click", () => {
+      const o = build(); if (!o) return;
+      const d = val("dl_done") || t;
+      o.done = [...new Set([...(o.done ?? []), d])].sort();
+      closeModal(); rcWrite([{ c: "rcDue", r: o }]); toast(`${o.label}: done ${dayLabel(d, t)}`);
+    });
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => { closeModal(); rcWrite([{ c: "rcDue", id: x!.id, r: null }]); });
   });
 }
 

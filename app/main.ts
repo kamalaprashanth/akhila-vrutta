@@ -222,7 +222,7 @@ async function boot(): Promise<void> {
   startBackups();
   // records saved before scrambled names move once, after a backup (approved, 13 Dec 2026)
   setTimeout(() => { void moveNames(); }, config().emulators ? 20_000 : 30_000);
-  if (config().emulators) Object.assign(window, { __avName: (c: string, id: string) => ctx.store!.nameOf(c, id), __avPutPlain: (c: string, r: { id: string }) => ctx.store!.putPlainForTest(c, r), __avToMove: () => ctx.store!.toMove(), __avMove: () => moveNames() });
+  if (config().emulators) Object.assign(window, { __avName: (c: string, id: string) => ctx.store!.nameOf(c, id), __avPutPlain: (c: string, r: { id: string }) => ctx.store!.putPlainForTest(c, r), __avPut: (c: string, r: { id: string }) => ctx.store!.writeMany([{ c, id: r.id, r }]), __avToMove: () => ctx.store!.toMove(), __avMove: () => moveNames() });
   // the family space, if this account is in one: its shared items join yours
   startFamilyFiles();
   void userName().then((n) => startFamily(ctx.store!, n ?? "")).catch((e) => console.warn("family", e));

@@ -115,7 +115,7 @@ const NAMES: Record<string, string> = {
   settings: "Money settings", hhHomes: "Home", hhJobs: "Household job", hhDone: "Job done", hhAppliances: "Appliance", hhItems: "List item",
   hhVehicles: "Vehicle", hhFuel: "Fuel entry", habits: "Habit", habitLog: "Habit check-in", habitPrefs: "Habit settings", docs: "Document",
   docOwners: "Person (Documents)", docPrefs: "Documents settings",
-  rcNames: "Records name", rcHeads: "Records heading", rcFields: "Records field", rcVals: "Records value", rcItems: "Routine item", rcLog: "Routine change", rcEvents: "Records entry", rcDocs: "Records files", rcList: "List item (Records)", rcPlaces: "Place or person", famDays: "Calendar day", files: "File", meta: "Settings", family: "Family",
+  rcNames: "Records name", rcHeads: "Records heading", rcFields: "Records field", rcVals: "Records value", rcItems: "Routine item", rcLog: "Routine change", rcEvents: "Records entry", rcDocs: "Records files", rcList: "List item (Records)", rcPlaces: "Place or person", rcDue: "Due item (Records)", famDays: "Calendar day", files: "File", meta: "Settings", family: "Family",
   // the Play Store app carries no Health words at all (2 Dec 2026)
   ...(__HEALTH__ ? { hlProfiles: "Health profile", hlReadings: "Health reading", hlLabs: "Lab report", hlMeds: "Medicine", hlMedLog: "Medicine taken", hlVisits: "Doctor visit", hlCheckups: "Check-up" } : {}),
 };
