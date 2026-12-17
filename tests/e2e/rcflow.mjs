@@ -114,6 +114,9 @@ ok((await recs("rcLog")).some((l) => l.item === itemA.id && l.what === "start"),
 await p.evaluate(([h]) => { const id = `${h}_2026-12-11`; window.FAKE.writeMany([{ c: "habitLog", id, r: { id, h, d: "2026-12-11", v: 2 } }]); }, [itemA.habit]);
 await go(`#/records/${me.id}/h/${routine.id}`);
 ok(/28 left/.test(await text()), "two ticks in Habits today: 28 left of 30");
+ok(/28 left · 14 days/.test(await text()), "…and how long that lasts at two a day");
+{ const box = await p.$eval(`${V} .rcfall .rcstock`, (e) => e.textContent ?? "").catch(() => "");
+  ok(/Stock28 left · 14 days/.test(box) && /Refill reminderat 5 left · \d+ \w+/.test(box) && /Skipped this monthnone/.test(box), `…its history card shows stock, the refill date, and nothing skipped before the first tick (${box})`); }
 ok((habA?.slots ?? []).join() === "Morning,Night", "…its habit keeps the times, each ticked on its own (12 Dec 2026)");
 // your own time, an icon, and the history saying what changed (approved mockups, 12 Dec 2026)
 await p.click(`${V} [data-item="${itemA.id}"]`); await settle();
@@ -143,13 +146,14 @@ await p.setInputFiles(`${L} #eFilesPick`, { name: "note.png", mimeType: "image/p
 await p.waitForSelector(`${L} #eFiles [data-file]`, { timeout: 10000 }).catch(() => {});
 await p.check(`${L} [data-stop="${itemA.id}"]`);
 await p.click(`${L} #eAdd`); await fill("nl0", "Item B"); await fill("nu0", "2026-12-31");
-await fill("enext", "2026-12-15"); await fill("enw", "Follow-up");
+await fill("enext", "2026-12-15"); await fill("enw", "Follow-up"); await p.check(`${L} #f_enearly`);
 await fill("dcost", "800");
 await save();
 const ev = (await recs("rcEvents")).find((e) => e.title === "Review");
 if (!ev) console.error("  errors:", errors.join(" / "), "| sheet:", (await p.innerText(L).catch(() => "")).slice(0, 300));
 const itemB = (await recs("rcItems")).find((x) => x.label === "Item B");
 ok(!!ev?.place && ev.next === "2026-12-15" && ev.cost === 80000 && !!ev.txnId && (await recs("txns")).some((t) => t.id === ev.txnId && t.amount === 80000), "an entry: at a place, a next step, ₹800 added to Money");
+ok(ev?.early === 1, "…and a reminder the day before too");
 ok((await recs("files")).some((f) => f.owner?.c === "rcEvents" && f.owner.id === ev.id), "…with a file attached (sealed, in Drive)");
 ok((await recs("rcItems")).find((x) => x.id === itemA.id)?.stopped === "2026-12-02" && (await recs("habits")).find((h) => h.id === itemA.habit)?.stopped === "2026-12-02", "…stopping Item A from that date (and in Habits)");
 ok(itemB?.from === "2026-12-02" && itemB.until === "2026-12-31" && itemB.by === ev.id && !!itemB.habit, "…and starting Item B there, until 31 Dec, in Habits");

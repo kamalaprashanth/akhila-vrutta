@@ -12,7 +12,7 @@ import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
 import { ensureLayer, toast } from "../../core/ui.ts";
 import { startMoney } from "../money/index.ts";
 import {
-  dayLabel, dayOf, type Doc, docsOf, type Event as REvent, eventsOf, type Field, fieldsOf, habitFixes, type Head, headsOf, type Item, itemsOf, kindOf, latest, leftNow, listOf, type Log, logOf, names, offOf, pinLines, places, rangeText, type Reader, recordNotes, type RName, running, show, shownVals, timeline, upcoming, valsOf, yearsSince,
+  dayLabel, dayOf, type Doc, docsOf, type Event as REvent, eventsOf, type Field, fieldsOf, habitFixes, type Head, headsOf, type Item, itemsOf, kindOf, latest, listOf, stockLine, skipped, refillOn, leftNow, type Log, logOf, names, offOf, pinLines, places, rangeText, type Reader, recordNotes, type RName, running, show, shownVals, timeline, upcoming, valsOf, yearsSince,
 } from "./data.ts";
 import { docForm, eventForm, fieldForm, headForm, itemForm, listForm, nameForm, placeForm, valueForm, showCard } from "./forms.ts";
 import { textPdf } from "./pdf.ts";
@@ -92,7 +92,7 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
   }
   if (h.kind === "routine") {
     const xs = itemsOf(r, h.id), on = xs.filter((x) => running(x, t)), off = xs.filter((x) => !running(x, t));
-    const item = (x: Item): string => { const left = leftNow(r, x, t); return html`<div class="row tap" data-item="${x.id}" role="button" tabindex="0"><div class="main"><div class="t">${x.label}${raw(x.habit && running(x, t) ? ' <span class="rctag">In Habits</span>' : "")}</div><div class="s">${x.slots.join(", ")} · from ${dayLabel(x.from, t)}${x.until ? ` until ${dayLabel(x.until, t)}` : ""}${x.stopped ? ` · stopped ${dayLabel(x.stopped, t)}` : ""}${left != null ? ` · ${left} left` : ""}</div></div>${raw(chev)}</div>`; };
+    const item = (x: Item): string => { const sl = stockLine(r, x, t); return html`<div class="row tap" data-item="${x.id}" role="button" tabindex="0"><div class="main"><div class="t">${x.label}${raw(x.habit && running(x, t) ? ' <span class="rctag">In Habits</span>' : "")}</div><div class="s">${x.slots.join(", ")} · from ${dayLabel(x.from, t)}${x.until ? ` until ${dayLabel(x.until, t)}` : ""}${x.stopped ? ` · stopped ${dayLabel(x.stopped, t)}` : ""}${sl ? ` · ${sl}` : ""}</div></div>${raw(chev)}</div>`; };
     // history (approved mockup, 12 Dec 2026): a waterfall per item, newest first, saying what changed; stopped ones folded
     const ev = (l: Log): string => {
       const by = l.by ? html`<div class="s">from an entry</div>` : "", nt = l.note ? html`<div class="s">${l.note}</div>` : "";
@@ -100,15 +100,27 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
         : html`<b>${l.what === "start" ? "Started" : l.what === "stop" ? "Stopped" : "Changed"}</b>${raw(l.sum ? html`<div class="rcchg">${l.sum}</div>` : "")}`;
       return html`<div class="rcd">${dayLabel(l.date, t)}</div><div class="rcrail"><i class="${l.what === "start" ? "f" : ""}"></i></div><div class="rcev">${raw(lines)}${raw(nt)}${raw(by)}</div>`;
     };
+    // stock, refill, end and skipped (step 3, approved mockup 17 Dec 2026)
+    const stockBox = (x: Item): string => {
+      const left = leftNow(r, x, t), rf = refillOn(r, x, t), sk = skipped(r, x, t), rows: string[] = [];
+      if (left != null) {
+        const pct = x.left ? Math.max(0, Math.min(100, Math.round((left / x.left) * 100))) : 0;
+        rows.push(html`<div class="rcsrow"><span>Stock</span><b>${stockLine(r, x, t)}</b></div><div class="rcbar" role="img" aria-label="${String(pct)}% left"><i style="width:${String(pct)}%"></i></div>`);
+      }
+      if (rf) rows.push(html`<div class="rcsrow"><span>Refill reminder</span><span>at ${String(x.alert)} left · ${rf <= t ? "now" : dayLabel(rf, t)}</span></div>`);
+      if (x.until) rows.push(html`<div class="rcsrow"><span>Ends</span><span>till ${dayLabel(x.until, t)}</span></div>`);
+      if (x.habit) rows.push(html`<div class="rcsrow"><span>Skipped this month</span><span>${sk.length ? `${String(sk.length)} · ${sk.map((k) => `${dayLabel(k.d, t)}${k.slots.length ? ` ${k.slots.join(", ").toLowerCase()}` : ""}`).join("; ")}` : "none"}</span></div>`);
+      return rows.length ? html`<div class="rcstock">${raw(rows.join(""))}</div>` : "";
+    };
     const fall = (x: Item): string => {
       const ls = logOf(r, x.id); if (!ls.length) return "";
-      const run = running(x, t), left = leftNow(r, x, t);
-      const head = html`<div class="rcfhead"><span class="rcfic" aria-hidden="true">${x.icon || "•"}</span><div class="main"><div class="t">${x.label}<span class="rcbadge${run ? "" : " off"}">${run ? "Running" : "Stopped"}</span></div><div class="s">${run ? `${x.slots.join(", ")}${left != null ? ` · ${left} left` : ""}` : `${dayLabel(x.from, t)} to ${dayLabel(x.stopped ?? x.until ?? t, t)}`}</div></div></div>`;
+      const run = running(x, t), sl = stockLine(r, x, t);
+      const head = html`<div class="rcfhead"><span class="rcfic" aria-hidden="true">${x.icon || "•"}</span><div class="main"><div class="t">${x.label}<span class="rcbadge${run ? "" : " off"}">${run ? "Running" : "Stopped"}</span></div><div class="s">${run ? `${x.slots.join(", ")}${sl ? ` · ${sl}` : ""}` : `${dayLabel(x.from, t)} to ${dayLabel(x.stopped ?? x.until ?? t, t)}`}</div></div></div>`;
       // folded (approved, 16 Dec 2026): the latest change in one line; open, the last 3, then Show older
       const l0 = ls[0]!, what0 = l0.what === "change" && l0.ch?.length ? l0.ch.map((c) => c.k).join(", ") : l0.what === "start" ? "started" : l0.what === "stop" ? "stopped" : "changed";
       const last = html`<div class="s rclast">Last: ${dayLabel(l0.date, t)} · ${what0} · ${String(ls.length)} ${ls.length === 1 ? "entry" : "entries"}</div>`;
       const all = histMore.has(x.id), shown = all ? ls : ls.slice(0, 3);
-      const body = html`<div class="rctl rcwf">${raw(shown.map(ev).join(""))}</div>${raw(!all && ls.length > 3 ? html`<button type="button" class="lnk rcmore" data-histmore="${x.id}">Show ${String(ls.length - 3)} older</button>` : "")}`;
+      const body = html`${raw(run ? stockBox(x) : "")}<div class="rctl rcwf">${raw(shown.map(ev).join(""))}</div>${raw(!all && ls.length > 3 ? html`<button type="button" class="lnk rcmore" data-histmore="${x.id}">Show ${String(ls.length - 3)} older</button>` : "")}`;
       return html`<details class="card rcfall" data-hist="${x.id}" ${raw(histOpen.has(x.id) ? "open" : "")}><summary>${raw(head)}${raw(last)}</summary>${raw(body)}</details>`;
     };
     const hist = [...xs].filter((x) => logOf(r, x.id).length).sort((a, b) => Number(running(b, t)) - Number(running(a, t)) || (logOf(r, b.id)[0]?.date ?? "").localeCompare(logOf(r, a.id)[0]?.date ?? ""));
@@ -120,7 +132,7 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
   }
   if (h.kind === "events") {
     const es = eventsOf(r, h.id), pl = new Map(places(r).map((p) => [p.id, p.name]));
-    return html`${raw(top)}${raw(sub)}${raw(es.length ? html`<div class="rctl">${raw(es.map((e) => { const nf = filesOf({ c: "rcEvents", id: e.id }).length; return html`<div class="rctle tap" data-event="${e.id}" role="button" tabindex="0"><span class="rcdot" aria-hidden="true"></span><div class="s">${dayLabel(e.date, t)}${e.place ? ` · ${pl.get(e.place) ?? ""}` : ""}</div><b>${e.title}</b>${raw(e.notes ? html`<div class="s">${e.notes.split("\n")[0]}</div>` : "")}<div class="s">${[nf ? `${nf} file${nf === 1 ? "" : "s"}` : "", e.next ? `next ${dayLabel(e.next, t)}` : ""].filter(Boolean).join(" · ")}</div></div>`; }).join(""))}</div>` : html`<p class="note">No entries yet.</p>`)}${raw(fab("rcAddEvent", "Add an entry"))}`;
+    return html`${raw(top)}${raw(sub)}${raw(es.length ? html`<div class="rctl">${raw(es.map((e) => { const nf = filesOf({ c: "rcEvents", id: e.id }).length; return html`<div class="rctle tap" data-event="${e.id}" role="button" tabindex="0"><span class="rcdot" aria-hidden="true"></span><div class="s">${dayLabel(e.date, t)}${e.place ? ` · ${pl.get(e.place) ?? ""}` : ""}</div><b>${e.title}</b>${raw(e.notes ? html`<div class="s">${e.notes.split("\n")[0]}</div>` : "")}<div class="s">${[nf ? `${nf} file${nf === 1 ? "" : "s"}` : "", e.next ? `next ${dayLabel(e.next, t)}${e.early ? " · remind 1 day before" : ""}` : ""].filter(Boolean).join(" · ")}</div></div>`; }).join(""))}</div>` : html`<p class="note">No entries yet.</p>`)}${raw(fab("rcAddEvent", "Add an entry"))}`;
   }
   if (h.kind === "files") {
     const ds = docsOf(r, h.id), pl = new Map(places(r).map((p) => [p.id, p.name]));

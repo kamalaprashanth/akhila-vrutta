@@ -900,6 +900,12 @@ details.rcfall>summary .rcfhead::after{content:"›";color:var(--muted);font-siz
 /* Records values (17 Dec 2026): two numbers side by side; the chart's second line */
 .rcpair{display:flex;align-items:center;gap:8px}.rcpair input{flex:1;min-width:0}.rcpair span{color:var(--muted);font-size:18px}
 /* Records: a pinned Details card (17 Dec 2026), pine like the Money hero, with Show for large text */
+.rcstock{border:1px solid var(--line);border-radius:12px;padding:6px 12px;margin:4px 0 12px}
+.rcsrow{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:14px}
+.rcsrow>span:first-child{color:var(--muted)}.rcsrow>:last-child{text-align:right}
+.rcsrow b{font-weight:600}
+.rcbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:0 0 4px}
+.rcbar i{display:block;height:100%;background:var(--accent)}
 .rcpin{background:#163A30!important;color:#EEF2EC;border:0!important;margin-bottom:12px}
 .rcpin .rcpinh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.rcpin .rcpinh .lnk{color:#F2C9A8}
 .rcpinl{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13.5px;opacity:.9}.rcpinl b{font-weight:600}
