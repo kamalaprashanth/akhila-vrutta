@@ -117,3 +117,7 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Records: a Details heading can be pinned as a hero-pine card at the top of its name's page (filled-in fields inline, Show for a sheet in large text).
 - Records routines: the line says "18 left · 9 days"; an open history card starts with a bordered box of label/value rows (Stock with a copper bar of what's left, Refill reminder with its date, Ends, Skipped this month with the missed times).
 - Records entries: "Remind me a day before too" under the next step; the entry line adds "remind 1 day before".
+- Records Due: rows with the name left and when right ("overdue 3 days" in --neg, "in 5 days", "at 5 yrs · Mar 2031", "every year · Jun", "done 4 Mar"); soonest first; the form picks On a date / At an age / Every so often with chips.
+- Records episodes: an open episode is a card on top of its Events heading (label/value rows: readings "first → last · N readings", the same amount each time "5 ml · 8am, 2pm"), with + Add, End episode and Save as PDF; ended, it joins the timeline with its summary.
+- Records timeline: a From/To card at the top with "Save this period as a PDF".
+- Read values with Claude (Records files): only for the owner with Claude on; the note says what's sent; values land in the inputs to check before saving.

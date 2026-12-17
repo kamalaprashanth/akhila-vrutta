@@ -604,3 +604,4 @@
 /* a sticky button row that isn't the sheet's last (the transaction filter) keeps clear of Android's navigation bar too (16 Dec 2026) */
 .mv .sheet .btns{padding-bottom:calc(4px + var(--sa-bottom))}
 .mv .rcchart polyline.two{stroke:var(--muted);stroke-dasharray:4 3}
+.mv .row .s.rcdue{margin-top:0}.mv .row .s.rcdue.late{color:var(--neg);font-weight:600}

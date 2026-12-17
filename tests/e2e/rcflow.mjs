@@ -7,11 +7,11 @@
 import { chromium } from "playwright";
 import { build } from "esbuild";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 
 const harness = (await build({ entryPoints: ["tests/e2e/rc-harness.ts"], bundle: true, format: "esm", write: false, target: "es2022", define: { __HEALTH__: "false" } })).outputFiles[0].text;
-const T = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const T = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
 const server = createServer(async (req, res) => {
   const url = decodeURIComponent((req.url ?? "/").split("?")[0]);
   if (url === "/export.json") return res.end(await readFile("tests/fixtures/sample-export.json"));
@@ -174,12 +174,65 @@ const doc = (await recs("rcDocs")).find((d) => d.title === "Test, December");
 ok(!!doc && (await recs("rcVals")).some((v) => v.field === a1c.id && v.v === 6 && v.src === doc.id && v.date === "2026-12-09"), "a Files entry; a value typed from it goes into Parameters, dated with the file");
 await go(`#/records/${me.id}/f/${a1c.id}`);
 ok(/from “Test, December”/.test(await text()), "…and the value's history says which file it came from");
+// read values from a PDF with Claude (step 5, approved mockup 17 Dec 2026): only the names and the file's text go
+{ const lines = ["SAMPLE LAB", "Glycated haemoglobin (HbA1c) | 6.2 | %"];
+  const content = lines.map((l, i) => `BT /F1 11 Tf 50 ${780 - i * 18} Td (${l}) Tj ET`).join("\n");
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", `<< /Length ${content.length} >>\nstream\n${content}\nendstream`];
+  let pdf = "%PDF-1.4\n"; const offs = [];
+  objs.forEach((o, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  await mkdir("test-results", { recursive: true }); await writeFile("test-results/rc-report.pdf", pdf); }
+await go(`#/records/${me.id}/h/${files.id}`);
+await p.click(`${V} #rcAddDoc`); await fill("dt", "Lab, later"); await fill("dd", "2026-12-10");
+await p.setInputFiles(`${L} #dFilesPick`, "test-results/rc-report.pdf");
+await p.waitForSelector(`${L} #dFiles [data-file]`, { timeout: 10000 }).catch(() => {});
+await p.click(`${L} .rcvals summary`); await p.click(`${L} #dread`);
+await p.waitForFunction(() => window.SENT.length > 0 && !document.querySelector("#mvLayer #dread")?.disabled, null, { timeout: 20000 }).catch(() => {});
+{ const sent = await p.evaluate(() => window.SENT.at(-1) ?? "");
+  ok(/- HbA1c/.test(sent) && /Glycated haemoglobin \(HbA1c\) \| 6\.2/.test(sent) && !/Me\b|Test, December|1988/.test(sent), "Read values with Claude sends the field names and the PDF's text, nothing else");
+  ok(await p.inputValue(`${L} #f_dv_${a1c.id}`) === "6.2", "…and fills in the value it found, to check before saving"); }
+await save();
+ok((await recs("rcVals")).some((v) => v.field === a1c.id && v.v === 6.2 && v.date === "2026-12-10"), "…saved, dated with the file");
 
 // List and Summary
 await go(`#/records/${me.id}`);
 const avoid = await addHead("Things to avoid", "list");
 await p.click(`${V} #rcEditHead`); await p.check(`${L} #f_hsum`); await save();
 await p.click(`${V} #rcAddList`); await fill("ll", "Item X"); await fill("ln", "rash"); await save();
+// Due: by a date, an age, every so often (step 5, approved mockup 17 Dec 2026)
+await go(`#/records/${me.id}`);
+const dueH = await addHead("Due", "due");
+await go(`#/records/${me.id}/h/${dueH.id}`);
+await p.click(`${V} #rcAddDue`); await fill("dl_l", "Booster"); await fill("dl_d", "2026-12-08"); await save();
+await p.click(`${V} #rcAddDue`); await fill("dl_l", "Check at 40"); await p.click(`${L} [data-how="age"]`); await fill("dl_ay", "40"); await save();
+await p.click(`${V} #rcAddDue`); await fill("dl_l", "Eye check"); await p.click(`${L} [data-how="every"]`); await fill("dl_en", "1"); await p.selectOption(`${L} #f_dl_eu`, "y"); await fill("dl_f", "2026-01-15"); await save();
+{ const tx = await text(), dues = await recs("rcDue");
+  ok(dues.length === 3 && dues.find((x) => x.label === "Check at 40")?.age === 480 && dues.find((x) => x.label === "Eye check")?.every === 12, "three things due: a date, an age (in months), every year");
+  ok(/Booster\s*overdue 3 days/.test(tx) && /Check at 40\s*at 40 yrs · Mar 2028/.test(tx) && /Eye check\s*every year · Jan 2027/.test(tx), "…shown as overdue, at an age from the date of birth, and every year");
+  ok(tx.indexOf("Booster") < tx.indexOf("Eye check") && tx.indexOf("Eye check") < tx.indexOf("Check at 40"), "…soonest first"); }
+await p.click(`${V} [data-due="${(await recs("rcDue")).find((x) => x.label === "Booster").id}"]`); await settle();
+await fill("dl_done", "2026-12-10"); await p.click(`${L} #dmark`); await settle();
+ok(/Booster\s*done 10 Dec/.test(await text()) && (await recs("rcDue")).find((x) => x.label === "Booster").done?.join() === "2026-12-10", "…marked done on a date, it says so");
+// an episode: readings and what was given at times, ended, with a PDF (step 5, approved mockup 17 Dec 2026)
+await go(`#/records/${me.id}`);
+const illH = await addHead("Illness", "events");
+await go(`#/records/${me.id}/h/${illH.id}`);
+await p.click(`${V} #rcAddEvent`); await fill("et", "Fever"); await fill("ed", "2026-12-10"); await p.check(`${L} #f_eep`); await save();
+const fever = (await recs("rcEvents")).find((e) => e.title === "Fever");
+ok(fever?.ep === 1 && /Episode · Fever[\s\S]*since 10 Dec[\s\S]*Nothing logged yet/.test(await text()), "an episode starts as a card on top");
+const logIt = async (w, v, u, at) => { await p.click(`${V} [data-eplog="${fever.id}"]`); await settle(); await fill("ew", w); if (v !== "") await fill("ev", v); if (u) await fill("eu", u); await fill("eat", at); await save(); };
+await logIt("Temp", "101.2", "°F", "2026-12-10T08:00");
+await logIt("Syrup", "5", "ml", "2026-12-10T08:15");
+await logIt("Temp", "99.1", "°F", "2026-12-10T21:00");
+await logIt("Syrup", "5", "ml", "2026-12-10T14:00");
+{ const tx = await text();
+  ok(/Temp\s*101\.2 → 99\.1°F · 2 readings/.test(tx) && /Syrup\s*5 ml · 8:15am, 2pm/.test(tx), `…readings show first → last, what was given shows its times (${tx.match(/Episode[\s\S]*?End episode/)?.[0]?.replace(/\s+/g, " ")})`); }
+const [epdl] = await Promise.all([p.waitForEvent("download", { timeout: 10000 }).catch(() => null), p.click(`${V} [data-eppdf="${fever.id}"]`)]);
+const epBytes = epdl ? await readFile(await epdl.path()) : Buffer.from("");
+ok(!!epdl && epBytes.slice(0, 5).toString() === "%PDF-" && epBytes.includes("Temp 101.2") && epBytes.includes("Syrup 5 ml"), "…saved as a PDF, every line with its time");
+await p.click(`${V} [data-epend="${fever.id}"]`); await settle();
+ok(!(await p.$(`${V} .rcep`)) && /Episode till 11 Dec · Temp 101\.2 → 99\.1°F/.test(await text()) && (await recs("rcEvents")).find((e) => e.id === fever.id)?.end === "2026-12-11", "…ended, it joins the timeline with its summary");
 await go(`#/records/${me.id}/summary`);
 const sum = await text();
 ok(/Weight[\s\S]*78\.4 kg/.test(sum) && /Things to avoid[\s\S]*Item X \(rash\)/.test(sum), "the Summary shows what he chose: the weight, the things to avoid");
@@ -195,13 +248,19 @@ ok(tl.indexOf("Test, December") < tl.indexOf("Review") && /Item B started/.test(
 { const xs = await p.$$eval(`${V} .rctle`, (es) => es.map((e) => Math.round(e.getBoundingClientRect().left)));
   ok(xs.length > 2 && new Set(xs).size === 1, `…entries one under another, not in columns (${[...new Set(xs)].join(", ")})`); }
 
+// the timeline between two dates as a PDF for the doctor (step 5, approved mockup 17 Dec 2026)
+await p.fill(`${V} #rcFrom`, "2026-12-01"); await p.fill(`${V} #rcTo`, "2026-12-10");
+{ const [d] = await Promise.all([p.waitForEvent("download", { timeout: 10000 }).catch(() => null), p.click(`${V} #rcTlPdf`)]);
+  const b = d ? await readFile(await d.path()) : Buffer.from("");
+  ok(!!d && b.slice(0, 5).toString() === "%PDF-" && b.includes("Episode") && b.includes("Fever") && b.includes("HbA1c: 6.2") && !b.includes("Item A started"), "the timeline saves a chosen period as a PDF, only what's dated in it"); }
+
 // a second name copying the first's headings, no values
 await go("#/records");
 await p.click(`${V} #rcAddName`); await fill("nm", "Dad"); await p.selectOption(`${L} #f_from`, me.id); await save();
 const dad = (await recs("rcNames")).find((n) => n.name === "Dad");
 const dadHeads = (await recs("rcHeads")).filter((h) => h.who === dad.id);
 const allF = await recs("rcFields"), dadF = allF.filter((f) => dadHeads.some((h) => h.id === f.head));
-ok(dadHeads.length === 6 && dadF.length === 6 && !(await recs("rcVals")).some((v) => dadF.some((f) => f.id === v.field)), "a second name copies the first's headings and fields, without values");
+ok(dadHeads.length === 8 && dadF.length === 6 && !(await recs("rcVals")).some((v) => dadF.some((f) => f.id === v.field)), "a second name copies the first's headings and fields, without values");
 await go("#/records");
 ok(/Places and people[\s\S]*1 saved/.test(await text()), "places and people: the clinic, saved once");
 

@@ -435,6 +435,12 @@ try {
   for (const c of ["rcNames", "rcHeads"]) rcDocs.push(...((await api(`${FS}/homes/${home}/${c}?pageSize=50`)).body.documents ?? []));
   const rcPlain = rcDocs.filter((d) => ["Cloud name", "Cloud heading"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
   check(rcDocs.length >= 2 && rcPlain === 0 && rcDocs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `Records: a name and a heading are in the cloud as ciphertext only (${rcDocs.length} records)`);
+  // Records Due (17 Dec 2026): its own collection, allowed by the rules, saved as ciphertext
+  await A.page.evaluate(() => window.__avPut("rcDue", { id: "clouddue1", head: "x", label: "Cloud due", how: "date", date: "2027-01-01" }));
+  await A.page.waitForTimeout(3000);
+  { const d = await api(`${FS}/homes/${home}/rcDue/${await A.page.evaluate(() => window.__avName("rcDue", "clouddue1"))}`);
+    const plain = Buffer.from(d.body?.fields?.ct?.stringValue ?? "", "base64").toString("latin1").includes("Cloud due");
+    check(d.status === 200 && !!d.body?.fields?.ct && !plain && Object.keys(d.body.fields).every((k) => allowed.has(k)), `Records: a Due item is saved under the rules as ciphertext only (HTTP ${d.status})`); }
   /* Calendar: a family day (birthday by date and by tithi), saved encrypted */
   await A.page.goto(`${BASE}/#/calendar`);
   await A.page.waitForSelector("#calAdd", { timeout: 20000 });

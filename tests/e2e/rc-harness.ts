@@ -3,6 +3,7 @@
 import { ctx } from "../../app/core/app.ts";
 import { setFileBackend } from "../../app/core/files.ts";
 import { records } from "../../app/modules/records/index.ts";
+import { setRecordsReader } from "../../app/modules/records/forms.ts";
 import { parseOldExport } from "../../app/modules/money/import.ts";
 import type { Changes, Rec, WriteOp } from "../../app/core/store.ts";
 
@@ -32,6 +33,10 @@ for (const [c, list] of Object.entries(p.records)) fake.data.set(c, new Map(list
 fake.data.set("props", new Map([["prA", { id: "prA", name: "Test Plot", kind: "plot" }], ["prB", { id: "prB", name: "Test Flat", kind: "flat" }]]));
 const W = window as unknown as Record<string, unknown>;
 W.FAKE = fake;
+// Claude on (the owner's switch), with a stand-in that answers from the names it's asked about (17 Dec 2026)
+fake.data.set("meta", new Map([...(fake.data.get("meta") ?? new Map()), ["claude", { id: "claude", on: true }]]));
+W.SENT = [];
+setRecordsReader(async (prompt) => { (W.SENT as string[]).push(prompt); return "```json\n" + JSON.stringify({ HbA1c: 6.2, "Not asked": 9 }) + "\n```"; });
 (ctx as unknown as { store: FakeStore }).store = fake;
 W.AV_TEST_DEK = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 const drive = new Map<string, Uint8Array>();

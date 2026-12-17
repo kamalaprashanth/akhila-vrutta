@@ -29,7 +29,7 @@ export const FAMILY = "family";
 /** Health: profiles (height), readings, lab reports, medicines and doses taken, doctor visits, check-ups. */
 export const HEALTH_COLLECTIONS = ["hlProfiles", "hlReadings", "hlLabs", "hlMeds", "hlMedLog", "hlVisits", "hlCheckups"] as const;
 /** Records (11 Dec 2026): names, their headings, fields and values, routine items and their history, entries, files, lists, places. */
-export const RECORD_COLLECTIONS = ["rcNames", "rcHeads", "rcFields", "rcVals", "rcItems", "rcLog", "rcEvents", "rcDocs", "rcList", "rcPlaces"] as const;
+export const RECORD_COLLECTIONS = ["rcNames", "rcHeads", "rcFields", "rcVals", "rcItems", "rcLog", "rcEvents", "rcDocs", "rcList", "rcPlaces", "rcDue"] as const;
 export const FILES = "files";
 /** The private space (4 Dec 2026): where it is, its key and this person's PIN, in your own home. Never backed up. */
 export const PRIVATE = "pvSpace";

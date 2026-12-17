@@ -12,9 +12,9 @@ import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
 import { ensureLayer, toast } from "../../core/ui.ts";
 import { startMoney } from "../money/index.ts";
 import {
-  dayLabel, dayOf, type Doc, docsOf, type Event as REvent, eventsOf, type Field, fieldsOf, habitFixes, type Head, headsOf, type Item, itemsOf, kindOf, latest, listOf, stockLine, skipped, refillOn, leftNow, type Log, logOf, names, offOf, pinLines, places, rangeText, type Reader, recordNotes, type RName, running, show, shownVals, timeline, upcoming, valsOf, yearsSince,
+  dayLabel, dayOf, type Doc, docsOf, type Event as REvent, eventsOf, type Field, fieldsOf, habitFixes, type Head, headsOf, type Item, itemsOf, kindOf, latest, listOf, epSummary, epLines, periodLines, dueOf, dobOf, nextDue, dueText, stockLine, skipped, refillOn, leftNow, type Log, logOf, names, offOf, pinLines, places, rangeText, type Reader, recordNotes, type RName, running, show, shownVals, timeline, upcoming, valsOf, yearsSince,
 } from "./data.ts";
-import { docForm, eventForm, fieldForm, headForm, itemForm, listForm, nameForm, placeForm, valueForm, showCard } from "./forms.ts";
+import { docForm, dueForm, epLogForm, eventForm, fieldForm, headForm, itemForm, listForm, nameForm, placeForm, valueForm, showCard } from "./forms.ts";
 import { textPdf } from "./pdf.ts";
 
 export const ICON = "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7";
@@ -57,7 +57,7 @@ function namePage(r: Reader, n: RName, t: string): string {
   const hs = headsOf(r, n.id), up = upcoming(r, t, n.id, 45);
   const row = (h: Head): string => {
     const k = kindOf(h.kind);
-    const count = h.kind === "details" || h.kind === "values" ? fieldsOf(r, h.id).length : h.kind === "routine" ? itemsOf(r, h.id).filter((x) => running(x, t)).length : h.kind === "events" ? eventsOf(r, h.id).length : h.kind === "files" ? docsOf(r, h.id).length : listOf(r, h.id).length;
+    const count = h.kind === "details" || h.kind === "values" ? fieldsOf(r, h.id).length : h.kind === "routine" ? itemsOf(r, h.id).filter((x) => running(x, t)).length : h.kind === "events" ? eventsOf(r, h.id).length : h.kind === "files" ? docsOf(r, h.id).length : h.kind === "due" ? dueOf(r, h.id).length : listOf(r, h.id).length;
     const what = h.kind === "routine" ? `${count} running` : h.kind === "details" ? `${count} field${count === 1 ? "" : "s"}` : String(count);
     const off = h.kind === "values" ? fieldsOf(r, h.id).filter((f) => { const vs = shownVals(r, f); return !!offOf(f, vs[vs.length - 1]); }).length : 0;
     return html`<a class="row morow" href="#/records/${n.id}/h/${h.id}"><span class="moic">${raw(svg(k.icon))}</span><span class="main"><span class="t">${h.title}</span><span class="s">${k.label} · ${what}${raw(off ? html` · <b class="rcoff">${String(off)} outside your range</b>` : "")}</span></span>${raw(chev)}</a>`;
@@ -131,12 +131,24 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
       ${raw(fab("rcAddItem", "Add an item"))}`;
   }
   if (h.kind === "events") {
-    const es = eventsOf(r, h.id), pl = new Map(places(r).map((p) => [p.id, p.name]));
-    return html`${raw(top)}${raw(sub)}${raw(es.length ? html`<div class="rctl">${raw(es.map((e) => { const nf = filesOf({ c: "rcEvents", id: e.id }).length; return html`<div class="rctle tap" data-event="${e.id}" role="button" tabindex="0"><span class="rcdot" aria-hidden="true"></span><div class="s">${dayLabel(e.date, t)}${e.place ? ` · ${pl.get(e.place) ?? ""}` : ""}</div><b>${e.title}</b>${raw(e.notes ? html`<div class="s">${e.notes.split("\n")[0]}</div>` : "")}<div class="s">${[nf ? `${nf} file${nf === 1 ? "" : "s"}` : "", e.next ? `next ${dayLabel(e.next, t)}${e.early ? " · remind 1 day before" : ""}` : ""].filter(Boolean).join(" · ")}</div></div>`; }).join(""))}</div>` : html`<p class="note">No entries yet.</p>`)}${raw(fab("rcAddEvent", "Add an entry"))}`;
+    const all = eventsOf(r, h.id), pl = new Map(places(r).map((p) => [p.id, p.name]));
+    // an open episode is a card on top (step 5, approved mockup 17 Dec 2026); ended, it joins the timeline
+    const open = all.filter((e) => e.ep && !e.end), es = all.filter((e) => !(e.ep && !e.end));
+    const epCard = (e: REvent): string => { const sm = epSummary(e, t); return html`<div class="card rcep"><div class="rcsrow"><b class="tap" data-event="${e.id}" role="button" tabindex="0">Episode · ${e.title}</b><span>since ${dayLabel(e.date, t)}</span></div>
+      ${raw(sm.map(([k, v]) => html`<div class="rcsrow"><span>${k}</span><span>${v}</span></div>`).join("") || html`<p class="note">Nothing logged yet.</p>`)}
+      <div class="btns"><button type="button" class="btn pri sm" data-eplog="${e.id}">+ Add</button><button type="button" class="btn sm" data-epend="${e.id}">End episode</button>${raw(e.log?.length ? html`<button type="button" class="btn sm" data-eppdf="${e.id}">Save as PDF</button>` : "")}</div></div>`; };
+    return html`${raw(top)}${raw(sub)}${raw(open.map(epCard).join(""))}${raw(es.length ? html`<div class="rctl">${raw(es.map((e) => { const nf = filesOf({ c: "rcEvents", id: e.id }).length; return html`<div class="rctle tap" data-event="${e.id}" role="button" tabindex="0"><span class="rcdot" aria-hidden="true"></span><div class="s">${dayLabel(e.date, t)}${e.place ? ` · ${pl.get(e.place) ?? ""}` : ""}</div><b>${e.title}</b>${raw(e.notes ? html`<div class="s">${e.notes.split("\n")[0]}</div>` : "")}${raw(e.ep ? html`<div class="s">${`Episode${e.end ? ` till ${dayLabel(e.end, t)}` : ""}`}${epSummary(e, t).map(([k, v]) => ` · ${k} ${v}`).join("")}</div>` : "")}<div class="s">${[nf ? `${nf} file${nf === 1 ? "" : "s"}` : "", e.next ? `next ${dayLabel(e.next, t)}${e.early ? " · remind 1 day before" : ""}` : ""].filter(Boolean).join(" · ")}</div></div>`; }).join(""))}</div>` : html`<p class="note">No entries yet.</p>`)}${raw(fab("rcAddEvent", "Add an entry"))}`;
   }
   if (h.kind === "files") {
     const ds = docsOf(r, h.id), pl = new Map(places(r).map((p) => [p.id, p.name]));
     return html`${raw(top)}${raw(sub)}${raw(ds.length ? html`<div class="list">${raw(ds.map((d) => { const nf = filesOf({ c: "rcDocs", id: d.id }).length; return html`<div class="row tap" data-doc="${d.id}" role="button" tabindex="0"><div class="main"><div class="t">${d.title}</div><div class="s">${dayLabel(d.date, t)}${d.place ? ` · ${pl.get(d.place) ?? ""}` : ""}</div></div><span class="s">${nf} file${nf === 1 ? "" : "s"}</span>${raw(chev)}</div>`; }).join(""))}</div>` : html`<p class="note">No files yet.</p>`)}${raw(fab("rcAddDoc", "Add files"))}`;
+  }
+  if (h.kind === "due") {
+    // items due by a date, an age or every so often (step 5, approved mockup 17 Dec 2026): soonest first, done ones last
+    const dob = dobOf(r, h.who), xs = dueOf(r, h.id).map((x) => ({ x, nd: nextDue(x, dob) }));
+    xs.sort((a, b) => (a.nd ?? "9999").localeCompare(b.nd ?? "9999") || a.x.label.localeCompare(b.x.label));
+    const needDob = !dob && xs.some((e) => e.x.how === "age");
+    return html`${raw(top)}${raw(sub)}${raw(needDob ? html`<p class="note">Add a "Date of birth" date field under a Details heading for ${n.name} to work out the ages.</p>` : "")}${raw(xs.length ? html`<div class="list">${raw(xs.map(({ x, nd }) => { const w = dueText(x, nd, t); return html`<div class="row tap" data-due="${x.id}" role="button" tabindex="0"><div class="main"><div class="t">${x.label}</div>${raw(x.note ? html`<div class="s">${x.note}</div>` : "")}</div><span class="s rcdue${w.late ? " late" : ""}">${w.text}</span>${raw(chev)}</div>`; }).join(""))}</div>` : html`<p class="note">Nothing listed yet. Add what's due once, by a date, an age or how often, and it shows on the Dashboard when it's due.</p>`)}${raw(fab("rcAddDue", "Add something due"))}`;
   }
   const ls = listOf(r, h.id);
   return html`${raw(top)}${raw(sub)}${raw(ls.length ? html`<div class="list">${raw(ls.map((x) => html`<div class="row tap" data-list="${x.id}" role="button" tabindex="0"><div class="main"><div class="t">${x.label}</div>${raw(x.note ? html`<div class="s">${x.note}</div>` : "")}</div></div>`).join(""))}</div>` : html`<p class="note">Nothing on the list yet.</p>`)}${raw(fab("rcAddList", "Add to the list"))}`;
@@ -157,9 +169,14 @@ ${raw(chart)}
     ${raw(f.shape === "calc" ? "" : fab("rcAddVal", "Add a value"))}`;
 }
 
+/** The period for the timeline's PDF: the last 3 months unless changed. */
+const period = { from: "", to: "" };
 function timelinePage(r: Reader, n: RName, t: string): string {
   const ls = timeline(r, n.id);
-  return html`${raw(back(`#/records/${n.id}`, `${n.name} · timeline`))}${raw(ls.length ? html`<div class="rctl">${raw(ls.slice(0, 200).map((l) => html`<a class="rctle" href="${l.href}"><span class="rcdot" aria-hidden="true"></span><div class="s">${dayLabel(l.date, t)} · ${l.head.title}</div><b>${l.title}</b>${raw(l.sub ? html`<div class="s">${l.sub}</div>` : "")}</a>`).join(""))}</div>` : html`<p class="note">Nothing dated yet.</p>`)}`;
+  if (!period.to) { period.to = t; const d = new Date(+t.slice(0, 4), +t.slice(5, 7) - 4, +t.slice(8, 10)); period.from = `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+  return html`${raw(back(`#/records/${n.id}`, `${n.name} · timeline`))}
+    <div class="card rcperiod"><div class="grid2"><div class="f"><label for="rcFrom">From</label><input type="date" id="rcFrom" value="${period.from}"></div><div class="f"><label for="rcTo">To</label><input type="date" id="rcTo" value="${period.to}"></div></div>
+      <button type="button" class="btn" id="rcTlPdf">Save this period as a PDF</button></div>${raw(ls.length ? html`<div class="rctl">${raw(ls.slice(0, 200).map((l) => html`<a class="rctle" href="${l.href}"><span class="rcdot" aria-hidden="true"></span><div class="s">${dayLabel(l.date, t)} · ${l.head.title}</div><b>${l.title}</b>${raw(l.sub ? html`<div class="s">${l.sub}</div>` : "")}</a>`).join(""))}</div>` : html`<p class="note">Nothing dated yet.</p>`)}`;
 }
 
 /** What the Summary shows: fields marked for it, and headings marked for it (List items, what's running, latest values). */
@@ -168,6 +185,7 @@ function summaryLines(r: Reader, n: RName, t: string): [string, string][] {
   for (const h of headsOf(r, n.id)) {
     for (const f of fieldsOf(r, h.id)) if (f.sum || (h.sum && h.kind === "values")) { const vs = shownVals(r, f), v = h.kind === "values" ? vs[vs.length - 1] : latest(r, f.id); if (v) out.push([f.label, `${show(f, v)}${h.kind === "values" ? ` (${dayLabel(v.date, t)})` : ""}${f.type === "date" && /birth|born|dob/i.test(f.label) ? ` · ${yearsSince(String(v.v), t)} years` : ""}`]); }
     if (!h.sum) continue;
+    if (h.kind === "due") { const dob = dobOf(r, n.id), l = dueOf(r, h.id).map((x) => ({ x, nd: nextDue(x, dob) })).filter((e) => e.nd).sort((a, b) => a.nd!.localeCompare(b.nd!)); if (l.length) out.push([h.title, l.map((e) => `${e.x.label} · ${dayLabel(e.nd!, t)}`).join("; ")]); }
     if (h.kind === "list") { const l = listOf(r, h.id); if (l.length) out.push([h.title, l.map((x) => x.label + (x.note ? ` (${x.note})` : "")).join(", ")]); }
     if (h.kind === "routine") { const l = itemsOf(r, h.id).filter((x) => running(x, t)); if (l.length) out.push([h.title, l.map((x) => `${x.label} · ${x.slots.join(", ")}`).join("; ")]); }
     if (h.kind === "events") { const e = eventsOf(r, h.id)[0]; if (e) out.push([h.title, `${e.title}, ${dayLabel(e.date, t)}${e.next ? ` · next ${dayLabel(e.next, t)}` : ""}`]); }
@@ -237,11 +255,32 @@ function onTap(ev: Event): void {
   if (d.event) return eventForm(head, d.event);
   if (el.id === "rcAddDoc") return docForm(head);
   if (d.doc) return docForm(head, d.doc);
+  if (d.eplog) return epLogForm(d.eplog);
+  if (d.epend) { const e = r.get<REvent>("rcEvents", d.epend); if (e) { rcWrite([{ c: "rcEvents", r: { ...e, end: today() } }]); toast(`${e.title}: ended ${dayLabel(today(), today())}`); } return; }
+  if (d.eppdf) { const e = r.get<REvent>("rcEvents", d.eppdf); if (e) void epPdf(r, e); return; }
+  if (el.id === "rcAddDue") return dueForm(head);
+  if (d.due) return dueForm(head, d.due);
   if (el.id === "rcAddList") return listForm(head);
   if (d.list) return listForm(head, d.list);
   if (el.id === "rcAddPlace") return placeForm();
   if (d.place) return placeForm(d.place);
+  if (el.id === "rcTlPdf") { const n = r.get<RName>("rcNames", who!); if (n) void periodPdf(r, n); return; }
   if (el.id === "rcPdf") { const n = r.get<RName>("rcNames", who!); if (n) void savePdf(r, n); }
+}
+async function epPdf(r: Reader, e: REvent): Promise<void> {
+  const t = today(), n = names(r).find((x) => x.id === r.get<Head>("rcHeads", e.head)?.who);
+  const lines: [string, string][] = [...(e.notes ? [["Notes", e.notes] as [string, string]] : []), ...epSummary(e, t), ["", ""], ...epLines(e, t)];
+  const pdf = textPdf(`${n ? `${n.name} · ` : ""}${e.title}`, `From ${dayLabel(e.date, "0000")}${e.end ? ` to ${dayLabel(e.end, "0000")}` : " (still going)"}`, lines);
+  try { toast(await saveBlob(`${e.title} ${e.date}.pdf`, "application/pdf", new Blob([pdf], { type: "application/pdf" }))); } catch (x) { toast(x instanceof Error ? x.message : String(x)); }
+}
+async function periodPdf(r: Reader, n: RName): Promise<void> {
+  const g = (id: string): string => (document.getElementById(id) as HTMLInputElement | null)?.value ?? "";
+  period.from = g("rcFrom") || period.from; period.to = g("rcTo") || period.to;
+  if (period.from > period.to) { toast("From comes after To."); return; }
+  const lines = periodLines(r, n.id, period.from, period.to);
+  if (!lines.length) { toast("Nothing dated in that period."); return; }
+  const pdf = textPdf(`${n.name} · ${dayLabel(period.from, "0000")} to ${dayLabel(period.to, "0000")}`, "From Records", lines);
+  try { toast(await saveBlob(`${n.name} ${period.from} to ${period.to}.pdf`, "application/pdf", new Blob([pdf], { type: "application/pdf" }))); } catch (e) { toast(e instanceof Error ? e.message : String(e)); }
 }
 async function savePdf(r: Reader, n: RName): Promise<void> {
   const t = today(), lines = summaryLines(r, n, t);
