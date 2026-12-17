@@ -4,8 +4,9 @@
  * every heading, field and item is the owner's own words.
  *   rcNames   a name: { name, order }
  *   rcHeads   a heading: { who, title, kind, order, sum? (on the Summary) }
- *   rcFields  a field under Details or Values over time: { head, label, type, options?, unit?, hist?, lo?, hi?, sum? }
- *   rcVals    a field's value: { field, v, date, src? } (id = the field's id when it keeps no history)
+ *   rcFields  a field under Details or Values over time: { head, label, type, options?, unit?, hist?, lo?, hi?, sum?,
+ *             shape? (pair: two numbers like 120/80, with lo2?/hi2?; calc: worked out by formula?), tags? (17 Dec 2026) }
+ *   rcVals    a field's value: { field, v, v2? (a pair's second number), tag?, date, src? } (id = the field's id when it keeps no history)
  *   rcItems   a Routine item: { head, label, slots, from, until?, stopped?, left?, leftOn?, alert?, habit?, by?, note? }
  *   rcLog     a Routine item's history: { item, date, what: start | change | stop, note?, ch? (what changed: old → new,
  *             since 12 Dec 2026), sum? (what it started with) }
@@ -21,9 +22,15 @@ export type Kind = "details" | "values" | "routine" | "events" | "files" | "list
 export type FType = "date" | "check" | "choice" | "dropdown" | "amount" | "number" | "text" | "long";
 
 export interface RName extends Rec { name: string; order?: number; deleted?: boolean }
-export interface Head extends Rec { who: string; title: string; kind: Kind; order?: number; sum?: 1; deleted?: boolean }
-export interface Field extends Rec { head: string; label: string; type: FType; options?: string[]; unit?: string; hist?: 1; lo?: number; hi?: number; order?: number; sum?: 1; deleted?: boolean }
-export interface Val extends Rec { field: string; v: string | number | boolean; date: Day; src?: string; deleted?: boolean }
+export interface Head extends Rec { who: string; title: string; kind: Kind; order?: number; sum?: 1; deleted?: boolean;
+  /** a Details heading pinned as a card at the top of its name's page, with Show for a large view (17 Dec 2026) */
+  pin?: 1 }
+export interface Field extends Rec { head: string; label: string; type: FType; options?: string[]; unit?: string; hist?: 1; lo?: number; hi?: number; order?: number; sum?: 1; deleted?: boolean;
+  /** pair: two numbers (120/80); calc: worked out from other fields by a formula (17 Dec 2026) */
+  shape?: "pair" | "calc"; lo2?: number; hi2?: number; formula?: string;
+  /** words a value can carry (before food, after a walk) */
+  tags?: string[] }
+export interface Val extends Rec { field: string; v: string | number | boolean; v2?: number; tag?: string; date: Day; src?: string; deleted?: boolean }
 export interface Item extends Rec { head: string; label: string; slots: string[]; from: Day; until?: Day; stopped?: Day; left?: number; leftOn?: Day; alert?: number; habit?: string; by?: string; note?: string; deleted?: boolean;
   /** its icon in Habits (12 Dec 2026) */
   icon?: string }
@@ -84,6 +91,8 @@ export const whoOf = (r: Reader, head: string): string => r.get<Head>("rcHeads",
 /* ---------- values ---------- */
 export function show(f: Field, v: Val | undefined): string {
   if (!v || v.v === "" || v.v == null) return "";
+  if (f.shape === "pair") return `${String(v.v)}/${v.v2 != null ? String(v.v2) : "—"}${f.unit ? ` ${f.unit}` : ""}`;
+  if (f.shape === "calc") return `${String(v.v)}${f.unit ? ` ${f.unit}` : ""}`;
   if (f.type === "check") return v.v ? "Yes" : "No";
   if (f.type === "amount") return `₹${Number(v.v).toLocaleString("en-IN")}`;
   if (f.type === "date") return dayLabel(String(v.v), "0000");
@@ -91,7 +100,64 @@ export function show(f: Field, v: Val | undefined): string {
 }
 /** Outside the range the owner typed for it. */
 export const outside = (f: Field, v: number): "" | "high" | "low" => (f.hi != null && v > f.hi ? "high" : f.lo != null && v < f.lo ? "low" : "");
-export const rangeText = (f: Field): string => (f.lo != null && f.hi != null ? `${f.lo}–${f.hi}` : f.lo != null ? `from ${f.lo}` : f.hi != null ? `up to ${f.hi}` : "");
+/** Outside the range, for either number of a pair. */
+export const offOf = (f: Field, v: Val | undefined): "" | "high" | "low" => {
+  if (!v || typeof v.v !== "number") return "";
+  const a = outside(f, v.v); if (a) return a;
+  if (f.shape === "pair" && v.v2 != null) return v.v2 > (f.hi2 ?? Infinity) ? "high" : v.v2 < (f.lo2 ?? -Infinity) ? "low" : "";
+  return "";
+};
+const rng = (lo?: number, hi?: number): string => (lo != null && hi != null ? `${lo}–${hi}` : lo != null ? `from ${lo}` : hi != null ? `up to ${hi}` : "");
+export const rangeText = (f: Field): string => f.shape === "pair" && (f.lo2 != null || f.hi2 != null || f.lo != null || f.hi != null) ? `${rng(f.lo, f.hi) || "any"} / ${rng(f.lo2, f.hi2) || "any"}` : rangeOne(f);
+const rangeOne = (f: Field): string => rng(f.lo, f.hi);
+
+/** A pinned card's lines: each filled-in field, label and value (a date of birth with the age). */
+export function pinLines(r: Reader, h: Head, today: Day): [string, string][] {
+  const out: [string, string][] = [];
+  for (const f of fieldsOf(r, h.id)) {
+    const v = latest(r, f.id), shown = show(f, v); if (!shown) continue;
+    out.push([f.label, f.type === "date" && /birth|born|dob/i.test(f.label) ? `${shown} · ${yearsSince(String(v!.v), today)} years` : shown]);
+  }
+  return out;
+}
+
+/* ---------- worked-out values (17 Dec 2026): a formula over the name's other fields ---------- */
+/** The names a formula uses: {Weight}, {Height}. */
+export const refsOf = (formula: string): string[] => [...formula.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]!.trim());
+/** Works out a formula with numbers for its names; null if it can't (a name missing, a divide by nothing). Only
+ *  numbers, + − × ÷ ^ and brackets: nothing else is ever run. */
+export function evalFormula(formula: string, vals: Record<string, number>): number | null {
+  const src = formula.replace(/\{([^}]+)\}/g, (_, k: string) => { const v = vals[k.trim().toLowerCase()]; return v == null ? "NaN" : `(${String(v)})`; });
+  const t = src.match(/NaN|\d+(?:\.\d+)?|[-+*/^()×÷]/g); if (!t || t.join("") !== src.replace(/\s+/g, "")) return null;
+  let i = 0;
+  const peek = (): string | undefined => t[i];
+  const prim = (): number => { const x = t[i++]; if (x === "(") { const v = sum(); if (t[i++] !== ")") throw 0; return v; } if (x === "-") return -prim(); if (x === "NaN") return NaN; const n = Number(x); if (!Number.isFinite(n)) throw 0; return n; };
+  const pow = (): number => { const b = prim(); if (peek() === "^") { i++; return b ** pow(); } return b; };
+  const prod = (): number => { let v = pow(); while (peek() && "*/×÷".includes(peek()!)) { const o = t[i++]; const w = pow(); v = o === "*" || o === "×" ? v * w : v / w; } return v; };
+  const sum = (): number => { let v = prod(); while (peek() === "+" || peek() === "-") { const o = t[i++]; const w = prod(); v = o === "+" ? v + w : v - w; } return v; };
+  try { const v = sum(); return i === t.length && Number.isFinite(v) ? Math.round(v * 100) / 100 : null; } catch { return null; }
+}
+/** A worked-out field's values: one for each date any of its numbers changed, using each one's latest as of then. */
+export function calcVals(r: Reader, f: Field): Val[] {
+  if (f.shape !== "calc" || !f.formula) return [];
+  const who = whoOf(r, f.head), mine = headsOf(r, who).flatMap((h) => fieldsOf(r, h.id)).filter((x) => x.id !== f.id && x.shape !== "calc");
+  const refs = refsOf(f.formula).map((k) => mine.find((x) => x.label.trim().toLowerCase() === k.toLowerCase())).filter((x): x is Field => !!x);
+  if (refs.length !== refsOf(f.formula).length) return [];
+  // a field that keeps no history (a height under Details) counts at every date; dates come from those that do
+  const series = refs.map((x) => ({ k: x.label.trim().toLowerCase(), once: !x.hist, vs: valsOf(r, x.id).filter((v) => typeof v.v === "number") }));
+  const dates = [...new Set(series.filter((s) => !s.once).flatMap((s) => s.vs.map((v) => v.date)))].sort();
+  if (!dates.length && series.every((s) => s.once && s.vs.length)) dates.push(series.map((s) => s.vs[0]!.date).sort().pop()!);
+  const out: Val[] = [];
+  for (const d of dates) {
+    const at: Record<string, number> = {};
+    for (const s of series) { const v = s.once ? s.vs[s.vs.length - 1] : [...s.vs].reverse().find((x) => x.date <= d); if (v) at[s.k] = Number(v.v); }
+    const v = evalFormula(f.formula, at);
+    if (v != null) out.push({ id: `${f.id}:${d}`, field: f.id, v, date: d } as Val);
+  }
+  return out;
+}
+/** What a values field shows: its own values, or for a worked-out one, the worked-out ones. */
+export const shownVals = (r: Reader, f: Field): Val[] => (f.shape === "calc" ? calcVals(r, f) : valsOf(r, f.id));
 
 /** What changed, old → new, for the history (12 Dec 2026). */
 export function changesOf(a: Item, b: Item, t: string): Change[] {
@@ -161,7 +227,7 @@ export function timeline(r: Reader, who: string): Line[] {
     if (h.kind === "events") for (const e of eventsOf(r, h.id)) out.push({ date: e.date, head: h, title: e.title, sub: [e.notes?.split("\n")[0], e.next ? `next ${dayLabel(e.next, "0000")}` : ""].filter(Boolean).join(" · "), href: at(e.id, "e"), kind: h.kind });
     if (h.kind === "files") for (const d of docsOf(r, h.id)) out.push({ date: d.date, head: h, title: d.title, sub: d.note ?? "", href: at(d.id, "d"), kind: h.kind });
     if (h.kind === "routine") for (const x of itemsOf(r, h.id)) for (const l of logOf(r, x.id)) out.push({ date: l.date, head: h, title: `${x.label} ${l.what === "start" ? "started" : l.what === "stop" ? "stopped" : "changed"}`, sub: l.note ?? "", href: `#/records/${who}/h/${h.id}`, kind: h.kind });
-    if (h.kind === "values" || h.kind === "details") for (const f of fieldsOf(r, h.id)) if (h.kind === "values" || f.hist) for (const v of valsOf(r, f.id)) out.push({ date: v.date, head: h, title: `${f.label}: ${show(f, v)}`, sub: "", href: `#/records/${who}/f/${f.id}`, kind: h.kind });
+    if (h.kind === "values" || h.kind === "details") for (const f of fieldsOf(r, h.id)) if (h.kind === "values" || f.hist) for (const v of valsOf(r, f.id)) out.push({ date: v.date, head: h, title: `${f.label}: ${show(f, v)}`, sub: v.tag ?? "", href: `#/records/${who}/f/${f.id}`, kind: h.kind });
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
