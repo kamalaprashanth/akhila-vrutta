@@ -11,7 +11,7 @@ import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/da
 import { balances, cardInfo, countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "../calc/accounts.ts";
 import { accName, catName, catTop, cemiDue, paidMap, planFor } from "../calc/plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
-import { bigBills, isAutoItem, itemDate, monthSetAside, parkComingBack, parkedMainLines, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
+import { backBy, bigBills, isAutoItem, itemDate, monthSetAside, parkEarns, parkComingBack, parkedMainLines, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
 import { parkAcc, reserveAcc } from "../calc/properties.ts";
 import { parkOff, parkPick } from "../ui/parksel.ts";
 import { catLbl, feeCat, invChg, monthFigures, offBook, type MonthFigures } from "../calc/insights.ts";
@@ -91,12 +91,25 @@ function parkCard(d: MoneyData, m: MonthSetAside): string {
       ${m.funds.map((f) => line(`${esc(f.p.name)} fund`, rs0(f.monthly))).join("")}
       ${tick("reserve", "Net into the reserve", rs0(res))}</div>` : "";
   const title = more ? `Park ${rs0(pick.total)} more in ${esc(m.to.name)}` : `Park in ${esc(m.to.name)}`;
-  return `<div class="sacard pkcard" id="setAside"><div class="sah"><b>${title}</b>${p.earns > 50 && !more ? `<span class="pktag">earns ≈ ${rs0(p.earns)} this month</span>` : ""}<button type="button" class="ii" data-sainfo="1" aria-label="What's in it">${INFO_ICON}</button></div>
+  // what the ticked bills earn until each comes back, on its Tuesday (17 Dec 2026)
+  const earns = parkEarns(d, pick.lines), till = pick.lines.map((l) => backBy(l.due, d.today)).sort().pop();
+  // the main account can't spare any of it now (17 Dec 2026): say why, offer only "Not this month"
+  const none = all.length > 0 && m.fits.size === 0 && m.room + p.carry < Math.min(...all.map((l) => l.amt));
+  if (none && pick.reserve <= 50) {
+    const have = balances(d).get(m.from.id) ?? 0, needBy = m.short ? `needs ${rs0(m.short.need)} more by ${dShort(m.short.by ?? m.short.date)} for its bills` : `needs what it has until ${dShort(m.firstBack ?? d.today)}`;
+    return `<div class="sacard pkcard" id="setAside"><div class="sah"><b>Park in ${esc(m.to.name)}</b><button type="button" class="ii" data-sainfo="1" aria-label="What's in it">${INFO_ICON}</button></div>
+      <div class="sawarn">${esc(m.from.name)} can't spare this: it has ${rs0(Math.max(0, have))} and ${needBy}. Nothing to park this month${m.short ? `; see Pay by Tuesday for the move into ${esc(m.from.name)}` : ""}.</div>
+      <div class="pkl"><span class="mut">${all.map((l) => esc(l.name.replace(/ bill$/, ""))).join(", ")} · ${+all[0]!.due.slice(8)}${all.length > 1 ? `–${+all[all.length - 1]!.due.slice(8)}` : ""} ${mon}</span><b>${rs0(all.reduce((x, l) => x + l.amt, 0))}</b></div>
+      <div class="satot"><b>Nothing to move</b><span class="btns" style="flex-wrap:nowrap;gap:6px"><button class="btn sm pri" type="button" data-pkskip="1">Not this month</button></span></div></div>`;
+  }
+  const partial = !none && all.some((l) => !m.fits.has(l.key));
+  return `<div class="sacard pkcard" id="setAside"><div class="sah"><b>${title}</b>${earns > 50 && !more && till ? `<span class="pktag">earns ≈ ${rs0(earns)} till ${dShort(till)}</span>` : ""}<button type="button" class="ii" data-sainfo="1" aria-label="What's in it">${INFO_ICON}</button></div>
     ${more ? `<p class="note" style="margin:0 0 4px">${rs0(more.amt)} parked on ${+more.on.slice(8)} ${mon}. Not parked yet:</p>` : ""}
     ${bills}${reserve}
     ${saWarn(m) || (pick.total > 50 ? `<p class="note pkkeep">${esc(m.from.name)} keeps ${rs0((balances(d).get(m.from.id) ?? 0) - pick.total)} after the move, for its EMIs, SIPs, autopays and UPI.</p>` : "")}
+    ${partial ? `<p class="note pkkeep">${esc(m.from.name)} can spare ${rs0(m.room)} until ${dShort(m.firstBack ?? d.today)}: what doesn't fit is unticked.</p>` : ""}
     ${!more && all.length ? `<p class="note pkkeep">Untick anything you didn't move. It stays here as "Park ₹X more" until you park it, or it's paid.</p>` : ""}
-    <div class="satot"><b>${pick.total > 50 ? `One move ${esc(m.from.name)} → ${esc(m.to.name)} · ${rs0(pick.total)}` : "Nothing to move"}</b><span class="btns" style="flex-wrap:nowrap;gap:6px">${more ? '<button class="btn sm" type="button" data-pkskip="1">Not this month</button>' : ""}<button class="btn sm pri" type="button" data-samove="1">${pick.total > 50 ? "Park" : "Done"}</button></span></div></div>`;
+    <div class="satot"><b>${pick.total > 50 ? `One move ${esc(m.from.name)} → ${esc(m.to.name)} · ${rs0(pick.total)}` : "Nothing to move"}</b><span class="btns" style="flex-wrap:nowrap;gap:6px">${all.length ? '<button class="btn sm" type="button" data-pkskip="1">Not this month</button>' : ""}<button class="btn sm pri" type="button" data-samove="1">${pick.total > 50 ? "Park" : "Done"}</button></span></div></div>`;
 }
 function setAsideCard(d: MoneyData): string {
   const m = monthSetAside(d);

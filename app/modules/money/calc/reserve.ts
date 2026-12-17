@@ -384,16 +384,28 @@ export function parkPlan(d: MoneyData): ParkPlan | null {
     const a = parkAcc(d), m = mainAcc(d), now = ymOf(d.today);
     if (!a || !m || m.id === a.id) return null;
     const lines = parkLines(d), { moves, keys } = parkedThisMonth(d, lines);
-    if (moves.length && a.parkSkip === now) return null;   // "Not this month" for what's left
+    if (a.parkSkip === now) return null;   // "Not this month" (17 Dec 2026: for the first park too, not only what's left)
     const missing = lines.filter((l) => !keys.has(l.key));
     if (moves.length && !missing.length) return null;
     const covered = lines.filter((l) => keys.has(l.key)).reduce((x, l) => x + l.amt, 0);
     const want = missing.reduce((x, l) => x + l.amt, 0), spare = Math.max(0, parkHeld(d) - covered), carry = Math.min(spare, want), bills = want - carry;
     if (moves.length && bills <= 50) return null;
-    const rate = num(a.rate), earns = rate > 0 ? Math.round(missing.reduce((x, c) => x + c.amt * Math.max(0, dayDiff(d.today, c.due)), 0) * rate / 100 / 365) : 0;
+    const earns = parkEarns(d, missing);
     return { cards: missing.filter((l) => l.src === "c"), budgets: missing.filter((l) => l.src === "b"), carry, bills, earns,
       more: moves.length ? { on: moves[moves.length - 1]!.date, amt: moves.reduce((x, y) => x + y.amt, 0) } : null };
   });
+}
+/** The day parked money for a bill must be back in the account that pays it: the Tuesday on or before the bill
+ *  (Pay by Tuesday), not before today. */
+export function backBy(due: Day, today: Day): Day {
+  const tue = addDays(due, -((new Date(`${due}T00:00`).getDay() - 2 + 7) % 7));
+  return tue < today ? today : tue;
+}
+/** What parked bills earn in the parking account (17 Dec 2026: counted to the Tuesday they come back, not to the
+ *  bill's due date, which overstated it). */
+export function parkEarns(d: MoneyData, lines: ParkLine[]): Paise {
+  const rate = num(parkAcc(d)?.rate);
+  return rate > 0 ? Math.round(lines.reduce((x, c) => x + c.amt * Math.max(0, dayDiff(d.today, backBy(c.due, d.today))), 0) * rate / 100 / 365) : 0;
 }
 /** What this month's unpaid parkable bills come to (for the self-check). */
 export const parkNeed = (d: MoneyData): Paise => parkLines(d).reduce((x, l) => x + l.amt, 0);
@@ -428,6 +440,9 @@ export interface MonthSetAside {
   spare: Paise; short: Shortfall | null; after: { need: Paise; date: Day } | null;
   /** this month's parking, when the reserve's account takes it (7 Dec 2026); `bills` is in `total` */
   park: ParkPlan | null; bills: Paise;
+  /** What the main account can spare for parking now (17 Dec 2026): its lowest point until the first parked bill
+   *  must be back, above its minimum; and which bills fit in that, earliest first. */
+  room: Paise; fits: Set<string>; firstBack: Day | null;
 }
 export function monthSetAside(d: MoneyData): MonthSetAside | null {
   return d.memo("msa", () => {
@@ -451,7 +466,19 @@ export function monthSetAside(d: MoneyData): MonthSetAside | null {
     const spare = lo ? Math.max(0, Math.floor((low - lo.min) / 100) * 100) : total;
     const short = Rd.find((x) => x.acc.id === m.id && x.date <= end) ?? null;
     const after = !short && lo && gone > spare + 50 ? { need: Math.ceil((lo.min - (low - gone)) / 100) * 100, date: lo.lowD } : null;
+    // parking takes money out of the main account now and brings it back by each bill's Tuesday: it fits only in what
+    // the main account has spare until then (17 Dec 2026: it offered to park ₹32,028 from HDFC holding ₹615)
+    const lines = park ? [...park.cards, ...park.budgets].sort((x, y) => x.due.localeCompare(y.due)) : [];
+    const firstBack = lines.length ? lines.map((l) => backBy(l.due, d.today)).sort()[0]! : null;
+    let room = 0;
+    const fits = new Set<string>();
+    if (firstBack) {
+      const Rw = readiness(d, Math.max(1, dayDiff(d.today, firstBack))), lw = Rw.lows.find((x) => x.acc.id === m.id);
+      room = lw ? Math.max(0, lw.low + incl - lw.min) : Math.max(0, balances(d).get(m.id) ?? 0);
+      let left = room + (park?.carry ?? 0);
+      for (const l of lines) if (l.amt <= left) { fits.add(l.key); left -= l.amt; }
+    }
     return { ym: ymOf(d.today), from: m, to: a as Account, share, capped: false, full: rst.setAsideFull, back, netted, reserve,
-      funds, total, rest: due - netted, spare, short, after, park, bills };
+      funds, total, rest: due - netted, spare, short, after, park, bills, room, fits, firstBack };
   });
 }
