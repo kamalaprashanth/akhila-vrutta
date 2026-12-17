@@ -61,6 +61,24 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(/Park ₹20,000 more in Saver/.test(more) && /Loan Repayment/.test(more), "the left-out loan shows as Park ₹20,000 more");
   await p.click(`${V} .pkcard [data-samove]`); await settle();
   ok(!(await p.$(`${V} .pkcard`)), "…and once parked, the card goes away for the month");
+  // the main account can't spare it (17 Dec 2026): it says why and offers only Not this month, which puts it away
+  if (day <= 27) {
+    await p.evaluate(() => {
+      const m = live("accounts").find((a) => a.name === "Test Bank");
+      upsert("txns", { id: "drain", type: "expense", accountId: m.id, date: today(), amount: 10000000, note: "big spend" });
+      upsert("recurring", { id: "rent2", name: "Rent Two", type: "expense", budget: true, park: true, amount: 30000, freq: "monthly", start: ymOf(today()), day: 28, accountId: m.id });
+    });
+    await settle();
+    const c2 = await p.$eval(`${V} .pkcard`, (e) => e.textContent).catch(() => "");
+    ok(/can't spare this/.test(c2) && /Nothing to move/.test(c2) && !(await p.$(`${V} .pkcard [data-samove]`)) && !!(await p.$(`${V} .pkcard [data-pkskip]`)), `when the main account can't spare it, the card says so and offers only Not this month (${c2.replace(/\s+/g, " ").slice(0, 140)})`);
+    await p.click(`${V} .pkcard [data-pkskip]`); await settle();
+    ok(!(await p.$(`${V} .pkcard`)), "…Not this month puts it away");
+    await p.evaluate(() => {
+      const a = live("accounts").find((x) => x.id === "sv"); upsert("accounts", { ...a, parkSkip: undefined });
+      for (const [c, id] of [["txns", "drain"], ["recurring", "rent2"]]) { const r = live(c).find((x) => x.id === id); if (r) upsert(c, { ...r, deleted: true }); }
+    });
+    await settle();
+  }
   if (withCard && day + 3 <= 28) {
     ok(!(await p.$(`${V} .pksw`)) && !/Pay from/.test(await p.$eval(`${V} .ptcard`, (e) => e.textContent).catch(() => "")), "a card bill on Pay by Tuesday has no Pay from switch (11 Dec 2026)");
   } else ok(true, "(no card bill this week today)");

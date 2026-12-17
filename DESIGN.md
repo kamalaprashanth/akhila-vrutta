@@ -112,3 +112,4 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Touch areas: a control smaller than 44px gets an invisible 44px area (an absolutely placed ::after, or padding with a matching negative margin); its look doesn't change.
 - A sheet's last button row is sticky and padded by `--sa-bottom`, painted down to the screen's edge, inside Money's layer too; button rows go last in a sheet.
 - The Records history waterfall is `.rcwf` (with `.rctl`); the timeline and visits lists are plain `.rctl`, one column.
+- Park card: "earns ≈ ₹X till Tue D" counts to the Tuesday each parked bill comes back. When the main account can't spare any of it until then, the card shows the reason in the warning style, the bills in one line, "Nothing to move" and only "Not this month"; when it can spare part, what doesn't fit starts unticked with a note. "Not this month" is on every Park card.
