@@ -113,3 +113,5 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - A sheet's last button row is sticky and padded by `--sa-bottom`, painted down to the screen's edge, inside Money's layer too; button rows go last in a sheet.
 - The Records history waterfall is `.rcwf` (with `.rctl`); the timeline and visits lists are plain `.rctl`, one column.
 - Park card: "earns ≈ ₹X till Tue D" counts to the Tuesday each parked bill comes back. When the main account can't spare any of it until then, the card shows the reason in the warning style, the bills in one line, "Nothing to move" and only "Not this month"; when it can spare part, what doesn't fit starts unticked with a note. "Not this month" is on every Park card.
+- Records values: "What you note" chips (One number / Two numbers / Worked out). Two numbers sit side by side with a "/" (shown 128/84; the chart draws the second as a dashed muted line); tags are chips under the value; a worked-out field has no + and says its formula.
+- Records: a Details heading can be pinned as a hero-pine card at the top of its name's page (filled-in fields inline, Show for a sheet in large text).

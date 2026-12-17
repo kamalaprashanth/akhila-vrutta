@@ -12,10 +12,9 @@ import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
 import { ensureLayer, toast } from "../../core/ui.ts";
 import { startMoney } from "../money/index.ts";
 import {
-  dayLabel, dayOf, docsOf, eventsOf, habitFixes, fieldsOf, headsOf, itemsOf, kindOf, latest, leftNow, listOf, logOf, names, outside, places, rangeText, recordNotes, running,
-  show, timeline, upcoming, valsOf, yearsSince, type Doc, type Event as REvent, type Field, type Head, type Item, type Log, type Reader, type RName,
+  dayLabel, dayOf, type Doc, docsOf, type Event as REvent, eventsOf, type Field, fieldsOf, habitFixes, type Head, headsOf, type Item, itemsOf, kindOf, latest, leftNow, listOf, type Log, logOf, names, offOf, pinLines, places, rangeText, type Reader, recordNotes, type RName, running, show, shownVals, timeline, upcoming, valsOf, yearsSince,
 } from "./data.ts";
-import { docForm, eventForm, fieldForm, headForm, itemForm, listForm, nameForm, placeForm, valueForm } from "./forms.ts";
+import { docForm, eventForm, fieldForm, headForm, itemForm, listForm, nameForm, placeForm, valueForm, showCard } from "./forms.ts";
 import { textPdf } from "./pdf.ts";
 
 export const ICON = "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7";
@@ -60,10 +59,13 @@ function namePage(r: Reader, n: RName, t: string): string {
     const k = kindOf(h.kind);
     const count = h.kind === "details" || h.kind === "values" ? fieldsOf(r, h.id).length : h.kind === "routine" ? itemsOf(r, h.id).filter((x) => running(x, t)).length : h.kind === "events" ? eventsOf(r, h.id).length : h.kind === "files" ? docsOf(r, h.id).length : listOf(r, h.id).length;
     const what = h.kind === "routine" ? `${count} running` : h.kind === "details" ? `${count} field${count === 1 ? "" : "s"}` : String(count);
-    const off = h.kind === "values" ? fieldsOf(r, h.id).filter((f) => { const v = latest(r, f.id); return v && typeof v.v === "number" && outside(f, v.v); }).length : 0;
+    const off = h.kind === "values" ? fieldsOf(r, h.id).filter((f) => { const vs = shownVals(r, f); return !!offOf(f, vs[vs.length - 1]); }).length : 0;
     return html`<a class="row morow" href="#/records/${n.id}/h/${h.id}"><span class="moic">${raw(svg(k.icon))}</span><span class="main"><span class="t">${h.title}</span><span class="s">${k.label} · ${what}${raw(off ? html` · <b class="rcoff">${String(off)} outside your range</b>` : "")}</span></span>${raw(chev)}</a>`;
   };
+  // pinned Details headings as cards (17 Dec 2026)
+  const pins = hs.filter((h) => h.kind === "details" && h.pin).map((h) => { const ls = pinLines(r, h, t); return html`<div class="card rcpin"><div class="rcpinh"><b>${h.title}</b><button type="button" class="lnk" data-showcard="${h.id}">Show</button></div>${raw(ls.length ? html`<div class="rcpinl">${raw(ls.slice(0, 6).map(([k, v]) => html`<span>${k}: <b>${v}</b></span>`).join(""))}</div>` : html`<a class="note" href="#/records/${n.id}/h/${h.id}">Fill in its fields</a>`)}</div>`; }).join("");
   return html`${raw(back("#/records", n.name, html`<button type="button" class="lnk" id="rcEditName">Edit</button>`))}
+    ${raw(pins)}
     ${raw(up.length ? html`<div class="card rcup"><b>Coming up</b>${raw(up.slice(0, 4).map((u) => html`<a class="rcupr${u.late ? " late" : ""}" href="${u.href}"><span>${u.title}</span><span>${u.late ? "was " : ""}${dayLabel(u.date, t)}</span></a>`).join(""))}</div>` : "")}
     <div class="rcquick"><a class="btn" href="#/records/${n.id}/timeline">Timeline</a><a class="btn" href="#/records/${n.id}/summary">Summary</a></div>
     ${raw(hs.length ? html`<div class="list">${raw(hs.map(row).join(""))}</div>` : html`<p class="note">No headings yet. Add one: name it in your own words and pick its kind.</p>`)}
@@ -83,8 +85,9 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
   if (h.kind === "values") {
     const fs = fieldsOf(r, h.id);
     return html`${raw(top)}${raw(sub)}${raw(fs.length ? html`<div class="list">${raw(fs.map((f) => {
-      const vs = valsOf(r, f.id), v = vs[vs.length - 1], off = v && typeof v.v === "number" ? outside(f, v.v) : "";
-      return html`<a class="row" href="#/records/${n.id}/f/${f.id}"><div class="main"><div class="t">${f.label} ${raw(f.unit ? html`<small>${f.unit}</small>` : "")}</div><div class="s">${v ? dayLabel(v.date, t) : "No values yet"}${rangeText(f) ? ` · range ${rangeText(f)}` : ""}</div></div>${raw(spark(vs.slice(-12).map((x) => Number(x.v))))}<b class="rcv${off ? " rcoff" : ""}">${v ? String(v.v) : "—"}${off === "high" ? " ▲" : off === "low" ? " ▼" : ""}</b></a>`;
+      const vs = shownVals(r, f), v = vs[vs.length - 1], off = offOf(f, v);
+      const what = v ? (f.shape === "pair" ? `${String(v.v)}/${v.v2 ?? "—"}` : String(v.v)) : "—";
+      return html`<a class="row" href="#/records/${n.id}/f/${f.id}"><div class="main"><div class="t">${f.label} ${raw(f.unit ? html`<small>${f.unit}</small>` : "")}</div><div class="s">${v ? dayLabel(v.date, t) : f.shape === "calc" ? "Worked out: needs its numbers" : "No values yet"}${v?.tag ? ` · ${v.tag}` : ""}${rangeText(f) ? ` · range ${rangeText(f)}` : ""}${f.shape === "calc" ? " · worked out" : ""}</div></div>${raw(spark(vs.slice(-12).map((x) => Number(x.v))))}<b class="rcv${off ? " rcoff" : ""}">${what}${off === "high" ? " ▲" : off === "low" ? " ▼" : ""}</b></a>`;
     }).join(""))}</div>` : html`<p class="note">Nothing to follow yet. Add what you measure, with its unit and, if you like, your own range.</p>`)}${raw(fab("rcAddField", "Add a value to follow"))}`;
   }
   if (h.kind === "routine") {
@@ -128,15 +131,18 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
 }
 
 function fieldPage(r: Reader, n: RName, f: Field, t: string): string {
-  const vs = valsOf(r, f.id), docs = new Map(r.all<Doc>("rcDocs").map((d) => [d.id, d.title]));
-  const nums = vs.map((v) => Number(v.v)).filter(Number.isFinite), lo = Math.min(...nums, f.lo ?? Infinity), hi = Math.max(...nums, f.hi ?? -Infinity), span = hi - lo || 1;
+  const vs = shownVals(r, f), docs = new Map(r.all<Doc>("rcDocs").map((d) => [d.id, d.title]));
+  // a pair draws both numbers (17 Dec 2026)
+  const nums = vs.map((v) => Number(v.v)).filter(Number.isFinite), nums2 = f.shape === "pair" ? vs.map((v) => Number(v.v2)).filter(Number.isFinite) : [];
+  const lo = Math.min(...nums, ...nums2, f.lo ?? Infinity, f.lo2 ?? Infinity), hi = Math.max(...nums, ...nums2, f.hi ?? -Infinity, f.hi2 ?? -Infinity), span = hi - lo || 1;
   const y = (v: number): number => 46 - ((v - lo) / span) * 40;
-  const chart = nums.length > 1 && f.type !== "text" ? html`<svg class="rcchart" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">${raw(f.lo != null && f.hi != null ? html`<rect class="band" x="0" y="${y(f.hi).toFixed(1)}" width="100" height="${(y(f.lo) - y(f.hi)).toFixed(1)}"/>` : "")}<polyline points="${nums.map((v, i) => `${((i / (nums.length - 1)) * 100).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/></svg>` : "";
+  const chart = nums.length > 1 && f.type !== "text" ? html`<svg class="rcchart" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">${raw(f.lo != null && f.hi != null ? html`<rect class="band" x="0" y="${y(f.hi).toFixed(1)}" width="100" height="${(y(f.lo) - y(f.hi)).toFixed(1)}"/>` : "")}<polyline points="${nums.map((v, i) => `${((i / (nums.length - 1)) * 100).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>${raw(nums2.length > 1 ? html`<polyline class="two" points="${nums2.map((v, i) => `${((i / (nums2.length - 1)) * 100).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>` : "")}</svg>` : "";
   const h = r.get<Head>("rcHeads", f.head);
   return html`<div class="rcact"><span class="note">${h?.title ?? ""}${rangeText(f) ? ` · your range ${rangeText(f)}` : ""}</span><button type="button" class="lnk" data-fedit="${f.id}">Edit</button></div>
 ${raw(chart)}
-    ${raw(vs.length ? html`<div class="list">${raw([...vs].reverse().map((v) => { const off = typeof v.v === "number" ? outside(f, v.v) : ""; return html`<div class="row tap" data-val="${v.id}" role="button" tabindex="0"><div class="main"><div class="t">${dayLabel(v.date, t)}</div>${raw(v.src && docs.get(v.src) ? html`<div class="s">from “${docs.get(v.src)!}”</div>` : "")}</div><b class="rcv${off ? " rcoff" : ""}">${show(f, v)}${off === "high" ? " ▲" : off === "low" ? " ▼" : ""}</b></div>`; }).join(""))}</div>` : html`<p class="note">No values yet.</p>`)}
-    ${raw(fab("rcAddVal", "Add a value"))}`;
+    ${raw(f.shape === "calc" ? html`<p class="note">Worked out: ${f.formula ?? ""}</p>` : "")}
+    ${raw(vs.length ? html`<div class="list">${raw([...vs].reverse().map((v) => { const off = offOf(f, v); return html`<div class="row${f.shape === "calc" ? "" : " tap"}" ${raw(f.shape === "calc" ? "" : html`data-val="${v.id}" role="button" tabindex="0"`)}><div class="main"><div class="t">${dayLabel(v.date, t)}</div>${raw(v.src && docs.get(v.src) ? html`<div class="s">from “${docs.get(v.src)!}”</div>` : "")}${raw(v.tag ? html`<div class="s">${v.tag}</div>` : "")}</div><b class="rcv${off ? " rcoff" : ""}">${show(f, v)}${off === "high" ? " ▲" : off === "low" ? " ▼" : ""}</b></div>`; }).join(""))}</div>` : html`<p class="note">${f.shape === "calc" ? "Nothing to work out yet: add values to the fields it uses." : "No values yet."}</p>`)}
+    ${raw(f.shape === "calc" ? "" : fab("rcAddVal", "Add a value"))}`;
 }
 
 function timelinePage(r: Reader, n: RName, t: string): string {
@@ -148,7 +154,7 @@ function timelinePage(r: Reader, n: RName, t: string): string {
 function summaryLines(r: Reader, n: RName, t: string): [string, string][] {
   const out: [string, string][] = [];
   for (const h of headsOf(r, n.id)) {
-    for (const f of fieldsOf(r, h.id)) if (f.sum || (h.sum && h.kind === "values")) { const v = latest(r, f.id); if (v) out.push([f.label, `${show(f, v)}${h.kind === "values" ? ` (${dayLabel(v.date, t)})` : ""}${f.type === "date" && /birth|born|dob/i.test(f.label) ? ` · ${yearsSince(String(v.v), t)} years` : ""}`]); }
+    for (const f of fieldsOf(r, h.id)) if (f.sum || (h.sum && h.kind === "values")) { const vs = shownVals(r, f), v = h.kind === "values" ? vs[vs.length - 1] : latest(r, f.id); if (v) out.push([f.label, `${show(f, v)}${h.kind === "values" ? ` (${dayLabel(v.date, t)})` : ""}${f.type === "date" && /birth|born|dob/i.test(f.label) ? ` · ${yearsSince(String(v.v), t)} years` : ""}`]); }
     if (!h.sum) continue;
     if (h.kind === "list") { const l = listOf(r, h.id); if (l.length) out.push([h.title, l.map((x) => x.label + (x.note ? ` (${x.note})` : "")).join(", ")]); }
     if (h.kind === "routine") { const l = itemsOf(r, h.id).filter((x) => running(x, t)); if (l.length) out.push([h.title, l.map((x) => `${x.label} · ${x.slots.join(", ")}`).join("; ")]); }
@@ -205,6 +211,7 @@ function onTap(ev: Event): void {
   const d = el.dataset;
   if (el.id === "rcAddName") return nameForm(undefined, (n) => { location.hash = `#/records/${n.id}`; });
   if (el.id === "rcEditName") return nameForm(who);
+  if (d.showcard) return showCard(d.showcard);
   if (el.id === "rcAddHead") return headForm(who!);
   if (el.id === "rcEditHead") return headForm(who!, d.head);
   if (el.id === "rcAddField") return fieldForm(head);

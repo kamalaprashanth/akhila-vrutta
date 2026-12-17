@@ -61,6 +61,16 @@ ok(/38 years/.test(await text()) && /Male/.test(await text()) && /78\.4 kg/.test
 ok((await recs("rcVals")).filter((v) => v.field === weight.id).length === 2, "…the weight keeps both values, each with its date");
 
 // Values over time, with his own range
+// pin a Details heading as a card, with Show (approved 17 Dec 2026)
+{ const det = (await recs("rcHeads")).find((h) => h.who === me.id && h.kind === "details");
+  await go(`#/records/${me.id}/h/${det.id}`); await p.click(`${V} #rcEditHead`); await settle();
+  await p.click(`${L} label:has(#f_hpin)`); await save();
+  await go(`#/records/${me.id}`);
+  const card = await p.$eval(`${V} .rcpin`, (e) => e.textContent).catch(() => "");
+  ok(/38 years/.test(card) && /78\.4 kg/.test(card), `a pinned Details heading shows as a card at the top of the name's page (${card.replace(/\s+/g, " ").slice(0, 90)})`);
+  await p.click(`${V} [data-showcard]`); await settle();
+  ok(!!(await p.$(`${L} .rcbig`)) && /78\.4 kg/.test(await p.innerText(`${L} .rcbig`)), "…Show opens it in large text");
+  await p.click(`${L} #cx`); await settle(); }
 await go(`#/records/${me.id}`);
 const params = await addHead("Parameters", "values");
 await p.click(`${V} #rcAddField`); await fill("fl", "HbA1c"); await fill("fu", "%"); await fill("flo", "4"); await fill("fhi", "5.6"); await save();
@@ -71,6 +81,28 @@ for (const [v, d] of [["5.6", "2026-03-03"], ["5.9", "2026-08-01"], ["6.1", "202
 ok(!!(await p.$(`${V} .rcchart polyline`)) && !!(await p.$(`${V} .rcchart .band`)) && /6\.1 %? ▲/.test(await text()), "its history: a chart with his range shaded, the latest marked above the range");
 await go(`#/records/${me.id}`);
 ok(/1 outside your range/.test(await text()), "the name's page says one value is outside its range");
+
+// Two numbers, tags and worked-out values (approved 17 Dec 2026)
+await go(`#/records/${me.id}/h/${params.id}`);
+await p.click(`${V} #rcAddField`); await fill("fl", "BP"); await p.click(`${L} [data-sh="pair"]`);
+ok(!(await p.$eval(`${L} #frange2`, (e) => e.hidden)), "two numbers: a range for the second number appears");
+await fill("fhi", "130"); await fill("fhi2", "85"); await fill("ftg", "Morning\nEvening"); await save();
+const bp = (await recs("rcFields")).find((f) => f.label === "BP");
+ok(bp?.shape === "pair" && bp.hi2 === 85 && bp.tags?.join() === "Morning,Evening", "…saved with both ranges and its tags");
+await go(`#/records/${me.id}/f/${bp.id}`);
+await p.click(`${V} #rcAddVal`); await fill("vv", "128"); await p.click(`${L} #cx`).catch(() => {}); await settle();
+await p.click(`${V} #rcAddVal`); await fill("vv", "128"); await save();
+ok(!!(await p.$(`${L} .sheet`)), "…only one number filled: it asks for both");
+await fill("vv2", "90"); await p.click(`${L} .rcradio:has-text("Evening")`); await save();
+const bv = (await recs("rcVals")).find((v) => v.field === bp.id);
+ok(bv?.v === 128 && bv.v2 === 90 && bv.tag === "Evening", "…saved as 128/90 with its tag");
+ok(/128\/90/.test(await text()) && /Evening/.test(await text()) && /▲/.test(await text()), "…shown as 128/90, its tag, and above the range by its second number");
+await go(`#/records/${me.id}/h/${params.id}`);
+await p.click(`${V} #rcAddField`); await fill("fl", "Weight x2"); await p.click(`${L} [data-sh="calc"]`); await fill("ff", "{Nope} * 2"); await save();
+ok(!!(await p.$(`${L} .sheet`)), "worked out: a name that isn't a field is refused");
+await fill("ff", "{Weight} * 2"); await save();
+ok(/Weight x2[\s\S]*156\.8/.test(await text()) && /worked out/.test(await text()), "…worked out from the latest weight (78.4 × 2 = 156.8)");
+await go(`#/records/${me.id}`);
 
 // Routine, in Habits
 const routine = await addHead("Daily items", "routine");
@@ -165,7 +197,7 @@ await p.click(`${V} #rcAddName`); await fill("nm", "Dad"); await p.selectOption(
 const dad = (await recs("rcNames")).find((n) => n.name === "Dad");
 const dadHeads = (await recs("rcHeads")).filter((h) => h.who === dad.id);
 const allF = await recs("rcFields"), dadF = allF.filter((f) => dadHeads.some((h) => h.id === f.head));
-ok(dadHeads.length === 6 && dadF.length === 4 && !(await recs("rcVals")).some((v) => dadF.some((f) => f.id === v.field)), "a second name copies the first's headings and fields, without values");
+ok(dadHeads.length === 6 && dadF.length === 6 && !(await recs("rcVals")).some((v) => dadF.some((f) => f.id === v.field)), "a second name copies the first's headings and fields, without values");
 await go("#/records");
 ok(/Places and people[\s\S]*1 saved/.test(await text()), "places and people: the clinic, saved once");
 

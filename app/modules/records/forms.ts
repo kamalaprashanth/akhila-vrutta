@@ -6,7 +6,7 @@ import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core
 import { viewFile, costFields, costOps } from "../household/forms.ts";
 import { fileTiles } from "../shared/filetiles.ts";
 import {
-  changesOf, copyPlan, dayLabel, habitOf, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, places, rangeText, running, SLOTS, valsOf, whoOf,
+  changesOf, copyPlan, dayLabel, evalFormula, habitOf, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, pinLines, places, rangeText, refsOf, running, SLOTS, valsOf, whoOf,
   type Change, type Doc, type Event, type Field, type FType, type Head, type Item, type Kind, type ListItem, type Log, type Place, type RName, type Val,
 } from "./data.ts";
 import { ICONS } from "../habits/data.ts";
@@ -60,13 +60,15 @@ export function headForm(who: string, id?: string): void {
   openSheet(h ? "Heading" : "Add a heading", html`${raw(field(["ht", "Heading", "text", { value: h?.title, ph: "Your own words" }]))}
     <div class="f"><label>Kind</label><div class="rckinds" role="radiogroup" aria-label="Kind">${raw(KINDS.map((k) => html`<button type="button" class="rckind${k.k === kind ? " on" : ""}" role="radio" aria-checked="${String(k.k === kind)}" data-k="${k.k}" ${h ? "disabled" : ""}><b>${k.label}</b><span>${k.sub}</span></button>`).join(""))}</div>${raw(h ? '<div class="hint">A heading keeps its kind.</div>' : "")}</div>
     ${raw(check("hsum", "Show on the Summary", !!h?.sum, "For List, Routine and Values: what's there now"))}
+    <div id="hpinrow" ${raw(kind === "details" ? "" : "hidden")}>${raw(check("hpin", "Pin as a card at the top", !!h?.pin, "Its filled-in fields on the name's page, with Show for large text you can hand over"))}</div>
     ${raw(btns(!h, h ? "Save" : "Add"))}`, (s) => {
-    s.querySelectorAll<HTMLElement>("[data-k]").forEach((b) => { b.onclick = () => { kind = b.dataset.k as Kind; s.querySelectorAll<HTMLElement>("[data-k]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", String(on)); }); }; });
+    s.querySelectorAll<HTMLElement>("[data-k]").forEach((b) => { b.onclick = () => { kind = b.dataset.k as Kind; s.querySelectorAll<HTMLElement>("[data-k]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", String(on)); }); $(s, "hpinrow").hidden = kind !== "details"; }; });
     $(s, "cx").onclick = closeModal;
     $(s, "sv").onclick = () => {
       const title = val("ht"); if (!title) return toast("Type the heading.");
       const o: Head = { ...(h ?? { id: uid(), who, kind, order: headsOf(r, who).length }), title } as Head;
       if (checked(s, "hsum")) o.sum = 1; else delete o.sum;
+      if (o.kind === "details" && checked(s, "hpin")) o.pin = 1; else delete o.pin;
       closeModal(); rcWrite([{ c: "rcHeads", r: o }]);
       if (!h) location.hash = `#/records/${who}/h/${o.id}`;
     };
@@ -78,19 +80,29 @@ export function headForm(who: string, id?: string): void {
 export function fieldForm(head: string, id?: string): void {
   const r = reader(), f = id ? r.get<Field>("rcFields", id) : undefined, h = r.get<Head>("rcHeads", head)!, isVal = h.kind === "values";
   let type: FType = f?.type ?? "number";
+  // a value to follow is one number, two numbers (120/80) or worked out from others (17 Dec 2026)
+  let shape: "" | "pair" | "calc" = f?.shape ?? "";
+  const others = headsOf(r, h.who).flatMap((x) => fieldsOf(r, x.id)).filter((x) => x.id !== f?.id && x.shape !== "calc" && (x.type === "number" || x.type === "amount" || x.shape === "pair"));
+  const shapeRow = (): string => html`<div class="f"><label>What you note</label><div class="rcchips" id="fshapes">${raw(([["", "One number"], ["pair", "Two numbers"], ["calc", "Worked out"]] as const).map(([k, l]) => html`<button type="button" class="hchip${k === shape ? " on" : ""}" data-sh="${k}" aria-pressed="${String(k === shape)}">${l}</button>`).join(""))}</div></div>`;
   const typeRow = (): string => html`<div class="f"><label>Type</label><div class="rcchips" id="ftypes">${raw(FTYPES.map(([k, l]) => html`<button type="button" class="hchip${k === type ? " on" : ""}" data-t="${k}" aria-pressed="${String(k === type)}">${l}</button>`).join(""))}</div></div>`;
   openSheet(f ? "Field" : isVal ? "Add a value to follow" : "Add a field", html`${raw(field(["fl", "Name", "text", { value: f?.label, ph: isVal ? "What you measure" : "Your own words" }]))}
-    ${raw(isVal ? "" : typeRow())}
+    ${raw(isVal ? shapeRow() : typeRow())}
+    ${raw(isVal ? html`<div id="fcalc" hidden>${raw(field(["ff", "Formula", "text", { value: f?.formula, ph: "{Weight} / ({Height} / 100) ^ 2" }]))}<p class="note">Use the names of this person's other fields in {braces}${others.length ? `: ${others.map((x) => `{${x.label}}`).join(", ")}` : ""}. + − × ÷ ^ and brackets work.</p></div>` : "")}
     <div id="fopts" hidden>${raw(field(["fo", "Options (one per line)", "textarea", { value: (f?.options ?? []).join("\n") }]))}</div>
     <div id="funit">${raw(field(["fu", "Unit (optional)", "text", { value: f?.unit, ph: "kg, cm, %" }]))}</div>
-    ${raw(isVal ? html`<div class="grid2">${raw(field(["flo", "Your range: from (optional)", "number", { value: f?.lo ?? "", step: "any" }]))}${raw(field(["fhi", "to (optional)", "number", { value: f?.hi ?? "", step: "any" }]))}</div>` : html`<div id="fhist">${raw(check("fh", "Keep history", !!f?.hist, "Each change is kept with its date"))}</div>`)}
+    ${raw(isVal ? html`<div class="grid2">${raw(field(["flo", "Your range: from (optional)", "number", { value: f?.lo ?? "", step: "any" }]))}${raw(field(["fhi", "to (optional)", "number", { value: f?.hi ?? "", step: "any" }]))}</div>
+      <div class="grid2" id="frange2" hidden>${raw(field(["flo2", "Second number: from (optional)", "number", { value: f?.lo2 ?? "", step: "any" }]))}${raw(field(["fhi2", "to (optional)", "number", { value: f?.hi2 ?? "", step: "any" }]))}</div>
+      <div id="ftags">${raw(field(["ftg", "Tags (optional, one per line)", "textarea", { value: (f?.tags ?? []).join("\n"), ph: "Before food\nAfter food" }]))}</div>` : html`<div id="fhist">${raw(check("fh", "Keep history", !!f?.hist, "Each change is kept with its date"))}</div>`)}
     ${raw(check("fsum", "Show on the Summary", !!f?.sum))}
     ${raw(btns(!f, f ? "Save" : "Add"))}`, (s) => {
     const sync = (): void => {
+      const c2 = s.querySelector<HTMLElement>("#fcalc"), r2 = s.querySelector<HTMLElement>("#frange2"), tg = s.querySelector<HTMLElement>("#ftags");
+      if (c2) c2.hidden = shape !== "calc"; if (r2) r2.hidden = shape !== "pair"; if (tg) tg.hidden = shape === "calc";
       $(s, "fopts").hidden = !(type === "choice" || type === "dropdown");
       $(s, "funit").hidden = !(isVal || type === "number");
       const hb = s.querySelector<HTMLElement>("#fhist"); if (hb) hb.hidden = !["number", "amount", "text", "choice", "dropdown", "date"].includes(type);
     };
+    s.querySelectorAll<HTMLElement>("[data-sh]").forEach((b) => { b.onclick = () => { shape = b.dataset.sh as typeof shape; s.querySelectorAll<HTMLElement>("[data-sh]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); }); sync(); }; });
     s.querySelectorAll<HTMLElement>("[data-t]").forEach((b) => { b.onclick = () => { type = b.dataset.t as FType; s.querySelectorAll<HTMLElement>("[data-t]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); }); sync(); }; });
     sync();
     $(s, "cx").onclick = closeModal;
@@ -101,7 +113,24 @@ export function fieldForm(head: string, id?: string): void {
       if ((o.type === "choice" || o.type === "dropdown") && opts.length < 2) return toast("Type at least two options, one per line.");
       if (o.type === "choice" || o.type === "dropdown") o.options = opts; else delete o.options;
       if ((isVal || o.type === "number") && val("fu")) o.unit = val("fu"); else delete o.unit;
-      if (isVal) { o.hist = 1; const lo = num(val("flo")), hi = num(val("fhi")); if (lo != null) o.lo = lo; else delete o.lo; if (hi != null) o.hi = hi; else delete o.hi; }
+      if (isVal) {
+        o.hist = 1; const lo = num(val("flo")), hi = num(val("fhi")); if (lo != null) o.lo = lo; else delete o.lo; if (hi != null) o.hi = hi; else delete o.hi;
+        if (shape) o.shape = shape; else delete o.shape;
+        const lo2 = num(val("flo2")), hi2 = num(val("fhi2"));
+        if (shape === "pair" && lo2 != null) o.lo2 = lo2; else delete o.lo2;
+        if (shape === "pair" && hi2 != null) o.hi2 = hi2; else delete o.hi2;
+        const tags = val("ftg").split("\n").map((x) => x.trim()).filter(Boolean);
+        if (shape !== "calc" && tags.length) o.tags = tags; else delete o.tags;
+        if (shape === "calc") {
+          const fm = val("ff"); if (!fm) return toast("Type the formula.");
+          const miss = refsOf(fm).filter((k) => !others.some((x) => x.label.trim().toLowerCase() === k.toLowerCase()));
+          if (!refsOf(fm).length) return toast("Use at least one field's name in {braces}.");
+          if (miss.length) return toast(`No field called ${miss.map((k) => `{${k}}`).join(", ")} for this person.`);
+          const probe = evalFormula(fm, Object.fromEntries(refsOf(fm).map((k) => [k.toLowerCase(), 2])));
+          if (probe == null) return toast("The formula doesn't work out: check the brackets and signs.");
+          o.formula = fm;
+        } else delete o.formula;
+      }
       else if (checked(s, "fh")) o.hist = 1; else delete o.hist;
       if (checked(s, "fsum")) o.sum = 1; else delete o.sum;
       closeModal(); rcWrite([{ c: "rcFields", r: o }]);
@@ -110,8 +139,11 @@ export function fieldForm(head: string, id?: string): void {
   });
 }
 /** The input for a field's value, by its type. */
-export function valueInput(f: Field, v: Val["v"] | undefined, id = "vv"): string {
+export function valueInput(f: Field, v: Val["v"] | undefined, id = "vv", v2?: number, tag?: string): string {
   const s = v == null ? "" : String(v);
+  const tags = f.tags?.length ? html`<div class="f"><label>Tag</label><div class="rcchips" role="radiogroup" aria-label="Tag">${raw(["", ...f.tags].map((o) => html`<label class="hchip rcradio${o === (tag ?? "") ? " on" : ""}"><input type="radio" name="f_${id}_tag" value="${o}" ${o === (tag ?? "") ? "checked" : ""}>${o || "None"}</label>`).join(""))}</div></div>` : "";
+  if (f.shape === "pair") return html`<div class="f"><label>${f.label}${f.unit ? ` (${f.unit})` : ""}</label><div class="rcpair"><input id="f_${id}" type="number" step="any" inputmode="decimal" value="${s}" aria-label="${f.label}, first number"><span aria-hidden="true">/</span><input id="f_${id}2" type="number" step="any" inputmode="decimal" value="${v2 != null ? String(v2) : ""}" aria-label="${f.label}, second number"></div></div>${raw(tags)}`;
+  if (tags) return field([id, `${f.label}${f.unit ? ` (${f.unit})` : ""}`, "number", { value: s, step: "any" }]) + tags;
   if (f.type === "check") return check(id, f.label, !!v);
   if (f.type === "choice") return html`<div class="f"><label>${f.label}</label><div class="rcchips" role="radiogroup" aria-label="${f.label}">${raw((f.options ?? []).map((o) => html`<label class="hchip rcradio${o === s ? " on" : ""}"><input type="radio" name="f_${id}" value="${o}" ${o === s ? "checked" : ""}>${o}</label>`).join(""))}</div></div>`;
   if (f.type === "dropdown") return field([id, f.label, "select", { value: s, options: [["", "—"], ...(f.options ?? []).map((o) => [o, o] as [string, string])] }]);
@@ -119,6 +151,13 @@ export function valueInput(f: Field, v: Val["v"] | undefined, id = "vv"): string
   if (f.type === "long") return field([id, f.label, "textarea", { value: s }]);
   if (f.type === "text") return field([id, f.label, "text", { value: s }]);
   return field([id, `${f.label}${f.type === "amount" ? " (₹)" : f.unit ? ` (${f.unit})` : ""}`, "number", { value: s, step: "any" }]);
+}
+/** A pair's second number and a value's tag, from the form (17 Dec 2026). */
+export function readExtra(s: HTMLElement, f: Field, id = "vv"): { v2?: number; tag?: string } | null {
+  const out: { v2?: number; tag?: string } = {};
+  if (f.shape === "pair") { const n = num(val(`${id}2`)); if (n == null) return null; out.v2 = n; }
+  const tg = s.querySelector<HTMLInputElement>(`input[name="f_${id}_tag"]:checked`)?.value; if (tg) out.tag = tg;
+  return out;
 }
 export function readValue(s: HTMLElement, f: Field, id = "vv"): Val["v"] | null {
   if (f.type === "check") return checked(s, id);
@@ -132,14 +171,15 @@ export function readValue(s: HTMLElement, f: Field, id = "vv"): Val["v"] | null 
 export function valueForm(fieldId: string, valId?: string): void {
   const r = reader(), f = r.get<Field>("rcFields", fieldId)!, v = valId ? r.get<Val>("rcVals", valId) : (f.hist ? undefined : latest(r, f.id));
   const t = today();
-  openSheet(f.label, html`${raw(valueInput(f, v?.v))}${raw(f.hist ? field(["vd", "Date", "date", { value: v?.date ?? t }]) : "")}
+  openSheet(f.label, html`${raw(valueInput(f, v?.v, "vv", v?.v2, v?.tag))}${raw(f.hist ? field(["vd", "Date", "date", { value: v?.date ?? t }]) : "")}
     ${raw(f.lo != null || f.hi != null ? html`<p class="note">Your range: ${rangeText(f)}${f.unit ? ` ${f.unit}` : ""}</p>` : "")}${raw(btns(!v || (!f.hist && !v)))}`, (s) => {
     s.querySelectorAll<HTMLInputElement>(".rcradio input").forEach((i) => { i.onchange = () => s.querySelectorAll(".rcradio").forEach((l) => l.classList.toggle("on", (l.querySelector("input") as HTMLInputElement).checked)); });
     $(s, "cx").onclick = closeModal;
     $(s, "sv").onclick = () => {
-      const x = readValue(s, f);
-      if (x == null || x === "") return toast("Fill it in first.");
+      const x = readValue(s, f), ex = readExtra(s, f);
+      if (x == null || x === "" || !ex) return toast(f.shape === "pair" ? "Fill in both numbers." : "Fill it in first.");
       const o: Val = { ...(v ?? { id: f.hist ? uid() : f.id, field: f.id }), v: x, date: f.hist ? val("vd") || t : t } as Val;
+      delete o.v2; delete o.tag; Object.assign(o, ex);
       closeModal(); rcWrite([{ c: "rcVals", r: o }]);
     };
     s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => { closeModal(); rcWrite([{ c: "rcVals", id: v!.id, r: null }]); });
@@ -283,7 +323,7 @@ export function docForm(head: string, id?: string, opt: { doc?: Partial<Doc>; is
   const isNew = opt.isNew ?? !d0, d: Doc = { ...(d0 ?? { id: uid(), head, title: "", date: t }), ...(opt.doc ?? {}) } as Doc;
   const owner = { c: "rcDocs", id: d.id };
   // values typed from this file go into the name's Values over time
-  const vfs = headsOf(r, who).filter((h) => h.kind === "values").flatMap((h) => fieldsOf(r, h.id));
+  const vfs = headsOf(r, who).filter((h) => h.kind === "values").flatMap((h) => fieldsOf(r, h.id)).filter((f) => !f.shape);
   const mine = new Map(r.all<Val>("rcVals").filter((v) => v.src === d.id && !v.deleted).map((v) => [v.field, v]));
   openSheet(isNew ? "Add files" : d.title, html`<div class="grid2">${raw(field(["dt", "Title", "text", { value: d.title, ph: "Your own words" }]))}${raw(field(["dd", "Date", "date", { value: d.date }]))}</div>
     ${raw(field(["place", "Place or person", "select", { value: d.place ?? "", options: placeOpts() }]))}
@@ -347,3 +387,11 @@ export function placeForm(id?: string, done?: (p: Place) => void): void {
   });
 }
 export const kindLabel = (k: Kind): string => kindOf(k).label;
+
+/** A pinned card, large: to read out or hand the phone over (17 Dec 2026). */
+export function showCard(headId: string): void {
+  const r = reader(), h = r.get<Head>("rcHeads", headId); if (!h) return;
+  const n = r.get<RName>("rcNames", h.who), lines = pinLines(r, h, today());
+  openSheet(`${n?.name ?? ""} · ${h.title}`, html`<div class="rcbig">${raw(lines.map(([k, v]) => html`<div><span>${k}</span><b>${v}</b></div>`).join(""))}</div>
+    <div class="btns"><button class="btn pri" id="cx" type="button">Close</button></div>`, (s) => { $(s, "cx").onclick = closeModal; });
+}
