@@ -186,12 +186,12 @@ try {
     await pg.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
     await pg.route(/gstatic\.com\/firebasejs|\/firebase\/firebase-/, async (r) => { await new Promise((z) => setTimeout(z, 6000)); await r.continue(); });   // a slow network
     await pg.goto(BASE);
-    await pg.waitForTimeout(1500);
-    const early = await pg.evaluate(() => ({ boot: !!document.getElementById("boot"), vis: getComputedStyle(document.getElementById("boot") ?? document.body).zIndex, msg: document.getElementById("bootMsg")?.textContent ?? "" }));
-    check(early.boot && early.msg === "Starting…", `start-up screen: on a slow start, only it shows (${JSON.stringify(early)})`);
-    await pg.waitForFunction(() => /Slow network/.test(document.getElementById("bootMsg")?.textContent ?? ""), null, { timeout: 8000 }).then(() => ok("…after 4 seconds it says the network is slow"), () => bad("start-up screen: no slow-network words"));
+    // until unlocked, the start-up screen or the lock covers the app at every moment (never the header and Dashboard)
+    let bare = 0;
+    for (let i = 0; i < 20; i++) { if (await pg.evaluate(() => !document.getElementById("boot") && !document.getElementById("lock"))) bare++; await pg.waitForTimeout(150); }
+    check(bare === 0, `start-up: the start-up screen or the lock covers the app from the first moment (${bare} bare looks)`);
     await pg.waitForSelector("#lock", { timeout: 30000 }).catch(() => {});
-    check(!(await pg.$("#boot")), "…and gives way to the lock screen");
+    check(!(await pg.$("#boot")), "…and the start-up screen gives way to the lock screen");
     await D0.close(); }
   // Before you start (approved, 13 Dec 2026): once per account, can't go on without the tick, recorded
   { await A.page.waitForSelector("#agreeGo", { timeout: 20000 }).then(() => ok("“Before you start” shows after the first unlock"), () => bad("“Before you start” didn't show"));
