@@ -1273,6 +1273,29 @@ try {
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 1 && !!document.querySelector("#pvMsgs .pvm mark"), null, { timeout: 5000 }).then(() => ok("chat: search shows only matching messages, the words marked (any case)"), async () => bad(`chat: search didn't filter (${await X.page.locator("#pvMsgs").innerText()})`));
   await X.page.click("#pvMsgs .pvm.hit");
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length >= 2 && document.querySelector("#pvFindBar").hidden, null, { timeout: 5000 }).then(() => ok("…tapping a result goes to it in the chat"), () => bad("chat: tapping a search result didn't go back to the chat"));
+  // the same person on a second device (18 Dec 2026: the owner's chats on the website weren't on his phone, or back)
+  progress("private chat on a second device");
+  await B.page.goto(`${BASE}/#/search`); await B.page.waitForSelector("#srIn", { timeout: 30000 });
+  await B.page.fill("#srIn", "mango rain");
+  await B.page.waitForSelector(".pvkeys", { timeout: 30000 }).then(() => ok("second device: the secret word opens the PIN pad"), () => bad("second device: the secret word didn't open the PIN pad"));
+  await pinIn(B.page, "123456");
+  await B.page.waitForSelector('.pvroomrow:has-text("Ravi")', { timeout: 30000 }).then(() => ok("…the PIN opens the same list of chats"), async () => bad(`second device: the chat isn't in its list (${(await B.page.innerText("#main").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)})`));
+  await B.page.click('.pvroomrow:has-text("Ravi")').catch(() => {});
+  await B.page.waitForFunction(() => /hi back/.test(document.querySelector("#pvMsgs")?.textContent ?? "") && /hello from the member/.test(document.querySelector("#pvMsgs")?.textContent ?? ""), null, { timeout: 30000 })
+    .then(() => ok("…and shows the messages sent from the first device and the other person"), async () => bad(`second device: messages missing (${(await B.page.innerText("#pvMsgs").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)})`));
+  await B.page.fill("#pvText", "from my second device").catch(() => {});
+  await B.page.press("#pvText", "Enter").catch(() => {});
+  await X.page.waitForFunction(() => /from my second device/.test(document.querySelector("#pvMsgs")?.textContent ?? ""), null, { timeout: 30000 })
+    .then(() => ok("…what it sends reaches the other person live"), () => bad("second device: its message didn't reach the other person"));
+  await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
+  await A.page.fill("#srIn", "mango rain");
+  await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
+  await pinIn(A.page, "123456");
+  await A.page.waitForSelector('.pvroomrow:has-text("Ravi")', { timeout: 30000 }).catch(() => {});
+  await A.page.click('.pvroomrow:has-text("Ravi")').catch(() => {});
+  await A.page.waitForFunction(() => /from my second device/.test(document.querySelector("#pvMsgs")?.textContent ?? ""), null, { timeout: 30000 })
+    .then(() => ok("…and the first device too"), async () => bad(`first device: the second device's message is missing (${(await A.page.innerText("#pvMsgs").catch(() => "")).replace(/\s+/g, " ").slice(-200)})`));
+  await B.page.goto(`${BASE}/#/`);
   // part 2b (9 Dec 2026): typing, view once, documents, voice notes; both in the chat at once
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
