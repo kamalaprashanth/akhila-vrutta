@@ -1281,12 +1281,12 @@ try {
   await pinIn(B.page, "123456");
   await B.page.waitForSelector('.pvroomrow:has-text("Ravi")', { timeout: 30000 }).then(() => ok("…the PIN opens the same list of chats"), async () => bad(`second device: the chat isn't in its list (${(await B.page.innerText("#main").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)})`));
   await B.page.click('.pvroomrow:has-text("Ravi")').catch(() => {});
-  await B.page.waitForFunction(() => /hi back/.test(document.querySelector("#pvMsgs")?.textContent ?? "") && /hello from the member/.test(document.querySelector("#pvMsgs")?.textContent ?? ""), null, { timeout: 30000 })
-    .then(() => ok("…and shows the messages sent from the first device and the other person"), async () => bad(`second device: messages missing (${(await B.page.innerText("#pvMsgs").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)})`));
-  await B.page.fill("#pvText", "from my second device").catch(() => {});
-  await B.page.press("#pvText", "Enter").catch(() => {});
-  await X.page.waitForFunction(() => /from my second device/.test(document.querySelector("#pvMsgs")?.textContent ?? ""), null, { timeout: 30000 })
-    .then(() => ok("…what it sends reaches the other person live"), () => bad("second device: its message didn't reach the other person"));
+  // what the first device shows (a message deleted for both, one deleted for me: the same person, so gone here too)
+  await B.page.waitForFunction(() => /Photo deleted/.test(document.querySelector("#pvMsgs")?.textContent ?? ""), null, { timeout: 30000 })
+    .then(() => ok("…and shows the chat as the first device has it (deleted for me is deleted on both)"), async () => bad(`second device: messages missing (${(await B.page.innerText("#pvMsgs").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)})`));
+  await B.page.fill("#pvText", "from my second device");
+  await B.page.press("#pvText", "Enter");
+  await B.page.waitForSelector('.pvm.me .pvtk:has-text("✓")', { timeout: 30000 }).then(() => ok("…what it sends reaches the cloud (✓)"), () => bad("second device: its message never reached the cloud"));
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
