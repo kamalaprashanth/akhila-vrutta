@@ -119,8 +119,9 @@ export class Store {
   private data = new Map<string, Map<string, Rec>>();
   private listeners = new Set<Listener>();
   private unsubs: (() => void)[] = [];
-  /** How many writes are waiting for the server. */
+  /** How many writes are waiting for the server, and since when (the oldest; for the sync line, 18 Dec 2026). */
   pending = 0;
+  pendingSince = 0;
 
   private fb: Fb;
   private dek: CryptoKey;
@@ -431,8 +432,8 @@ export class Store {
   }
 
   private track(p: Promise<unknown>): void {
-    this.pending++;
-    p.finally(() => { this.pending--; this.emit(); }).catch((e) => { console.warn("write failed", e); this.errorFns.forEach((f) => f(e)); });
+    if (this.pending++ === 0) this.pendingSince = Date.now();
+    p.finally(() => { this.pending--; if (!this.pending) this.pendingSince = 0; this.emit(); }).catch((e) => { console.warn("write failed", e); this.errorFns.forEach((f) => f(e)); });
   }
   private errorFns = new Set<(e: unknown) => void>();
   /** Changes made on this device, with what each record was before (the activity log, 9 Dec 2026). */
