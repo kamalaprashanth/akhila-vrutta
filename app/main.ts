@@ -18,6 +18,7 @@ import { lotus } from "./core/logo.ts";
 import { html, raw, $, toast } from "./core/dom.ts";
 import { AWAY_OK_MS, awayExpected, installNative, isNative, onBackClose } from "./core/native.ts";
 import { config, initFirebase, signOutNow } from "./core/firebase.ts";
+import { installSyncLine } from "./core/syncline.ts";
 import { ctx } from "./core/app.ts";
 import { closeLock, lockProgress, unlock } from "./core/lock.ts";
 import { Store } from "./core/store.ts";
@@ -133,6 +134,8 @@ function installShell(): void {
   // the left-edge swipe and the side menu on a phone are gone: More is in the bottom bar (owner, 10 Dec 2026)
 }
 
+/** Takes the start-up screen away (the lock screen, or the app, is showing). */
+const hideBoot = (): void => { document.getElementById("boot")?.remove(); };
 async function boot(): Promise<void> {
   installErrorReports();
   ctx.rerender = render;
@@ -149,8 +152,11 @@ async function boot(): Promise<void> {
     window.dispatchEvent(new Event("av:refresh"));
   });
   window.addEventListener("hashchange", render);
-  if (!config().firebase) { render(); return; } // local and test builds run without the cloud
+  if (!config().firebase) { hideBoot(); render(); return; } // local and test builds run without the cloud
+  // the start-up screen (approved mockup, 18 Dec 2026): until the lock shows, nothing behind it; slow, it says so
+  const slow = window.setTimeout(() => { const m = document.getElementById("bootMsg"); if (m) m.textContent = "Slow network · still connecting"; }, 4000);
   const session = await unlock();
+  clearTimeout(slow); hideBoot();
   markStart();
   lockProgress("Opening your data…");
   try {
@@ -181,6 +187,7 @@ async function boot(): Promise<void> {
   closeLock();
   requestAnimationFrame(() => markDone());
   document.body.classList.add("unlocked");
+  installSyncLine();
   { const r = takePendingRoute(); if (r) { location.hash = r; focusSoon(); } }   // a reminder tapped while locked
 
   // Claude (Advisor, Read with Claude): on for this account? Redraw if that changed.

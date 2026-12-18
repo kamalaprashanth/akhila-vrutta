@@ -180,6 +180,19 @@ try {
   const A = await device("device 1", { manualAgree: true });
   await signInAndSetup(A.page, { create: true, pass: PASS1 });
   ok("first device: signed in, passphrase created, unlocked");
+  // the start-up screen (18 Dec 2026) is gone once the app is unlocked, and nothing is waiting to sync
+  check(!(await A.page.$("#boot")) && await A.page.$eval("#syncLine", (e) => e.hidden).catch(() => false), "…the start-up screen is gone, and the sync line is hidden with nothing waiting");
+  { const D0 = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true }); const pg = await D0.newPage();
+    await pg.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+    await pg.route(/gstatic\.com\/firebasejs|\/firebase\/firebase-/, async (r) => { await new Promise((z) => setTimeout(z, 6000)); await r.continue(); });   // a slow network
+    await pg.goto(BASE);
+    await pg.waitForTimeout(1500);
+    const early = await pg.evaluate(() => ({ boot: !!document.getElementById("boot"), vis: getComputedStyle(document.getElementById("boot") ?? document.body).zIndex, msg: document.getElementById("bootMsg")?.textContent ?? "" }));
+    check(early.boot && early.msg === "Starting…", `start-up screen: on a slow start, only it shows (${JSON.stringify(early)})`);
+    await pg.waitForFunction(() => /Slow network/.test(document.getElementById("bootMsg")?.textContent ?? ""), null, { timeout: 8000 }).then(() => ok("…after 4 seconds it says the network is slow"), () => bad("start-up screen: no slow-network words"));
+    await pg.waitForSelector("#lock", { timeout: 30000 }).catch(() => {});
+    check(!(await pg.$("#boot")), "…and gives way to the lock screen");
+    await D0.close(); }
   // Before you start (approved, 13 Dec 2026): once per account, can't go on without the tick, recorded
   { await A.page.waitForSelector("#agreeGo", { timeout: 20000 }).then(() => ok("“Before you start” shows after the first unlock"), () => bad("“Before you start” didn't show"));
     const txt = await A.page.innerText("#mvLayer #modal").catch(() => "");

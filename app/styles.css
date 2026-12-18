@@ -922,3 +922,13 @@ details.rcfall>summary .rcfhead::after{content:"›";color:var(--muted);font-siz
 .rcpin .rcpinh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.rcpin .rcpinh .lnk{color:#F2C9A8}
 .rcpinl{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13.5px;opacity:.9}.rcpinl b{font-weight:600}
 .rcbig>div{display:flex;flex-direction:column;padding:12px 0;border-bottom:1px solid var(--line)}.rcbig span{color:var(--muted);font-size:14px}.rcbig b{font-size:24px;font-weight:600;line-height:1.25}
+
+/* start-up screen (approved mockup, 18 Dec 2026): covers the header and nav until the lock shows */
+.boot{position:fixed;inset:0;z-index:60;background:var(--hero);color:#EEF2EC;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-size:15px}
+.boot b{font-size:20px;font-weight:700;letter-spacing:.2px}.boot span{opacity:.8;font-size:14px}
+/* sync state line under the header (approved mockup, 18 Dec 2026) */
+.syncline{display:flex;align-items:center;gap:8px;padding:7px 16px;font-size:13px;line-height:1.3}
+.syncline .sldot{width:8px;height:8px;border-radius:50%;flex:none;background:currentColor}
+.syncline.wait{background:var(--warn-soft);color:var(--warn)}
+.syncline.sync{background:var(--pos-soft);color:var(--pos)}
+.syncline.stuck{background:var(--neg-soft);color:var(--neg)}

@@ -44,3 +44,7 @@ export function toast(msg: string): void {
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el?.classList.remove("on"), 2600);
 }
+
+// The start-up screen (static/index.html, 18 Dec 2026) is for the app with the cloud; a copy without it (local builds,
+// test pages) drops it at once. Module scripts run after the page is parsed, so it's there to remove.
+if (typeof document !== "undefined" && typeof document.getElementById === "function" && !(globalThis as { AV_CONFIG?: { firebase?: unknown } }).AV_CONFIG?.firebase) document.getElementById("boot")?.remove();
