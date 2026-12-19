@@ -67,3 +67,22 @@ test("only payments are shared (11 Dec 2026): date, amount and the purpose given
   const t = incomeTxn(s, "S1", s.pays[0]!, "acc1", undefined, "t1", 5);
   assert.equal(t.note, "March rent · KP");
 });
+
+test("what they also see (19 Dec 2026): the money they gave, the plan month by month, and what was missed", () => {
+  const d = new MoneyData({
+    loans: [{ id: "L1", name: "Amma's loan", kind: "family", lender: "Amma", plans: [{ id: "p", amount: 2500000, freq: "monthly", start: "2026-09" }] }],
+    txns: [
+      { id: "b1", type: "loan", loanId: "L1", act: "borrow", amount: 30000000, date: "2026-01-05", sharePurpose: "Down payment" },
+      { id: "b2", type: "loan", loanId: "L1", act: "borrow", amount: 20000000, date: "2026-06-02" },
+      { id: "r1", type: "loan", loanId: "L1", act: "repay", amount: 2500000, date: "2026-09-04", link: "p:L1:p|2026-09" },
+      { id: "r2", type: "loan", loanId: "L1", act: "repay", amount: 2500000, date: "2026-11-10" },   // added straight to the loan
+    ],
+  }, "2026-12-10");
+  const s = snapOf(d, "L1", "KP")!;
+  assert.deepEqual(s.given?.map((g) => [g.date, g.amount, g.purpose ?? ""]), [["2026-01-05", 30000000, "Down payment"], ["2026-06-02", 20000000, ""]]);
+  assert.deepEqual(s.plan?.slice(0, 5).map((r) => [r.ym, r.st, r.on ?? ""]), [["2026-09", "paid", "2026-09-04"], ["2026-10", "missed", ""], ["2026-11", "paid", "2026-11-10"], ["2026-12", "due", ""], ["2027-01", "later", ""]]);
+  assert.deepEqual(s.missed?.map((m) => [m.ym, m.kind, m.amount]), [["2026-10", "plan", 2500000]]);
+  // a bank-only loan carries none of these
+  const e = snapOf(new MoneyData({ loans: [{ id: "E", name: "Car", kind: "emi", principal: 100000000, rate: 9, tenure: 60, start: "2026-01" }] }, "2026-12-10"), "E", "KP")!;
+  assert.equal(e.given, undefined); assert.equal(e.plan, undefined); assert.equal(e.missed, undefined);
+});

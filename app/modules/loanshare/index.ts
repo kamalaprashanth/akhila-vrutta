@@ -20,7 +20,7 @@ import { askConfirm, closeModal, field, openSheet, toast } from "../../core/ui.t
 import { moneyNow, moneyRefresh, moneyWrite, startMoney } from "../money/index.ts";
 import { moneyExtras } from "../money/views/extras.ts";
 import { money } from "../money/views/txlist.ts";
-import { incomeTxn, newPays, repayCategory, shareState, snapKey, snapOf, type LoanSnap } from "./data.ts";
+import { incomeTxn, newPays, repayCategory, shareState, snapKey, snapOf, type LoanSnap, type PlanRow } from "./data.ts";
 
 export const OWN = "lnShares", SEEN = "lnSeen";
 interface OwnRec extends Rec { loan: string; name: string; key: string; at: number; to?: string; v?: 2; deleted?: boolean }
@@ -223,7 +223,7 @@ function sharedLoans(): string {
 
 function shareSheet(loanId: string): void {
   let found: Person | null = null;
-  openSheet("Share this loan", html`<p class="note">They see what you see: the amount, what's left, what's paid and what's due, kept up to date. They can't change anything. Repayments that reach them are added to their Money as income.</p>
+  openSheet("Share this loan", html`<p class="note">They see what's still owed, the money they gave with dates, the repayment plan month by month (paid, missed, due), and each repayment, kept up to date. Not your bank part or notes. They can't change anything. Repayments that reach them are added to their Money as income.</p>
     ${raw(field(["lnEmail", "Their email (the one they signed up with)", "email", { ph: "name@gmail.com" }]))}
     <div class="lnwho" id="lnWho" hidden></div>
     <div class="btns"><button class="btn pri" type="button" id="lnGo">Find</button><button class="btn" type="button" id="cx">Cancel</button></div>`, (sh) => {
@@ -252,7 +252,7 @@ function shareSheet(loanId: string): void {
 
 function acceptSheet(q: Incoming): void {
   const accs = moneyNow().live<Rec & { name?: string; type?: string; hidden?: boolean }>("accounts").filter((a) => !a.hidden && !["card", "loan"].includes(String(a.type ?? "")));
-  openSheet(`${q.body.name}'s loan`, html`<p>“${q.body.what}”. You'll see what's owed, the repayments and what's planned, kept up to date. View only.</p>
+  openSheet(`${q.body.name}'s loan`, html`<p>“${q.body.what}”. You'll see what's still owed, the money you gave, the repayment plan (paid, missed, due) and each repayment, kept up to date. View only.</p>
     <label class="lnacc">Repayments that reach you go into<select id="lnAcc">${raw(accs.map((a) => html`<option value="${a.id}">${String(a.name ?? "Account")}</option>`).join(""))}</select></label>
     <p class="note">Each repayment is added to your Money as income from now on. Not counted in your balances otherwise.</p>
     <div class="btns"><button class="btn pri" type="button" id="lnAccept">Accept</button><button class="btn" type="button" id="cx">Not now</button></div>`, (sh) => {
@@ -283,12 +283,23 @@ function onTap(e: Event): void {
 
 const route = (): string[] => location.hash.replace(/^#\/?/, "").split("/");
 
-/** What they see (approved mockup, 11 Dec 2026): what's still owed, and the payments: date, amount, purpose. */
-function snapCard(s: LoanSnap): string {
+/** What they see (approved mockups, 11 and 19 Dec 2026): what's still owed and what's next, the money they gave,
+    the repayment plan (the month that matters, the whole plan folded), what was missed, and the payments. */
+export function snapCard(s: LoanSnap): string {
   const dt = (d: string): string => new Date(`${d}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const dd = (d: string): string => new Date(`${d}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  const mo = (ym: string): string => new Date(`${ym}-01T00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
   const left = s.owed > 50 ? s.owed : s.out, total = s.borrowed;
+  const plan = s.plan ?? [], next = plan.find((r) => r.st === "due" || r.st === "later");
+  const tag = (r: PlanRow): string => r.st === "paid" ? html`<span class="lntag ok">Paid${r.on ? ` ${dd(r.on)}` : ""}</span>` : r.st === "missed" ? html`<span class="lntag miss">Missed</span>` : r.st === "due" ? html`<span class="lntag due">Due</span>` : "";
+  const prow = (r: PlanRow): string => html`<div class="lnrow"><span>${mo(r.ym)}</span><span>${money(r.amount)} ${raw(tag(r))}</span></div>`;
+  const focus = next ?? plan[plan.length - 1];
   return html`<div class="lnhero"><div class="k">${s.owed > 50 ? `${s.who} still owes you` : `${s.who}'s loan · still owed`}</div><div class="v">${money(left)}</div>
-      <div class="k2">${total ? `of ${money(total)} · view only` : "view only"}</div></div>
+      <div class="k2">${total ? `of ${money(total)} · view only` : "view only"}</div>
+      ${raw(next ? html`<div class="lnnext">Next: ${money(next.amount)} in ${mo(next.ym)}</div>` : "")}</div>
+    ${raw(s.given?.length ? html`<h3 class="lnh">You gave</h3><div class="card lnpays">${raw(s.given.map((g) => html`<div class="lnrow"><span><b class="lnd">${dt(g.date)}</b>${raw(g.purpose ? html`<span class="lnp">${g.purpose}</span>` : "")}</span><b>${money(g.amount)}</b></div>`).join(""))}</div>` : "")}
+    ${raw(focus ? html`<h3 class="lnh">Repayment plan</h3><div class="card lnpays">${raw(prow(focus))}${raw(plan.length > 1 ? html`<details class="lnall"><summary>Whole plan · ${String(plan.length)} months</summary>${raw(plan.map(prow).join(""))}</details>` : "")}</div>` : "")}
+    ${raw(s.missed?.length ? html`<h3 class="lnh">Missed</h3><div class="card lnpays">${raw(s.missed.map((m) => html`<div class="lnrow"><span><b class="lnd">${mo(m.ym)}${m.kind === "emi" ? " EMI" : ""}</b><span class="lnp">${m.kind === "emi" ? `you paid ${s.who}'s bank EMI${m.repaid ? ` · repaid ${dd(m.repaid)}` : ""}` : "planned repayment"}</span></span><b class="${m.kind === "emi" && m.repaid ? "" : "neg"}">${money(m.amount)}</b></div>`).join(""))}</div>` : "")}
     <h3 class="lnh">Payments</h3>
     <div class="card lnpays">${raw(s.pays.length ? s.pays.slice(0, 36).map((p) => html`<div class="lnrow"><span><b class="lnd">${dt(p.date)}</b>${raw(p.purpose ? html`<span class="lnp">${p.purpose}</span>` : "")}</span><b class="pos">+${money(p.amount)}</b></div>`).join("") : html`<p class="note">No payments yet.</p>`)}</div>
     <p class="note">Updated ${dt(s.asOf)}.</p>`;
