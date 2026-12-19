@@ -3,9 +3,10 @@
  * sees, worked out from your Money, and the income their app records for each repayment that reaches them.
  * Pure: no cloud, no page. Amounts in paise.
  */
-import type { Day } from "../money/calc/dates.ts";
+import { addM, ymOf, type Day, type YM } from "../money/calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Txn } from "../money/calc/data.ts";
 import { isEmiLike, loanSum, loanTx } from "../money/calc/loans.ts";
+import { famPlan, paidMap } from "../money/calc/plan.ts";
 
 /** One repayment that reached the person (paid back in person, or missed EMIs they covered and you repaid). */
 export interface Pay { id: string; date: Day; amount: Paise; purpose?: string }
@@ -26,6 +27,36 @@ export interface LoanSnap {
   bank?: unknown; next?: unknown;
   pays: Pay[];
   asOf: Day;
+  /** (approved mockup, 19 Dec 2026) the money they gave, with dates; the repayment plan month by month; what was missed */
+  given?: Pay[];
+  plan?: PlanRow[];
+  missed?: MissRow[];
+}
+/** One month of the repayment plan: paid (on a date), missed, due this month, or later. */
+export interface PlanRow { ym: YM; amount: Paise; st: "paid" | "missed" | "due" | "later"; on?: Day }
+/** A missed planned repayment, or a bank EMI they paid for you (with the day you repaid it, if you have). */
+export interface MissRow { ym: YM; amount: Paise; kind: "plan" | "emi"; repaid?: Day }
+
+/** The repayment plan from its first month to its last: past months paid or missed, then famPlan's months ahead. */
+export function planRows(d: MoneyData, l: Loan): PlanRow[] {
+  const plans = l.plans ?? [];
+  if (isEmiLike(String(l.kind ?? "emi")) || !plans.length) return [];
+  const now = ymOf(d.today), paid = paidMap(d), out: PlanRow[] = [];
+  const first = plans.map((p) => p.start).sort()[0]!;
+  // a repayment added straight to the loan (not ticked off the plan) still counts for its month: never a false "Missed"
+  const loose = new Map<YM, Txn[]>();
+  for (const t of loanTx(d, l.id)) if (t.act === "repay" && t.part !== "bank" && t.date && !(t as Txn & { link?: string }).link) { const k = ymOf(t.date); loose.set(k, [...(loose.get(k) ?? []), t]); }
+  for (let ym = first; ym < now; ym = addM(ym, 1)) for (const p of plans) {
+    const hit = p.freq === "monthly" ? ym >= p.start && (!p.end || ym <= p.end) : ym === p.start;
+    if (!hit) continue;
+    const t = paid.get(`p:${l.id}:${p.id}|${ym}`) ?? loose.get(ym)?.shift();
+    out.push(t ? { ym, amount: num(t.amount), st: "paid", on: t.date } : { ym, amount: num(p.amount), st: "missed" });
+  }
+  if (!l.closedOn) for (const f of famPlan(d, l)) {
+    const t = paid.get(f.key) ?? loose.get(f.ym)?.shift();
+    out.push(t ? { ym: f.ym, amount: num(t.amount), st: "paid", on: t.date } : { ym: f.ym, amount: f.amount, st: f.ym === now ? "due" : "later" });
+  }
+  return out;
 }
 
 /** The snapshot of one loan for sharing (null: the loan is gone). */
@@ -37,8 +68,18 @@ export function snapOf(d: MoneyData, loanId: string, who: string): LoanSnap | nu
     .filter((t: Txn) => t.part !== "bank" && (t.act === "repay" || t.act === "catchup") && num(t.amount) > 0)
     .map((t) => { const pur = String((t as Txn & { sharePurpose?: string }).sharePurpose ?? "").trim(); return { id: t.id, date: t.date ?? "", amount: num(t.amount), ...(pur ? { purpose: pur } : {}) }; })
     .sort((a, b) => b.date.localeCompare(a.date));
+  const given: Pay[] = emiOnly ? [] : loanTx(d, l.id)
+    .filter((t: Txn) => t.part !== "bank" && t.act === "borrow" && num(t.amount) > 0)
+    .map((t) => { const pur = String((t as Txn & { sharePurpose?: string }).sharePurpose ?? "").trim(); return { id: t.id, date: t.date ?? "", amount: num(t.amount), ...(pur ? { purpose: pur } : {}) }; })
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const plan = planRows(d, l);
+  const missed: MissRow[] = [
+    ...plan.filter((r) => r.st === "missed").map((r): MissRow => ({ ym: r.ym, amount: r.amount, kind: "plan" })),
+    ...x.mi.list.map((m): MissRow => ({ ym: m.ym, amount: m.amount, kind: "emi", ...(m.by?.date ? { repaid: m.by.date } : {}) })),
+  ].sort((a, b) => b.ym.localeCompare(a.ym));
   return {
     v: 1, name: String(l.name ?? "Loan"), who, kind: x.k,
+    ...(given.length ? { given } : {}), ...(plan.length ? { plan } : {}), ...(missed.length ? { missed } : {}),
     owed: emiOnly ? 0 : x.own.out + x.missed, out: x.out,
     borrowed: x.own.borrowed, repaid: x.own.repaid,
     pays, asOf: d.today,

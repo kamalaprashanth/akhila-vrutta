@@ -653,6 +653,12 @@ body.kb .pvchatwrap .pvcomp{padding-bottom:8px}
 .lnhero .k,.lnhero .k2{font-size:13px;color:var(--hero-muted)}
 .lnhero .v{font:800 28px/1.2 var(--sans);margin:4px 0 2px}
 .lnfacts,.lnpays{padding:4px 16px}
+.lnhero .lnnext{margin-top:10px;padding-top:8px;border-top:1px solid rgba(238,242,236,.25);font-size:14px;font-weight:600}
+.lntag{font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px;margin-left:6px;white-space:nowrap}
+.lntag.ok{background:var(--pos-soft);color:var(--pos)}.lntag.miss{background:var(--neg-soft);color:var(--neg)}.lntag.due{background:var(--warn-soft);color:var(--warn)}
+.lnall summary{padding:10px 0;min-height:44px;box-sizing:border-box;color:var(--accent);font-weight:600;cursor:pointer;border-top:1px solid var(--line)}
+.lnpays b.neg{color:var(--neg)}
+.lnpays .lnrow>span:last-child{display:block;white-space:nowrap;flex:none}.lnpays .lnrow .lntag{display:inline}
 .lnrow{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
 .lnrow:first-child{border-top:0}
 .lnrow span{color:var(--muted)}
