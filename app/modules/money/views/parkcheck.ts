@@ -4,8 +4,9 @@
  * park and bring-back undone, every bill paid from the main account), less money parked for good (kept as savings, or
  * more than this month's bills need). The two must agree to the rupee. The app reports a failure (no amounts, names or
  * entries) to Settings › Admin › Errors; the tests run it after every step of random sequences.
- * What legitimately moves the month-end: money kept as savings, parked beyond this month's bills (it stays), and bills
- * the parking account pays without parked money behind them (from its own savings: the main account is spared them).
+ * What legitimately moves the month-end: money kept as savings, parked beyond this month's bills (it stays), bills
+ * the parking account pays without parked money behind them (from its own savings: the main account is spared them),
+ * and the main account's interest on the money while it's parked (it earns in the parking account instead).
  */
 import { MoneyData, num, type Paise, type Rec } from "../calc/data.ts";
 import { MONEY_COLLECTIONS } from "../../../core/store.ts";
@@ -60,7 +61,10 @@ export function parkCheck(d: MoneyData): ParkCheck | null {
   // the account's own bills still waiting for this month's park are funded by it (the Park card), not from its savings
   const msa = monthSetAside(d), pend = msa?.park ? Math.min(msa.bills, [...msa.park.cards, ...msa.park.budgets].filter((l) => l.acc !== m.id).reduce((x, l) => x + l.amt, 0)) : 0;
   const moved = kept + Math.max(0, h - parkNeed(d)) - Math.max(0, parkOwnNeed(d) - h - pend);
-  const expect = (mainFigures(unparked(d))?.end ?? 0) - moved, diff = shown - expect;
+  // interest (20 Dec 2026, KP's phone): parked money earns in the parking account, not the main one, so the main
+  // account's interest estimate is lower by what that money would have earned there. A real difference, not a fault.
+  const u = mainFigures(unparked(d)), lost = (u?.intIn ?? 0) - (mainFigures(d)?.intIn ?? 0);
+  const expect = (u?.end ?? 0) - lost - moved, diff = shown - expect;
   return { ok: Math.abs(diff) <= 100, diff, shown, expect };
 }
 

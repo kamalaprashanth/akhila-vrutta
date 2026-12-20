@@ -149,3 +149,21 @@ test("a parked bill switched to the main account and paid there: its parked mone
   const c = parkCheck(d)!;
   assert.ok(c.ok, `shown ${c.shown / 100}, expected ${c.expect / 100}`);
 });
+
+// KP's phone, 19 Dec 2026 ("counted twice (main account lower)", ₹298.84 on his data): the main account earns interest
+// (credited daily), so parking lowers its interest estimate by what the parked money would have earned there. That's
+// real, not a fault: the check takes it out.
+test("parking lowers the main account's interest estimate: not a self-check failure", () => {
+  const accounts: Row[] = [
+    { id: "hdfc", name: "HDFC", type: "bank", main: true, opening: rs(200000), openDate: "2026-01-01", rate: 7, credit: "daily" },
+    { id: "slice", name: "Slice", type: "bank", reserve: true, park: true, opening: rs(50000), openDate: "2026-01-01" },
+    { id: "sbi", name: "SBI", type: "card", stmtDay: 6, dueDay: 26 },
+  ];
+  const txns: Row[] = [
+    { id: "s1", type: "expense", accountId: "sbi", date: "2026-11-20", amount: rs(90000) },
+    { id: "pk", type: "transfer", date: "2026-12-08", accountId: "hdfc", toAccountId: "slice", amount: rs(90000), parts: [{ park: "bills", amt: rs(90000), keys: ["c:sbi|2026-12-06"] }] },
+  ];
+  const d = new MoneyData({ accounts, txns, recurring: [], categories: [] } as never, "2026-12-10");
+  const c = parkCheck(d)!;
+  assert.ok(c.ok, `shown ${c.shown / 100}, expected ${c.expect / 100}`);
+});
