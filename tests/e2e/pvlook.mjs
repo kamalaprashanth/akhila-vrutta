@@ -43,6 +43,32 @@ for (const scheme of ["light", "dark"]) {
   await shot("07-hold");
   const sel = await page.$("text=Select"); if (sel) { await sel.click(); await page.waitForTimeout(400); }
   await shot("08-selecting");
+  // a photo full screen (21 Dec 2026): opened from Photos, menu, info, zoom, the next one
+  await go({ pin: true, open: true, active: "r1", media: true });
+  const tab = await page.$('[data-tab="photos"], #pvTabPhotos'); if (tab) { await tab.click(); await page.waitForTimeout(400); }
+  const pic = await page.$('[data-open="i2"], [data-item="i2"], [data-view="i2"]');
+  if (pic) { await pic.click(); await page.waitForTimeout(600); } else errors.push("no photo i2 to open");
+  if (await page.$("#pvFull")) {
+    await shot("10-full");
+    await page.click('#pvFull [data-f="menu"]'); await page.waitForTimeout(300); await shot("11-full-menu");
+    await page.click('#pvFull [data-f="info"]'); await page.waitForTimeout(300); await shot("12-full-info");
+    await page.click('#pvFull [data-f="menux"]');
+    const st = await page.$("#pvfStage"); const b = await st.boundingBox();
+    await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(400); await shot("13-full-zoom");
+    const z = await page.$eval("#pvfStage img", (i) => i.style.transform); if (!/scale\(2\.5\)/.test(z)) errors.push("double-tap didn't zoom: " + z);
+    await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(300);
+    await page.mouse.move(b.x + b.width * 0.8, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.2, b.y + b.height / 2, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(400);
+    if (!/3 of 4/.test(await page.textContent(".pvfwho"))) errors.push("swipe didn't go to the next one: " + (await page.textContent(".pvfwho")));
+    await page.keyboard.press("ArrowLeft"); await page.waitForTimeout(400);
+    if (!/2 of 4/.test(await page.textContent(".pvfwho"))) errors.push("← didn't go back");
+    await page.click('#pvFull [data-f="save"]'); await page.waitForTimeout(300); await shot("14-full-save-ask");
+    if (!(await page.$("#cy"))) errors.push("Save didn't ask first");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    if (await page.$("#cy")) errors.push("Escape didn't close the Save sheet");
+    if (!(await page.$("#pvFull"))) errors.push("Escape on the sheet closed the viewer too");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    if (await page.$("#pvFull")) errors.push("Escape didn't close the viewer");
+  } else errors.push("photo didn't open full screen");
   await page.close();
 }
 console.log(errors.length ? "errors:\n" + errors.join("\n") : "pvlook: done");

@@ -17,11 +17,12 @@ import { notePrivate } from "../../core/activity.ts";
 import { askPushPermission, dotAvailable, pushAllowed, pushMode, pushTest, setPushMode, type PushMode } from "../../core/dot.ts";
 import { findPerson, NOT_FOUND, securityCode, type Person } from "../../core/requests.ts";
 import { fileSize, pdfPages, shareCopy, type FileRec } from "../../core/files.ts";
+import { closeFull, fullOpen, showFull } from "./viewer.ts";
 import {
   addItem, addPerson, canEdit, hideMsgs, tickOf, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, itemUrl,
   markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvRooms,
   pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, changeWord, shotsOn, shotsTold,
-  startChat, takeShot, unread, renameRoom, sending, fetchAhead, keptHere, onSending, itemUrlWhole, cantSend, driveReport, copyNow, type PvItem, type PvMsg,
+  isStarred, startChat, takeShot, unread, renameRoom, sending, fetchAhead, keptHere, onSending, itemUrlWhole, cantSend, driveReport, copyNow, type PvItem, type PvMsg,
 } from "../../core/private.ts";
 
 const ICON = "M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5z";
@@ -86,6 +87,7 @@ function renameSheet(): void {
 
 let shownRoom = "";
 function draw(): void {
+  if (!pvOpen()) closeFull();   // the space closed (locked, timed out): the full-screen viewer goes too
   { const a = pvOpen() ? pvActive() : ""; if (a !== shownRoom) { dropFull(); shownRoom = a; } }
   if (!root) return;
   const sp = pvSpace();
@@ -271,7 +273,7 @@ function drawMsgs(toEnd = false): void {
     // ✓ sent, ✓✓ delivered, blue ✓✓ read (like WhatsApp, 10 Dec 2026); a clock until the cloud has it (12 Dec 2026)
     const tk = mine ? tickOf(m) : null;
     const tick = tk === "wait" ? `<span class="pvtk wait" aria-label="Sending"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span>` : tk === "read" ? `<span class="pvtk seen" aria-label="Read">✓✓</span>` : tk === "delivered" ? `<span class="pvtk" aria-label="Delivered">✓✓</span>` : tk ? `<span class="pvtk" aria-label="Sent">✓</span>` : "";
-    const meta = html`<small>${m.edited ? "edited · " : ""}${hm(m.at)}${m.item && !m.gone && it && isMedia(it) ? " · also in Photos" : ""}${raw(tick)}</small>`;
+    const meta = html`<small>${raw(isStarred(m.id) ? '<span class="pvstar" aria-label="Starred">★</span> ' : "")}${m.edited ? "edited · " : ""}${hm(m.at)}${m.item && !m.gone && it && isMedia(it) ? " · also in Photos" : ""}${raw(tick)}</small>`;
     const body = m.gone ? html`<span class="pvgone">${m.once ? "View once · opened" : "Photo deleted"}</span>`
       : m.item && it && it.once ? onceBubble(it, mine)
       : m.item && it && it.mime.startsWith("audio/") ? html`<button type="button" class="pvvoice${playing === it.id ? " on" : ""}" data-voice="${it.id}" aria-label="${playing === it.id ? "Stop" : "Play"} voice note">${playing === it.id ? "⏸" : "▶"}<span class="pvwave" aria-hidden="true"></span><span>${dur(it.dur) || "0:00"}</span></button>`
@@ -533,6 +535,16 @@ function onSend(e: Event): void {
 
 function showViewer(r: PvItem): void {
   if (r.once && !canOpenOnce(r)) return;
+  // photos and videos full screen, like any chat (approved mockup, 21 Dec 2026)
+  if (/^(image|video)\//.test(r.mime)) {
+    showFull(r, {
+      list: () => pvItems().filter(isMedia).sort((a, b) => a.added - b.added),
+      thumb: (x) => full.get(x.id) ?? x.thumb,
+      reply: (m) => { if (tab !== "chat") { tab = "chat"; draw(); } startReply(m); root?.querySelector<HTMLTextAreaElement>("#pvText")?.focus(); },
+      showInChat: (m) => { if (tab !== "chat") { tab = "chat"; draw(); } setTimeout(() => jumpTo(m.id), 50); },
+    });
+    return;
+  }
   viewing = r;
   const meta = r.once ? html`<div class="pvmeta"><span><b>View once</b> · from ${pvName(r.by)}. Closing this ends it.</span><button type="button" class="lnk" id="pvVClose">Close</button></div>`
     : html`<div class="pvmeta"><span><b>From ${pvName(r.by)}</b> · ${when(r.added)}${r.dur ? ` · ${dur(r.dur)}` : ""}${isMedia(r) ? "" : ` · ${fileSize(r.size)}`}</span><button type="button" class="lnk pvdel" id="pvDel">Delete for both</button><button type="button" class="lnk" id="pvVClose">Close</button></div>`;
@@ -654,7 +666,7 @@ let changingPin = false, here = false;
 if (typeof window !== "undefined") window.addEventListener("hashchange", (e) => {
   if (location.hash.startsWith("#/private")) return;
   here = false;
-  if (pvOpen() && new URL(e.oldURL).hash.startsWith("#/private")) { if (viewing) closeViewer(); closeSpace("left the page"); }
+  if (pvOpen() && new URL(e.oldURL).hash.startsWith("#/private")) { if (viewing) closeViewer(); closeFull(); closeSpace("left the page"); }
 });
 /** Choosing a new PIN while open: the same pad, then back to the grid. */
 function draw2(): void {
@@ -820,7 +832,7 @@ export const privateSpace: Module = {
         else if (ev.key === "Escape") { ev.preventDefault(); root.querySelector<HTMLAnchorElement>(".pvx")?.click(); }
       });
       // Back inside a chat goes to the list of chats; from the list it leaves (and the space closes)
-      onBackClose(() => { if (document.body.dataset.mod !== "private" || !pvOpen() || !pvActive()) return false; stopEditing(); stopReply(); finding = false; q = ""; enterRoom(""); return true; });
+      onBackClose(() => { if (fullOpen() || document.body.dataset.mod !== "private" || !pvOpen() || !pvActive()) return false; stopEditing(); stopReply(); finding = false; q = ""; enterRoom(""); return true; });
       r.addEventListener("change", (e) => void onFiles(e));
       r.addEventListener("submit", onSend);
       // the keyboard opening shrinks the chat: the newest message stays just above the box (owner's report, 10 Dec 2026)

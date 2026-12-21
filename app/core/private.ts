@@ -34,7 +34,7 @@ import { allSealed, cache, CHUNK, chunkAad, ctLen, endStream, isV2, keepFromCopy
 import { awayExpected } from "./native.ts";
 import { PRIVATE, PRIVATE_COLLECTIONS, Store, type Rec } from "./store.ts";
 
-export interface PvSpace extends Rec { role: "owner" | "member"; word: string; epoch?: number; pinSalt?: string; pinHash?: string; shots?: 0 | 1; shotsTold?: 1; home?: string; key?: string; bio?: string }
+export interface PvSpace extends Rec { role: "owner" | "member"; word: string; stars?: string[]; epoch?: number; pinSalt?: string; pinHash?: string; shots?: 0 | 1; shotsTold?: 1; home?: string; key?: string; bio?: string }
 export interface PvRoom extends Rec { home: string; key: string; name: string; role: "owner" | "member"; made: number; v?: 2 }
 export interface PvShot extends Rec { at: number; ok: boolean; img: string }
 type Grant = Rec & { to: string; home: string; key: string; name: string; invite: string };
@@ -695,6 +695,13 @@ export const MSG_MAX = 4000;
 /** Messages you deleted for yourself only, per chat (in your own home; 10 Dec 2026). */
 type Hidden = Rec & { ids: string[] };
 const hiddenIn = (home: string): Set<string> => new Set(ctx.store?.own<Hidden>(PRIVATE).find((x) => x.id === `hide:${home}`)?.ids ?? []);
+/** Starred messages (21 Dec 2026): yours only, kept in your own space record (encrypted), never seen by the others. */
+export const isStarred = (id: string): boolean => !!pvSpace()?.stars?.includes(id);
+export function toggleStar(id: string): boolean {
+  const sp = pvSpace(); if (!sp) return false;
+  const on = !sp.stars?.includes(id), stars = on ? [...(sp.stars ?? []), id] : (sp.stars ?? []).filter((x) => x !== id);
+  saveSpace({ ...sp, stars }); return on;
+}
 export const pvMsgs = (): PvMsg[] => { const h = hiddenIn(active); return own<PvMsg>("pvMsgs").filter((m) => !h.has(m.id)).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)); };
 /** Delete for me: gone from your phone only (the others keep theirs). */
 export function hideMsgs(ids: string[]): void {

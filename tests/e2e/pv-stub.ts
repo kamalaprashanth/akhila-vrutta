@@ -63,9 +63,12 @@ export const checkPin = async (): Promise<boolean> => { S().open = true; return 
 export const setPin = async (): Promise<void> => { S().pin = true; };
 export { noop as poke, noop as closeSpace, noop as markSeen, noop as typing, noop as react, noop as sendMsg, noop as editMsg, noop as deleteShot, noop as setShots, noop as dropUrl, noop as renameRoom };
 export { anoop as addItem, anoop as addPerson, anoop as deleteItem, anoop as deleteMsg, anoop as deleteRoom, anoop as doneOnce, anoop as openSpace, anoop as takeShot, anoop as removeMember, anoop as changeWord, anoop as createSpace, anoop as freshStart, anoop as markDelivered, anoop as acceptChat };
-export const itemUrl = async (): Promise<string> => "";
+export const itemUrl = async (r: PvItem): Promise<string> => (r.mime.startsWith("image/") ? (r.thumb ?? "") : "");
 export const startChat = async (): Promise<string> => "r1";
 export const fromSearch = async (): Promise<null> => null;
 export const cantSend = new Set<string>();
 export const driveReport = async () => ({ files: 14, inDrive: 11, copying: 2, notSent: 1, once: 2, relay: 3, tidied: 4 });
 export const copyNow = async (): Promise<void> => {};
+const stars = new Set<string>();
+export const isStarred = (id: string): boolean => stars.has(id);
+export const toggleStar = (id: string): boolean => { if (stars.has(id)) { stars.delete(id); return false; } stars.add(id); return true; };
