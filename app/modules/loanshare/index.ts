@@ -20,7 +20,7 @@ import { askConfirm, closeModal, field, openSheet, toast } from "../../core/ui.t
 import { moneyNow, moneyRefresh, moneyWrite, startMoney } from "../money/index.ts";
 import { moneyExtras } from "../money/views/extras.ts";
 import { money } from "../money/views/txlist.ts";
-import { incomeTxn, newPays, repayCategory, shareState, snapKey, snapOf, type LoanSnap, type PlanRow } from "./data.ts";
+import { incomeTxn, newPays, repayCategory, shareState, snapKey, snapOf, type EmiRow, type LoanSnap, type PlanRow } from "./data.ts";
 
 export const OWN = "lnShares", SEEN = "lnSeen";
 interface OwnRec extends Rec { loan: string; name: string; key: string; at: number; to?: string; v?: 2; deleted?: boolean }
@@ -223,7 +223,7 @@ function sharedLoans(): string {
 
 function shareSheet(loanId: string): void {
   let found: Person | null = null;
-  openSheet("Share this loan", html`<p class="note">They see what's still owed, the money they gave with dates, the repayment plan month by month (paid, missed, due), and each repayment, kept up to date. Not your bank part or notes. They can't change anything. Repayments that reach them are added to their Money as income.</p>
+  openSheet("Share this loan", html`<p class="note">They see what's still owed, the money they gave with dates, the repayment plan month by month (paid, missed, due), and each repayment, kept up to date. For a loan they took on your behalf, also that bank loan (amount, interest, EMI, what's left) and the EMIs they paid. Never your notes. They can't change anything. Repayments that reach them are added to their Money as income.</p>
     ${raw(field(["lnEmail", "Their email (the one they signed up with)", "email", { ph: "name@gmail.com" }]))}
     <div class="lnwho" id="lnWho" hidden></div>
     <div class="btns"><button class="btn pri" type="button" id="lnGo">Find</button><button class="btn" type="button" id="cx">Cancel</button></div>`, (sh) => {
@@ -294,9 +294,25 @@ export function snapCard(s: LoanSnap): string {
   const tag = (r: PlanRow): string => r.st === "paid" ? html`<span class="lntag ok">Paid${r.on ? ` ${dd(r.on)}` : ""}</span>` : r.st === "missed" ? html`<span class="lntag miss">Missed</span>` : r.st === "due" ? html`<span class="lntag due">Due</span>` : "";
   const prow = (r: PlanRow): string => html`<div class="lnrow"><span>${mo(r.ym)}</span><span>${money(r.amount)} ${raw(tag(r))}</span></div>`;
   const focus = next ?? plan[plan.length - 1];
-  return html`<div class="lnhero"><div class="k">${s.owed > 50 ? `${s.who} still owes you` : `${s.who}'s loan · still owed`}</div><div class="v">${money(left)}</div>
-      <div class="k2">${total ? `of ${money(total)} · view only` : "view only"}</div>
-      ${raw(next ? html`<div class="lnnext">Next: ${money(next.amount)} in ${mo(next.ym)}</div>` : "")}</div>
+  // a loan taken on their behalf (approved mockup, 21 Dec 2026): the bank loan in their name is part of what's owed
+  const bl = s.bankLoan, em = s.emis ?? [], toRepay = em.filter((e) => e.st === "lender").reduce((x, e) => x + e.amount, 0);
+  const given = (s.given ?? []).reduce((x, g) => x + g.amount, 0), nextEmi = em.find((e) => e.st === "due");
+  const hero = bl ? html`<div class="lnhero"><div class="k">${s.who} owes you</div><div class="v">${money(bl.left + s.owed)}</div>
+      <div class="lnbreak"><div><span>${bl.lender} loan left</span><span>${money(bl.left)}</span></div>${raw(given ? html`<div><span>You gave</span><span>${money(given)}</span></div>` : "")}${raw(toRepay ? html`<div><span>EMIs you paid, not yet repaid</span><span>${money(toRepay)}</span></div>` : "")}</div>
+      <div class="k2">${nextEmi ? `Next EMI ${money(nextEmi.amount)}${bl.day ? ` on ${String(bl.day)} ${mo(nextEmi.ym).split(" ")[0]!}` : ` in ${mo(nextEmi.ym)}`} · ` : ""}view only</div></div>`
+    : html`<div class="lnhero"><div class="k">${s.owed > 50 ? `${s.who} still owes you` : `${s.who}'s loan · still owed`}</div><div class="v">${money(left)}</div>
+      <div class="k2">${total && left <= total ? `of ${money(total)} · view only` : "view only"}</div>
+      ${raw(next ? html`<div class="lnnext">Next: ${money(next.amount)} in ${mo(next.ym)}</div>` : "")}</div>`;
+  const emiTag = (e: EmiRow): string => e.st === "lender" ? html`<span class="lntag due">To repay you</span>` : e.st === "repaid" ? html`<span class="lntag ok">Repaid${e.on ? ` ${dd(e.on)}` : ""}</span>` : e.st === "borrower" ? html`<span class="lntag ok">Paid by ${s.who.split(" ")[0]!}</span>` : html`<span class="lntag up">Due${bl?.day ? ` ${String(bl.day)} ${mo(e.ym).split(" ")[0]!}` : ""}</span>`;
+  const emiRow = (e: EmiRow): string => html`<div class="lnrow"><span><b class="lnd">${mo(e.ym)}</b>${raw(e.st === "lender" || e.st === "repaid" ? html`<span class="lnp">you paid it</span>` : "")}</span><span>${money(e.amount)} ${raw(emiTag(e))}</span></div>`;
+  const bank = bl ? html`<h3 class="lnh">${bl.lender} loan in your name</h3><div class="card lnpays">
+      <div class="lnrow"><span>Loan</span><b>${money(bl.principal)}</b></div>
+      ${raw(bl.rate ? html`<div class="lnrow"><span>Interest</span><span>${String(Math.round(bl.rate * 100) / 100)}% a year</span></div>` : "")}
+      <div class="lnrow"><span>EMI</span><span>${money(bl.emi)}${bl.day ? ` on the ${String(bl.day)}${bl.day % 100 >= 11 && bl.day % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][bl.day % 10] ?? "th"}` : ""}</span></div>
+      ${raw(bl.start ? html`<div class="lnrow"><span>Term</span><span>${mo(bl.start)}${bl.end ? ` to ${mo(bl.end)}` : ""}</span></div>` : "")}
+      <div class="lnrow"><span>Left</span><b>${money(bl.left)}</b></div></div>
+    ${raw(em.length ? html`<h3 class="lnh">EMIs</h3><div class="card lnpays">${raw(em.slice(0, 4).map(emiRow).join(""))}${raw(em.length > 4 ? html`<details class="lnall"><summary>Older · ${String(em.length - 4)}</summary>${raw(em.slice(4).map(emiRow).join(""))}</details>` : "")}</div>` : "")}` : "";
+  return html`${raw(hero)}${raw(bank)}
     ${raw(s.given?.length ? html`<h3 class="lnh">You gave</h3><div class="card lnpays">${raw(s.given.map((g) => html`<div class="lnrow"><span><b class="lnd">${dt(g.date)}</b>${raw(g.purpose ? html`<span class="lnp">${g.purpose}</span>` : "")}</span><b>${money(g.amount)}</b></div>`).join(""))}</div>` : "")}
     ${raw(focus ? html`<h3 class="lnh">Repayment plan</h3><div class="card lnpays">${raw(prow(focus))}${raw(plan.length > 1 ? html`<details class="lnall"><summary>Whole plan · ${String(plan.length)} months</summary>${raw(plan.map(prow).join(""))}</details>` : "")}</div>` : "")}
     ${raw(s.missed?.length ? html`<h3 class="lnh">Missed</h3><div class="card lnpays">${raw(s.missed.map((m) => html`<div class="lnrow"><span><b class="lnd">${mo(m.ym)}${m.kind === "emi" ? " EMI" : ""}</b><span class="lnp">${m.kind === "emi" ? `you paid ${s.who}'s bank EMI${m.repaid ? ` · repaid ${dd(m.repaid)}` : ""}` : "planned repayment"}</span></span><b class="${m.kind === "emi" && m.repaid ? "" : "neg"}">${money(m.amount)}</b></div>`).join(""))}</div>` : "")}

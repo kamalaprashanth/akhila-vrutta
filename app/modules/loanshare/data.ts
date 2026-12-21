@@ -4,7 +4,7 @@
  * Pure: no cloud, no page. Amounts in paise.
  */
 import { addM, ymOf, type Day, type YM } from "../money/calc/dates.ts";
-import { num, type Loan, type MoneyData, type Paise, type Txn } from "../money/calc/data.ts";
+import { num, type BankPart, type Loan, type MoneyData, type Paise, type Txn } from "../money/calc/data.ts";
 import { isEmiLike, loanSum, loanTx } from "../money/calc/loans.ts";
 import { famPlan, paidMap } from "../money/calc/plan.ts";
 
@@ -31,7 +31,12 @@ export interface LoanSnap {
   given?: Pay[];
   plan?: PlanRow[];
   missed?: MissRow[];
+  /** (approved mockup, 21 Dec 2026) a loan taken on the borrower's behalf (hybrid): the bank loan in the lender's name,
+      what's left of it, and each EMI: paid by the lender (to repay them, or repaid on a day), paid by the borrower, or due */
+  bankLoan?: { lender: string; principal: Paise; rate: number; emi: Paise; day: number | null; start: YM; end: YM | null; left: Paise };
+  emis?: EmiRow[];
 }
+export interface EmiRow { ym: YM; amount: Paise; st: "lender" | "repaid" | "borrower" | "due"; on?: Day }
 /** One month of the repayment plan: paid (on a date), missed, due this month, or later. */
 export interface PlanRow { ym: YM; amount: Paise; st: "paid" | "missed" | "due" | "later"; on?: Day }
 /** A missed planned repayment, or a bank EMI they paid for you (with the day you repaid it, if you have). */
@@ -77,9 +82,28 @@ export function snapOf(d: MoneyData, loanId: string, who: string): LoanSnap | nu
     ...plan.filter((r) => r.st === "missed").map((r): MissRow => ({ ym: r.ym, amount: r.amount, kind: "plan" })),
     ...x.mi.list.map((m): MissRow => ({ ym: m.ym, amount: m.amount, kind: "emi", ...(m.by?.date ? { repaid: m.by.date } : {}) })),
   ].sort((a, b) => b.ym.localeCompare(a.ym));
+  // a loan taken on the borrower's behalf: the bank loan and its EMIs (the lender pays from their account; "missed" in
+  // the borrower's books is the lender paying it, which is the arrangement, not a miss)
+  let bankLoan: LoanSnap["bankLoan"], emis: EmiRow[] | undefined;
+  const hyb = x.k === "hybrid" && x.b;
+  if (hyb) {
+    const b = x.b! as BankPart & { emi?: unknown; day?: number; lender?: string };
+    bankLoan = { lender: String(b.lender ?? "Bank"), principal: num(b.principal), rate: x.rateNow, emi: x.emiNow || num(b.emi), day: b.day ?? null, start: String(b.start ?? ""), end: x.end, left: Math.max(0, Math.round(x.bank / 100) * 100) };
+    const rows = new Map<YM, EmiRow>();
+    for (const m of x.mi.list) rows.set(m.ym, m.by ? { ym: m.ym, amount: m.amount, st: "repaid", on: m.by.date } : { ym: m.ym, amount: m.amount, st: "lender" });
+    for (const t of loanTx(d, l.id)) if (t.part === "bank" && t.act === "emi" && t.date) { const ym = (t as Txn & { ym?: YM }).ym ?? ymOf(t.date); if (!rows.has(ym)) rows.set(ym, { ym, amount: num(t.amount), st: "borrower", on: t.date }); }
+    // the next EMI: this month's if not yet recorded and its day hasn't passed, else next month's
+    if (!l.closedOn && x.bank > 50) {
+      const now = ymOf(d.today), day = Number(d.today.slice(8)), nx = !rows.has(now) && (b.day == null || day <= b.day) ? now : addM(now, 1);
+      if (!x.end || nx <= x.end) rows.set(nx, { ym: nx, amount: bankLoan.emi, st: "due" });
+    }
+    emis = [...rows.values()].sort((a, c) => c.ym.localeCompare(a.ym));
+  }
   return {
     v: 1, name: String(l.name ?? "Loan"), who, kind: x.k,
-    ...(given.length ? { given } : {}), ...(plan.length ? { plan } : {}), ...(missed.length ? { missed } : {}),
+    ...(given.length ? { given } : {}), ...(plan.length ? { plan } : {}),
+    ...(hyb ? { bankLoan, emis } : missed.length ? { missed } : {}),
+    ...(hyb && missed.some((m) => m.kind === "plan") ? { missed: missed.filter((m) => m.kind === "plan") } : {}),
     owed: emiOnly ? 0 : x.own.out + x.missed, out: x.out,
     borrowed: x.own.borrowed, repaid: x.own.repaid,
     pays, asOf: d.today,
