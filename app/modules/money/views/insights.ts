@@ -3,6 +3,7 @@
  * planned), Trends (money in and out, savings rate, where it went, a category over time, this year vs last),
  * Year (summary, categories, the reserve, tax), and the Home tag. Built from the stored data (paise).
  */
+import { countsIncome } from "../calc/accounts.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, diffM, mLabel, MN, mShort, pad, ymOf, type Day, type YM } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
@@ -148,10 +149,13 @@ function monthItems(d: MoneyData, ym: YM): string {
     return `<div class="row tap" ${attrs}><div class="main"><div class="t">${esc(it.name)} ${kind ? `<span class="chip mute">${kind}</span>` : ""} ${it.changed ? '<span class="pill warn">Changed</span>' : ""}</div><div class="s">${it.day && it.src !== "c" ? `Day ${it.day} · ` : ""}${esc(it.src === "c" ? it.sub : it.src === "b" ? `Spent ${money(num(it.spent))}` : it.sub || (it.type === "investment" ? (d.byId<Rec & { invType?: string }>("recurring", it.id)?.invType || "Investment") : catName(d, it.categoryId)))}</div></div><div class="amt ${it.type === "income" ? "in" : ""}">${money(amtOf(it))}${stt ? `<div>${stt}</div>` : ""}</div></div>`;
   };
   const grp = (ttl: string, list: It[]): string => (list.length ? `<div class="sh"><h3>${ttl}</h3><span class="note" style="margin:0">${money(list.reduce((x, it) => x + amtOf(it), 0))}</span></div><div class="list">${list.map(row).join("")}</div>` : "");
-  const its = items as It[], inc = its.filter((i) => i.type === "income"), exp = its.filter((i) => i.type === "expense"), inv = its.filter((i) => i.type === "investment");
+  // income into an account not counted as income (21 Dec 2026: Slice's interest showed under Income here while the
+  // month's Income figure left it out) goes in its own group, so the Income group's total matches the figure
+  const counted = (i: It): boolean => countsIncome(d, (i as { accountId?: string }).accountId);
+  const its = items as It[], inc = its.filter((i) => i.type === "income" && counted(i)), outInc = its.filter((i) => i.type === "income" && !counted(i)), exp = its.filter((i) => i.type === "expense"), inv = its.filter((i) => i.type === "investment");
   return `<div class="sh" style="margin-top:28px"><h3>Everything planned for ${mLabel(ym)}</h3></div>
     <p class="note" style="margin-top:0">Tap a regular item to change its amount or skip it for ${MN[+ym.slice(5) - 1]} only. EMIs and card bills open their loan or card.${ym < now ? " For what actually happened, see the month's transactions." : ""}</p>
-    ${grp("Income", inc)}${grp("Expenses", exp)}${grp("Investments", inv)}
+    ${grp("Income", inc)}${grp("Not counted as income", outInc)}${grp("Expenses", exp)}${grp("Investments", inv)}
     ${!items.length ? '<div class="list"><div class="empty">Nothing planned for this month.</div></div>' : ""}
     ${skipped.length ? `<div class="sh"><h3>Skipped this month</h3></div><div class="list">${skipped.map((r) => `<div class="row tap" data-mi="${esc(r.id)}|${ym}" role="button" tabindex="0"><div class="main"><div class="t" style="color:var(--muted);text-decoration:line-through">${esc(r.name)}</div><div class="s">Usually ${money(num(r.amount))} · tap to restore</div></div><div class="amt mut">${money(0)}</div></div>`).join("")}</div>` : ""}`;
 }

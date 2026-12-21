@@ -111,7 +111,7 @@ export const budgetSpent = (d: MoneyData, id: string, ym: YM): Paise =>
     .reduce((s, t) => s + num(t.amount), 0));
 
 export const activeBudgets = (d: MoneyData, ym: YM): Recurring[] =>
-  d.live<Recurring>("recurring").filter((r) => r.budget && r.type === "expense" && recurs(r, ym));
+  d.live<Recurring>("recurring").filter((r) => r.budget && r.type === "expense" && recurs(r, ym) && !(r.ov && r.ov[ym] !== undefined && num(r.ov[ym]) === 0));
 
 /** Mutual-fund stamp duty: 0.005% of the amount. */
 export const stampDuty = (amt: Paise): Paise => Math.round(num(amt) * 0.00005);
@@ -297,6 +297,12 @@ export function amountIn(r: { amount?: unknown; steps?: Record<string, unknown> 
   let k = "";
   if (r.steps) for (const m of Object.keys(r.steps)) if (m <= ym && m > k) k = m;
   return k ? num(r.steps![k]) : num(r.amount);
+}
+/** What a budget allows in month ym, as the plan and Overview use it: that month's own change (ov) first, else its
+    amount from `steps` (21 Dec 2026: the transaction form used only the latter, so a budget raised for December alone
+    said "over by" there while Overview showed it with money left). 0 = skipped that month. */
+export function budgetIn(r: { amount?: unknown; steps?: Record<string, unknown>; ov?: Record<string, unknown> }, ym: YM): Paise {
+  return r.ov && r.ov[ym] !== undefined ? num(r.ov[ym]) : amountIn(r, ym);
 }
 /** "₹25,000 until Dec · ₹40,000 from Jan" for a budget whose amount changes, or "". */
 export function stepsLabel(r: { amount?: unknown; steps?: Record<string, unknown> }, now: YM, money: (p: Paise) => string, mShort: (ym: YM) => string): string {
