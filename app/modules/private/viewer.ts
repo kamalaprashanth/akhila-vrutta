@@ -177,11 +177,11 @@ function outside(what: string, go: () => Promise<void>): void {
 function menu(on: boolean, kind: "all" | "delete" = "all"): void {
   const mn = el?.querySelector<HTMLElement>(".pvfmenu"); if (!mn || !cur) return;
   if (!on) { mn.hidden = true; return; }
-  const m = msgOf(cur), once = !!cur.once, mine = cur.by === (m?.by ?? cur.by);
+  const m = msgOf(cur), once = !!cur.once;
   const it = (f: string, t: string, cls = ""): string => html`<button type="button" role="menuitem" class="${cls}" data-f="${f}">${t}</button>`;
-  mn.innerHTML = kind === "delete" ? [m ? it("delme", "Delete for me") : "", mine ? it("delall", "Delete for both", "bad") : "", it("menux", "Cancel")].join("")
+  mn.innerHTML = kind === "delete" ? [m ? it("delme", "Delete for me") : "", it("delall", "Delete for both", "bad"), it("menux", "Cancel")].join("")
     : [m ? it("inchat", "Show in chat") : "", once ? "" : it("fwd", "Forward to another chat"), once || !m ? "" : it("star", m && isStarred(m.id) ? "Unstar" : "Star"),
-      it("rot", "Rotate"), it("info", "Info"), m ? it("delme", "Delete for me") : "", mine ? it("delall", "Delete for both", "bad") : ""].join("");
+      it("rot", "Rotate"), it("info", "Info"), m ? it("delme", "Delete for me") : "", it("delall", "Delete for both", "bad")].join("");
   mn.hidden = false;
   mn.querySelector<HTMLElement>("button")?.focus();
 }

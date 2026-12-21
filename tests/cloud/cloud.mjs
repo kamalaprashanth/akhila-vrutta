@@ -1068,19 +1068,19 @@ try {
     console.error("  console:\n    " + consoleLines.filter((l) => /^(intruder|device 1) /.test(l)).slice(-20).join("\n    "));
   });
   await X.page.click(".pvtile");
-  let shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 20000 }).then(() => true, () => false);
+  let shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvFull img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 20000 }).then(() => true, () => false);
   if (!shown) {   // what the viewer says (before the minute without a tap closes it), then once more
     console.error(`  viewer after 20 s: ${(await X.page.locator("#mvLayer").innerText().catch(() => "(none)")).replace(/\s+/g, " ").slice(0, 300)}`);
     console.error(`  viewer html: ${await X.page.evaluate(async () => { const v = document.querySelector("#pvView"); const i = v?.querySelector("img"); let got = ""; if (i?.src) { try { const b = await (await fetch(i.src)).arrayBuffer(); got = ` fetched ${b.byteLength} bytes, starts ${[...new Uint8Array(b).slice(0, 8)].join(",")}`; } catch (e) { got = ` fetch failed: ${e}`; } } return (v?.innerHTML ?? "(no #pvView)").slice(0, 200) + got + (i ? ` complete=${i.complete} w=${i.naturalWidth}` : ""); })}`);
     await X.page.mouse.move(5, 5);
-    shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 25000 }).then(() => true, () => false);
+    shown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvFull img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 25000 }).then(() => true, () => false);
   }
-  check(shown && !(await X.page.$("#pvView a[download]")), "…and open it in the app's own viewer (unsealed with the chat's key; no download link)");
+  check(shown && !(await X.page.$("#pvFull a[download]")), "…and open it in the app's own viewer (unsealed with the chat's key; no download link)");
   if (!shown) {
     console.error(`  viewer: ${(await X.page.locator("#mvLayer").innerText().catch(() => "(none)")).replace(/\s+/g, " ").slice(0, 300)} | at ${await X.page.evaluate(() => location.hash)} | main: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`);
     console.error("  console:\n    " + consoleLines.slice(-40).join("\n    "));
   }
-  await X.page.click("#pvDel"); await X.page.click("#mvLayer #cy");
+  await X.page.click('#pvFull [data-f="delmenu"]'); await X.page.click('#pvFull [data-f="delall"]'); await X.page.click("#mvLayer #cy");
   await X.page.waitForFunction(() => !document.querySelector(".pvtile"), null, { timeout: 30000 }).then(() => ok("…Delete for both removes it"), () => bad("Delete for both didn't remove the photo"));
   // chat: the member says hello (the owner isn't in, so no alert, no seen tick yet)
   await X.page.click('[data-tab="chat"]');
@@ -1190,7 +1190,7 @@ try {
   check((await relayPieces()) === 0 && linkLog.some((l) => l.op === "put" && l.who === "device 1"), "…into the sender's Drive, linked; nothing of it in Firebase (Drive only, 12 Dec 2026)");
   await A.page.click('[data-tab="photos"]');
   await A.page.waitForSelector(".pvtile .pvfrom", { timeout: 10000 }).then(() => ok("…and it's in the chat's photos, marked from chat"), () => bad("chat: the chat's photo isn't in its photos"));
-  await A.page.click(".pvtile"); await A.page.click("#mvLayer #pvDel"); await A.page.click("#mvLayer #cy");
+  await A.page.click(".pvtile"); await A.page.click('#pvFull [data-f="delmenu"]'); await A.page.click('#pvFull [data-f="delall"]'); await A.page.click("#mvLayer #cy");
   await A.page.waitForFunction(() => !document.querySelector(".pvtile"), null, { timeout: 15000 });
   await A.page.click('[data-tab="chat"]');
   await A.page.waitForSelector(".pvm .pvgone", { timeout: 10000 }).then(() => ok("…deleted from the photos, the chat says Photo deleted"), () => bad("chat: the deleted photo's message didn't change"));
@@ -1365,7 +1365,7 @@ try {
   await A.page.waitForSelector("#pvMsgs .pvm", { timeout: 20000 });
   // the test video goes again (the checks below count the chat's photos and videos)
   await A.page.click(".pvm.me .pvpic").catch(() => {});
-  await A.page.click("#mvLayer #pvDel", { timeout: 10000 }).then(() => A.page.click("#mvLayer #cy")).catch(() => {});
+  await A.page.click('#pvFull [data-f="delmenu"]', { timeout: 10000 }).then(() => A.page.click('#pvFull [data-f="delall"]')).then(() => A.page.click("#mvLayer #cy")).catch(() => {});
   await A.page.waitForFunction(() => !document.querySelector(".pvm .pvpic"), null, { timeout: 20000 }).catch(() => bad("the test video didn't go"));
   await X.page.fill("#pvText", "typing something");
   await A.page.waitForSelector(".pvwho.typing", { timeout: 15000 }).then(async () => ok(`chat: the other phone shows "${await A.page.innerText(".pvwho")}"`), () => bad("chat: no typing… on the other phone"));
@@ -1377,10 +1377,10 @@ try {
   check(/· 0/.test(await A.page.innerText('[data-tab="photos"]')), "…it isn't in the chat's Photos and videos");
   await X.page.waitForSelector(".pvm.them [data-once]", { timeout: 30000 });
   await X.page.click(".pvm.them [data-once]");
-  const onceShown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 30000 }).then(() => true, () => false);
+  const onceShown = await X.page.waitForFunction(() => { const i = document.querySelector("#pvFull img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 30000 }).then(() => true, () => false);
   check(onceShown, "…the other person opens it");
   check(linkLog.some((l) => l.op === "get" && l.who === "intruder"), "…fetched from the sender's Drive by its link");
-  await X.page.click("#mvLayer #pvVClose");
+  await X.page.click('#pvFull [data-f="close"]');
   await X.page.waitForSelector('.pvgone:has-text("View once · opened")', { timeout: 15000 }).then(() => ok("…closing it ends it: it can't be opened again"), async () => bad(`view once: still openable (${await X.page.locator("#pvMsgs").innerText()})`));
   await A.page.waitForSelector('.pvgone:has-text("View once · opened")', { timeout: 20000 }).then(() => ok("…and the sender sees it was opened"), () => bad("view once: the sender doesn't see it opened"));
   // a document, read inside the app
@@ -1402,17 +1402,17 @@ try {
     let pieces = 0;
     for (let i = 0; i < 40 && !pieces; i++) { await A.page.waitForTimeout(500); pieces = await relayPieces(); }
     check(pieces > 0 && linkLog.some((l) => l.op === "blocked" && l.who === "intruder"), `when a link can't be read on the other phone, Firebase carries the photo (${pieces} piece${pieces === 1 ? "" : "s"})`);
-    await X.page.click("#mvLayer #pvVClose").catch(() => {});
+    await X.page.click('#pvFull [data-f="close"]').catch(() => {});
     await X.page.waitForTimeout(500);
     await X.page.click(".pvm.them .pvpic:not(.pvup)");
-    await X.page.waitForFunction(() => { const i = document.querySelector("#pvView img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 30000 }).then(() => ok("…the other phone opens it from there"), () => bad("fallback: the photo didn't open on the other phone"));
-    await X.page.click("#mvLayer #pvVClose").catch(() => {});
+    await X.page.waitForFunction(() => { const i = document.querySelector("#pvFull img"); return !!i && i.naturalWidth > 0; }, null, { timeout: 30000 }).then(() => ok("…the other phone opens it from there"), () => bad("fallback: the photo didn't open on the other phone"));
+    await X.page.click('#pvFull [data-f="close"]').catch(() => {});
     for (let i = 0; i < 60 && pieces; i++) { await A.page.waitForTimeout(1000); pieces = await relayPieces(); }
     check(pieces === 0, "…and it's removed from Firebase once both have their own Drive copy");
     linksBlocked = false;
     await A.page.evaluate(() => localStorage.removeItem("av.link.key"));
     await A.page.click(".pvm.me .pvpic").catch(() => {});
-    await A.page.click("#mvLayer #pvDel", { timeout: 10000 }).then(() => A.page.click("#mvLayer #cy")).catch(() => {});
+    await A.page.click('#pvFull [data-f="delmenu"]', { timeout: 10000 }).then(() => A.page.click('#pvFull [data-f="delall"]')).then(() => A.page.click("#mvLayer #cy")).catch(() => {});
     await A.page.waitForFunction(() => !document.querySelector(".pvm .pvpic"), null, { timeout: 20000 }).catch(() => bad("the fallback photo didn't go"));
     // old videos (sent before 11 Dec 2026 as one sealed file) are converted into pieces on Wi-Fi: they stream (12 Dec 2026)
     const oldId = await A.page.evaluate((b) => window.__pvAddOldVideo(b), Buffer.alloc(2_500_000, 7).toString("base64"));
