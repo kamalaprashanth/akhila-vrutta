@@ -70,6 +70,22 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
     await p.selectOption("#mvLayer #f_mf", "bb"); await p.selectOption("#mvLayer #f_mt", `acc:${main}`); await p.fill("#mvLayer #f_ma", "4000"); await p.click("#mvLayer #sv"); await settle();
     const tx = await p.evaluate((m) => live("txns").find((t) => t.type === "transfer" && t.toAccountId === m && t.pot === "reserve"), main);
     ok(!!tx && (tx.amount === 4000 || tx.amount === 400000) && await p.evaluate(() => reserveHeldNow()) - held0 === 600000, "Big bills → the main account: a transfer marked from the reserve, big bills ₹4,000 less");
+    // moves are listed in Transactions and can be undone (21 Dec 2026)
+    { const mv = (await p.evaluate((id) => byId("accounts", id), sv)).atomMoves.find((m) => m.to === "bb");
+      await p.evaluate(() => { location.hash = "#/money/activity"; }); await settle();
+      const sel = `${V} [data-tx="mv:${sv}:${mv.id}"]`;
+      ok(/Saver: Free → Big bills/.test(await p.innerText(sel).catch(() => "")) && /no money moved/.test(await p.innerText(sel).catch(() => "")), "a move inside Saver is listed in Transactions");
+      await p.click(sel); await settle();
+      // ₹4,000 of it has since gone to the main account: it can't be undone whole, and says so
+      ok(!(await p.$("#mvLayer #un")) && /can't be undone whole/.test(await p.innerText("#mvLayer")), "…a move that's since been spent can't be undone whole, and says why");
+      await p.click("#mvLayer #cx"); await settle();
+      await p.evaluate(() => { location.hash = "#/money/accounts"; }); await settle();
+      await p.locator("#moneyView button").filter({ hasText: /^Banks/ }).first().click(); await settle();
+      const am = (await p.evaluate((id) => byId("accounts", id), sv)).atomMoves.find((m) => m.to === trId);
+      ok(await p.isVisible(`${V} [data-mvundo="${sv}|${am.id}"]`), "…Saver's box lists recent moves with Undo");
+      await p.click(`${V} [data-mvundo="${sv}|${am.id}"]`); await settle(); await p.click("#mvLayer #un"); await settle();
+      ok(!(await p.evaluate((id) => byId("accounts", id), sv)).atomMoves.some((m) => m.id === am.id), "…Undo takes a move back");
+      await p.evaluate((x) => { const a = byId("accounts", "sv"); upsert("accounts", { ...a, atomMoves: [...a.atomMoves, x] }); }, am); await settle(); }
     // a transfer already into the account counted as big-bills money, part of it
     const tid = await p.evaluate((m) => { const id = uid(); upsert("txns", { id, type: "transfer", accountId: m, toAccountId: "sv", amount: 5000, date: today() }); return id; }, main);
     await p.evaluate(() => { location.hash = "#/money/activity"; }); await settle();
@@ -114,6 +130,16 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.evaluate(() => { location.hash = "#/money/home"; }); await p.waitForTimeout(900);
   const inv = await p.$eval(`${V} .ptcard.inv`, (e) => e.textContent).catch(() => "");
   ok(!/Flow stock/.test(inv), `Invest day no longer asks for the stock bought with + (${inv.replace(/\s+/g, " ").slice(0, 80)})`);
+  // a hidden loan (21 Dec 2026): counted, named "Other loan", not opened, until the secret key is typed
+  { const lid = await p.evaluate(() => { const id = uid(); upsert("loans", { id, name: "Secret family loan", kind: "family", lender: "Someone", hidden: true }); upsert("txns", { id: uid(), type: "loan", loanId: id, act: "borrow", amount: 25000, date: today(), note: "Secret family loan cash" }); return id; });
+    await p.evaluate(() => { location.hash = "#/money/accounts"; }); await settle();
+    await p.click(`${V} .accseg [data-acct="loans"]`).catch(() => {}); await settle();
+    const v = await p.innerText(V);
+    ok(/Other loan/.test(v) && !/Secret family loan|Someone/.test(v) && /₹25,000/.test(v), "a hidden loan shows as 'Other loan', its amount still counted");
+    { const el = await p.$(`${V} [data-loan="${lid}"]`); if (el) { await el.click(); await settle(); }
+      ok(!/Secret family loan/.test(await p.innerText("body")), "…and can't be opened"); }
+    await p.evaluate(() => { location.hash = "#/money/activity"; }); await settle();
+    ok(!/Secret family loan/.test(await p.innerText(V)), "…its name is out of Transactions too"); }
   ok(errors.length === 0, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await ctx.close();
 }

@@ -3,6 +3,7 @@
  * planned), Trends (money in and out, savings rate, where it went, a category over time, this year vs last),
  * Year (summary, categories, the reserve, tax), and the Home tag. Built from the stored data (paise).
  */
+import { ctx } from "../../../core/app.ts";
 import { countsIncome } from "../calc/accounts.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, diffM, mLabel, MN, mShort, pad, ymOf, type Day, type YM } from "../calc/dates.ts";
@@ -417,7 +418,8 @@ export const insightsPage: Page = {
     const S = h.state() as unknown as InsState;
     if (t.id === "trCat") { S.trC = t.value; return redraw(); }
     if (t.dataset?.taxhome) {
-      const l = h.data().byId("loans", t.dataset.taxhome);
+      // the stored record, not the screen's (a hidden loan's name is masked there, 21 Dec 2026)
+      const l = (ctx.store?.get("loans", t.dataset.taxhome) as Rec | undefined) ?? h.data().byId("loans", t.dataset.taxhome);
       if (l) { const o: Rec & { taxHome?: boolean } = { ...l, updatedAt: Date.now() }; if (t.checked) o.taxHome = true; else delete o.taxHome; E().write([{ c: "loans", r: o }]); }
     }
   },

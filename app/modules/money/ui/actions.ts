@@ -2,6 +2,7 @@
  * Taps on the money pages that open one of Akhila Vrutta's own forms (the planner's activate(), moving
  * over form by form). Anything not handled here still goes to the planner.
  */
+import { loansVisible } from "../../../core/adminkey.ts";
 import { copyJson, icsAll, notifyToggle, restoreSheet } from "./dataio.ts";
 import { exportSheet } from "./exportsheet.ts";
 import { profForm } from "./profform.ts";
@@ -36,6 +37,7 @@ export function openTxItem(d: MoneyData, id: string): void {
     if (hh) { holdingForm({ ...hh } as never); return; }
     toast(tr ? `You no longer hold ${tr.sym}.` : "Trade not found."); return;
   }
+  if (id.startsWith("mv:")) { const [, acc, mid] = id.split(":"); moveSheet(acc!, mid!); return; }
   if (id.startsWith("ppf:")) {
     const it = ppfTxItems(d).find((x) => x.id === id); if (!it) return; S.ppfId = it.hid;
     const hh = d.byId<Rec & { ppf?: { manual?: (Rec & { id: string })[] } }>("holdings", it.hid!);
@@ -55,7 +57,7 @@ export function openTxItem(d: MoneyData, id: string): void {
 }
 import { pxStatusSheet } from "./prices.ts";
 import { heroSheet } from "../views/home.ts";
-import { addAtomSheet, atomSheet, moveAtomSheet } from "./atoms.ts";
+import { addAtomSheet, atomSheet, moveAtomSheet, moveSheet } from "./atoms.ts";
 
 /** Handles a tap; false: not one of ours yet. */
 export function appAct(el: HTMLElement, d: MoneyData): boolean {
@@ -65,6 +67,7 @@ export function appAct(el: HTMLElement, d: MoneyData): boolean {
   // atoms inside a savings account (9 Dec 2026)
   if (x.atadd !== undefined) { addAtomSheet(x.atadd); return true; }
   if (x.atmove !== undefined) { moveAtomSheet(x.atmove); return true; }
+  if (x.mvundo !== undefined) { const [acc, mid] = x.mvundo.split("|"); moveSheet(acc!, mid!); return true; }
   if (x.atom !== undefined) { const acc = el.closest<HTMLElement>("[data-atacc]")?.dataset.atacc; if (acc) atomSheet(acc, x.atom); return true; }
   if (x.payer !== undefined) { const p = rec("payers", x.payer); if (p) payerForm({ ...p }); return true; }
   if (x.cat !== undefined) { const c = rec("categories", x.cat); catForm(c ? { ...c } : {}); return true; }
@@ -77,7 +80,10 @@ export function appAct(el: HTMLElement, d: MoneyData): boolean {
   if (x.acct !== undefined) { st().accTab = x.acct; prefSet("accTab", x.acct); go("accounts"); return true; }
   if (x.prop !== undefined) { Object.assign(st(), { propId: x.prop, propTab: "overview" }); go("prop"); return true; }
   if (x.card !== undefined) { Object.assign(st(), { cardId: x.card, cyc: 0, cardTab: "billed" }); go("card"); return true; }
-  if (x.loan !== undefined) { Object.assign(st(), { loanId: x.loan, loanTab: "overview" }); go("loan"); return true; }
+  if (x.loan !== undefined) {
+    if ((d.byId<Rec & { hidden?: boolean }>("loans", x.loan))?.hidden && !loansVisible()) { toast("This loan is hidden."); return true; }
+    Object.assign(st(), { loanId: x.loan, loanTab: "overview" }); go("loan"); return true;
+  }
   if (x.ym !== undefined) { const S = st(); S.month = x.ym; S.f = { ...(S.f || {}), period: "month", cat: "", acc: "", q: "", type: "all" }; go("activity"); return true; }
   if (x.day !== undefined) { const S = st(); S.f = { type: "expense", cat: "", acc: "", tag: "", period: "custom", from: x.day, to: x.day, q: "" }; S.txLimit = 0; go("activity"); return true; }
   // A card's Pay bill / Add spend / Edit card, and Pay on a card bill in Plan.

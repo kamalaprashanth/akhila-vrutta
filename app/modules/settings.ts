@@ -5,6 +5,7 @@ import { turnOnClaude } from "../core/claudenotice.ts";
 import { privacyCard } from "./privacy.ts";
 import type { Module } from "./types.ts";
 import { aiOn, isOwner } from "../core/ai.ts";
+import { adminVisible } from "../core/adminkey.ts";
 import { plan } from "../core/plan.ts";
 import { isNative, nativeCall } from "../core/native.ts";
 import { scheduleReminders } from "../core/reminders.ts";
@@ -293,7 +294,7 @@ function indexPage(): string {
     ${raw(group("Your data", [s ? srow("#/settings/bk", "cloud", "Backup", "A full encrypted copy, weekly or now") : "", ctx.store ? srow("#/money/more", "rupee", "Money", "About you, reminders, people, tags, categories, setup checklist", "moneySet") : "", s ? srow("#/settings/data", "down", "Download my data", isOwner() ? "JSON or Excel, and import" : "JSON or Excel") : ""]))}
     ${raw(s ? group("Privacy", [aiOn() ? html`<label class="bksw setsw" id="aiRow"><span><b>Ask Claude</b><span class="note">Off: no question goes to Claude. On: what a question needs is sent when you ask, and nothing else.</span></span><input type="checkbox" id="aiSw" role="switch" ${raw(claudeOn() ? "checked" : "")}></label>` : "", html`<label class="bksw setsw" id="findRow"><span><b>Let people find me by email</b><span class="note">Turn this on when someone wants to invite you to a chat, the family or a shared loan: they'll see your name and can send a request. While it's off, your email finds no one.</span></span><input type="checkbox" id="findSw" role="switch" disabled></label>`, srow("#/settings/agree", "info", "Privacy policy and terms", "What you agreed to")]) : "")}
     ${raw(group("Account", [incoming().length ? srow("#/settings/req", "bell", `Requests · ${String(incoming().length)}`, "Someone asked to share with you") : "", s ? srow("#/settings/sk", "key", "Passphrase and Secret Key", "Your Emergency Kit") : "", s ? srow("#/settings/plan", "web", "Web & family", "What this account has") : "", s ? srow("#/settings/acc", "user", "Your account", "Name, photo, delete account") : "", srow("#/settings/about", "info", "About", `Version ${version(config())}`)]))}
-    ${raw(s && isOwner() ? group("Only you", [srow("#/settings/admin", "star", "Admin", "People, private space, errors")]) : "")}`;
+    ${raw(s && isOwner() && adminVisible() ? group("Only you", [srow("#/settings/admin", "star", "Admin", "People, private space, errors")]) : "")}`;
 }
 
 /** Android: notifications switched off for the app → one line with Turn on (reminders, the chat dot). */
@@ -317,10 +318,11 @@ export const settings: Module = {
   id: "settings",
   label: "Settings",
   icon: ICON,
-  title: () => (sub() === "admin" ? adminTitle() : sub() ? SECTIONS[sub()]![0] : "Settings"),
+  title: () => (sub() === "admin" && adminVisible() ? adminTitle() : sub() === "admin" ? "Settings" : sub() ? SECTIONS[sub()]![0] : "Settings"),
   back: () => (sub() === "admin" && adminPart() ? "#/settings/admin" : sub() ? "#/settings" : ""),
   render(root) {
-    const k = sub();
+    // Admin hidden until the secret key is typed in Search (21 Dec 2026): its address alone shows Settings
+    const k0 = sub(), k = k0 === "admin" && !adminVisible() ? "" : k0;
     root.innerHTML = k ? SECTIONS[k]![1]() || html`<p class="note">Nothing here.</p>` : indexPage();
     root.querySelector("#pvFold")?.addEventListener("click", (e) => {
       const b = e.currentTarget as HTMLElement, body = root.querySelector<HTMLElement>("#pvFoldBody")!;

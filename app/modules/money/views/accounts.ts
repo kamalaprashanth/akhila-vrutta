@@ -2,6 +2,7 @@
  * The Accounts page: net worth on top, then one section at a time (Overview · Banks & cards ·
  * Investments · Loans · Property). Same page as KP Money Planner's, built from the stored data (paise).
  */
+import { loansVisible } from "../../../core/adminkey.ts";
 import { moneyExtras } from "./extras.ts";
 import { term } from "../../../core/helpview.ts";
 import { esc } from "../../../core/dom.ts";
@@ -218,6 +219,9 @@ function insideAcc(d: MoneyData, a: AtomAcc, bal: Paise): string {
       return `<button type="button" class="atom" data-atom="${esc(x.id)}"><div class="irr"><div class="irn">${esc(x.name)}${g > 50 ? ` <em>· goal ${money(g)}</em>` : ""}</div><div class="irv">${money(v)}</div></div>
         ${pd >= 1 || im >= 1 ? `<div class="atint">${im >= 1 ? `+${money(im)} interest this month` : ""}${im >= 1 && pd >= 1 ? " · " : ""}${pd >= 1 ? `+${money(pd)} a day` : ""}${g > 50 ? ` · ${Math.min(100, Math.round(v / g * 100))}% of goal` : ""}</div>` : g > 50 ? `<div class="atint">${Math.min(100, Math.round(v / g * 100))}% of goal</div>` : ""}
         ${g > 50 ? `<div class="pmini" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, v / g * 100)).toFixed(1)}%"></i></div>` : ""}</button>`; }).join("")}` : ""}
+    ${(() => { const mv = [...(a.atomMoves ?? [])].sort((x, y) => y.date.localeCompare(x.date) || 0).slice(0, 3);
+      const nm = (k: string): string => (k === "bb" ? "Big bills" : k === "" ? (a.reserve ? "Free" : "Savings") : at.find((x) => x.id === k)?.name ?? "an atom");
+      return mv.length ? `<div class="irr irh2 atop"><div class="irn">Recent moves</div><div class="irv"></div></div>${mv.map((m) => `<div class="irr sub"><div class="irn">${esc(nm(m.from))} → ${esc(nm(m.to))} <em>· ${esc(new Date(`${m.date}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}</em></div><div class="irv">${money(num(m.amt))} <button type="button" class="lnk mvundo" data-mvundo="${esc(a.id)}|${esc(m.id)}">Undo</button></div></div>`).join("")}` : ""; })()}
     <div class="btns" style="margin-top:8px"><button type="button" class="btn sm" data-atadd="${esc(a.id)}">+ Add atom</button>${at.length || st?.a ? `<button type="button" class="btn sm" data-atmove="${esc(a.id)}">Move money</button>` : ""}</div></div>`;
 }
 const ACC_LBL: Record<string, string> = { bank: "Bank", card: "Credit card", cash: "Cash", wallet: "Wallet", invest: "Investment account", loan: "Loan / person" };
@@ -244,7 +248,9 @@ export function loanLine(d: MoneyData, l: LoanX[0], x: LoanSum): string {
     : x.k === "emi" ? (x.s ? `${money(x.emiNow)}/month · ${rateTxt(x.rateNow)}% · ends ${mShort(x.end!)}` : `No fixed schedule${b.rate ? ` · ${rateTxt(b.rate)}%` : ""}`)
     : x.k === "family" ? (x.own.borrowed ? `Interest-free · borrowed ${money(x.own.borrowed)} · repaid ${money(x.own.repaid)}` : "Interest-free · nothing borrowed yet")
     : `Bank ${money(x.bank)} + own ${money(x.own.out)}${x.missed > 50 ? ` + missed EMIs ${money(x.missed)}` : ""} · EMI ${money(x.emiNow)} · ${rateTxt(x.rateNow)}%`;
-  return `<div class="row tap" data-loan="${esc(l.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(l.name)} <span class="chip mute">${KIND_LBL[x.k]}</span> ${closed ? '<span class="chip good">Closed</span>' : ""}</div>
+  // a hidden loan (21 Dec 2026): counted, not named, not opened, until the secret key is typed in Search
+  if ((l as { hidden?: boolean }).hidden && !loansVisible()) return `<div class="row" ><div class="main"><div class="t">Other loan</div><div class="s">${closed ? "Closed" : `EMI ${money(x.emiNow)}`} · hidden</div></div><div class="amt">${money(x.out)}<div class="s">left</div></div></div>`;
+  return `<div class="row tap" data-loan="${esc(l.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(l.name)} <span class="chip mute">${KIND_LBL[x.k]}</span>${(l as { hidden?: boolean }).hidden ? ' <span class="chip mute">Hidden</span>' : ""} ${closed ? '<span class="chip good">Closed</span>' : ""}</div>
     <div class="s">${sub}${l.lender ? ` · ${esc(l.lender)}` : ""}</div>
     ${base > 0 && pct >= 0.5 ? `<div class="bar" title="${pct.toFixed(0)}% repaid"><i style="width:${pct.toFixed(1)}%"></i></div>` : ""}</div><div class="amt">${money(x.out)}<div class="s">left</div></div></div>`;   // the full amount (owner, 12 Dec 2026)
 }

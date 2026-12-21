@@ -4,6 +4,7 @@
  * or card is open) lives here too. Writes go straight to the store, then the automatic entries are made
  * and the page is drawn again; other devices' changes redraw it as well.
  */
+import { loansVisible } from "../../core/adminkey.ts";
 import { reserveHeld } from "./calc/reserve.ts";
 import { pruneCopies } from "./ui/exportsheet.ts";
 import { claudeOk } from "../../core/claudenotice.ts";
@@ -140,14 +141,16 @@ function ensureBox(): HTMLElement {
 const dueItems = () => phoneItems(currentData());
 /** The family space's shared items are in what Money sees (or there is no family space). */
 const famOk = (): boolean => !ctx.store || familyShown(ctx.store);
-const currentData = () => moneyData((c) => ctx.store!.all(c), MONEY_COLLECTIONS);
+const currentData = () => moneyData((c) => ctx.store!.all(c), MONEY_COLLECTIONS, !loansVisible());
+/** Unmasked (hidden loans by name): for what writes entries or shares a loan. */
+export const rawMoneyData = () => moneyData((c) => ctx.store!.all(c), MONEY_COLLECTIONS);
 
 /** Saves records (in paise), makes the automatic entries that follow, and draws the page again. */
 function writeMoney(ops0: MoneyWrite[]): void {
   if (!ctx.store || !ops0.length) return;
   ctx.store.writeMany(ops0.map(({ c, r }) => ({ c, id: r.id, r })));
   // what the planner filled in by itself after every change (carry-overs, card EMIs, the month's snapshot)
-  const a = autoEntries(currentData(), Date.now(), famOk());
+  const a = autoEntries(rawMoneyData(), Date.now(), famOk());
   if (a.length) ctx.store.writeMany(a.map(({ c, r }) => ({ c, id: r.id, r })));
   refresh();
   scheduleReminders();

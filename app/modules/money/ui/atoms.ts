@@ -130,3 +130,21 @@ export function atomSheet(accId: string, atomId: string): void {
     });
   });
 }
+
+/** One move inside the account (21 Dec 2026): what it was, and Undo, if the place it went to still holds it. */
+export function moveSheet(accId: string, moveId: string): void {
+  const a = E().data().byId<AtomAcc>("accounts", accId), m = a?.atomMoves?.find((x) => x.id === moveId);
+  if (!a || !m) { toast("That move is gone."); return; }
+  const nm = (k: string): string => placeOpts(a).find(([x]) => x === k)?.[1] ?? "Savings", rm = room(a), there = rm.get(m.to) ?? 0, amt = num(m.amt);
+  const can = there >= amt - 50;
+  openSheet(`${nm(m.from)} → ${nm(m.to)} · ${money(amt)}`, `<p>${esc(fmtDay(m.date))} · inside ${esc(a.name)}. No money left the account.</p>
+    <p class="note">${can ? `Undo puts it back in ${esc(nm(m.from))}.${m.to === BB || m.from === BB ? " Big bills and next month's set-aside go back to how they were." : ""}` : `${esc(nm(m.to))} holds only ${money(there)} now, so this can't be undone whole. Use Move money to move part of it back.`}</p>
+    <div class="btns">${can ? '<button class="btn pri" id="un" type="button">Undo this move</button>' : ""}<button class="btn" id="cx" type="button">Close</button></div>`, (s) => {
+    $s(s, "cx").onclick = closeModal;
+    s.querySelector<HTMLElement>("#un")?.addEventListener("click", () => {
+      closeModal(); save({ ...a, atomMoves: (a.atomMoves ?? []).filter((x) => x.id !== m.id) });
+      toast(`Undone: ${money(amt)} back in ${nm(m.from)}`);
+    });
+  });
+}
+const fmtDay = (d: string): string => new Date(`${d}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });

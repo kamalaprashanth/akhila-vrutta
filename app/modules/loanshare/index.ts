@@ -17,7 +17,7 @@ import { currentUser, fullName, initFirebase, type Fb } from "../../core/firebas
 import { cancelRequest, closeRequest, findPerson, incoming, NOT_FOUND, onRequests, outgoing, sendRequest, type Incoming, type Person } from "../../core/requests.ts";
 import type { Rec } from "../../core/store.ts";
 import { askConfirm, closeModal, field, openSheet, toast } from "../../core/ui.ts";
-import { moneyNow, moneyRefresh, moneyWrite, startMoney } from "../money/index.ts";
+import { moneyNow, moneyRefresh, moneyWrite, rawMoneyData, startMoney } from "../money/index.ts";
 import { moneyExtras } from "../money/views/extras.ts";
 import { money } from "../money/views/txlist.ts";
 import { incomeTxn, newPays, repayCategory, shareState, snapKey, snapOf, type EmiRow, type LoanSnap, type PlanRow } from "./data.ts";
@@ -64,7 +64,7 @@ async function openName(sid: string, keyB64u: string, box: Sealed): Promise<stri
 
 /** Shares a loan with one person: the share, and a request with its key sealed for them. */
 export async function createShare(loanId: string, to: Person): Promise<void> {
-  const d = moneyNow(), s = snapOf(d, loanId, myName || "Someone");
+  const d = rawMoneyData(), s = snapOf(d, loanId, myName || "Someone");
   if (!s || !store()) throw new Error("The loan wasn't found.");
   if (ownRecs().some((r) => r.loan === loanId && r.to === to.uid)) throw new Error(`It's already shared with ${to.name}.`);
   const sid = b64u(rnd(16)), key = b64u(rnd(32));
@@ -87,7 +87,7 @@ export async function stopShare(sid: string): Promise<void> {
 /** Sends every share whose loan changed (a payment, an edit). */
 async function publish(): Promise<void> {
   if (!store()) return;
-  const d = moneyNow(), { fs, db } = await fb();
+  const d = rawMoneyData(), { fs, db } = await fb();
   for (const r of ownRecs()) {
     if (!mine.has(r.id)) continue;
     const s = snapOf(d, r.loan, myName || "Someone");

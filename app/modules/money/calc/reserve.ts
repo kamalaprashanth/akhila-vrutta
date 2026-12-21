@@ -69,7 +69,9 @@ export function obligations(d: MoneyData, days = 60): Obligation[] {
 
 /* ---------- the reserve ---------- */
 
-export interface BigBill { r: Recurring; step: number; next: YM; left: number; amt: Paise; months: number; have?: Paise; ask?: Paise }
+export interface BigBill { r: Recurring; step: number; next: YM; left: number; amt: Paise; months: number; have?: Paise; ask?: Paise;
+  /** a month from next month on, from what's held now (21 Dec 2026: money moved in this month counts) */
+  askNext?: Paise }
 
 /** Big bills still to come, with when each is next due. */
 export function bigBills(d: MoneyData): BigBill[] {
@@ -108,6 +110,8 @@ export function reserveHeld(d: MoneyData, before?: Day): Paise {
 export interface PropFund { p: Property; need: number; have: Paise; by: YM; monthly: number; done: boolean }
 export interface ReserveState {
   B: BigBill[]; a: ReturnType<typeof reserveAcc>; held: Paise; target: Paise; monthly: Paise; thisIn: Paise; behind: number;
+  /** what to put aside next month, from what's held now */
+  nextMonth: Paise;
   setAside: Paise; setAsideFull: Paise; capped: boolean; spareFrom: Account | null; doneThis: boolean;
   avg: number; emSuggest: Paise; emTarget: Paise; emergency: Paise; bal: Paise; funds: PropFund[];
   /** savings' free money (not reserve, funds, parked or atoms) and what's in atoms (9 Dec 2026) */
@@ -138,7 +142,13 @@ export function reserveState(d: MoneyData): ReserveState {
       const st = Math.min(x.amt, pool); pool -= st;
       x.ask = Math.ceil(Math.max(0, x.amt - st) / x.months / 100) * 100; // whole rupees, rounded up
     }
-    const monthly = B.reduce((s, x) => s + (x.ask ?? 0), 0);
+    // from next month: what's held now (this month's moves included), spread over the months left after this one
+    let poolN = Math.max(0, held) - gap;
+    for (const x of B) {
+      const st = Math.min(x.amt, poolN); poolN -= st;
+      x.askNext = x.left === 0 ? 0 : Math.ceil(Math.max(0, x.amt - st) / Math.max(1, x.left - 1) / 100) * 100;
+    }
+    const monthly = B.reduce((s, x) => s + (x.ask ?? 0), 0), nextMonth = B.reduce((s, x) => s + (x.askNext ?? 0), 0);
     const setAsideFull = Math.max(0, Math.ceil((monthly - thisIn) / 100) * 100), doneThis = setAsideFull <= 50, behind = 0;
     // Only ask for what the main account can spare this month: its lowest point to month-end above its minimum.
     const m = mainAcc(d), src = a && m && m.id !== a.id ? m : null;
@@ -172,7 +182,7 @@ export function reserveState(d: MoneyData): ReserveState {
     // with an atom called Emergency, that atom is the emergency fund
     const parked = parkHeld(d), inAtoms = atomsTotal(d, a as AtomAcc), free = bal - held - funds.reduce((s, f) => s + f.have, 0) - parked - inAtoms;
     const ea = emergencyAtom(a as AtomAcc), emergency = ea ? atomBals(d, a as AtomAcc).get(ea.id) ?? 0 : free;
-    return { B, a, held, target, monthly, thisIn, behind, setAside, setAsideFull, capped, spareFrom: src, doneThis, avg, emSuggest, emTarget, emergency, bal, funds, parked, free, inAtoms };
+    return { B, a, held, target, monthly, nextMonth, thisIn, behind, setAside, setAsideFull, capped, spareFrom: src, doneThis, avg, emSuggest, emTarget, emergency, bal, funds, parked, free, inAtoms };
   });
 }
 

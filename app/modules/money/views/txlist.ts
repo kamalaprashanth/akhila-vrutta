@@ -34,7 +34,7 @@ export interface Tx extends Txn {
   budgetId?: string; splitOf?: string; charges?: Paise; link?: string; cemi?: string;
 }
 /** EPF, PPF and broker-trade entries listed for reference (never counted). Amounts in paise. */
-export interface RefItem { id: string; type: "epf" | "trade"; date: Day; amount: Paise; title: string; sub: string; note: string; out: boolean; updatedAt: number; ccy?: string; hid?: string; mid?: string | null; fy?: number }
+export interface RefItem { id: string; type: "epf" | "trade" | "move"; date: Day; amount: Paise; title: string; sub: string; note: string; out: boolean; updatedAt: number; ccy?: string; hid?: string; mid?: string | null; fy?: number }
 type Item = Tx | RefItem;
 interface Payer extends Rec { name?: string; own?: boolean; tag?: string }
 interface Category extends Rec { name?: string; parentId?: string | null; kind?: string }
@@ -155,6 +155,18 @@ export function ppfTxItems(d: MoneyData): RefItem[] {
   }
   return out;
 }
+/** Moves inside a savings account (Free, Big bills, atoms; 21 Dec 2026): listed, never counted, tap to undo. */
+export function moveTxItems(d: MoneyData): RefItem[] {
+  const out: RefItem[] = [];
+  for (const a of d.live<Rec & { name?: string; reserve?: boolean; atoms?: { id: string; name: string }[]; atomMoves?: { id: string; date: Day; from: string; to: string; amt: Paise }[] }>("accounts")) {
+    const nm = (k: string): string => (k === "bb" ? "Big bills" : k === "" ? (a.reserve ? "Free" : "Savings") : a.atoms?.find((x) => x.id === k)?.name ?? "an atom");
+    for (const m of a.atomMoves ?? []) {
+      const title = `${String(a.name ?? "")}: ${nm(m.from)} → ${nm(m.to)}`;
+      out.push({ id: `mv:${a.id}:${m.id}`, type: "move", date: m.date, amount: num(m.amt), title, sub: `inside ${String(a.name ?? "")} · no money moved`, note: title, out: false, updatedAt: 0, hid: a.id, mid: m.id });
+    }
+  }
+  return out;
+}
 export function tradeTxItems(d: MoneyData): RefItem[] {
   return d.live<Trade>("trades").map((t) => {
     const amt = Math.round((t.amt ?? num(t.qty) * num(t.price)) * 100) / 100, buy = t.side === "buy", us = t.ccy === "USD";
@@ -225,6 +237,10 @@ export function txLine(d: MoneyData, it: Item, st: TxState): string {
   if (it.type === "trade") {
     const t = it as RefItem;
     return `<div class="row tap epftx" data-tx="${esc(t.id)}" role="button" tabindex="0">${txIcon(d, { type: "investment" })}<div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.sub)}</div></div><div class="amt ${t.out ? "in" : "mute"}">${t.out ? "+" : ""}${t.ccy === "USD" ? usd(t.amount / 100) : moneyP(t.amount)}</div></div>`;
+  }
+  if (it.type === "move") {
+    const t = it as RefItem;
+    return `<div class="row tap epftx" data-tx="${esc(t.id)}" role="button" tabindex="0">${txIcon(d, { type: "transfer" })}<div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.sub)}</div></div><div class="amt mute">${moneyP(t.amount)}</div></div>`;
   }
   if (it.type === "epf") {
     const t = it as RefItem;
@@ -300,7 +316,7 @@ export function txRows(d: MoneyData, st: TxState): { tx: Tx[]; etx: RefItem[]; a
   const byDate = (a: Item, b: Item): number => (b.date ?? "").localeCompare(a.date ?? "") || num(b.updatedAt) - num(a.updatedAt);
   const tx = d.live<Tx>("txns").filter((t) => txMatches(d, t, f, st.month)).sort(byDate);
   const etx = (f.cat || f.acc || f.tag || f.uncat || f.hist === "only" || st.selOn) ? []
-    : [...epfTxItems(d), ...ppfTxItems(d), ...tradeTxItems(d)].filter((t) => txMatches(d, t, f, st.month));
+    : [...epfTxItems(d), ...ppfTxItems(d), ...tradeTxItems(d), ...moveTxItems(d)].filter((t) => txMatches(d, t, f, st.month));
   const all: Item[] = etx.length ? [...tx, ...etx].sort(byDate) : tx;
   return { tx, etx, all };
 }

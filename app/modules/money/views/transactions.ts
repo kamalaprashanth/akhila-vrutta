@@ -2,6 +2,7 @@
  * The Transactions page: drawn by Akhila Vrutta from the encrypted store (paise). Its state (filter, month,
  * selection) is the planner's shared page state, which the planner's other pages also set when they link here.
  */
+import { maskLoans } from "../calc/hidden.ts";
 import { addM, todayOf } from "../calc/dates.ts";
 import { MoneyData, type Rec } from "../calc/data.ts";
 import { activityHtml, blankFilter, txMatches, txMoreOn, txMoreSet, type TxFilter, type TxState } from "./txlist.ts";
@@ -99,9 +100,12 @@ export const txPage: Page = {
   },
 };
 
-/** The stored money data as the calculations read it. */
-export function moneyData(all: (c: string) => Rec[], collections: readonly string[]): MoneyData {
+/** The stored money data as the calculations read it. `mask` (the screens, 21 Dec 2026): loans marked hidden are
+    still counted everywhere but named "Other loan" (their lender and notes blank, their name taken out of entries'
+    notes) until the secret key is typed in Search. Anything that writes or shares a loan reads it unmasked. */
+export function moneyData(all: (c: string) => Rec[], collections: readonly string[], mask = false): MoneyData {
   const cols: Record<string, Rec[]> = {};
   for (const c of collections) cols[c] = all(c);
+  if (mask) maskLoans(cols);
   return new MoneyData(cols, todayOf());
 }

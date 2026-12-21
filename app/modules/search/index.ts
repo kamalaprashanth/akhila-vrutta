@@ -1,4 +1,5 @@
 /** Search everything (approved design, 26 Nov 2026): the 🔍 on every page opens it. */
+import { tryKey } from "../../core/adminkey.ts";
 import { fromSearch } from "../../core/private.ts";
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
@@ -79,6 +80,8 @@ function draw(root: HTMLElement): void {
     // the private space's secret word, or 6 words to join it: nothing shows for anyone else
     const typed = q;
     void fromSearch(typed).then((r) => { if (r && inp.value === typed) { q = ""; inp.value = ""; location.hash = "#/private"; } }, () => {});
+    // the owner's secret key (21 Dec 2026): opens Admin, and names hidden loans until you leave Money
+    void tryKey(typed).then((r) => { if (r && inp.value === typed) { q = ""; inp.value = ""; location.hash = "#/settings/admin"; } }, () => {});
   });
   inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { remember(); inp.blur(); } });
   setTimeout(() => { inp.focus(); inp.setSelectionRange(q.length, q.length); }, 50);

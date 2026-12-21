@@ -18,6 +18,7 @@ import { lotus } from "./core/logo.ts";
 import { html, raw, $, toast } from "./core/dom.ts";
 import { AWAY_OK_MS, awayExpected, installNative, isNative, onBackClose } from "./core/native.ts";
 import { config, initFirebase, signOutNow } from "./core/firebase.ts";
+import { onRoute } from "./core/adminkey.ts";
 import { installSyncLine } from "./core/syncline.ts";
 import { ctx } from "./core/app.ts";
 import { closeLock, lockProgress, unlock } from "./core/lock.ts";
@@ -151,6 +152,7 @@ async function boot(): Promise<void> {
     render();
     window.dispatchEvent(new Event("av:refresh"));
   });
+  window.addEventListener("hashchange", () => onRoute(location.hash));   // before render: leaving Admin or Money hides them again
   window.addEventListener("hashchange", render);
   if (!config().firebase) { hideBoot(); render(); return; } // local and test builds run without the cloud
   // the start-up screen (approved mockup, 18 Dec 2026): until the lock shows, nothing behind it; slow, it says so

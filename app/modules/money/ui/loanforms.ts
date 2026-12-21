@@ -3,6 +3,8 @@
  * and part payments, rate changes, matching the bank's statement, missed EMIs and planned repayments.
  * Read and saved in paise.
  */
+import { isOwner } from "../../../core/ai.ts";
+import { keySet } from "../../../core/adminkey.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, mLabel, mShort, todayOf, ymOf, type YM } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
@@ -38,6 +40,7 @@ export function loanForm(l: Partial<L> = {}): void {
     ${isNew ? `<div class="seg" role="group" aria-label="Loan type" id="kseg">${Object.entries(KIND_LBL).map(([k, t]) => `<button type="button" data-k="${k}" aria-pressed="${kind === k}">${t}</button>`).join("")}</div><p class="note" id="kdesc"></p>` : `<p class="note">${KIND_LBL[kind]}</p>`}
     ${field(["name", "Loan name", "text", { value: l.name, ph: "e.g. Home loan, Loan from Ravi" }])}
     ${field(["lender", "Lender", "text", { value: l.lender, ph: "Bank or person" }])}
+    ${keySet() ? `<label class="opt" style="margin-bottom:12px"><input type="checkbox" id="f_lhide" ${(l as { hidden?: boolean }).hidden ? "checked" : ""}><div><b>Hide this loan</b><span>Still counted everywhere, but shown only as "Other loan" until you type your secret key in Search.</span></div></label>` : isOwner() ? `<p class="note" style="margin:-4px 0 12px">To hide a loan, set a secret key first (Admin › Secret key).</p>` : ""}
     <div id="g_first" hidden>
       <p class="sect" id="firstHd">First borrowing</p>
       <div class="grid2">${field(["ownAmt", "Amount (₹)", "number", { ph: "0 to add later" }])}${field(["ownDate", "Date", "date", { value: d.today }])}</div>
@@ -97,6 +100,7 @@ export function loanForm(l: Partial<L> = {}): void {
       if (!isEmiLike(kind) && !lender) { toast("Who are you borrowing from?"); return; }
       if (kind === "cardemi") { if (!val("cardId")) { toast("Choose the card."); return; } if (!(parseInt(val("tenure"), 10) > 0)) { toast("Enter the tenure in months."); return; } if (!val("categoryId")) { toast("Choose what you bought (category)."); return; } }
       const o: Record<string, unknown> = { ...l, id: l.id || uid(), kind, name, lender };
+      { const hb = document.querySelector<HTMLInputElement>("#f_lhide"); if (hb) { if (hb.checked) o.hidden = true; else delete o.hidden; } }
       if (kind !== "family") {
         const principal = parseFloat(val("principal")), tenure = parseInt(val("tenure"), 10), day = parseInt(val("day"), 10), start = val("start");
         if (!(principal > 0)) { toast(kind === "hybrid" ? "Enter the bank loan amount." : "Enter the loan amount."); return; }

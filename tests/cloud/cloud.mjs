@@ -180,6 +180,22 @@ try {
   const A = await device("device 1", { manualAgree: true });
   await signInAndSetup(A.page, { create: true, pass: PASS1 });
   ok("first device: signed in, passphrase created, unlocked");
+  // the secret key (21 Dec 2026): set in Admin, Admin leaves Settings, Search with the key opens it, leaving hides it
+  progress("secret key");
+  await A.page.goto(`${BASE}/#/settings/admin/key`); await A.page.waitForSelector("#akWord", { timeout: 20000 });
+  await A.page.fill("#akWord", "cloud key 21"); await A.page.click('#akForm button[type="submit"]'); await A.page.waitForTimeout(1500);
+  await A.page.goto(`${BASE}/#/settings`); await A.page.waitForTimeout(800);
+  check(!(await A.page.$('a[href="#/settings/admin"]')), "secret key: once set, Admin is gone from Settings");
+  await A.page.goto(`${BASE}/#/settings/admin`); await A.page.waitForTimeout(800);
+  check(!(await A.page.$("#adCard")), "…and its address alone doesn't open it");
+  await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
+  await A.page.fill("#srIn", "Cloud Key 21");
+  await A.page.waitForFunction(() => location.hash.startsWith("#/settings/admin"), null, { timeout: 15000 }).then(() => ok("…typing the key in Search opens Admin"), () => bad("secret key: Search didn't open Admin"));
+  await A.page.waitForSelector("#adCard", { timeout: 15000 }).catch(() => {});
+  await A.page.goto(`${BASE}/#/settings/admin/key`); await A.page.waitForSelector("#akClear", { timeout: 15000 });
+  await A.page.click("#akClear"); await A.page.waitForSelector("#cy", { timeout: 10000 }); await A.page.click("#cy"); await A.page.waitForTimeout(1200);
+  await A.page.goto(`${BASE}/#/settings`); await A.page.waitForTimeout(800);
+  check(!!(await A.page.$('a[href="#/settings/admin"]')), "…and removing it brings Admin back to Settings");
   // the start-up screen (18 Dec 2026) is gone once the app is unlocked, and nothing is waiting to sync
   check(!(await A.page.$("#boot")) && await A.page.$eval("#syncLine", (e) => e.hidden).catch(() => false), "…the start-up screen is gone, and the sync line is hidden with nothing waiting");
   { const D0 = await browser.newContext({ viewport: { width: 390, height: 844 }, bypassCSP: true }); const pg = await D0.newPage();

@@ -3,6 +3,7 @@
  * decrypted here, so the words never leave it). Every word must appear (in any order, any case); an amount
  * like 5000, 5,000 or ₹5,000 also finds Money entries of that amount.
  */
+import { loansVisible } from "../../core/adminkey.ts";
 import type { Rec } from "../../core/store.ts";
 import "../../core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
@@ -36,8 +37,12 @@ export function searchAll(r: Reader, q: string, opts: { catName?: (id: string) =
   const homeName = (id: unknown): string => s(r.get<R>("hhHomes", s(id))?.name) || s(r.get<R>("props", s(id))?.name);
 
   /* Money */
+  // hidden loans (21 Dec 2026): neither they nor entries naming them are found until the secret key is typed
+  const hidLoans = loansVisible() ? [] : live(r, "loans").filter((l) => (l as { hidden?: boolean }).hidden), hidIds = new Set(hidLoans.map((l) => l.id)), hidNames = hidLoans.map((l) => s(l.name).toLowerCase()).filter((x) => x.length >= 2);
+  const namesHidden = (...xs: string[]): boolean => hidNames.some((n) => xs.some((x) => x.toLowerCase().includes(n)));
   for (const t of live(r, "txns")) {
     if (t.type === "carry") continue;
+    if (hidIds.has(s(t.loanId)) || namesHidden(s(t.note))) continue;
     const amt = Number(t.amount) || 0, c = cat(s(t.categoryId)), a = acc(s(t.accountId)), to = acc(s(t.toAccountId));
     const byAmount = rupees != null && Math.abs(Math.abs(amt) / 100 - rupees) < 0.005;
     if (byAmount || hit([s(t.note), c, a, to, ...((t.tags as string[]) ?? []), s(t.type)], words)) {
@@ -45,7 +50,7 @@ export function searchAll(r: Reader, q: string, opts: { catName?: (id: string) =
     }
   }
   for (const [c, what, href] of [["accounts", "Account", "#/money/accounts"], ["loans", "Loan", "#/money/accounts"], ["recurring", "Regular item", "#/money/plan"], ["goals", "Goal", "#/money/plan"], ["holdings", "Investment", "#/money/accounts"], ["props", "Property", "#/money/accounts"]] as const) {
-    for (const x of live(r, c)) if (hit([s(x.name), s(x.bank), s(x.sym), s(x.note)], words)) out.push({ area: "Money", key: `${c}:${x.id}`, title: s(x.name) || s(x.sym), sub: what, href });
+    for (const x of live(r, c)) if (!(c === "loans" && hidIds.has(x.id)) && !(c === "recurring" && namesHidden(s(x.name))) && hit([s(x.name), s(x.bank), s(x.sym), s(x.note)], words)) out.push({ area: "Money", key: `${c}:${x.id}`, title: s(x.name) || s(x.sym), sub: what, href });
   }
   /* Home */
   for (const x of live(r, "hhVehicles")) if (hit([s(x.name), s(x.reg), s(x.model), s(x.kind)], words)) out.push({ area: "Household", key: `v:${x.id}`, title: s(x.name), sub: [s(x.reg), s(x.model)].filter(Boolean).join(" · ") || "Vehicle", href: "#/household/veh", open: { c: "hhVehicles", id: x.id } });
