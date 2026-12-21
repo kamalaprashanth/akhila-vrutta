@@ -11,6 +11,7 @@ import { expMonth, monthNet } from "../calc/accounts.ts";
 import { activeBudgets, budgetIn, budgetSpent, recurs, stampDuty, stockCharges, accName, catName, fmtD, type Recurring } from "../calc/plan.ts";
 import { mainAcc, monthEndBalance } from "../calc/forecast.ts";
 import { reserveAcc } from "../calc/properties.ts";
+import { reserveState } from "../calc/reserve.ts";
 import { holdingFor, UNIT_TYPES as _U } from "../calc/invest.ts";
 import { bankOf, kindOf } from "../calc/loans.ts";
 import type { Loan } from "../calc/data.ts";
@@ -214,6 +215,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     <button type="button" class="btn txsplit" id="spl">Split across categories</button>
     </div>
     ${!isNew && t.type === "transfer" && (t as { parts?: unknown[] }).parts?.length ? `<button type="button" class="btn mknorm" id="mkNormal">Make it a normal transfer</button>` : ""}
+    ${!isNew && t.type === "transfer" && t.toAccountId && t.toAccountId === reserveAcc(d)?.id && !(t as { pot?: string }).pot && !((t as { parts?: { pot?: string }[] }).parts ?? []).some((x) => x.pot === "reserve") ? `<button type="button" class="btn mknorm" id="mkRes">Count it as big-bills money</button>` : ""}
     <div class="btns"><button class="btn pri" id="sv" type="button">${isNew ? "Add" : "Save"}</button>${isNew ? "" : '<button class="btn danger" id="dl" type="button">Delete</button>'}<button class="btn" id="cx" type="button">Cancel</button></div>`;
   openSheet(isNew ? "Add transaction" : "Edit transaction", body, (s) => {
     const getTags = tagPicker(d, s, t.tags);
@@ -346,6 +348,8 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     if (dl) dl.onclick = () => askConfirm("Delete this transaction?", "Delete", () => del("txns", t.id!));
     const mk = s.querySelector<HTMLElement>("#mkNormal");
     if (mk) mk.onclick = () => { closeModal(); normalTransfer(t.id!); };
+    const mr = s.querySelector<HTMLElement>("#mkRes");
+    if (mr) mr.onclick = () => { closeModal(); bigBillsTransfer(t.id!); };
     el("spl").onclick = () => {
       const amount = parseFloat(val("amount"));
       if (!(amount > 0)) { toast("Enter the full amount first."); return; }
@@ -472,6 +476,34 @@ export { catName };
  * amount; only what it was for comes off, so the bills and reserve it covered show as not done. Optionally the
  * account stops parking bills too.
  */
+/** A transfer already into the reserve's account counted as big-bills money, all or part (approved mockup, 21 Dec
+    2026). Money parked by it becomes big-bills money instead; the rest stays free. */
+export function bigBillsTransfer(id: string): void {
+  const d = E().data(), t = d.byId<Txn & { parts?: Array<{ pot?: string; park?: string; back?: string; amt: Paise }>; note?: string }>("txns", id);
+  if (!t) return;
+  const to = accName(d, String(t.toAccountId ?? "")), total = num(t.amount);
+  const kept = (t.parts ?? []).filter((x) => !x.park), room = total - kept.reduce((x, p) => x + num(p.amt), 0);
+  const held = reserveState(d).held;
+  openSheet("Count as big-bills money?", `<p>${money(total)} from ${esc(accName(d, String(t.accountId ?? "")))} on ${esc(fmtD(d, t.date ?? todayOf()))} is already in ${esc(to)}. Count it toward the big-bills reserve from that day.</p>
+    ${field(["bba", "How much (₹)", "number", { value: rs(room), step: "0.01" }])}
+    <p class="note" id="bbn"></p>
+    <div class="btns"><button class="btn pri" type="button" id="bbGo">Count it</button><button class="btn" type="button" id="cx">Cancel</button></div>`, (sh) => {
+    const amt = (): Paise => Math.round((parseFloat(val("bba")) || 0) * 100);
+    const nt = (): void => { sh.querySelector<HTMLElement>("#bbn")!.textContent = `Big bills will then hold ${money(held + Math.max(0, amt()))}. What's left of the transfer stays free money in ${to}.`; };
+    sh.querySelector<HTMLInputElement>("#f_bba")!.addEventListener("input", nt); nt();
+    sh.querySelector<HTMLElement>("#cx")!.onclick = closeModal;
+    sh.querySelector<HTMLElement>("#bbGo")!.onclick = () => {
+      const a = amt();
+      if (!(a > 0)) { toast("Enter an amount above zero."); return; }
+      if (a > room + 0.5) { toast(`Only ${money(room)} of this transfer is free to count.`); return; }
+      const r: Record<string, unknown> = { ...t, parts: [...kept, { pot: "reserve", amt: a }], updatedAt: Date.now() };
+      if (!t.note || /^Parked for/.test(String(t.note))) r.note = "Set aside for big bills";
+      E().write([{ c: "txns", r: r as Rec }]);
+      closeModal(); toast(`${money(a)} counted as big-bills money`);
+    };
+  });
+}
+
 export function normalTransfer(id: string): void {
   const d = E().data(), t = d.byId<Txn & { parts?: Array<{ park?: string }>; note?: string }>("txns", id);
   if (!t || !t.parts?.length) return;

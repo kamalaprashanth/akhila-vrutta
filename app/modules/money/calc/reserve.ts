@@ -84,15 +84,20 @@ export function bigBills(d: MoneyData): BigBill[] {
   }).sort((a, b) => a.next.localeCompare(b.next));
 }
 
+/** Move money's place for the big-bills reserve inside its account (21 Dec 2026); "" is savings' free money. */
+export const BB = "bb";
 /** Money in the reserve pot: what was set aside into it, less big bills paid from it. */
-export function reserveHeld(d: MoneyData): Paise {
-  return d.memo("rheld", () => {
+export function reserveHeld(d: MoneyData, before?: Day): Paise {
+  return d.memo(`rheld:${before ?? ""}`, () => {
     const a = reserveAcc(d);
     if (!a) return 0;
+    const inTime = (dt: unknown): boolean => !before || String(dt ?? "") < before;
     let h = num(a.reserveStart);
-    for (const t of d.live<PotTxn>("txns")) if (t.pot === "reserve" && t.type === "expense") h -= num(t.amount);
+    // moves inside the account to and from big bills (approved mockup, 21 Dec 2026): Move money's "Big bills" place
+    for (const m of (a as { atomMoves?: { date: string; from: string; to: string; amt: unknown }[] }).atomMoves ?? []) { if (!inTime(m.date)) continue; if (m.to === BB) h += num(m.amt); if (m.from === BB) h -= num(m.amt); }
+    for (const t of d.live<PotTxn>("txns")) if (t.pot === "reserve" && t.type === "expense" && inTime(t.date)) h -= num(t.amount);
     for (const m of potMoves(d)) {
-      if (m.pot !== "reserve") continue;
+      if (m.pot !== "reserve" || !inTime(m.date)) continue;
       if (m.to === a.id) h += m.amt;
       if (m.from === a.id) h -= m.amt;
     }
@@ -116,10 +121,18 @@ export function reserveState(d: MoneyData): ReserveState {
   return d.memo("rstate", () => {
     const B = bigBills(d), a = reserveAcc(d), held = reserveHeld(d), now = ymOf(d.today), target = B.reduce((s, x) => s + x.amt, 0);
     // What went into the reserve this month (the set-aside and extra money alike).
-    const thisIn = a ? potMoves(d).filter((m) => m.pot === "reserve" && m.to === a.id && ymOf(m.date) === now).reduce((x, m) => x + m.amt, 0) : 0;
+    const thisIn = a ? potMoves(d).filter((m) => m.pot === "reserve" && m.to === a.id && ymOf(m.date) === now).reduce((x, m) => x + m.amt, 0)
+      + Math.max(0, ((a as { atomMoves?: { date: string; from: string; to: string; amt: unknown }[] }).atomMoves ?? []).filter((m) => ymOf(m.date) === now).reduce((x, m) => x + (m.to === BB ? num(m.amt) : m.from === BB ? -num(m.amt) : 0), 0)) : 0;
     // This month's ask comes from what the reserve held when the month began, shared out to the soonest bills first;
     // what each still needs is spread over its months left.
-    let pool = Math.max(0, held - thisIn), pool2 = Math.max(0, held);
+    // a shortfall left from before this month (a bill paid for more than the reserve held, 21 Dec 2026: refill it
+    // over the months ahead) goes on the soonest bill's ask; within the month, bills paid ahead from the reserve are
+    // netted by the month's own transfer (`back`), so only what the month began with counts
+    // bills charged to a card "from the reserve" are netted by the month's transfer (`back`), so they aren't a gap
+    const cardIds = new Set(d.live<Account>("accounts").filter((x) => x.type === "card").map((x) => x.id));
+    const onCards = d.live<PotTxn>("txns").filter((t) => t.pot === "reserve" && t.type === "expense" && String(t.date ?? "") < `${now}-01` && cardIds.has(String(t.accountId ?? ""))).reduce((x, t) => x + num(t.amount), 0);
+    const gap = Math.max(0, -(reserveHeld(d, `${now}-01`) + onCards));
+    let pool = Math.max(0, held - thisIn) - gap, pool2 = Math.max(0, held);
     for (const x of B) {
       x.have = Math.min(x.amt, pool2); pool2 -= x.have;
       const st = Math.min(x.amt, pool); pool -= st;

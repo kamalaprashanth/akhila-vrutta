@@ -4,6 +4,7 @@
  * or card is open) lives here too. Writes go straight to the store, then the automatic entries are made
  * and the page is drawn again; other devices' changes redraw it as well.
  */
+import { reserveHeld } from "./calc/reserve.ts";
 import { pruneCopies } from "./ui/exportsheet.ts";
 import { claudeOk } from "../../core/claudenotice.ts";
 import { morePart, MORE_TITLE } from "./views/more.ts";
@@ -193,6 +194,7 @@ function testHooks(): void {
   /** Saved straight to the store (through the family space's routing), without the automatic entries that follow. */
   w.rawPut = (c: string, r: Rec) => ctx.store!.writeMany([{ c, id: r.id, r: toStored(c, { ...r, updatedAt: Date.now() }) }]);
   w.mainId = () => mainAcc(currentData())?.id ?? "";
+  w.reserveHeldNow = () => reserveHeld(currentData());
   /** The main account's actual balance at the end of a month, in rupees (what its carry-over should be). */
   w.monthEnd = (ym: string) => { const m = mainAcc(currentData()); return m ? monthEndBalance(currentData(), m.id, ym as never) / 100 : 0; };
   const pd = (): Record<string, Rec[]> => plannerData(currentData()) as Record<string, Rec[]>;

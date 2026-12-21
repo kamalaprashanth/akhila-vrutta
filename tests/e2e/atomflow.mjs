@@ -57,6 +57,29 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   a = await p.evaluate((id) => byId("accounts", id), sv);
   const tr = a.atoms.find((x) => x.name === "Travel");
   ok(tr.goal === 6000000 && a.atomMoves.some((m) => m.from === em.id && m.to === tr.id && m.amt === 500000), "Travel has a ₹60,000 goal and ₹5,000 moved in from Emergency");
+  // Big bills is a place in Move money (approved mockup, 21 Dec 2026): Free → Big bills inside; Big bills → the main account as a transfer
+  { const held0 = await p.evaluate(() => reserveHeldNow());
+    await p.click(`${V} [data-atmove="${sv}"]`); await settle();
+    await p.selectOption("#mvLayer #f_mf", ""); await p.selectOption("#mvLayer #f_mt", "bb"); await p.fill("#mvLayer #f_ma", "10000"); await p.dispatchEvent("#mvLayer #f_ma", "input"); await settle();
+    const nt = await p.innerText("#mvLayer #mnote");
+    ok(/this month's set-aside (goes from ₹[\d,]+ to ₹[\d,]+|stays at ₹[\d,]+)/.test(nt) && /Not added to Transactions/.test(nt), `…the note says how this month's set-aside changes (${nt})`);
+    await p.click("#mvLayer #sv"); await settle();
+    ok(await p.evaluate(() => reserveHeldNow()) - held0 === 1000000, "Free → Big bills: big bills hold ₹10,000 more, no transaction");
+    const main = await p.evaluate(() => mainId());
+    await p.click(`${V} [data-atmove="${sv}"]`); await settle();
+    await p.selectOption("#mvLayer #f_mf", "bb"); await p.selectOption("#mvLayer #f_mt", `acc:${main}`); await p.fill("#mvLayer #f_ma", "4000"); await p.click("#mvLayer #sv"); await settle();
+    const tx = await p.evaluate((m) => live("txns").find((t) => t.type === "transfer" && t.toAccountId === m && t.pot === "reserve"), main);
+    ok(!!tx && (tx.amount === 4000 || tx.amount === 400000) && await p.evaluate(() => reserveHeldNow()) - held0 === 600000, "Big bills → the main account: a transfer marked from the reserve, big bills ₹4,000 less");
+    // a transfer already into the account counted as big-bills money, part of it
+    const tid = await p.evaluate((m) => { const id = uid(); upsert("txns", { id, type: "transfer", accountId: m, toAccountId: "sv", amount: 5000, date: today() }); return id; }, main);
+    await p.evaluate(() => { location.hash = "#/money/activity"; }); await settle();
+    await p.click(`${V} [data-tx="${tid}"]`).catch(async () => { await p.click(`${V} [data-id="${tid}"]`); }); await settle();
+    await p.click("#mvLayer #mkRes"); await settle();
+    await p.fill("#mvLayer #f_bba", "3000"); await p.click("#mvLayer #bbGo"); await settle();
+    const t2 = await p.evaluate((id) => byId("txns", id), tid);
+    ok(JSON.stringify(t2.parts ?? []).includes('"pot":"reserve"') && await p.evaluate(() => reserveHeldNow()) - held0 === 900000, `Count it as big-bills money: ₹3,000 of a ₹5,000 transfer into Saver (${JSON.stringify(t2.parts)})`);
+    await p.evaluate(() => { location.hash = "#/money/accounts"; }); await settle();
+    await p.locator("#moneyView button").filter({ hasText: /^Banks/ }).first().click(); await settle(); }
   const blk = await p.$eval(`${V} [data-atacc="${sv}"]`, (e) => e.textContent.replace(/\s+/g, " "));
   ok(/Savings balance/.test(blk) && /Atoms/.test(blk) && /Emergency\s*₹35,000/.test(blk) && /Travel · goal ₹60,000\s*₹5,000/.test(blk), `Banks shows savings and atoms (${blk.slice(0, 160)})`);
   // an atom's sheet: rename

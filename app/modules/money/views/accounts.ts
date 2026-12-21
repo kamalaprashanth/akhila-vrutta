@@ -218,7 +218,7 @@ function insideAcc(d: MoneyData, a: AtomAcc, bal: Paise): string {
       return `<button type="button" class="atom" data-atom="${esc(x.id)}"><div class="irr"><div class="irn">${esc(x.name)}${g > 50 ? ` <em>· goal ${money(g)}</em>` : ""}</div><div class="irv">${money(v)}</div></div>
         ${pd >= 1 || im >= 1 ? `<div class="atint">${im >= 1 ? `+${money(im)} interest this month` : ""}${im >= 1 && pd >= 1 ? " · " : ""}${pd >= 1 ? `+${money(pd)} a day` : ""}${g > 50 ? ` · ${Math.min(100, Math.round(v / g * 100))}% of goal` : ""}</div>` : g > 50 ? `<div class="atint">${Math.min(100, Math.round(v / g * 100))}% of goal</div>` : ""}
         ${g > 50 ? `<div class="pmini" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, v / g * 100)).toFixed(1)}%"></i></div>` : ""}</button>`; }).join("")}` : ""}
-    <div class="btns" style="margin-top:8px"><button type="button" class="btn sm" data-atadd="${esc(a.id)}">+ Add atom</button>${at.length ? `<button type="button" class="btn sm" data-atmove="${esc(a.id)}">Move money</button>` : ""}</div></div>`;
+    <div class="btns" style="margin-top:8px"><button type="button" class="btn sm" data-atadd="${esc(a.id)}">+ Add atom</button>${at.length || st?.a ? `<button type="button" class="btn sm" data-atmove="${esc(a.id)}">Move money</button>` : ""}</div></div>`;
 }
 const ACC_LBL: Record<string, string> = { bank: "Bank", card: "Credit card", cash: "Cash", wallet: "Wallet", invest: "Investment account", loan: "Loan / person" };
 function accBanks(d: MoneyData, bal: Map<string, Paise>, st: AccState): string {
