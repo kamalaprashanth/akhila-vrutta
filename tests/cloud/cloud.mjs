@@ -193,7 +193,7 @@ try {
   await A.page.waitForFunction(() => location.hash.startsWith("#/settings/admin"), null, { timeout: 15000 }).then(() => ok("…typing the key in Search opens Admin"), () => bad("secret key: Search didn't open Admin"));
   await A.page.waitForSelector("#adCard", { timeout: 15000 }).catch(() => {});
   await A.page.evaluate(() => { location.hash = "#/settings/admin/key"; }); await A.page.waitForSelector("#akClear", { timeout: 15000 });
-  await A.page.$eval("#akClear", (b) => b.click()); await A.page.waitForSelector("#cy", { timeout: 10000 }); await A.page.click("#cy"); await A.page.waitForTimeout(1200);
+  await A.page.$eval("#akClear", (b) => b.click()); await A.page.waitForSelector("#cy", { timeout: 10000 }); await A.page.$eval("#cy", (b) => b.click()); await A.page.waitForTimeout(1200);
   await A.page.goto(`${BASE}/#/settings`); await A.page.waitForTimeout(800);
   check(!!(await A.page.$('a[href="#/settings/admin"]')), "…and removing it brings Admin back to Settings");
   // the start-up screen (18 Dec 2026) is gone once the app is unlocked, and nothing is waiting to sync
