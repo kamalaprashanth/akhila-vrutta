@@ -5,7 +5,7 @@
 import { esc } from "../../../core/dom.ts";
 import { MN } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Txn } from "../calc/data.ts";
-import { balances, cardEff, cardInfo, cardTx, isHist, openDateOf, type Account, type BalTxn } from "../calc/accounts.ts";
+import { balances, cardEff, cardInfo, cardPay, cardTx, isHist, openDateOf, type Account, type BalTxn } from "../calc/accounts.ts";
 import { accName, catName, fmtD, rateTxt } from "../calc/plan.ts";
 import { money } from "./txlist.ts";
 import { dueText, short } from "./accounts.ts";
@@ -69,7 +69,7 @@ export function cardHtml(d: MoneyData, S: { cardId?: string; cyc?: number; cardT
     <h2>Transactions</h2>${byDay(tx("0000"))}`;
   const cc = cardInfo(d, a, k)!, first = !d.live<Txn>("txns").some((t) => !isHist(t) && (t.date ?? "") <= cc.prev && cardEff(a, t as BalTxn) !== 0);
   const billedTx = tx(cc.prev, cc.stmt), unb = tx(c.stmt, null);
-  const payTx = tx(cc.stmt, k === 0 ? null : cc.next).filter((t) => cardEff(a, t) > 0);
+  const payTx = tx(cc.stmt, k === 0 ? null : cc.next).filter((t) => cardPay(a, t) > 0);
   const od = openDateOf(a), opening0 = num(a.opening);
   const opRow = (lbl: string): string => `<div class="dayhd"><span class="dm">${lbl}</span></div><div class="list"><div class="row"><div class="main"><div class="t">Opening balance</div><div class="s">Carried in from Money Manager</div></div><div class="amt">${money(Math.abs(opening0))}</div></div></div>`;
   const opening = !opening0 ? "" : od ? (od > cc.prev && od <= cc.stmt ? opRow(`From ${fmtD(d, od)}`) : "") : (first ? opRow(`Before ${fmtD(d, addDay(cc.prev))}`) : "");
@@ -81,7 +81,7 @@ export function cardHtml(d: MoneyData, S: { cardId?: string; cyc?: number; cardT
     <div><div class="k">Due</div><div class="v sm">${c.due ? fmtD(d, c.due) : "—"}</div></div>
   </div>
   <p class="note" style="text-align:center">${dueText(d, c)}</p>
-  <p class="note" style="text-align:center;margin-top:-4px">Bill ${money(c.billed)} on ${fmtD(d, c.stmt)} · paid ${money(c.paid)} · unbilled ${money(c.unbilled)}</p>
+  <p class="note" style="text-align:center;margin-top:-4px">Bill ${money(c.billed)} on ${fmtD(d, c.stmt)} · paid ${money(c.paid)}${c.refunds >= 100 ? ` · refunds ${money(c.refunds)} (next statement)` : ""} · unbilled ${money(c.unbilled)}</p>
   ${acts}${cardDetails(d, a, bal)}
   <div class="seg" role="group" aria-label="Card view" style="margin-top:16px">${[["billed", `Billed · ${money(c.dueLeft)}`], ["unbilled", `Unbilled · ${money(c.unbilled)}`]].map(([v, l]) => `<button type="button" data-ct="${v}" aria-pressed="${tab === v}">${l}</button>`).join("")}</div>
   ${tab === "billed" ? `

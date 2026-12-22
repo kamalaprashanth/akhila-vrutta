@@ -171,6 +171,19 @@ export function cardEff(a: Account, t: BalTxn): Paise {
   return -amt;
 }
 
+/** What counts towards paying a statement (owner, 22 Dec 2026): only real payments — money moved in, or a loan's credit.
+ *  Refunds and cashback (a credit recorded as income or a negative expense) aren't payments: they lower what's owed
+ *  and count towards the next statement, so Payable keeps showing the bill until it's actually paid. */
+export function cardPay(a: Account, t: BalTxn): Paise {
+  if (t.type === "income" || t.type === "expense") return 0;
+  return Math.max(0, cardEff(a, t));
+}
+/** Refunds and cashback on the card (income, or a negative expense). */
+export function cardRefund(a: Account, t: BalTxn): Paise {
+  if (t.accountId !== a.id || (t.type !== "income" && t.type !== "expense")) return 0;
+  return Math.max(0, cardEff(a, t));
+}
+
 /** A card's transactions after `from` up to `to`, newest first. */
 export function cardTx(d: MoneyData, a: Account, from: Day, to?: Day): BalTxn[] {
   return d.live<BalTxn>("txns")
@@ -181,8 +194,10 @@ export function cardTx(d: MoneyData, a: Account, from: Day, to?: Day): BalTxn[] 
 export interface CardInfo extends Cycle {
   /** what the statement asked for */
   billed: Paise;
-  /** paid toward it since */
+  /** paid toward it since (real payments only) */
   paid: Paise;
+  /** refunds and cashback since the statement: lower what's owed, count towards the next statement */
+  refunds: Paise;
   /** still to pay on that bill */
   dueLeft: Paise;
   /** owed in total now */
@@ -200,12 +215,12 @@ export function cardInfo(d: MoneyData, a: Account, k = 0): CardInfo | null {
   const until = k === 0 ? d.today : cy.next;
   const atStmt = balances(d, cy.stmt).get(a.id) ?? 0;
   const now = balances(d).get(a.id) ?? 0;
-  let paid = 0;
-  for (const x of cardTx(d, a, cy.stmt, until)) { const e = cardEff(a, x); if (e > 0) paid += e; }
+  let paid = 0, refunds = 0;
+  for (const x of cardTx(d, a, cy.stmt, until)) { paid += cardPay(a, x); refunds += cardRefund(a, x); }
   const billed = Math.max(0, -atStmt);
   const dueLeft = Math.max(0, billed - paid);
   const owed = Math.max(0, -now);
   const unbilled = Math.max(0, owed - dueLeft);
   const days = cy.due ? Math.round((Date.parse(`${cy.due}T00:00`) - Date.parse(`${d.today}T00:00`)) / 864e5) : null;
-  return { ...cy, billed, paid, dueLeft, owed, unbilled, days };
+  return { ...cy, billed, paid, refunds, dueLeft, owed, unbilled, days };
 }

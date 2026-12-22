@@ -6,7 +6,7 @@ import { CREDIT_LBL, intAccounts, interestCat, interestPlanned } from "./interes
 import { addM, dayIn, dLabel, diffM, pad, ymOf, type Day, type YM } from "./dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { bankOf, kindOf, ownTotals, schedule, isEmiLike } from "./loans.ts";
-import { balances, cardEff, cardInfo, cardTx, countsAcc, dueOf, expMonth, stmtFor, type Account } from "./accounts.ts";
+import { balances, cardEff, cardInfo, cardPay, cardTx, countsAcc, dueOf, expMonth, stmtFor, type Account } from "./accounts.ts";
 
 /* ---------- names ---------- */
 
@@ -270,7 +270,7 @@ export function cardBills(d: MoneyData, ym: YM): PlanItem[] {
         const billed = Math.max(0, -(balances(d, st).get(a.id) ?? 0));
         if (billed < 50) continue;
         let paid = 0;
-        for (const x of cardTx(d, a, st, td)) { const e = cardEff(a, x); if (e > 0) paid += e; }
+        for (const x of cardTx(d, a, st, td)) paid += cardPay(a, x);
         const left = Math.max(0, billed - paid);
         if (overdue && left < 50) continue;
         out.push({ key, src: "c", id: a.id, name: `${a.name} bill`, type: "expense", amount: left > 50 ? left : billed, accountId: (a as Account & { pfx?: Record<string, string> }).pfx?.[st] || a.payFrom || null,
