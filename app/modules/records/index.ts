@@ -12,12 +12,17 @@ import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
 import { ensureLayer, toast } from "../../core/ui.ts";
 import { startMoney } from "../money/index.ts";
 import {
-  dayLabel, dayOf, type Doc, docsOf, type Event as REvent, eventsOf, type Field, fieldsOf, habitFixes, type Head, headsOf, type Item, itemsOf, kindOf, latest, listOf, epSummary, epLines, periodLines, dueOf, dobOf, nextDue, dueText, stockLine, skipped, refillOn, leftNow, type Log, logOf, names, offOf, pinLines, places, rangeText, type Reader, recordNotes, type RName, running, show, shownVals, timeline, upcoming, valsOf, yearsSince,
+  dayLabel, dayOf, type Doc, docsOf, type Event as REvent, eventsOf, type Field, fieldsOf, habitFixes, type Head, headsOf, type Item, itemsOf, kindOf, latest, listOf, epSummary, epLines, periodLines, dueOf, dobOf, nextDue, afterNotes, hm, mins, skipsOf, dayParts, takeOn, type Val, dueText, stockLine, skipped, refillOn, leftNow, type Log, logOf, names, offOf, pinLines, places, rangeText, type Reader, recordNotes, type RName, running, show, shownVals, timeline, upcoming, valsOf, yearsSince,
 } from "./data.ts";
 import { docForm, dueForm, epLogForm, eventForm, fieldForm, headForm, itemForm, listForm, nameForm, placeForm, valueForm, showCard } from "./forms.ts";
 import { textPdf } from "./pdf.ts";
+import { habitNote, habitTap, noteCheck, noteTime, pastDay } from "./note.ts";
+import { dayPage, dayPdf, dayView, shiftDay } from "./dayview.ts";
+import { setHabitHooks } from "../habits/index.ts";
 
 export const ICON = "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7";
+// a Records item's or check's pill in Habits (and on Home) opens its note sheet and shows what was noted (22 Dec 2026)
+setHabitHooks(habitTap, habitNote);
 export const reader = (): Reader => ({ all: (c) => ctx.store?.all(c) ?? [], get: (c, id) => ctx.store?.get(c, id) });
 export const today = (): string => dayOf(new Date());
 
@@ -67,7 +72,7 @@ function namePage(r: Reader, n: RName, t: string): string {
   return html`${raw(back("#/records", n.name, html`<button type="button" class="lnk" id="rcEditName">Edit</button>`))}
     ${raw(pins)}
     ${raw(up.length ? html`<div class="card rcup"><b>Coming up</b>${raw(up.slice(0, 4).map((u) => html`<a class="rcupr${u.late ? " late" : ""}" href="${u.href}"><span>${u.title}</span><span>${u.late ? "was " : ""}${dayLabel(u.date, t)}</span></a>`).join(""))}</div>` : "")}
-    <div class="rcquick"><a class="btn" href="#/records/${n.id}/timeline">Timeline</a><a class="btn" href="#/records/${n.id}/summary">Summary</a></div>
+    <div class="rcquick">${raw((() => { const p = dayParts(r, n.id); return p.items.length || p.fields.length ? html`<a class="btn" href="#/records/${n.id}/day">Day · Week · Month</a>` : ""; })())}<a class="btn" href="#/records/${n.id}/timeline">Timeline</a><a class="btn" href="#/records/${n.id}/summary">Summary</a></div>
     ${raw(hs.length ? html`<div class="list">${raw(hs.map(row).join(""))}</div>` : html`<p class="note">No headings yet. Add one: name it in your own words and pick its kind.</p>`)}
     <button type="button" class="btn wide" id="rcAddHead">+ Add a heading</button>`;
 }
@@ -92,7 +97,8 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
   }
   if (h.kind === "routine") {
     const xs = itemsOf(r, h.id), on = xs.filter((x) => running(x, t)), off = xs.filter((x) => !running(x, t));
-    const item = (x: Item): string => { const sl = stockLine(r, x, t); return html`<div class="row tap" data-item="${x.id}" role="button" tabindex="0"><div class="main"><div class="t">${x.label}${raw(x.habit && running(x, t) ? ' <span class="rctag">In Habits</span>' : "")}</div><div class="s">${x.slots.join(", ")} · from ${dayLabel(x.from, t)}${x.until ? ` until ${dayLabel(x.until, t)}` : ""}${x.stopped ? ` · stopped ${dayLabel(x.stopped, t)}` : ""}${sl ? ` · ${sl}` : ""}</div></div>${raw(chev)}</div>`; };
+    const item = (x: Item): string => { const sl = stockLine(r, x, t); return html`<div class="row tap" data-item="${x.id}" role="button" tabindex="0"><div class="main"><div class="t">${x.label}${raw(x.habit && running(x, t) ? ' <span class="rctag">In Habits</span>' : "")}</div><div class="s">${x.slots.join(", ")} · from ${dayLabel(x.from, t)}${x.until ? ` until ${dayLabel(x.until, t)}` : ""}${x.stopped ? ` · stopped ${dayLabel(x.stopped, t)}` : ""}${sl ? ` · ${sl}` : ""}</div>${raw(noteable(x) && running(x, t) ? html`<div class="hbslots rcnotes">${raw(x.slots.map((z) => { const k = takeOn(r, x.id, z, t); const nt = !k ? "" : k.skip ? "skipped" : k.amt != null ? `${String(k.amt)}${x.amt ? ` ${x.amt}` : ""}` : k.at ? hm(mins(k.at)!) : ""; return html`<button type="button" class="hbslot sm${k && !k.skip ? " on" : ""}" data-note="${x.id}|${z}" aria-label="Note ${x.label} · ${z}${nt ? `: ${nt}` : ""}">${z}${nt ? ` · ${nt}` : ""}</button>`; }).join(""))}</div>` : "")}</div>${raw(chev)}</div>`; };
+    const noteable = (x: Item): boolean => x.amt != null || !!Object.keys(x.with ?? {}).length || dayParts(r, h.who).items.some((y) => y.id === x.id);
     // history (approved mockup, 12 Dec 2026): a waterfall per item, newest first, saying what changed; stopped ones folded
     const ev = (l: Log): string => {
       const by = l.by ? html`<div class="s">from an entry</div>` : "", nt = l.note ? html`<div class="s">${l.note}</div>` : "";
@@ -165,7 +171,8 @@ function fieldPage(r: Reader, n: RName, f: Field, t: string): string {
   return html`<div class="rcact"><span class="note">${h?.title ?? ""}${rangeText(f) ? ` · your range ${rangeText(f)}` : ""}</span><button type="button" class="lnk" data-fedit="${f.id}">Edit</button></div>
 ${raw(chart)}
     ${raw(f.shape === "calc" ? html`<p class="note">Worked out: ${f.formula ?? ""}</p>` : "")}
-    ${raw(vs.length ? html`<div class="list">${raw([...vs].reverse().map((v) => { const off = offOf(f, v); return html`<div class="row${f.shape === "calc" ? "" : " tap"}" ${raw(f.shape === "calc" ? "" : html`data-val="${v.id}" role="button" tabindex="0"`)}><div class="main"><div class="t">${dayLabel(v.date, t)}</div>${raw(v.src && docs.get(v.src) ? html`<div class="s">from “${docs.get(v.src)!}”</div>` : "")}${raw(v.tag ? html`<div class="s">${v.tag}</div>` : "")}</div><b class="rcv${off ? " rcoff" : ""}">${show(f, v)}${off === "high" ? " ▲" : off === "low" ? " ▼" : ""}</b></div>`; }).join(""))}</div>` : html`<p class="note">${f.shape === "calc" ? "Nothing to work out yet: add values to the fields it uses." : "No values yet."}</p>`)}
+    ${raw(vs.length ? html`<div class="list">${raw([...vs].reverse().map((v) => { const off = offOf(f, v); return html`<div class="row${f.shape === "calc" ? "" : " tap"}" ${raw(f.shape === "calc" ? "" : html`data-val="${v.id}" role="button" tabindex="0"`)}><div class="main"><div class="t">${dayLabel(v.date, t)}</div>${raw(v.src && docs.get(v.src) ? html`<div class="s">from “${docs.get(v.src)!}”</div>` : "")}${raw(v.tag ? html`<div class="s">${v.tag}</div>` : "")}${raw(v.slot || v.at ? html`<div class="s">${[v.slot ?? "", v.at ? hm(mins(v.at)!) : ""].filter(Boolean).join(" · ")}</div>` : "")}</div><b class="rcv${off ? " rcoff" : ""}">${show(f, v)}${off === "high" ? " ▲" : off === "low" ? " ▼" : ""}</b></div>`; }).join(""))}</div>` : html`<p class="note">${f.shape === "calc" ? "Nothing to work out yet: add values to the fields it uses." : "No values yet."}</p>`)}
+    ${raw((() => { const sk = skipsOf(r, f.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10); return sk.length ? html`<p class="rcsec">Skipped</p><div class="list">${raw(sk.map((v) => html`<div class="row tap" data-val="${v.id}" role="button" tabindex="0"><div class="main"><div class="t">${dayLabel(v.date, t)}</div><div class="s">${v.slot ?? ""}</div></div><span class="note">${v.skip ?? ""}</span></div>`).join(""))}</div>` : ""; })())}
     ${raw(f.shape === "calc" ? "" : fab("rcAddVal", "Add a value"))}`;
 }
 
@@ -212,6 +219,7 @@ function draw(root: HTMLElement): void {
   else if (!n || n.deleted) body = namesPage(r, t);
   else if (part === "timeline") body = timelinePage(r, n, t);
   else if (part === "summary") body = summaryPage(r, n, t);
+  else if (part === "day") body = dayPage(r, n, t);
   else if (part === "f" && id && r.get<Field>("rcFields", id)) body = fieldPage(r, n, r.get<Field>("rcFields", id)!, t);
   else if ((part === "h" || part === "e" || part === "d") && id) {
     const hid = part === "h" ? id : (r.get<REvent>("rcEvents", id) ?? r.get<Doc>("rcDocs", id))?.head ?? "", h = r.get<Head>("rcHeads", hid);
@@ -247,8 +255,14 @@ function onTap(ev: Event): void {
   if (el.id === "rcAddField") return fieldForm(head);
   if (d.fedit) return fieldForm(r.get<Field>("rcFields", d.fedit)?.head ?? head, d.fedit);
   if (d.field) { const f = r.get<Field>("rcFields", d.field); if (f) return valueForm(f.id); }
-  if (el.id === "rcAddVal") return valueForm(id!);
-  if (d.val) return valueForm(id!, d.val);
+  if (el.id === "rcAddVal") { const f = r.get<Field>("rcFields", id!); return f?.plan?.length ? noteCheck(f.id) : valueForm(id!); }
+  if (d.val) { const v = r.get<Val>("rcVals", d.val); return v && (v.at || v.slot || v.skip || r.get<Field>("rcFields", v.field)?.plan?.length) ? noteCheck(v.field, undefined, v.date, v.id) : valueForm(id!, d.val); }
+  if (d.note) { const [it, sl] = d.note.split("|"); return noteTime(it!, sl!, d.day || today()); }
+  if (d.notecheck) { const [fid, sl] = d.notecheck.split("|"); return noteCheck(fid!, sl || undefined, d.day || today(), d.vid); }
+  if (el.id === "rcPast") return pastDay(who!, d.day);
+  if (el.id === "rcDayPdf") { const nm = r.get<RName>("rcNames", who!); if (nm) void dayPdf(r, nm, today()); return; }
+  if (d.dayv) { dayView.mode = d.dayv as typeof dayView.mode; if (rootEl) draw(rootEl); return; }
+  if (d.daygo) { dayView.at = shiftDay(dayView.at || today(), dayView.mode, Number(d.daygo)); if (rootEl) draw(rootEl); return; }
   if (el.id === "rcAddItem") return itemForm(head);
   if (d.item) return itemForm(head, d.item);
   if (el.id === "rcAddEvent") return eventForm(head);
@@ -299,7 +313,8 @@ export function startRecords(): void {
   if (started || !ctx.store) return;
   started = true;
   const fix = habitFixes(reader()); if (fix.length) rcWrite(fix);
-  setReminderSource("records", () => recordNotes(reader(), new Date()).map((x) => ({ ...x, route: "#/records" })));
+  setReminderSource("records", () => [...recordNotes(reader(), new Date()).map((x) => ({ ...x, route: "#/records" })),
+    ...afterNotes(reader(), new Date()).map((x) => ({ title: x.title, body: x.body, at: x.at, route: `#/records/${x.who}/day` }))]);
   scheduleReminders();
 }
 
@@ -314,6 +329,7 @@ export const records: Module = {
     const n = r.get<RName>("rcNames", who)?.name ?? "Records";
     if (part === "timeline") return `${n} · timeline`;
     if (part === "summary") return `Summary · ${n}`;
+    if (part === "day") return n;
     if (part === "h" && id) return r.get<Head>("rcHeads", id)?.title ?? n;
     if (part === "f" && id) { const f = r.get<Field>("rcFields", id); return f ? `${f.label}${f.unit ? ` · ${f.unit}` : ""}` : n; }
     if ((part === "e" || part === "d") && id) { const x = r.get<REvent>("rcEvents", id) ?? r.get<Doc>("rcDocs", id); return r.get<Head>("rcHeads", x?.head ?? "")?.title ?? n; }

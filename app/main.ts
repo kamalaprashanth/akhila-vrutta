@@ -26,6 +26,7 @@ import { Store } from "./core/store.ts";
 import { hideMoney, startMoney } from "./modules/money/index.ts";
 import { startHousehold } from "./modules/household/index.ts";
 import { startHabits } from "./modules/habits/index.ts";
+import { startRecords } from "./modules/records/index.ts";
 import { startDocs } from "./modules/documents/index.ts";
 import { startHealth } from "./modules/health/index.ts";
 import { startCalendar } from "./modules/calendar/index.ts";
@@ -226,6 +227,7 @@ async function boot(): Promise<void> {
   startHousehold();
   startHabits();
   startDocs();
+  startRecords();   // Records' reminders (and "remind after") from the start, not only once Records is opened (22 Dec 2026)
   if (__HEALTH__) startHealth();
   startCalendar();
   startBackups();

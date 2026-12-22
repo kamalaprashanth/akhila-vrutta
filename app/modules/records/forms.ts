@@ -11,8 +11,8 @@ import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core
 import { viewFile, costFields, costOps } from "../household/forms.ts";
 import { fileTiles } from "../shared/filetiles.ts";
 import {
-  changesOf, copyPlan, dayLabel, parseRead, readPrompt, evalFormula, habitOf, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, pinLines, places, rangeText, refsOf, running, SLOTS, valsOf, whoOf,
-  type Change, type Doc, type Due, type EpLog, type Event, type Field, type FType, type Head, type Item, type Kind, type ListItem, type Log, type Place, type RName, type Val,
+  changesOf, copyPlan, dayLabel, parseRead, readPrompt, evalFormula, habitOf, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, pinLines, places, rangeText, refsOf, running, SLOTS, valsOf, whoOf, skipsOf, takesOf, habitOfField,
+  type Change, type Doc, type Due, type EpLog, type Event, type Field, type FType, type Head, type Item, type Kind, type Tog, type ListItem, type Log, type Place, type RName, type Val,
 } from "./data.ts";
 import { ICONS } from "../habits/data.ts";
 import { rcWrite, reader, today } from "./index.ts";
@@ -51,8 +51,8 @@ function dropName(who: string): Op[] {
 function dropHead(h: Head): Op[] {
   const r = reader(), ops: Op[] = [{ c: "rcHeads", id: h.id, r: null }];
   const own = <T extends Rec & { head: string; deleted?: boolean }>(c: string): T[] => r.all<T>(c).filter((x) => x.head === h.id && !x.deleted);
-  for (const f of own<Field>("rcFields")) { ops.push({ c: "rcFields", id: f.id, r: null }); for (const v of valsOf(r, f.id)) ops.push({ c: "rcVals", id: v.id, r: null }); }
-  for (const x of own<Item>("rcItems")) { ops.push({ c: "rcItems", id: x.id, r: null }); if (x.habit) ops.push(...stopHabit(x.habit, today())); }
+  for (const f of own<Field>("rcFields")) { ops.push({ c: "rcFields", id: f.id, r: null }); for (const v of [...valsOf(r, f.id), ...skipsOf(r, f.id)]) ops.push({ c: "rcVals", id: v.id, r: null }); if (f.habit) ops.push(...stopHabit(f.habit, today())); }
+  for (const x of own<Item>("rcItems")) { ops.push({ c: "rcItems", id: x.id, r: null }, ...takesOf(r, x.id).map((k) => ({ c: "rcTakes", id: k.id, r: null }))); if (x.habit) ops.push(...stopHabit(x.habit, today())); }
   for (const c of ["rcEvents", "rcDocs"]) for (const x of own<Rec & { head: string }>(c)) { ops.push({ c, id: x.id, r: null }); for (const f of filesOf({ c, id: x.id })) void removeFile(f); }
   for (const x of own<ListItem>("rcList")) ops.push({ c: "rcList", id: x.id, r: null });
   for (const x of own<Due>("rcDue")) ops.push({ c: "rcDue", id: x.id, r: null });
@@ -98,12 +98,16 @@ export function fieldForm(head: string, id?: string): void {
     <div id="funit">${raw(field(["fu", "Unit (optional)", "text", { value: f?.unit, ph: "kg, cm, %" }]))}</div>
     ${raw(isVal ? html`<div class="grid2">${raw(field(["flo", "Your range: from (optional)", "number", { value: f?.lo ?? "", step: "any" }]))}${raw(field(["fhi", "to (optional)", "number", { value: f?.hi ?? "", step: "any" }]))}</div>
       <div class="grid2" id="frange2" hidden>${raw(field(["flo2", "Second number: from (optional)", "number", { value: f?.lo2 ?? "", step: "any" }]))}${raw(field(["fhi2", "to (optional)", "number", { value: f?.hi2 ?? "", step: "any" }]))}</div>
-      <div id="ftags">${raw(field(["ftg", "Tags (optional, one per line)", "textarea", { value: (f?.tags ?? []).join("\n"), ph: "Before food\nAfter food" }]))}</div>` : html`<div id="fhist">${raw(check("fh", "Keep history", !!f?.hist, "Each change is kept with its date"))}</div>`)}
+      <div id="ftags">${raw(field(["ftg", "Tags (optional, one per line)", "textarea", { value: (f?.tags ?? []).join("\n"), ph: "Before food\nAfter food" }]))}</div>
+      <div id="fplanbox">${raw(check("fplan", "Planned checks", !!f?.plan?.length, "Names for the times it's checked; each can be noted with its time, or skipped"))}
+        <div id="fplanrow" ${f?.plan?.length ? "" : "hidden"}><div class="rcchips rcown" id="fplans"></div>
+        <div class="rcaddt"><input id="fpnew" maxlength="30" placeholder="Early morning" aria-label="A check's name"><button type="button" class="btn sm pri" id="fpok">Add</button></div>
+        <div id="fafter"></div>${raw(check("fphab", "Show in Habits", f ? !!f.habit : true, "A tick for each check, every day"))}</div></div>` : html`<div id="fhist">${raw(check("fh", "Keep history", !!f?.hist, "Each change is kept with its date"))}</div>`)}
     ${raw(check("fsum", "Show on the Summary", !!f?.sum))}
     ${raw(btns(!f, f ? "Save" : "Add"))}`, (s) => {
     const sync = (): void => {
       const c2 = s.querySelector<HTMLElement>("#fcalc"), r2 = s.querySelector<HTMLElement>("#frange2"), tg = s.querySelector<HTMLElement>("#ftags");
-      if (c2) c2.hidden = shape !== "calc"; if (r2) r2.hidden = shape !== "pair"; if (tg) tg.hidden = shape === "calc";
+      if (c2) c2.hidden = shape !== "calc"; if (r2) r2.hidden = shape !== "pair"; if (tg) tg.hidden = shape === "calc"; const pb = s.querySelector<HTMLElement>("#fplanbox"); if (pb) pb.hidden = shape !== "";
       $(s, "fopts").hidden = !(type === "choice" || type === "dropdown");
       $(s, "funit").hidden = !(isVal || type === "number");
       const hb = s.querySelector<HTMLElement>("#fhist"); if (hb) hb.hidden = !["number", "amount", "text", "choice", "dropdown", "date"].includes(type);
@@ -111,9 +115,25 @@ export function fieldForm(head: string, id?: string): void {
     s.querySelectorAll<HTMLElement>("[data-sh]").forEach((b) => { b.onclick = () => { shape = b.dataset.sh as typeof shape; s.querySelectorAll<HTMLElement>("[data-sh]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); }); sync(); }; });
     s.querySelectorAll<HTMLElement>("[data-t]").forEach((b) => { b.onclick = () => { type = b.dataset.t as FType; s.querySelectorAll<HTMLElement>("[data-t]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); }); sync(); }; });
     sync();
+    // planned checks (approved mockup, 22 Dec 2026): names, and "remind some time after" one of this name's item times
+    let plan = (f?.plan ?? []).slice(), after = { ...(f?.after ?? {}) };
+    const items = r.all<Item>("rcItems").filter((i) => !i.deleted && headsOf(r, h.who).some((x) => x.id === i.head));
+    const readAfter = (): void => { for (const z of plan) { const sel = s.querySelector<HTMLSelectElement>(`[data-af="${CSS.escape(z)}"]`), hrs = s.querySelector<HTMLInputElement>(`[data-ah="${CSS.escape(z)}"]`); if (!sel) continue; if (sel.value) { const [item, slot] = sel.value.split("|"); after[z] = { item: item!, slot: slot!, mins: Math.max(5, Math.round((Number(hrs?.value) || 2) * 60)) }; } else delete after[z]; } };
+    const drawPlan = (): void => {
+      const pl = s.querySelector<HTMLElement>("#fplans"); if (!pl) return;
+      pl.innerHTML = plan.map((z) => html`<span class="hchip rcslot on rcmine">${z}<button type="button" data-prm="${z}" aria-label="Remove ${z}">×</button></span>`).join("");
+      s.querySelector<HTMLElement>("#fafter")!.innerHTML = items.length && plan.length ? html`<p class="note">Remind (optional)</p>${raw(plan.map((z) => { const a = after[z]; return html`<div class="rctogrow"><b>${z}</b><label><span>after</span><select data-af="${z}"><option value="">—</option>${raw(items.flatMap((i) => i.slots.map((sl) => { const k = `${i.id}|${sl}`; return html`<option value="${k}" ${a && `${a.item}|${a.slot}` === k ? "selected" : ""}>${i.label} · ${sl}</option>`; })).join(""))}</select></label><label><span>hours</span><input type="number" data-ah="${z}" min="0.25" step="0.25" value="${String(a ? a.mins / 60 : 2)}" inputmode="decimal"></label></div>`; }).join(""))}` : "";
+    };
+    const addPlan = (): void => { readAfter(); const v = (s.querySelector<HTMLInputElement>("#fpnew")?.value ?? "").trim().slice(0, 30); if (v && !plan.some((z) => z.toLowerCase() === v.toLowerCase())) plan.push(v); const i0 = s.querySelector<HTMLInputElement>("#fpnew"); if (i0) i0.value = ""; drawPlan(); };
+    drawPlan();
+    s.querySelector<HTMLInputElement>("#f_fplan")?.addEventListener("change", (e) => { s.querySelector<HTMLElement>("#fplanrow")!.hidden = !(e.target as HTMLInputElement).checked; });
+    s.querySelector<HTMLElement>("#fpok")?.addEventListener("click", addPlan);
+    s.querySelector<HTMLInputElement>("#fpnew")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addPlan(); } });
+    s.querySelector<HTMLElement>("#fplans")?.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-prm]"); if (!b) return; readAfter(); plan = plan.filter((z) => z !== b.dataset.prm); delete after[b.dataset.prm!]; drawPlan(); });
     $(s, "cx").onclick = closeModal;
     $(s, "sv").onclick = () => {
       const label = val("fl"); if (!label) return toast("Type the name.");
+      if ((s.querySelector<HTMLInputElement>("#fpnew")?.value ?? "").trim()) addPlan();
       const o: Field = { ...(f ?? { id: uid(), head, order: fieldsOf(r, head).length }), label, type: isVal ? "number" : type } as Field;
       const opts = val("fo").split("\n").map((x) => x.trim()).filter(Boolean);
       if ((o.type === "choice" || o.type === "dropdown") && opts.length < 2) return toast("Type at least two options, one per line.");
@@ -139,9 +159,17 @@ export function fieldForm(head: string, id?: string): void {
       }
       else if (checked(s, "fh")) o.hist = 1; else delete o.hist;
       if (checked(s, "fsum")) o.sum = 1; else delete o.sum;
-      closeModal(); rcWrite([{ c: "rcFields", r: o }]);
+      const ops: Op[] = [];
+      if (isVal && shape !== "pair" && shape !== "calc" && checked(s, "fplan") && plan.length) {
+        readAfter();
+        if (o.plan?.join("|") !== plan.join("|")) o.planFrom = f?.plan?.length ? (o.planFrom ?? today()) : today();
+        o.plan = plan; const af = Object.fromEntries(Object.entries(after).filter(([z]) => plan.includes(z))); if (Object.keys(af).length) o.after = af; else delete o.after;
+        if (checked(s, "fphab")) { o.habit = o.habit ?? uid(); ops.push({ c: "habits", r: { ...(r.get<Rec>("habits", o.habit) ?? {}), ...habitOfField(o) } }); }
+        else if (o.habit) { ops.push(...stopHabit(o.habit, today())); delete o.habit; }
+      } else { if (o.habit) ops.push(...stopHabit(o.habit, today())); delete o.plan; delete o.planFrom; delete o.after; delete o.habit; }
+      closeModal(); rcWrite([{ c: "rcFields", r: o }, ...ops]);
     };
-    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${f!.label}" and its values?`, "Delete", () => { closeModal(); rcWrite([{ c: "rcFields", id: f!.id, r: null }, ...valsOf(r, f!.id).map((v) => ({ c: "rcVals", id: v.id, r: null }))]); }));
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${f!.label}" and its values?`, "Delete", () => { closeModal(); rcWrite([{ c: "rcFields", id: f!.id, r: null }, ...[...valsOf(r, f!.id), ...skipsOf(r, f!.id)].map((v) => ({ c: "rcVals", id: v.id, r: null })), ...(f!.habit ? stopHabit(f!.habit, today()) : [])]); }));
   });
 }
 /** The input for a field's value, by its type. */
@@ -217,6 +245,10 @@ export function itemForm(head: string, id?: string): void {
     <div class="grid2">${raw(field(["ifrom", "From", "date", { value: x?.from ?? t }]))}${raw(field(["iuntil", "Until (optional)", "date", { value: x?.until ?? "" }]))}</div>
     <div class="grid2">${raw(field(["ileft", "How many left (optional)", "number", { value: x?.left ?? "", step: "1" }]))}${raw(field(["ialert", "Remind me at (optional)", "number", { value: x?.alert ?? "", step: "1" }]))}</div>
     ${raw(check("ihab", "Show in Habits", x ? !!x.habit : true, "A tick for each time, every day it runs"))}
+    ${raw(check("iamt", "Note an amount each time", x?.amt != null, "Tapping a time asks how much, and when"))}
+    <div id="iamtrow" ${x?.amt != null ? "" : "hidden"}>${raw(field(["iunit", "Counted in", "text", { value: x?.amt ?? "", ph: "units, ml, tablets…" }]))}</div>
+    <details class="rctog" ${x?.with && Object.keys(x.with).length ? "open" : ""}><summary>Note together (optional)</summary>
+      <p class="note">When one of its times is noted, note these in the same sheet.</p><div id="itog"></div></details>
     ${raw(field(["inote", "Note (optional)", "text", { value: x?.note }]))}
     ${raw(x && !x.stopped ? html`<button type="button" class="btn danger wide" id="istop">Stop today</button>` : "")}
     ${raw(btns(!x, x ? "Save" : "Add"))}`, (s) => {
@@ -227,12 +259,36 @@ export function itemForm(head: string, id?: string): void {
       s.querySelector("#iown")!.innerHTML = slots.filter((z) => !SLOTS.includes(z)).map((z) => html`<span class="hchip rcslot on rcmine">${z}<button type="button" data-rm="${z}" aria-label="Remove ${z}">×</button></span>`).join("")
         + html`<button type="button" class="hchip rcplus" id="iadd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a time</button>`;
     };
-    drawTimes();
-    const addOwn = (): void => { const v = (s.querySelector<HTMLInputElement>("#inew")!.value).trim().slice(0, 30); if (v && !slots.some((z) => z.toLowerCase() === v.toLowerCase())) slots.push(v); s.querySelector<HTMLInputElement>("#inew")!.value = ""; s.querySelector<HTMLElement>("#iaddrow")!.hidden = true; drawTimes(); };
+    // note together (approved mockup, 22 Dec 2026): per time, another item's time of the same name, and a value asked before
+    const who = whoOf(r, head), mine = new Set(headsOf(r, who).map((h) => h.id));
+    const others = r.all<Item>("rcItems").filter((i) => !i.deleted && mine.has(i.head) && i.id !== x?.id);
+    const vfields = r.all<Field>("rcFields").filter((f) => !f.deleted && mine.has(f.head) && r.get<Head>("rcHeads", f.head)?.kind === "values" && f.shape !== "calc");
+    let tog: Record<string, Tog> = JSON.parse(JSON.stringify(x?.with ?? {})) as Record<string, Tog>;
+    const drawTog = (): void => {
+      const el = s.querySelector<HTMLElement>("#itog")!;
+      const opts = (cur: string): string => html`<option value="">—</option>${raw(others.flatMap((i) => i.slots.map((z) => { const k = `${i.id}|${z}`; return html`<option value="${k}" ${k === cur ? "selected" : ""}>${i.label} · ${z}</option>`; })).join(""))}`;
+      el.innerHTML = slots.map((z) => { const t0 = tog[z] ?? {}, p = t0.parts?.[0]; return html`<div class="rctogrow"><b>${z}</b>
+        <label><span>Also note</span><select data-tp="${z}">${raw(opts(p ? `${p.item}|${p.slot}` : ""))}</select></label>
+        ${raw(vfields.length ? html`<label><span>Ask before</span><select data-ta="${z}"><option value="">—</option>${raw(vfields.map((f) => html`<option value="${f.id}" ${f.id === t0.ask ? "selected" : ""}>${f.label}</option>`).join(""))}</select></label>` : "")}</div>`; }).join("");
+    };
+    const readTog = (): void => {
+      const n0: Record<string, Tog> = {};
+      for (const z of slots) {
+        const p = s.querySelector<HTMLSelectElement>(`[data-tp="${CSS.escape(z)}"]`)?.value ?? "", a = s.querySelector<HTMLSelectElement>(`[data-ta="${CSS.escape(z)}"]`)?.value ?? "";
+        const t0: Tog = {}; if (p) { const [item, slot] = p.split("|"); t0.parts = [{ item: item!, slot: slot! }]; } if (a) t0.ask = a;
+        if (t0.parts || t0.ask) n0[z] = t0;
+      }
+      tog = n0;
+    };
+    const drawTimes0 = drawTimes;
+    const drawAll = (): void => { if (s.querySelector("#itog")?.childElementCount) readTog(); drawTimes0(); drawTog(); };
+    drawTimes(); drawTog();
+    s.querySelector<HTMLInputElement>("#f_iamt")!.addEventListener("change", (e) => { s.querySelector<HTMLElement>("#iamtrow")!.hidden = !(e.target as HTMLInputElement).checked; });
+    const addOwn = (): void => { const v = (s.querySelector<HTMLInputElement>("#inew")!.value).trim().slice(0, 30); if (v && !slots.some((z) => z.toLowerCase() === v.toLowerCase())) slots.push(v); s.querySelector<HTMLInputElement>("#inew")!.value = ""; s.querySelector<HTMLElement>("#iaddrow")!.hidden = true; drawAll(); };
     s.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("[data-q],[data-rm],#iadd,#inewok,[data-icon]"); if (!b) return;
-      if (b.dataset.q) { slots = slots.includes(b.dataset.q) ? slots.filter((z) => z !== b.dataset.q) : [...slots, b.dataset.q]; drawTimes(); }
-      else if (b.dataset.rm) { slots = slots.filter((z) => z !== b.dataset.rm); drawTimes(); }
+      if (b.dataset.q) { slots = slots.includes(b.dataset.q) ? slots.filter((z) => z !== b.dataset.q) : [...slots, b.dataset.q]; drawAll(); }
+      else if (b.dataset.rm) { slots = slots.filter((z) => z !== b.dataset.rm); drawAll(); }
       else if (b.id === "iadd") { s.querySelector<HTMLElement>("#iaddrow")!.hidden = false; s.querySelector<HTMLInputElement>("#inew")!.focus(); }
       else if (b.id === "inewok") addOwn();
       else if (b.dataset.icon) { icon = icon === b.dataset.icon ? "" : b.dataset.icon; s.querySelectorAll<HTMLElement>("[data-icon]").forEach((y) => { y.classList.toggle("on", y.dataset.icon === icon); y.setAttribute("aria-pressed", String(y.dataset.icon === icon)); }); }
@@ -251,6 +307,9 @@ export function itemForm(head: string, id?: string): void {
       if (alert != null) o.alert = Math.round(alert); else delete o.alert;
       if (val("inote")) o.note = val("inote"); else delete o.note;
       if (checked(s, "ihab")) o.habit = o.habit ?? uid(); else if (o.habit) { delete o.habit; }
+      if (checked(s, "iamt")) o.amt = val("iunit").slice(0, 20); else delete o.amt;
+      readTog(); const w = Object.fromEntries(Object.entries(tog).filter(([z]) => sl.includes(z)));
+      if (Object.keys(w).length) o.with = w; else delete o.with;
       return o;
     };
     $(s, "cx").onclick = closeModal;
@@ -262,7 +321,7 @@ export function itemForm(head: string, id?: string): void {
     };
     s.querySelector<HTMLElement>("#istop")?.addEventListener("click", () => { const o = read(); if (!o) return; o.stopped = t; closeModal(); rcWrite(itemOps(o, x)); toast(`${o.label} stopped`); });
     s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${x!.label}" and its history? To keep the history, use Stop.`, "Delete", () => {
-      closeModal(); rcWrite([{ c: "rcItems", id: x!.id, r: null }, ...r.all<Log>("rcLog").filter((l) => l.item === x!.id && !l.deleted).map((l) => ({ c: "rcLog", id: l.id, r: null })), ...(x!.habit ? stopHabit(x!.habit, t) : [])]);
+      closeModal(); rcWrite([{ c: "rcItems", id: x!.id, r: null }, ...takesOf(r, x!.id).map((k) => ({ c: "rcTakes", id: k.id, r: null })), ...r.all<Log>("rcLog").filter((l) => l.item === x!.id && !l.deleted).map((l) => ({ c: "rcLog", id: l.id, r: null })), ...(x!.habit ? stopHabit(x!.habit, t) : [])]);
     }));
   });
 }

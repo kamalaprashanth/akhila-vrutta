@@ -470,6 +470,12 @@ try {
   { const d = await api(`${FS}/homes/${home}/rcDue/${await A.page.evaluate(() => window.__avName("rcDue", "clouddue1"))}`);
     const plain = Buffer.from(d.body?.fields?.ct?.stringValue ?? "", "base64").toString("latin1").includes("Cloud due");
     check(d.status === 200 && !!d.body?.fields?.ct && !plain && Object.keys(d.body.fields).every((k) => allowed.has(k)), `Records: a Due item is saved under the rules as ciphertext only (HTTP ${d.status})`); }
+  // Records: a time noted with an amount (22 Dec 2026): its own collection, allowed by the rules, saved as ciphertext
+  await A.page.evaluate(() => window.__avPut("rcTakes", { id: "cloudtake1", item: "x", slot: "Cloud lunch", date: "2026-12-22", at: "12:55", amt: 8 }));
+  await A.page.waitForTimeout(3000);
+  { const d = await api(`${FS}/homes/${home}/rcTakes/${await A.page.evaluate(() => window.__avName("rcTakes", "cloudtake1"))}`);
+    const plain = Buffer.from(d.body?.fields?.ct?.stringValue ?? "", "base64").toString("latin1").includes("Cloud lunch");
+    check(d.status === 200 && !!d.body?.fields?.ct && !plain && Object.keys(d.body.fields).every((k) => allowed.has(k)), `Records: a time noted is saved under the rules as ciphertext only (HTTP ${d.status})`); }
   /* Calendar: a family day (birthday by date and by tithi), saved encrypted */
   await A.page.goto(`${BASE}/#/calendar`);
   await A.page.waitForSelector("#calAdd", { timeout: 20000 });

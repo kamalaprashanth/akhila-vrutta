@@ -3,6 +3,7 @@
 import { ctx } from "../../app/core/app.ts";
 import { setFileBackend } from "../../app/core/files.ts";
 import { records } from "../../app/modules/records/index.ts";
+import { hookTap, slotChips } from "../../app/modules/habits/index.ts";
 import { setRecordsReader } from "../../app/modules/records/forms.ts";
 import { parseOldExport } from "../../app/modules/money/import.ts";
 import type { Changes, Rec, WriteOp } from "../../app/core/store.ts";
@@ -51,6 +52,9 @@ setFileBackend({
 const main = document.getElementById("main")!;
 const draw = (): void => { document.body.dataset.mod = "records"; records.render(main); W.TITLE = records.title?.(); };
 W.REDRAW = draw;
+// Habits' pills for a Records item or check (22 Dec 2026): what a tap does, and what a pill says
+W.HOOKTAP = (id: string, d: string, slot?: string): boolean => hookTap(fake.get("habits", id) as never, d, slot);
+W.CHIPS = (id: string, d: string): string => slotChips(fake.get("habits", id) as never, [], "hbslot", d);
 window.addEventListener("hashchange", draw);
 fake.subscribe(() => requestAnimationFrame(() => { if (!document.querySelector("#mvLayer .sheet")) draw(); }));
 draw();

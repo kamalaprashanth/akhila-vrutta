@@ -30,11 +30,25 @@ export interface Field extends Rec { head: string; label: string; type: FType; o
   /** pair: two numbers (120/80); calc: worked out from other fields by a formula (17 Dec 2026) */
   shape?: "pair" | "calc"; lo2?: number; hi2?: number; formula?: string;
   /** words a value can carry (before food, after a walk) */
-  tags?: string[] }
-export interface Val extends Rec { field: string; v: string | number | boolean; v2?: number; tag?: string; date: Day; src?: string; deleted?: boolean }
+  tags?: string[];
+  /** planned checks, by your own names, from a day; each can be reminded some minutes after an item's time (22 Dec 2026) */
+  plan?: string[]; planFrom?: Day; after?: Record<string, { item: string; slot: string; mins: number }>;
+  /** its planned checks in Habits */
+  habit?: string }
+export interface Val extends Rec { field: string; v: string | number | boolean; v2?: number; tag?: string; date: Day; src?: string; deleted?: boolean;
+  /** noted at a time ("HH:MM"), for one of the field's planned checks (or "Before <part>"), or skipped with a reason (22 Dec 2026) */
+  at?: string; slot?: string; skip?: string }
 export interface Item extends Rec { head: string; label: string; slots: string[]; from: Day; until?: Day; stopped?: Day; left?: number; leftOn?: Day; alert?: number; habit?: string; by?: string; note?: string; deleted?: boolean;
   /** its icon in Habits (12 Dec 2026) */
-  icon?: string }
+  icon?: string;
+  /** note an amount each time it's done, in this word ("units", "ml"); each time is a Take (22 Dec 2026) */
+  amt?: string;
+  /** what's noted together with one of its times: other items' times, and a value asked before (22 Dec 2026) */
+  with?: Record<string, Tog> }
+/** Noted together with a time of an item (approved mockup, 22 Dec 2026): the Lunch sheet takes the meal, its dose, a value before. */
+export interface Tog { parts?: { item: string; slot: string }[]; ask?: string }
+/** One time an item was done (or skipped): when, how much (22 Dec 2026). */
+export interface Take extends Rec { item: string; slot: string; date: Day; at?: string; amt?: number; skip?: string; note?: string; deleted?: boolean }
 export interface Change { k: string; a?: string; b?: string }
 export interface Log extends Rec { item: string; date: Day; what: "start" | "change" | "stop"; note?: string; by?: string; deleted?: boolean; ch?: Change[]; sum?: string }
 export interface Event extends Rec { head: string; title: string; date: Day; place?: string; notes?: string; cost?: number; txnId?: string; next?: Day; nextWhat?: string; early?: 1; deleted?: boolean;
@@ -79,7 +93,7 @@ export const names = (r: Reader): RName[] => live<RName>(r, "rcNames").sort(ord)
 export const headsOf = (r: Reader, who: string): Head[] => live<Head>(r, "rcHeads").filter((h) => h.who === who).sort(ord);
 export const fieldsOf = (r: Reader, head: string): Field[] => live<Field>(r, "rcFields").filter((f) => f.head === head).sort(ord);
 /** A field's values, oldest first (a field without history has at most one). */
-export const valsOf = (r: Reader, field: string): Val[] => live<Val>(r, "rcVals").filter((v) => v.field === field).sort((a, b) => a.date.localeCompare(b.date) || ((a.updatedAt as number) ?? 0) - ((b.updatedAt as number) ?? 0));
+export const valsOf = (r: Reader, field: string): Val[] => live<Val>(r, "rcVals").filter((v) => v.field === field && !v.skip).sort((a, b) => a.date.localeCompare(b.date) || ((a.updatedAt as number) ?? 0) - ((b.updatedAt as number) ?? 0));
 export const latest = (r: Reader, field: string): Val | undefined => { const l = valsOf(r, field); return l[l.length - 1]; };
 export const itemsOf = (r: Reader, head: string): Item[] => live<Item>(r, "rcItems").filter((x) => x.head === head).sort((a, b) => Number(!!a.stopped) - Number(!!b.stopped) || b.from.localeCompare(a.from) || a.label.localeCompare(b.label));
 export const logOf = (r: Reader, item: string): Log[] => live<Log>(r, "rcLog").filter((l) => l.item === item).sort((a, b) => b.date.localeCompare(a.date));
@@ -397,3 +411,107 @@ export function recordNotes(r: Reader, now: Date, horizon = 7): { title: string;
   }
   return out;
 }
+
+/* ---------- noting with times: amounts, planned checks, skipped (approved mockups, 22 Dec 2026) ---------- */
+export const SKIPS = ["Forgot", "Not at home", "Unwell", "Ran out", "Other"];
+/** "08:05" → minutes past midnight. */
+export const mins = (at?: string): number | null => (at && /^\d{2}:\d{2}$/.test(at) ? +at.slice(0, 2) * 60 + +at.slice(3, 5) : null);
+/** 485 → "8:05am". */
+export const hm = (m: number): string => { const h = Math.floor(m / 60) % 24, mm = m % 60, h12 = h % 12 || 12; return `${String(h12)}${mm ? `:${String(mm).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`; };
+export const nowAt = (d = new Date()): string => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+export const takesOf = (r: Reader, item: string): Take[] => live<Take>(r, "rcTakes").filter((x) => x.item === item);
+/** A field's skipped checks. */
+export const skipsOf = (r: Reader, field: string): Val[] => live<Val>(r, "rcVals").filter((v) => v.field === field && !!v.skip);
+/** Its times that day as they were noted: taken, skipped or not yet. */
+export const takeOn = (r: Reader, item: string, slot: string, d: Day): Take | undefined => takesOf(r, item).find((x) => x.slot === slot && x.date === d);
+export const checkOn = (r: Reader, field: string, slot: string, d: Day): Val | undefined => live<Val>(r, "rcVals").find((v) => v.field === field && v.slot === slot && v.date === d);
+/** The amount it was last noted at for that time (or any time): "last 8". */
+export function lastAmt(r: Reader, item: string, slot?: string): number | null {
+  const ts = takesOf(r, item).filter((x) => x.amt != null && !x.skip).sort((a, b) => b.date.localeCompare(a.date) || (b.at ?? "").localeCompare(a.at ?? ""));
+  return (ts.find((x) => x.slot === slot) ?? ts[0])?.amt ?? null;
+}
+/** Which items and values a name's day is made of: items that note an amount or are noted together, values with planned checks or times. */
+export function dayParts(r: Reader, who: string): { items: (Item & { unit?: string })[]; fields: Field[] } {
+  const hs = live<Head>(r, "rcHeads").filter((h) => h.who === who), hid = new Set(hs.map((h) => h.id));
+  const items = live<Item>(r, "rcItems").filter((x) => hid.has(x.head));
+  const linked = new Set(items.flatMap((x) => Object.values(x.with ?? {}).flatMap((t) => (t.parts ?? []).map((p) => p.item))));
+  const togOwners = new Set(items.filter((x) => Object.keys(x.with ?? {}).length).map((x) => x.id));
+  const its = items.filter((x) => x.amt != null || linked.has(x.id) || togOwners.has(x.id) || takesOf(r, x.id).length);
+  const fs = live<Field>(r, "rcFields").filter((f) => hid.has(f.head) && (f.plan?.length || live<Val>(r, "rcVals").some((v) => v.field === f.id && v.at)));
+  return { items: its, fields: fs };
+}
+export interface DayRow { at: number | null; kind: "val" | "take"; id: string; label: string; slot: string; text: string; amt?: number; v?: number; off?: "hi" | "lo"; skip?: string; state: "done" | "skip" | "due" | "missed"; field?: string; item?: string; unit?: string }
+const offV = (f: Field, v: number): "hi" | "lo" | undefined => (f.hi != null && v > f.hi ? "hi" : f.lo != null && v < f.lo ? "lo" : undefined);
+const itemRunning = (x: Item, d: Day): boolean => d >= x.from && (!x.stopped || d < x.stopped) && (!x.until || d <= x.until);
+/** Everything noted for a name on a day, by time; planned times not noted are "due" today and "missed" before. */
+export function dayRows(r: Reader, who: string, d: Day, today: Day): DayRow[] {
+  const { items, fields } = dayParts(r, who), out: DayRow[] = [];
+  for (const f of fields) {
+    const vs = live<Val>(r, "rcVals").filter((v) => v.field === f.id && v.date === d);
+    for (const v of vs) {
+      const n = typeof v.v === "number" ? v.v : Number(v.v);
+      out.push({ at: mins(v.at), kind: "val", id: v.id, label: f.label, slot: v.slot ?? "Extra", text: v.skip ? "skipped" : `${String(v.v)}${f.unit ? ` ${f.unit}` : ""}`, ...(v.skip ? { skip: v.skip } : { v: n, ...(Number.isFinite(n) && offV(f, n) ? { off: offV(f, n) } : {}) }), state: v.skip ? "skip" : "done", field: f.id, ...(f.unit ? { unit: f.unit } : {}) });
+    }
+    if (f.plan && d >= planStart(r, f) && d <= today) for (const sl of f.plan) if (!vs.some((v) => v.slot === sl))
+      out.push({ at: null, kind: "val", id: `${f.id}:${sl}`, label: f.label, slot: sl, text: d === today ? "due" : "not noted", state: d === today ? "due" : "missed", field: f.id });
+  }
+  for (const x of items) {
+    const ts = takesOf(r, x.id).filter((t) => t.date === d);
+    for (const t of ts) out.push({ at: mins(t.at), kind: "take", id: t.id, label: x.label, slot: t.slot, text: t.skip ? "skipped" : t.amt != null ? `${String(t.amt)} ${x.amt ?? ""}`.trim() : "done", ...(t.skip ? { skip: t.skip } : t.amt != null ? { amt: t.amt } : {}), state: t.skip ? "skip" : "done", item: x.id, ...(x.amt ? { unit: x.amt } : {}) });
+    if (itemRunning(x, d) && d <= today) for (const sl of x.slots) if (!ts.some((t) => t.slot === sl))
+      out.push({ at: null, kind: "take", id: `${x.id}:${sl}`, label: x.label, slot: sl, text: d === today ? "due" : "not noted", state: d === today ? "due" : "missed", item: x.id });
+  }
+  return out.sort((a, b) => (a.at ?? 9999) - (b.at ?? 9999) || a.label.localeCompare(b.label));
+}
+const median = (xs: number[]): number | null => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = Math.floor(s.length / 2); return s.length % 2 ? s[m]! : Math.round((s[m - 1]! + s[m]!) / 2); };
+export interface AvgCheck { field: string; label: string; slot: string; unit?: string; n: number; avg: number | null; lo: number | null; hi: number | null; at: number | null; skipped: number; missed: number; off: number; skips: { d: Day; why: string }[]; missedDays: Day[] }
+export interface AvgTake { item: string; label: string; slot: string; unit?: string; n: number; at: number | null; amt: number | null; skipped: number; missed: number }
+/** The average day over a stretch (Week, Month): each planned check's average, lowest and highest and typical time; each item time's typical time and amount; what was skipped or not noted. */
+export function avgDay(r: Reader, who: string, from: Day, to: Day, today: Day): { checks: AvgCheck[]; takes: AvgTake[]; noted: number; planned: number; inRange: number | null } {
+  const { items, fields } = dayParts(r, who), end = to < today ? to : today, days: Day[] = [];
+  for (let d = from; d <= end; d = addD(d, 1)) days.push(d);
+  const checks: AvgCheck[] = [], takes: AvgTake[] = [];
+  let noted = 0, planned = 0, inR = 0, numN = 0;
+  for (const f of fields) {
+    const vs = live<Val>(r, "rcVals").filter((v) => v.field === f.id && v.date >= from && v.date <= to);
+    const slots = [...new Set([...(f.plan ?? []), ...vs.map((v) => v.slot ?? "Extra")])];
+    for (const sl of slots) {
+      const mine = vs.filter((v) => (v.slot ?? "Extra") === sl), got = mine.filter((v) => !v.skip), nums = got.map((v) => Number(v.v)).filter(Number.isFinite);
+      const ps = planStart(r, f), isPlan = !!f.plan?.includes(sl), inPlan = isPlan ? days.filter((d) => d >= ps) : [];
+      const missedDays = inPlan.filter((d) => d < today && !mine.some((v) => v.date === d));
+      const off = nums.filter((n) => offV(f, n)).length;
+      checks.push({ field: f.id, label: f.label, slot: sl, ...(f.unit ? { unit: f.unit } : {}), n: nums.length, avg: nums.length ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : null, lo: nums.length ? Math.min(...nums) : null, hi: nums.length ? Math.max(...nums) : null,
+        at: median(got.map((v) => mins(v.at)).filter((m): m is number => m != null)), skipped: mine.filter((v) => v.skip).length, missed: missedDays.length, off, skips: mine.filter((v) => v.skip).map((v) => ({ d: v.date, why: v.skip! })), missedDays });
+      if (isPlan) { planned += inPlan.filter((d) => d < today || mine.some((v) => v.date === d)).length; noted += got.filter((v) => inPlan.includes(v.date)).length; }
+      numN += nums.length; inR += nums.length - off;
+    }
+  }
+  for (const x of items) {
+    const ts = takesOf(r, x.id).filter((t) => t.date >= from && t.date <= to);
+    for (const sl of x.slots) {
+      const mine = ts.filter((t) => t.slot === sl), got = mine.filter((t) => !t.skip), run = days.filter((d) => itemRunning(x, d));
+      takes.push({ item: x.id, label: x.label, slot: sl, ...(x.amt ? { unit: x.amt } : {}), n: got.length, at: median(got.map((t) => mins(t.at)).filter((m): m is number => m != null)), amt: median(got.map((t) => t.amt).filter((a): a is number => a != null)),
+        skipped: mine.filter((t) => t.skip).length, missed: run.filter((d) => d < today && !mine.some((t) => t.date === d)).length });
+    }
+  }
+  return { checks, takes, noted, planned, inRange: numN ? Math.round((inR / numN) * 100) : null };
+}
+/** "Remind N after": a planned check that's due some minutes after an item's time was noted today, not yet noted. */
+export function afterNotes(r: Reader, now: Date): { title: string; body: string; at: Date; who: string }[] {
+  const d = dayOf(now), out: { title: string; body: string; at: Date; who: string }[] = [];
+  for (const f of live<Field>(r, "rcFields")) for (const [sl, a] of Object.entries(f.after ?? {})) {
+    const t = takeOn(r, a.item, a.slot, d), m = mins(t?.at);
+    if (!t || t.skip || m == null || checkOn(r, f.id, sl, d)) continue;
+    const at = parseDay(d); at.setHours(0, m + a.mins, 0, 0);
+    if (at > now) { const h = r.get<Head>("rcHeads", f.head), n = h ? r.get<RName>("rcNames", h.who) : undefined; out.push({ title: `${n?.name ? `${n.name}: ` : ""}${sl}`, body: "Due now in Records", at, who: h?.who ?? "" }); }   // the name and the check's name only: never what or how much
+  }
+  return out;
+}
+/** When a field's planned checks count from: the day they were set, or earlier when past days were added for them. */
+export function planStart(r: Reader, f: Field): Day {
+  let d = f.planFrom ?? "0000";
+  for (const v of live<Val>(r, "rcVals")) if (v.field === f.id && v.slot && f.plan?.includes(v.slot) && v.date < d) d = v.date;
+  return d;
+}
+/** A planned-checks field's habit (its checks as times in Habits, 22 Dec 2026). */
+export const habitOfField = (f: Field): Rec => ({ id: f.habit!, name: f.label, kind: (f.plan?.length ?? 0) > 1 ? "amount" : "check", ...((f.plan?.length ?? 0) > 1 ? { target: f.plan!.length, unit: "times", slots: f.plan } : {}), start: f.planFrom ?? "2000-01-01" });

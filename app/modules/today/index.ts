@@ -23,7 +23,7 @@ import { takeMed } from "../health/index.ts";
 import { upcoming as recUpcoming } from "../records/data.ts";
 import { ICON as HABIT_ICON } from "../habits/index.ts";
 import { doneOn, dueOn as habitDue, HABITS, habitsOf, logsOf, slotsOn, streak, valueOn, type Habit } from "../habits/data.ts";
-import { fixHabits, setValue, slotChips, toggleSlot } from "../habits/index.ts";
+import { fixHabits, hookTap, setValue, slotChips, toggleSlot } from "../habits/index.ts";
 import { famItems } from "../calendar/index.ts";
 import "../../core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
@@ -123,7 +123,7 @@ const row = (x: Item): string => {
   const right = x.tick
     ? html`<button type="button" class="tdtick ${x.tick.on ? "on" : ""}" data-tk="${x.tick.kind}" data-id="${x.tick.id}" data-time="${x.tick.time ?? ""}" aria-pressed="${String(x.tick.on)}" aria-label="${x.tick.on ? "Done" : "Mark done"}: ${x.title}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>`
     : x.amount != null ? html`<span class="tdamt">${formatINR(x.amount)}</span>` : "";
-  if (x.slots) return html`<div class="tdrow tdslots"><a class="tdmain" href="${x.href}"><span class="tdic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[x.area]}"/></svg></span><span class="tdt"><b>${x.title}</b><span>${x.sub}</span></span></a>${raw(slotChips(x.slots.habit, x.slots.on, "hbslot sm"))}</div>`;
+  if (x.slots) return html`<div class="tdrow tdslots"><a class="tdmain" href="${x.href}"><span class="tdic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[x.area]}"/></svg></span><span class="tdt"><b>${x.title}</b><span>${x.sub}</span></span></a>${raw(slotChips(x.slots.habit, x.slots.on, "hbslot sm", x.date))}</div>`;
   return html`<div class="tdrow"><a class="tdmain" href="${x.href}"><span class="tdic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[x.area]}"/></svg></span><span class="tdt"><b>${x.title}</b><span class="${x.late ? "late" : ""}">${x.sub}</span></span></a>${raw(right)}</div>`;
 };
 
@@ -200,7 +200,7 @@ function onTap(e: Event): void {
   const t = dayOf(new Date());
   if (__HEALTH__ && el.dataset.tk === "med") takeMed(el.dataset.id!, el.dataset.time!);
   if (el.dataset.slot) { const h = reader().get<Habit>(HABITS, el.dataset.slot); if (h && el.dataset.name) toggleSlot(h, t, el.dataset.name); return; }
-  if (el.dataset.tk === "habit") { const h = reader().get<Habit>(HABITS, el.dataset.id!); if (h) setValue(h, t, el.getAttribute("aria-pressed") === "true" ? 0 : 1); }
+  if (el.dataset.tk === "habit") { const h = reader().get<Habit>(HABITS, el.dataset.id!); if (h && !hookTap(h, t)) setValue(h, t, el.getAttribute("aria-pressed") === "true" ? 0 : 1); }
 }
 
 const DASH = "M4 13h7V4H4zM13 20h7v-9h-7zM4 20h7v-5H4zM13 9h7V4h-7z";

@@ -41,15 +41,21 @@ export function setValue(h: Habit, d: Day, v: number): void {
   hbWrite([{ c: LOG, id: logId(h.id, d), r: v > 0 ? { id: logId(h.id, d), h: h.id, d, v } : null }]);
 }
 
+/** A habit that belongs to a Records item or check can open its own note sheet when tapped, and show what was noted
+ *  on its pills ("12 u", "142"); set by Records (22 Dec 2026). */
+let tapHook: ((h: Habit, d: Day, slot?: string) => boolean) | null = null, noteHook: ((h: Habit, d: Day, slot: string) => string) | null = null;
+export const setHabitHooks = (tap: typeof tapHook, note: typeof noteHook): void => { tapHook = tap; noteHook = note; };
+export const hookTap = (h: Habit, d: Day, slot?: string): boolean => d <= today() && active(h, d) && !!tapHook?.(h, d, slot);
 /** Ticks or unticks one of a habit's times (12 Dec 2026). */
 export function toggleSlot(h: Habit, d: Day, slot: string): void {
+  if (hookTap(h, d, slot)) return;
   if (!active(h, d)) { toast(d < h.start ? `${h.name} starts on ${dayLabel(h.start, today())}.` : `${h.name} isn't going on then.`); return; }
   if (d > today() || !h.slots?.includes(slot)) return;
   const cur = slotsOn(reader(), h, d), s = cur.includes(slot) ? cur.filter((x) => x !== slot) : h.slots.filter((x) => x === slot || cur.includes(x));
   hbWrite([{ c: LOG, id: logId(h.id, d), r: s.length ? { id: logId(h.id, d), h: h.id, d, v: s.length, s } : null }]);
 }
 /** The times as chips: ticked ones filled. */
-export const slotChips = (h: Habit, on: string[], cls = "hbslot"): string => html`<div class="hbslots">${raw(h.slots!.map((x) => html`<button type="button" class="${cls} ${on.includes(x) ? "on" : ""}" data-slot="${h.id}" data-name="${x}" aria-pressed="${String(on.includes(x))}" aria-label="${x}: ${h.name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${on.includes(x) ? "M5 12l5 5 9-10" : "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z"}"/></svg>${x}</button>`).join(""))}</div>`;
+export const slotChips = (h: Habit, on: string[], cls = "hbslot", d?: Day): string => html`<div class="hbslots">${raw(h.slots!.map((x) => { const nt = d && noteHook ? noteHook(h, d, x) : ""; return html`<button type="button" class="${cls} ${on.includes(x) ? "on" : ""}" data-slot="${h.id}" data-name="${x}" aria-pressed="${String(on.includes(x))}" aria-label="${x}: ${h.name}${nt ? `, ${nt}` : ""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${on.includes(x) ? "M5 12l5 5 9-10" : "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z"}"/></svg>${x}${nt ? ` · ${nt}` : ""}</button>`; }).join(""))}</div>`;
 
 let rootEl: HTMLElement | null = null;
 const redraw = (): void => { if (rootEl && document.body.dataset.mod === "habits") draw(rootEl); };
@@ -71,7 +77,7 @@ function rowFor(h: Habit, L: Logs, d: Day, t: Day): string {
   }
   if (h.slots?.length) {   // a Records routine item's times, each its own tick (12 Dec 2026)
     const on = slotsOn(reader(), h, d);
-    return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, html`${String(on.length)} of ${String(h.slots.length)} ${d === t ? "today" : "that day"} · ${raw(fire(st, ""))}`, slotChips(h, on)))}</div>`;
+    return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, html`${String(on.length)} of ${String(h.slots.length)} ${d === t ? "today" : "that day"} · ${raw(fire(st, ""))}`, slotChips(h, on, "hbslot", d)))}</div>`;
   }
   if (h.kind === "amount") {
     const tg = h.target ?? 1;
@@ -180,7 +186,7 @@ function onTap(e: Event): void {
   if (d.habit) { location.hash = `#/habits/${encodeURIComponent(d.habit)}`; return; }
   if (d.goaldone) { const h = hOf(d.goaldone); if (h) goalDoneSheet(h); return; }
   const L = logsOf(r);
-  if (d.tick) { const h = hOf(d.tick); if (h) setValue(h, viewDay, valueOn(L, h, viewDay) >= 1 ? 0 : 1); return; }
+  if (d.tick) { const h = hOf(d.tick); if (h && !hookTap(h, viewDay)) setValue(h, viewDay, valueOn(L, h, viewDay) >= 1 ? 0 : 1); return; }
   if (d.slip) { const h = hOf(d.slip); if (h) setValue(h, viewDay, valueOn(L, h, viewDay) >= 1 ? 0 : 1); return; }
   if (d.slot) { const h = hOf(d.slot); if (h && d.name) toggleSlot(h, viewDay, d.name); return; }
   if (d.plus) { const h = hOf(d.plus); if (h) setValue(h, viewDay, valueOn(L, h, viewDay) + 1); return; }
