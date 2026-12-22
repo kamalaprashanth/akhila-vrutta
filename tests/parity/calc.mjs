@@ -594,7 +594,10 @@ const report = await f.evaluate(() => {
         const o = cardInfo(a, k), n = NA.cardInfo(d, nAcc(a), k);
         same(!!o, !!n, `${label} ${a.name}: has card info`);
         if (o && n) {
-          for (const f of ["billed", "paid", "dueLeft", "owed", "unbilled"]) close(o[f], n[f], `${label} ${a.name} cycle ${k}: ${f}`);
+          // Changed on purpose (owner's decision, 22 Dec 2026): only real payments pay a statement; refunds and cashback
+          // count towards the next one. So paid, what's left and unbilled differ from the old planner; the bill and what's
+          // owed don't. Checked in tests/unit/cardrefund.test.ts.
+          for (const f of ["billed", "owed"]) close(o[f], n[f], `${label} ${a.name} cycle ${k}: ${f}`);
           same([o.stmt, o.prev, o.next, o.due, o.days], [n.stmt, n.prev, n.next, n.due, n.days], `${label} ${a.name} cycle ${k}: dates`);
           same(cardTx(a, o.stmt, k === 0 ? T : o.next).map((t) => t.id), NA.cardTx(d, nAcc(a), n.stmt, k === 0 ? T : n.next).map((t) => t.id), `${label} ${a.name} cycle ${k}: transactions`);
         }
