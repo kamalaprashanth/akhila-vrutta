@@ -41,3 +41,29 @@ test("a big bill paid for more than the reserve held: the gap is asked for again
 });
 
 const num0 = (v: unknown): number => Number(v ?? 0);
+
+// Insights' later months showed this month's ask (from what the reserve held when December began) after a move had
+// filled most of the bill (22 Dec 2026). The same figure must show in Plan ("Next month") and in Insights for January.
+test("after a move, Insights' January set-aside is Plan's next-month figure, not December's ask", async () => {
+  const { setAsideOf } = await import("../../app/modules/money/calc/reserve.ts");
+  const d = base({ slice: { atomMoves: [{ id: "m", date: "2026-12-21", from: "", to: BB, amt: rs(14000) }] } }), st = reserveState(d);
+  assert.ok(st.nextMonth < st.monthly, `next ${st.nextMonth} < this month's ${st.monthly}`);
+  assert.equal(setAsideOf(d, "2027-01"), st.nextMonth);
+  assert.equal(setAsideOf(d, "2027-03"), st.nextMonth);
+});
+
+test("nothing moved: next month asks what this month asks (this month's set-aside taken as done)", () => {
+  const st = reserveState(base());
+  assert.ok(Math.abs(st.nextMonth - st.monthly) <= 100, `next ${st.nextMonth} ≈ this month's ${st.monthly}`);
+});
+
+test("a bill due this month comes round again: next month starts saving for its next one", () => {
+  const d = new MoneyData({
+    accounts: [{ id: "slice", name: "Slice", type: "bank", reserve: true, opening: 0, openDate: "2026-01-01", reserveStart: 0 }],
+    recurring: [{ id: "tv", name: "Hotstar", type: "expense", amount: rs(1200), freq: "yearly", start: "2026-12" }],
+    txns: [],
+  }, "2026-12-10");
+  const st = reserveState(d);
+  assert.equal(st.monthly, rs(1200), "this month: the whole bill");
+  assert.equal(st.nextMonth, rs(110), "next month: the next one spread over 11 months (₹109.09, rounded up)");
+});

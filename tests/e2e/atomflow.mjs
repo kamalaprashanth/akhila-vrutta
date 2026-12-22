@@ -82,7 +82,9 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
       await p.evaluate(() => { location.hash = "#/money/accounts"; }); await settle();
       await p.locator("#moneyView button").filter({ hasText: /^Banks/ }).first().click(); await settle();
       const am = (await p.evaluate((id) => byId("accounts", id), sv)).atomMoves.find((m) => m.to === trId);
-      ok(await p.isVisible(`${V} [data-mvundo="${sv}|${am.id}"]`), "…Saver's box lists recent moves with Undo");
+      ok(!(await p.isVisible(`${V} [data-mvundo="${sv}|${am.id}"]`)) && await p.isVisible(`${V} [data-mvfold="${sv}"] summary`), "…Saver's box: Recent moves folded at first");
+      await p.click(`${V} [data-mvfold="${sv}"] summary`); await settle();
+      ok(await p.isVisible(`${V} [data-mvundo="${sv}|${am.id}"]`), "…tapped open: recent moves with Undo");
       await p.click(`${V} [data-mvundo="${sv}|${am.id}"]`); await settle(); await p.click("#mvLayer #un"); await settle();
       ok(!(await p.evaluate((id) => byId("accounts", id), sv)).atomMoves.some((m) => m.id === am.id), "…Undo takes a move back");
       await p.evaluate((x) => { const a = byId("accounts", "sv"); upsert("accounts", { ...a, atomMoves: [...a.atomMoves, x] }); }, am); await settle(); }

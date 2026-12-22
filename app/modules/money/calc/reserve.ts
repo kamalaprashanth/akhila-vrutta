@@ -142,13 +142,20 @@ export function reserveState(d: MoneyData): ReserveState {
       const st = Math.min(x.amt, pool); pool -= st;
       x.ask = Math.ceil(Math.max(0, x.amt - st) / x.months / 100) * 100; // whole rupees, rounded up
     }
-    // from next month: what's held now (this month's moves included), spread over the months left after this one
-    let poolN = Math.max(0, held) - gap;
-    for (const x of B) {
-      const st = Math.min(x.amt, poolN); poolN -= st;
-      x.askNext = x.left === 0 ? 0 : Math.ceil(Math.max(0, x.amt - st) / Math.max(1, x.left - 1) / 100) * 100;
+    const monthly = B.reduce((s, x) => s + (x.ask ?? 0), 0);
+    // from next month: what the month began with, plus this month's set-aside taken as done (or what actually went in,
+    // when that's more — a move like KP's), spread over the months left after this one. Nothing moved and the ask
+    // put aside → next month asks the same again (22 Dec 2026).
+    // Worked out as next month would see it: bills due this month are paid from the reserve and come round again
+    // (their next one, a full cycle away); the rest have a month fewer to go.
+    let poolN = Math.max(0, held - thisIn) - gap + Math.max(monthly, thisIn) - B.filter((x) => x.left === 0).reduce((s, x) => s + x.amt, 0);
+    const nextView = B.map((x) => x.left === 0 ? { x, due: addM(x.next, x.step), months: Math.max(1, x.step - 1) } : { x, due: x.next, months: Math.max(1, x.left - 1) })
+      .sort((p, q) => p.due.localeCompare(q.due));
+    for (const v of nextView) {
+      const st = Math.max(0, Math.min(v.x.amt, poolN)); poolN -= st;
+      v.x.askNext = Math.ceil(Math.max(0, v.x.amt - st) / v.months / 100) * 100;
     }
-    const monthly = B.reduce((s, x) => s + (x.ask ?? 0), 0), nextMonth = B.reduce((s, x) => s + (x.askNext ?? 0), 0);
+    const nextMonth = B.reduce((s, x) => s + (x.askNext ?? 0), 0);
     const setAsideFull = Math.max(0, Math.ceil((monthly - thisIn) / 100) * 100), doneThis = setAsideFull <= 50, behind = 0;
     // Only ask for what the main account can spare this month: its lowest point to month-end above its minimum.
     const m = mainAcc(d), src = a && m && m.id !== a.id ? m : null;
@@ -201,7 +208,8 @@ export function setAsideOf(d: MoneyData, ym: YM): Paise {
   const got = potMoves(d).filter((m) => m.pot === "reserve" && m.to === a.id && ymOf(m.date) === ym).reduce((x, m) => x + m.amt, 0);
   if (ym < now) return got;
   const st = reserveState(d);
-  return ym === now ? got + st.setAside : st.monthly;
+  // later months: what Plan asks from next month (from what the reserve holds now), the same figure Plan shows (22 Dec 2026)
+  return ym === now ? got + st.setAside : st.nextMonth;
 }
 
 /* ---------- ready for every payment ---------- */

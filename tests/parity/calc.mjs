@@ -428,11 +428,14 @@ const report = await f.evaluate(() => {
     let n = 0;
     for (let k = -24; k <= 12; k++) {
       const ym = addM(ymOf(T), k), a = monthFigures(ym), b = NI.monthFigures(d, ym); n++;
-      for (const f of ["income", "expense", "investment", "setAside", "balance"]) close(a[f], b[f], `${label} ${ym}: ${f}`);
+      // Changed on purpose (22 Dec 2026): later months set aside what Plan asks from next month (worked out from what the
+      // reserve holds after this month), not this month's ask again. Checked in tests/unit/bigbillsmove.test.ts.
+      const later = k > 0;
+      for (const f of later ? ["income", "expense", "investment"] : ["income", "expense", "investment", "setAside", "balance"]) close(a[f], b[f], `${label} ${ym}: ${f}`);
       same(a.kind, b.kind, `${label} ${ym}: kind`);
       cmpMap(a.byCat, b.byCat, `${label} ${ym}: spending in`); cmpMap(a.byInc, b.byInc, `${label} ${ym}: income in`); cmpMap(a.byInv, b.byInv, `${label} ${ym}: investing in`);
       for (const top of new Set([...a.sub.keys(), ...b.sub.keys()])) cmpMap(a.sub.get(top) ?? new Map(), b.sub.get(top) ?? new Map(), `${label} ${ym}: ${top} ›`);
-      close(setAsideOf(ym), NR.setAsideOf(d, ym), `${label} ${ym}: set aside`);
+      if (!later) close(setAsideOf(ym), NR.setAsideOf(d, ym), `${label} ${ym}: set aside`);
     }
     cmpMap(spendByCat(), NI.spendByCat(d), `${label}: 12-month average for`);
     same([...emExcluded()].sort(), [...NI.emExcluded(d)].sort(), `${label}: left out of the emergency fund`);

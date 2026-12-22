@@ -26,6 +26,14 @@ import type { Page } from "./pages.ts";
 import { INV_TYPES } from "../ui/txform.ts";
 
 /** The planner's page state this page uses (shared with the planner until it is gone). */
+/** Recent moves in a savings account's box fold up (owner, 22 Dec 2026): folded at first, kept open across redraws. */
+const mvOpen = new Set<string>();
+if (typeof document !== "undefined") document.addEventListener("toggle", (e) => {
+  const el = e.target as HTMLElement;
+  if (!(el instanceof HTMLDetailsElement) || !el.dataset.mvfold) return;
+  if (el.open) mvOpen.add(el.dataset.mvfold); else mvOpen.delete(el.dataset.mvfold);
+}, true);
+
 export interface AccState { accTab?: string; nwN?: number | "all"; allCards?: boolean }
 /** Small per-device settings (shared with the planner), and fragments only the planner can draw yet. */
 export interface AccHost { pref<T>(k: string, d: T): T; plannerHtml(name: string): string }
@@ -221,7 +229,7 @@ function insideAcc(d: MoneyData, a: AtomAcc, bal: Paise): string {
         ${g > 50 ? `<div class="pmini" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, v / g * 100)).toFixed(1)}%"></i></div>` : ""}</button>`; }).join("")}` : ""}
     ${(() => { const mv = [...(a.atomMoves ?? [])].sort((x, y) => y.date.localeCompare(x.date) || 0).slice(0, 3);
       const nm = (k: string): string => (k === "bb" ? "Big bills" : k === "" ? (a.reserve ? "Free" : "Savings") : at.find((x) => x.id === k)?.name ?? "an atom");
-      return mv.length ? `<div class="irr irh2 atop"><div class="irn">Recent moves</div><div class="irv"></div></div>${mv.map((m) => `<div class="irr sub"><div class="irn">${esc(nm(m.from))} → ${esc(nm(m.to))} <em>· ${esc(new Date(`${m.date}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}</em></div><div class="irv">${money(num(m.amt))} <button type="button" class="lnk mvundo" data-mvundo="${esc(a.id)}|${esc(m.id)}">Undo</button></div></div>`).join("")}` : ""; })()}
+      return mv.length ? `<details class="mvfold" data-mvfold="${esc(a.id)}"${mvOpen.has(a.id) ? " open" : ""}><summary class="irr irh2 atop"><div class="irn">Recent moves · ${mv.length}</div><div class="irv"></div></summary>${mv.map((m) => `<div class="irr sub"><div class="irn">${esc(nm(m.from))} → ${esc(nm(m.to))} <em>· ${esc(new Date(`${m.date}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}</em></div><div class="irv">${money(num(m.amt))} <button type="button" class="lnk mvundo" data-mvundo="${esc(a.id)}|${esc(m.id)}">Undo</button></div></div>`).join("")}</details>` : ""; })()}
     <div class="btns" style="margin-top:8px"><button type="button" class="btn sm" data-atadd="${esc(a.id)}">+ Add atom</button>${at.length || st?.a ? `<button type="button" class="btn sm" data-atmove="${esc(a.id)}">Move money</button>` : ""}</div></div>`;
 }
 const ACC_LBL: Record<string, string> = { bank: "Bank", card: "Credit card", cash: "Cash", wallet: "Wallet", invest: "Investment account", loan: "Loan / person" };
