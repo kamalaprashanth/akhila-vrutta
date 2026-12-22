@@ -5,8 +5,9 @@
  */
 import { ctx } from "./app.ts";
 import { html } from "./dom.ts";
+import { config, onUser, signIn } from "./firebase.ts";
 
-export type SyncKind = "wait" | "sync" | "stuck";
+export type SyncKind = "wait" | "sync" | "stuck" | "out";
 const SHOW_AFTER = 10_000, STUCK_AFTER = 30 * 60_000;
 const ago = (ms: number): string => { const m = Math.round(ms / 60_000); return m < 60 ? `${String(m)} min` : `${String(Math.round(m / 60))} ${Math.round(m / 60) === 1 ? "hour" : "hours"}`; };
 const changes = (n: number): string => `${String(n)} ${n === 1 ? "change" : "changes"}`;
@@ -21,11 +22,22 @@ export function syncState(pending: number, since: number, online: boolean, now: 
   return null;
 }
 
-let el: HTMLElement | null = null, unsub: (() => void) | null = null, timer = 0;
+/** Signed out while open (approved mockup, 22 Dec 2026): red, "Signed out · not syncing · showing 18 Dec", Sign in. */
+export function outText(lastSynced: number, now: number): string {
+  const MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], d = new Date(lastSynced), t = new Date(now);
+  const when = !lastSynced ? "" : d.toDateString() === t.toDateString() ? ` · showing ${String(d.getHours() % 12 || 12)}:${String(d.getMinutes()).padStart(2, "0")}${d.getHours() < 12 ? "am" : "pm"}` : ` · showing ${String(d.getDate())} ${MN[d.getMonth()]!}`;
+  return `Signed out · not syncing${when}`;
+}
+let el: HTMLElement | null = null, unsub: (() => void) | null = null, timer = 0, out = false;
 function draw(): void {
   const st = ctx.store;
-  const s = st ? syncState(st.pending, st.pendingSince, navigator.onLine, Date.now()) : null;
   if (!el) return;
+  if (out) {
+    el.hidden = false; el.className = "syncline out";
+    el.innerHTML = html`<span class="sldot" aria-hidden="true"></span><span>${outText((st as { lastSynced?(): number } | null)?.lastSynced?.() ?? 0, Date.now())}</span><button type="button" class="lnk" id="slSignIn">Sign in</button>`;
+    return;
+  }
+  const s = st ? syncState(st.pending, st.pendingSince, navigator.onLine, Date.now()) : null;
   el.hidden = !s;
   if (s) { el.className = `syncline ${s.kind}`; el.innerHTML = html`<span class="sldot" aria-hidden="true"></span><span>${s.text}</span>`; }
 }
@@ -39,6 +51,12 @@ export function installSyncLine(): void {
   unsub?.(); unsub = ctx.store?.subscribe(() => draw()) ?? null;
   window.addEventListener("online", draw); window.addEventListener("offline", draw);
   timer = window.setInterval(draw, 5000);
+  el.addEventListener("click", (e) => {
+    if (!(e.target as HTMLElement).closest("#slSignIn")) return;
+    // the same account catches up; another one is handled by the unlock screen after the reload
+    void signIn().then((u) => { if (u) location.reload(); }).catch(() => {});
+  });
+  if (config().firebase) void onUser((u) => { const was = out; out = !u; if (was !== out) draw(); });
   draw();
 }
 export const stopSyncLine = (): void => { clearInterval(timer); unsub?.(); el?.remove(); el = null; };

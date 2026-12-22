@@ -10,7 +10,7 @@ import { findPerson, NOT_FOUND } from "../core/requests.ts";
 import { lastStarts } from "../core/startup.ts";
 import { html, raw } from "../core/dom.ts";
 import { ctx } from "../core/app.ts";
-import { appCheckError, callable, signOutNow, userName } from "../core/firebase.ts";
+import { appCheckError, callable, config, currentUser, signOutNow, userName } from "../core/firebase.ts";
 import { isNative } from "../core/native.ts";
 import { forgetDevice } from "../core/vault.ts";
 import { connectDrive, driveBackups, famDrive, pvDrive, driveCheckNeedsTap, linkDrive, removeFile, testLink, vaultIndex, type FileRec } from "../core/files.ts";
@@ -41,6 +41,8 @@ export function accountCard(): string {
 export function wireAccount(root: HTMLElement): void {
   const s = ctx.session;
   if (!s || !root.querySelector("#acCard")) return;
+  // signed out on this device (22 Dec 2026): say so rather than "Signed in with Google"
+  void currentUser().then((u) => { if (u || !config().firebase) return; const a = root.querySelector("#acName"), nt = root.querySelector(".acwho .note"); if (a) a.textContent = "Not signed in on this device"; if (nt) nt.textContent = "Not syncing · sign in from the line at the top"; }).catch(() => {});
   void userName().then((n) => { if (!n) return; const a = root.querySelector("#acName"), v = root.querySelector("#acAv"); if (a) a.textContent = n; if (v) v.textContent = n[0]!.toUpperCase(); });
   root.querySelector("#acDel")?.addEventListener("click", () => {
     const area = root.querySelector<HTMLElement>("#acDelArea")!;

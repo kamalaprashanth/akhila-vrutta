@@ -370,6 +370,8 @@ export class Store {
   }
 
   /** When this device last heard from the cloud about a collection (kept per home on the device). */
+  /** When this device last heard from the cloud (any collection); 0 if never (22 Dec 2026, the signed-out line). */
+  lastSynced(): number { return Math.max(0, ...this.colls.map((c) => this.syncedAt(c))); }
   private syncedAt(c: string): number { try { return Number(localStorage.getItem(`av.sync.${this.home}.${c}`)) || 0; } catch { return 0; } }
   private markSynced(c: string): void { try { localStorage.setItem(`av.sync.${this.home}.${c}`, String(Date.now())); } catch { /* private mode */ } }
 

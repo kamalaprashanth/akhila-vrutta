@@ -179,12 +179,34 @@ export async function unlock(): Promise<Session> {
   }
   const dev = await deviceInfo();
   if (dev) {
-    const user = await currentUser().catch(() => null);
+    // Google signed this device out (22 Dec 2026): say so and sign in again, rather than open an old copy that can't sync
+    const user = (await currentUser().catch(() => null)) ?? (await signedOut());
     if (user && user.uid !== dev.uid) { await forgetDevice(); return setup(); }
     await webGate(dev.uid);
     return unlockDevice(dev);
   }
   return setup();
+}
+
+/** The device knows this account but Google has signed it out: sign in again (approved mockup, 22 Dec 2026). */
+function signedOut(): Promise<SignedInUser> {
+  return new Promise((res) => {
+    const e = show(html`${raw(msg(html`<b>Signed out on this ${isNative() ? "phone" : "device"}</b><br>Google signed you out here, so this ${isNative() ? "phone" : "device"} can't get your latest data. Sign in again with the same Google account.`))}
+      <div class="lockopts"><button class="btn pri lockg" type="button" id="lk_so" data-lbl="Sign in with Google">Sign in with Google</button></div>
+      ${raw(msg("Then your passphrase as usual. Your data is safe; nothing is lost.", "small"))}
+      <p class="lockm err" id="lk_e" hidden></p>
+      <div class="lockmore"><button type="button" class="lockalt" id="lk_so2">Use another Google account</button></div>`);
+    const err = (t: string): void => { const x = e.querySelector<HTMLElement>("#lk_e"); if (x) { x.hidden = false; x.textContent = t; } };
+    const go = async (other: boolean): Promise<void> => {
+      busy(e, true, "Signing in…");
+      try {
+        if (other) await forgetDevice();   // another account: this device starts again (its data stays in the cloud)
+        const u = await signIn(); busy(e, false); if (u) res(u);
+      } catch (x) { busy(e, false); err(`Sign-in didn't finish (${(x as { code?: string }).code ?? (x instanceof Error ? x.message : "error")}).`); }
+    };
+    e.querySelector("#lk_so")!.addEventListener("click", () => { void go(false); });
+    e.querySelector("#lk_so2")!.addEventListener("click", () => { void go(true); });
+  });
 }
 
 async function unlockDevice(dev0: Device): Promise<Session> {

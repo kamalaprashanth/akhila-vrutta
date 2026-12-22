@@ -180,6 +180,15 @@ try {
   const A = await device("device 1", { manualAgree: true });
   await signInAndSetup(A.page, { create: true, pass: PASS1 });
   ok("first device: signed in, passphrase created, unlocked");
+  // Google signed this device out (22 Dec 2026): it says so and asks to sign in again, instead of opening an old copy
+  { await A.page.goto(`${BASE}/help`);
+    await A.page.evaluate(async () => { for (const k of Object.keys(localStorage)) if (k.startsWith("firebase:")) localStorage.removeItem(k); await new Promise((r) => { const q = indexedDB.deleteDatabase("firebaseLocalStorageDb"); q.onsuccess = q.onerror = q.onblocked = () => r(); }); });
+    await A.page.goto(BASE);
+    await A.page.waitForSelector("#lk_so", { timeout: 30000 });
+    await shot(A.page, "signed-out"); check(/Signed out on this device/.test(await lockText(A.page)), "a device Google signed out says so and asks to sign in again (no old copy opened)");
+    await A.page.click("#lk_so");
+    await unlockWithPass(A.page, PASS1); await A.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
+    ok("…signing in again with the same account goes straight to the passphrase and unlocks"); }
   // the secret key (21 Dec 2026): set in Admin, Admin leaves Settings, Search with the key opens it, leaving hides it
   progress("secret key");
   await A.page.goto(`${BASE}/#/settings/admin/key`); await A.page.waitForSelector("#akWord", { timeout: 20000 });

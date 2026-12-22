@@ -999,3 +999,6 @@ body:has(.pvfs) #mvLayer.mv{z-index:80}body:has(.pvfs) #toast{z-index:81}
 .dvavg{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}.dvavg small{font-size:12px;color:var(--muted)}.dvnote{margin:6px 0 0}
 #mvLayer .rcnrow input,#mvLayer .rcprow input:not([type=checkbox]),#mvLayer .rcamt input{border:1px solid var(--line2);border-radius:10px;padding:8px 10px;background:var(--surface);color:var(--ink);font-family:inherit;min-height:44px;box-sizing:border-box}
 #mvLayer .rcnrow input[type=checkbox]{min-height:0;padding:0}
+
+/* signed out while open (22 Dec 2026) */
+.syncline.out{background:var(--neg-soft);color:var(--neg)}.syncline.out .sldot{background:var(--neg)}.syncline.out #slSignIn{margin-left:auto;font-weight:600;min-height:32px}
