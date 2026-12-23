@@ -53,6 +53,8 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.evaluate(() => { location.hash = "#/money/activity"; }); await p.waitForTimeout(1200);
   const lines = await p.evaluate((id) => live("txns").filter((t) => String(t.id).startsWith(`int-${id}-`)), sv);
   ok(lines.length >= 1 && lines.every((t) => t.type === "income" && t.amount > 0 && t.auto === "int"), `a line a day, made by itself (${lines.length})`);
+  // on the 1st the finished days are last month's, so that month is the one to look at
+  await p.evaluate((ym) => { S.month = ym; go("activity"); }, lines.map((t) => t.date).sort().at(-1).slice(0, 7)); await settle();
   const fold = await p.$eval(`${V} [data-intfold]`, (e) => e.textContent.replace(/\s+/g, " ")).catch(() => "");
   ok(/Interest · .* · \w{3}/.test(fold) && /one a day/.test(fold), `folded into one line in Transactions (${fold.slice(0, 80)})`);
   await p.click(`${V} [data-intfold]`); await settle();

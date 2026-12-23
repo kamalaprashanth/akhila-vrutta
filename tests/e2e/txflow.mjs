@@ -93,7 +93,8 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(w.length === 1 && w[0] === 1850025, `saved once, in paise (${JSON.stringify(w)})`);
   // the entry is in an earlier month: its carry-over pair follows the new month-end (9 Dec 2026)
   const cw = await p.evaluate((n) => window.FAKE.writes.slice(n).filter((x) => x.c === "txns" && x.r.type === "carry").map((x) => x.r.carry), before);
-  ok(cw.length === 0 || (cw.length === 2 && cw[0] === cw[1]), `…and its month's carry-over pair, if any, moves together (${JSON.stringify(cw)})`);
+  // (a pair for every month-end since then: one in December, two in January)
+  ok(cw.length % 2 === 0 && cw.every((x) => x === cw[0]), `…and its month's carry-over pair, if any, moves together (${JSON.stringify(cw)})`);
   ok(await f.evaluate(() => S.data.txns.some((t) => t.amount === 18500.25)), "…and the planner's pages have it too (in rupees)");
 
   // Add a new expense with the pickers, a tag and a note.

@@ -10,9 +10,11 @@ if (process.env.CI && !process.env.AV_DATES && last.getDate() - t.getDate() > 5)
   console.log(`test-dates: skipped (${last.getDate() - t.getDate()} days to the month's end; they run in its last 6 days)`);
   process.exit(0);
 }
+const bad = [];
 for (const day of [fmt(next1), fmt(last)]) {
   console.log(`\n=== page checks on ${day} ===`);
   const r = spawnSync("npm", ["run", "-s", "test:e2e"], { stdio: "inherit", env: { ...process.env, AV_TODAY: day, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ./tests/e2e/clock.mjs`.trim() } });
-  if (r.status !== 0) { console.error(`page checks failed on ${day}`); process.exit(1); }
+  if (r.status !== 0) bad.push(day);   // the other day is still checked, so everything to fix shows at once
 }
+if (bad.length) { console.error(`page checks failed on ${bad.join(" and ")}`); process.exit(1); }
 console.log("\ntest-dates: the page checks pass on the 1st and the last day of the month");
