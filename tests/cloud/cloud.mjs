@@ -1593,7 +1593,8 @@ try {
   const before = await kept();
   await B.page.click("#secOut"); await B.page.click("#secOut");
   await B.page.waitForSelector("#lk_g", { timeout: 30000 });
-  const after = await kept();
+  let after = await kept();   // the button shows while the page is still starting
+  for (let i = 0; i < 20 && after; i++) { await B.page.waitForTimeout(500); after = await kept(); }
   check(before > 0 && after === 0, `device 2 signed out: its encrypted copy is gone (${before} records before, ${after} after)`);
 
   for (const d of [A, B, C, X]) await d.ctx.close();

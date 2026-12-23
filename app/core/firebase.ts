@@ -96,6 +96,7 @@ export function initFirebase(): Promise<Fb | null> {
   return (ready ??= (async () => {
     const cfg = config().firebase;
     if (!cfg) return null;
+    const wiped = wipeIfAsked(cfg.projectId);   // at once, whether or not Google's code can be loaded
     const [appMod, authMod, fs] = await Promise.all([
       import(/* @vite-ignore */ cdn("app")) as Promise<Record<string, Fn>>,
       import(/* @vite-ignore */ cdn("auth")) as Promise<AuthModule>,
@@ -106,7 +107,7 @@ export function initFirebase(): Promise<Fb | null> {
     if (!emu) await startAppCheck(app, cfg);
     const auth = authMod.getAuth!(app);
     if (emu) authMod.connectAuthEmulator!(auth, emu.auth, { disableWarnings: true });
-    await wipeIfAsked(cfg.projectId);
+    await wiped;
     // The cache on this device holds only ciphertext, the same as the cloud.
     const db = fs.initializeFirestore!(app, {
       // no size limit (re-review 3 Dec 2026): over the default 40 MB, Firestore would quietly drop older records
