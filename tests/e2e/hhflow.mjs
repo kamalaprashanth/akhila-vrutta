@@ -112,7 +112,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.waitForSelector(`${L} #hhAllow`, { timeout: 10000 });
   ok((await p.$$(`${L} [data-file]`)).length === 2, "a blocked permission window leaves the file waiting, with an Allow Drive button");
   await p.click(`${L} #hhAllow`);
-  await p.waitForFunction(() => document.querySelectorAll("#mvLayer [data-file]").length === 3 && !document.querySelector("#mvLayer #hhAllow"), null, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelectorAll("#mvLayer [data-file]").length === 3 && !document.querySelector("#mvLayer #hhAllow, #mvLayer .hhfile.busy"), null, { timeout: 10000 }); await settle();   // the list is drawn once more when the upload ends: a tap before that was lost (flaky, 23 Dec 2026)
   ok(true, "…tapping it saves the waiting file");
   const third = (await recs("files")).find((f) => !files.some((g) => g.id === f.id));
   await p.click(`${L} [data-file="${third.id}"]`); await settle();
