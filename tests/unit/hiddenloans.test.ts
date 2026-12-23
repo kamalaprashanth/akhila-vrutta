@@ -5,7 +5,7 @@ import { ctx } from "../../app/core/app.ts";
 import { META } from "../../app/core/store.ts";
 import { adminVisible, clearKey, keySet, loansVisible, onRoute, setKey, tryKey } from "../../app/core/adminkey.ts";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
-import { maskLoans } from "../../app/modules/money/calc/hidden.ts";
+import { maskLoans, repairNames, unmask } from "../../app/modules/money/calc/hidden.ts";
 import { loanSum } from "../../app/modules/money/calc/loans.ts";
 
 const mem = new Map<string, Record<string, unknown>>();
@@ -45,4 +45,25 @@ test("a hidden loan on the screens: counted the same, named 'Other loan', its na
   assert.equal(shown.byId<Record<string, unknown> & { id: string }>("recurring", "r")!.name, "Other loan repayment");
   assert.equal(loanSum(shown, shown.byId("loans", "L") as never).out, loanSum(raw, raw.byId("loans", "L") as never).out, "still counted the same");
   assert.equal(raw.byId<Record<string, unknown> & { id: string }>("loans", "L")!.name, "TPL");
+});
+
+test("what a masked screen saves keeps the real names", () => {
+  const cols: Record<string, Array<Record<string, unknown> & { id: string }>> = {
+    loans: [{ id: "L", name: "TPL", kind: "hybrid", lender: "Mona", notes: "n", hidden: true, bank: { lender: "ICICI", emi: 5 } }],
+    txns: [{ id: "b", type: "loan", loanId: "L", note: "TPL from Mona", amount: 1 }], recurring: [{ id: "r", name: "TPL repayment", amount: 1 }],
+  };
+  const all = (c: string) => (cols[c] ?? []) as never, m = structuredClone(cols) as never as typeof cols; maskLoans(m as never);
+  const save = (c: string, r: Record<string, unknown>) => unmask([{ c, r: r as never }], all)[0]!.r as unknown as Record<string, unknown>;
+  assert.equal(save("txns", { ...m.txns![0], amount: 2 }).note, "TPL from Mona");
+  assert.equal(save("txns", { ...m.txns![0], note: "Other loan from Mona, part 2" }).note, "TPL from Mona, part 2");
+  assert.equal(save("recurring", { ...m.recurring![0], amount: 2 }).name, "TPL repayment");
+  assert.deepEqual(save("loans", { ...m.loans![0], amount: 9 }), { ...cols.loans![0], amount: 9 });
+  assert.equal(save("loans", { ...m.loans![0], name: "New name" }).name, "New name", "a real rename is kept");
+  assert.equal(save("txns", { id: "new", note: "Other loan repayment", link: "r:r|2026-12" }).note, "TPL repayment", "marking its plan item paid");
+  assert.equal(save("txns", { id: "new2", note: "Other loan to a friend" }).note, "Other loan to a friend", "the owner's own words stay");
+});
+
+test("entries already saved as 'Other loan' get their name back where they say which loan", () => {
+  const cols: Record<string, unknown[]> = { loans: [{ id: "L", name: "TPL", hidden: true }], txns: [{ id: "a", note: "Other loan EMI 1/12", cemi: "L" }, { id: "b", note: "Other loan to a friend" }, { id: "c", note: "TPL EMI 2/12", cemi: "L" }] };
+  assert.deepEqual(repairNames((c) => (cols[c] ?? []) as never).map((o) => [o.r.id, (o.r as never as { note: string }).note]), [["a", "TPL EMI 1/12"]]);
 });

@@ -36,6 +36,7 @@ import { txFilterSheet } from "./ui/txsheets.ts";
 import { pxLine, pxRefresh } from "./ui/prices.ts";
 import { maybeNotify, plannerData } from "./ui/dataio.ts";
 import { autoEntries } from "./ui/auto.ts";
+import { repairNames, unmask } from "./calc/hidden.ts";
 import { familyShown } from "../../core/family.ts";
 import { closeModal, ensureLayer, onSheet, sheetOpen, toast as kitToast } from "./ui/kit.ts";
 import { phoneReminders } from "./ui/phone.ts";
@@ -148,7 +149,9 @@ export const rawMoneyData = () => moneyData((c) => ctx.store!.all(c), MONEY_COLL
 /** Saves records (in paise), makes the automatic entries that follow, and draws the page again. */
 function writeMoney(ops0: MoneyWrite[]): void {
   if (!ctx.store || !ops0.length) return;
-  ctx.store.writeMany(ops0.map(({ c, r }) => ({ c, id: r.id, r })));
+  // a hidden loan's name isn't on the screen, so what's saved from it gets the name back (23 Dec 2026)
+  const ops = loansVisible() ? ops0 : unmask(ops0, (c) => ctx.store!.all(c));
+  ctx.store.writeMany(ops.map(({ c, r }) => ({ c, id: r.id, r })));
   // what the planner filled in by itself after every change (carry-overs, card EMIs, the month's snapshot)
   const a = autoEntries(rawMoneyData(), Date.now(), famOk());
   if (a.length) ctx.store.writeMany(a.map(({ c, r }) => ({ c, id: r.id, r })));
@@ -160,7 +163,7 @@ function onStoreChange(ch: Changes): void {
   if (ch.local || !ctx.store) return;
   // (no keys: the family space was just joined to your data, so the carried balances can be made now)
   if (ch.keys.length && !ch.keys.some(({ c }) => (MONEY_COLLECTIONS as readonly string[]).includes(c))) return;
-  const a = autoEntries(currentData(), Date.now(), famOk());
+  const a = autoEntries(rawMoneyData(), Date.now(), famOk());
   if (a.length) ctx.store.writeMany(a.map(({ c, r }) => ({ c, id: r.id, r })));
   refresh();
   scheduleReminders();
@@ -228,7 +231,7 @@ function start(): void {
   ctx.store!.subscribe(onStoreChange);
   if (config().emulators || (window as unknown as { AV_TEST?: boolean }).AV_TEST) testHooks();
   // Carry-overs, card EMIs due by today and this month's snapshot, made once when Money opens (then after each change).
-  { const ops = autoEntries(currentData(), Date.now(), famOk()); if (ops.length) ctx.store!.writeMany(ops.map(({ c, r }) => ({ c, id: r.id, r }))); }
+  { const ops = [...repairNames((c) => ctx.store!.all(c)), ...autoEntries(rawMoneyData(), Date.now(), famOk())]; if (ops.length) ctx.store!.writeMany(ops.map(({ c, r }) => ({ c, id: r.id, r }))); }
   // Today's official prices onto the linked holdings (at most every 3 hours), and today's due reminders on this device.
   if (ctx.session) window.setTimeout(() => { void pxRefresh(); void maybeNotify(); }, 1500);
   onSheet((open) => { document.body.classList.toggle("msheet", open); });
