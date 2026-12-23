@@ -186,9 +186,20 @@ try {
     await A.page.goto(BASE);
     await A.page.waitForSelector("#lk_so", { timeout: 30000 });
     await shot(A.page, "signed-out"); check(/Signed out on this device/.test(await lockText(A.page)), "a device Google signed out says so and asks to sign in again (no old copy opened)");
+    // another account (23 Dec 2026): asks before this device's keys go; going back keeps them
+    await A.page.evaluate(() => { window.AV_TEST_USER = "intruder"; }); await A.page.click("#lk_so2");
+    await A.page.waitForSelector("#lk_back", { timeout: 30000 });
+    await shot(A.page, "other-account"); check(/That's a different Google account/.test(await lockText(A.page)), "signing in with another account asks first; this device's keys stay");
+    await A.page.click("#lk_back"); await A.page.waitForSelector("#lk_so", { timeout: 30000 });
+    await A.page.evaluate(() => { window.AV_TEST_USER = "owner"; });
     await A.page.click("#lk_so");
     await unlockWithPass(A.page, PASS1); await A.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
-    ok("…signing in again with the same account goes straight to the passphrase and unlocks"); }
+    ok("…signing in again with the same account goes straight to the passphrase and unlocks");
+    // no internet at start (23 Dec 2026): not "Signed out"
+    const cut = /gstatic\.com\/firebasejs|\/firebase\/firebase-/; await A.page.route(cut, (r) => r.abort()); await A.page.goto(`${BASE}/help`); await A.page.goto(BASE);
+    await A.page.waitForSelector("#lk_try", { timeout: 30000 }).then(() => ok("Google's files can't load at start: says it can't reach Google, not that you're signed out"), async () => bad(`no internet at start: ${(await lockText(A.page)).slice(0, 120)}`));
+    await A.page.unroute(cut); await A.page.goto(`${BASE}/help`); await A.page.goto(BASE);
+    await unlockWithPass(A.page, PASS1); await A.page.waitForSelector("#lock", { state: "detached", timeout: 30000 }); }
   // the secret key (21 Dec 2026): set in Admin, Admin leaves Settings, Search with the key opens it, leaving hides it
   progress("secret key");
   await A.page.goto(`${BASE}/#/settings/admin/key`); await A.page.waitForSelector("#akWord", { timeout: 20000 });

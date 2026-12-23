@@ -166,7 +166,7 @@ async function webGate(uid: string): Promise<void> {
         <div class="lockopts"><button class="btn pri" type="button" id="lk_wa">Check again</button><button class="btn" type="button" id="lk_wo">Use another Google account</button></div>
         ${raw(msg("Your data is safe and unchanged, and the phone app keeps working.", "small"))}`);
       e.querySelector("#lk_wa")!.addEventListener("click", () => resolve());
-      e.querySelector("#lk_wo")!.addEventListener("click", async () => { busy(e, true); await forgetDevice().catch(() => {}); await signOutNow(); location.reload(); });
+      e.querySelector("#lk_wo")!.addEventListener("click", async () => { busy(e, true); await signOutNow(); location.reload(); });
     });
   }
 }
@@ -180,14 +180,39 @@ export async function unlock(): Promise<Session> {
   const dev = await deviceInfo();
   if (dev) {
     // Google signed this device out (22 Dec 2026): say so and sign in again, rather than open an old copy that can't sync
-    const user = (await currentUser().catch(() => null)) ?? (await signedOut());
-    if (user && user.uid !== dev.uid) { await forgetDevice(); return setup(); }
+    let user = await currentUser().catch(() => cantReach()) ?? (await signedOut());
+    // another account (approved mockup, 23 Dec 2026): asks before this device's keys go
+    while (user.uid !== dev.uid) {
+      if (await otherAccount()) { await forgetDevice(); return setup(); }
+      await signOutNow(); user = await signedOut();
+    }
     await webGate(dev.uid);
     return unlockDevice(dev);
   }
   return setup();
 }
 
+const thisOne = (): string => (isNative() ? "phone" : "device");
+/** Google's sign-in couldn't load (no internet): not the same as signed out (approved mockup, 23 Dec 2026). */
+function cantReach(): Promise<never> {
+  return new Promise(() => {
+    const e = show(html`${raw(msg(html`<b>Can't reach Google</b><br>Check your internet, then try again.`))}
+      <div class="lockopts"><button class="btn pri" type="button" id="lk_try">Try again</button></div>
+      ${raw(msg("Your data is safe; nothing is lost.", "small"))}`);
+    e.querySelector("#lk_try")!.addEventListener("click", () => location.reload());
+  });
+}
+/** Signed in with an account this device isn't set up for: true = set it up for that one (the first one's keys go). */
+function otherAccount(): Promise<boolean> {
+  return new Promise((res) => {
+    const e = show(html`${raw(msg(html`<b>That's a different Google account</b><br>This ${thisOne()} is set up for another account.`))}
+      <div class="lockopts"><button class="btn pri" type="button" id="lk_back">Go back to the first account</button>
+      <button class="btn" type="button" id="lk_new">Set up this ${thisOne()} for the new account</button></div>
+      ${raw(msg(`Setting up removes the first account's keys from this ${thisOne()}. To use it here again you'd need its passphrase and Secret Key.`, "small"))}`);
+    e.querySelector("#lk_back")!.addEventListener("click", () => res(false));
+    e.querySelector("#lk_new")!.addEventListener("click", () => res(true));
+  });
+}
 /** The device knows this account but Google has signed it out: sign in again (approved mockup, 22 Dec 2026). */
 function signedOut(): Promise<SignedInUser> {
   return new Promise((res) => {
@@ -197,15 +222,14 @@ function signedOut(): Promise<SignedInUser> {
       <p class="lockm err" id="lk_e" hidden></p>
       <div class="lockmore"><button type="button" class="lockalt" id="lk_so2">Use another Google account</button></div>`);
     const err = (t: string): void => { const x = e.querySelector<HTMLElement>("#lk_e"); if (x) { x.hidden = false; x.textContent = t; } };
-    const go = async (other: boolean): Promise<void> => {
+    const go = async (): Promise<void> => {
       busy(e, true, "Signing in…");
       try {
-        if (other) await forgetDevice();   // another account: this device starts again (its data stays in the cloud)
         const u = await signIn(); busy(e, false); if (u) res(u);
       } catch (x) { busy(e, false); err(`Sign-in didn't finish (${(x as { code?: string }).code ?? (x instanceof Error ? x.message : "error")}).`); }
     };
-    e.querySelector("#lk_so")!.addEventListener("click", () => { void go(false); });
-    e.querySelector("#lk_so2")!.addEventListener("click", () => { void go(true); });
+    e.querySelector("#lk_so")!.addEventListener("click", () => { void go(); });
+    e.querySelector("#lk_so2")!.addEventListener("click", () => { void go(); });
   });
 }
 

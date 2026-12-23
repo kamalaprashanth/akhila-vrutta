@@ -83,6 +83,9 @@ export interface WriteOp {
   r: Rec | null;
 }
 
+/** A record as it was before a change: itself, and the times of its scrambled and plain documents. */
+interface Was { r?: Rec; h?: number; p?: number }
+
 /** A device that hasn't synced a collection for this long fetches it whole (the trash is emptied at 90 days). */
 const STALE_MS = 60 * 86400000;
 
@@ -129,6 +132,10 @@ export class Store {
   private overlay: Overlay | null = null;
   /** the newest server time seen per collection (where "newer" starts next time) */
   private cur = new Map<string, number>();
+  /** server times of changes being opened right now, per collection: not "seen" until they're in memory (23 Dec 2026) */
+  private opening = new Map<string, number[]>();
+  /** what a record was before a save the cloud refused: that is what the bundle keeps (23 Dec 2026) */
+  private refused = new Map<string, Was>();
   private snapTimer = 0;
   private started = false;
   readonly home: string;
@@ -172,14 +179,14 @@ export class Store {
         const k = `${c}/${rid}`; this.hashed.delete(k);
         // a plain copy saved after it was trashed (an older phone) stays; otherwise both go
         if ((this.plain.get(k) ?? -1) > at) return false;
-        this.plain.delete(k); return m.delete(rid);
+        this.plain.delete(k); this.refused.delete(k); return m.delete(rid);
       }
       try {
         const r = await openJSON<Rec>(this.dek, d, bk), k = `${c}/${r.id}`;
         this.back.set(bk, r.id); this.nameCache.set(k, id); this.hashed.set(k, at);
         // a plain copy saved later (by a phone still on an older version) wins until it is moved
         if ((this.plain.get(k) ?? -1) > at) return false;
-        m.set(r.id, r);
+        m.set(r.id, r); this.refused.delete(k);
         return true;
       } catch { console.warn(`Couldn't decrypt ${c}/(scrambled)`); return false; }
     }
@@ -189,9 +196,9 @@ export class Store {
       if (!d || d.del) { this.plain.delete(k); return false; }
       if (at && at <= this.hashed.get(k)!) { this.plain.set(k, at); return false; }
     }
-    if (!d || d.del) { this.plain.delete(k); return m.delete(id); }
+    if (!d || d.del) { this.plain.delete(k); this.refused.delete(k); return m.delete(id); }
     try {
-      m.set(id, await openJSON<Rec>(this.dek, d, k));
+      m.set(id, await openJSON<Rec>(this.dek, d, k)); this.refused.delete(k);
       if (this.hk) this.plain.set(k, at || Date.now());
       return true;
     } catch {
@@ -283,15 +290,28 @@ export class Store {
     clearTimeout(this.snapTimer);
     this.snapTimer = window.setTimeout(() => { void this.saveSnap(); }, now ? 0 : 4000);
   }
+  /** What the bundle holds now: what's in memory, less what the cloud refused; "newest seen" stops before anything
+   *  still being opened. */
+  private bundle(): Snap {
+    const x: Snap = { v: 1, colls: {}, cur: {} };
+    for (const c of this.colls) {
+      const m = new Map(this.data.get(c)!);
+      for (const [k, w] of this.refused) if (k.startsWith(`${c}/`)) { const id = k.slice(c.length + 1); if (w.r) m.set(id, w.r); else m.delete(id); }
+      x.colls[c] = [...m.values()];
+      x.cur[c] = Math.min(this.cur.get(c) ?? 0, ...(this.opening.get(c) ?? []).map((at) => at - 1));
+    }
+    if (this.hk) {
+      const h = new Map(this.hashed), pl = new Map(this.plain);
+      for (const [k, w] of this.refused) { if (w.h != null) h.set(k, w.h); else h.delete(k); if (w.p != null) pl.set(k, w.p); else pl.delete(k); }
+      x.h = {}; x.p = {};
+      for (const [k, at] of h) { const j = k.indexOf("/"), c = k.slice(0, j), id = k.slice(j + 1), n = this.nameCache.get(k); if (n) (x.h[c] ??= []).push([id, n, at]); }
+      for (const [k, at] of pl) { const j = k.indexOf("/"); (x.p[k.slice(0, j)] ??= []).push([k.slice(j + 1), at]); }
+    }
+    return x;
+  }
   private async saveSnap(): Promise<void> {
     if (!this.started || !this.unsubs.length) return;
-    const x: Snap = { v: 1, colls: {}, cur: {} };
-    for (const c of this.colls) { x.colls[c] = [...(this.data.get(c)?.values() ?? [])]; x.cur[c] = this.cur.get(c) ?? 0; }
-    if (this.hk) {
-      x.h = {}; x.p = {};
-      for (const [k, at] of this.hashed) { const j = k.indexOf("/"), c = k.slice(0, j), id = k.slice(j + 1), n = this.nameCache.get(k); if (n) (x.h[c] ??= []).push([id, n, at]); }
-      for (const [k, at] of this.plain) { const j = k.indexOf("/"); (x.p[k.slice(0, j)] ??= []).push([k.slice(j + 1), at]); }
-    }
+    const x = this.bundle();
     const sealed = await sealJSON(this.dek, x, `snap/${this.home}`).catch(() => null);
     if (sealed) await snapIO("readwrite", (s) => s.put(sealed, this.snapKey())).catch(() => {});
   }
@@ -342,7 +362,10 @@ export class Store {
         let done = false;
         this.unsubs.push(fs.onSnapshot!(q, async (snap: { metadata?: { fromCache: boolean }; docChanges(): { type: string; doc: { id: string; data(): Doc; metadata?: { hasPendingWrites: boolean } } }[] }) => {
           const keys: { c: string; id: string }[] = [];
-          for (const ch of snap.docChanges()) {
+          const all = snap.docChanges(), now = this.opening.get(c) ?? []; this.opening.set(c, now);
+          const ats = all.filter((ch) => ch.type !== "removed" && !ch.doc.metadata?.hasPendingWrites).map((ch) => ch.doc.data().at?.toMillis?.() ?? 0).filter((at) => at > 0);
+          now.push(...ats);   // a bundle saved before these are opened starts before them next time
+          for (const ch of all) {
             if (ch.doc.metadata?.hasPendingWrites) continue; // our own write, already applied in memory
             // "removed" only means it left this query: a record saved here has no server time yet, so it drops out
             // of "newer than" until the cloud stamps it (4 Dec 2026). Trashing is a 'del' record, never a removal.
@@ -354,6 +377,7 @@ export class Store {
             const at = ch.doc.data().at?.toMillis?.() ?? 0; if (at > (this.cur.get(c) ?? 0)) this.cur.set(c, at);
             if (await this.apply(c, ch.doc.id, ch.doc.data())) keys.push({ c, id: ch.doc.id });
           }
+          for (const at of ats) now.splice(now.indexOf(at), 1);
           if (keys.length && done) this.emit({ keys, local: false });
           if (keys.length) this.snapSoon();
           if (!done) { done = true; res(); }
@@ -433,7 +457,12 @@ export class Store {
     return { ...s, at: this.fb.fs.serverTimestamp!(), by: this.uid };
   }
 
-  private track(p: Promise<unknown>): void {
+  /** Records as they are now, before a change (taken before memory changes). */
+  private was(keys: { c: string; id: string }[]): Map<string, Was> {
+    return new Map(keys.map(({ c, id }) => { const k = `${c}/${id}`; return [k, { r: this.data.get(c)?.get(id), h: this.hashed.get(k), p: this.plain.get(k) }]; }));
+  }
+  private track(p: Promise<unknown>, was: Map<string, Was>): void {
+    p.then(() => { for (const k of was.keys()) this.refused.delete(k); }, () => { for (const [k, w] of was) if (!this.refused.has(k)) this.refused.set(k, w); this.snapSoon(); });
     if (this.pending++ === 0) this.pendingSince = Date.now();
     p.finally(() => { this.pending--; if (!this.pending) this.pendingSince = 0; this.emit(); }).catch((e) => { console.warn("write failed", e); this.errorFns.forEach((f) => f(e)); });
   }
@@ -453,12 +482,12 @@ export class Store {
     if (!this.data.has(c)) throw new Error(`Unknown collection ${c}`);
     if (!this.overlay?.colls.has(c)) this.noteEdits([{ c, id: r.id, r }]);
     if (this.overlay?.colls.has(c)) { this.writeMany([{ c, id: r.id, r }]); return; }
-    if (this.hk) { this.data.get(c)!.set(r.id, structuredClone(r)); this.emit({ keys: [{ c, id: r.id }], local: true }); this.track(this.sendHashed([{ c, id: r.id, r }])); return; }
+    if (this.hk) { const was = this.was([{ c, id: r.id }]); this.data.get(c)!.set(r.id, structuredClone(r)); this.emit({ keys: [{ c, id: r.id }], local: true }); this.track(this.sendHashed([{ c, id: r.id, r }]), was); return; }
     const { fs, db } = this.fb;
-    const d = await this.docFor(c, r);
+    const d = await this.docFor(c, r), was = this.was([{ c, id: r.id }]);
     this.data.get(c)!.set(r.id, structuredClone(r));
     this.emit({ keys: [{ c, id: r.id }], local: true });
-    this.track(fs.setDoc!(fs.doc!(db, "homes", this.home, c, r.id), d));
+    this.track(fs.setDoc!(fs.doc!(db, "homes", this.home, c, r.id), d), was);
   }
 
   /** Moves a record to the trash (emptied after 90 days by the daily job). */
@@ -466,10 +495,11 @@ export class Store {
     if (this.overlay?.colls.has(c)) { this.writeMany([{ c, id, r: null }]); return; }
     this.noteEdits([{ c, id, r: null }]);
     const { fs, db } = this.fb;
+    const was = this.was([{ c, id }]);
     this.data.get(c)!.delete(id);
     this.emit({ keys: [{ c, id }], local: true });
-    if (this.hk) { this.track(this.sendHashed([{ c, id, r: null }])); return; }
-    this.track(fs.updateDoc!(fs.doc!(db, "homes", this.home, c, id), { del: true, at: fs.serverTimestamp!(), by: this.uid }));
+    if (this.hk) { this.track(this.sendHashed([{ c, id, r: null }]), was); return; }
+    this.track(fs.updateDoc!(fs.doc!(db, "homes", this.home, c, id), { del: true, at: fs.serverTimestamp!(), by: this.uid }), was);
   }
 
   /** Writes many records in batches; memory is updated batch by batch as each is sealed. */
@@ -532,7 +562,7 @@ export class Store {
     for (const op of ops) if (!this.data.has(op.c)) throw new Error(`Unknown collection ${op.c}`);
     const keep = ops.filter((op) => op.r || this.data.get(op.c)!.has(op.id));
     this.noteEdits(keep);
-    if (keep.length) this.track(this.commit(keep));
+    if (keep.length) { const was = this.was(keep); this.track(this.commit(keep), was); }
   }
   /** Seals with this store's key (for big files kept in pieces beside the records). */
   sealWith = (plain: Uint8Array<ArrayBuffer>, aad: string) => seal(this.dek, plain, aad);
@@ -567,7 +597,7 @@ export class Store {
     this.noteEdits(ops0.filter((op) => op.r || this.get(op.c, op.id)));
     // a trashed record that is only in the attached store has nothing to trash here
     const ops = this.routed(ops0).filter((op) => op.r || this.data.get(op.c)!.has(op.id));
-    if (ops.length) this.track(this.commit(ops));
+    if (ops.length) { const was = this.was(ops); this.track(this.commit(ops), was); }
   }
 
   /**
