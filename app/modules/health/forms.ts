@@ -60,7 +60,7 @@ export function readingSheet(person: string, kind: string): void {
   openSheet(k.label, html`${raw(pts ? html`<svg class="hlchart" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/>${raw(pts2 ? html`<polyline class="two" points="${pts2}"/>` : "")}</svg>` : "")}
     <div class="list">${raw([...list].reverse().slice(0, 40).map((x) => { const [st, txt] = k.status(x.v, x.v2, h); return html`<div class="row tap" data-rd="${x.id}" role="button" tabindex="0"><div class="main"><div class="t">${fmt(x)} ${k.unit}</div><div class="s">${dayLabel(x.date, t)}${x.note ? ` · ${x.note}` : ""}</div></div>${raw(txt ? html`<span class="due ${st === "high" || st === "low" ? "bad" : st === "warn" ? "warn" : ""}">${txt}</span>` : "")}</div>`; }).join(""))}</div>
     ${raw(kind === "weight" ? html`<p class="note">${h ? `Height ${h} cm, for BMI.` : "Add your height for BMI."} <button type="button" class="btn sm" id="hgt">${h ? "Change height" : "Add height"}</button></p>` : "")}
-    <div class="btns"><button class="btn pri" type="button" id="radd">＋ Add a reading</button><button class="btn" type="button" id="cx">Close</button></div>`, (s) => {
+    <div class="btns"><button class="btn pri" type="button" id="radd">+ Add a reading</button><button class="btn" type="button" id="cx">Close</button></div>`, (s) => {
     $(s, "cx").onclick = closeModal;
     $(s, "radd").onclick = () => { closeModal(); readingForm(person, kind); };
     s.querySelector<HTMLElement>("#hgt")?.addEventListener("click", () => { closeModal(); heightForm(person); });
@@ -108,7 +108,7 @@ export function labForm(person: string, id?: string, again?: LabDraft): void {
         <input class="lvl" value="${v.low ?? ""}" placeholder="Low" aria-label="Normal from" inputmode="decimal">
         <input class="lvh" value="${v.high ?? ""}" placeholder="High" aria-label="Normal to" inputmode="decimal">
         <button type="button" class="lvx" aria-label="Remove">×</button></div>`).join(""))}
-        <div class="btns"><button class="btn sm" type="button" id="lvadd">＋ Add a value</button></div>`;
+        <div class="btns"><button class="btn sm" type="button" id="lvadd">+ Add a value</button></div>`;
       $(s, "lvals").querySelectorAll<HTMLElement>(".lvx").forEach((b) => b.addEventListener("click", () => { values = collect(); values.splice(+b.closest<HTMLElement>(".lvrow")!.dataset.i!, 1); editor(); }));
       $(s, "lvadd").onclick = () => { values = collect(); values.push({ name: "", value: "" }); editor(); [...s.querySelectorAll<HTMLInputElement>(".lvrow .lvn")].pop()?.focus(); };
     };

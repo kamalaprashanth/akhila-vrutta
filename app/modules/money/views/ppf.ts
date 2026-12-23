@@ -32,7 +32,7 @@ export function ppfHtml(d: MoneyData, S: PpfState): string | null {
   const p = ppfCalc(d, h); if (!p) return null;
   const P = h.ppf as NonNullable<Holding["ppf"]> & { bank?: string; acct?: string }, tab = S.ppfTab || "overview";
   const rows = p.rows as Row[];
-  const head = `<div class="monthbar"><button class="btn sm" type="button" data-go="accounts" aria-label="Back to Accounts">‹</button><div class="m" style="text-align:left">PPF</div><span class="chip">Public Provident Fund</span></div>`;
+  const head = `<div class="inkind"><span class="chip">Public Provident Fund</span></div>`;
   const acts = `<div class="btns epfacts"><button class="btn sm pri" type="button" data-pa="add">Add entry</button><button class="btn sm" type="button" data-pa="edit">Assumptions</button></div>`;
   const hero = `<div class="hero epfh"><div class="lbl">PPF balance</div><div class="big">${rs0(p.bal)}</div>
     <div class="epfsub">${esc(P.bank || "")}${P.acct ? ` · account ${esc(P.acct)}` : ""} · statement to ${fmtD(d, p.sd)}${rows.some((r) => r.src !== "stmt") ? " + your entries" : ""}</div>

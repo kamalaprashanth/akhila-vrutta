@@ -150,3 +150,11 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - While the keyboard is up, a sheet's Save and Cancel are at its top.
 - `tests/e2e/layout.mjs` checks all pages at 1.3 and 2 times the text size, and typing in a form at those sizes.
 - Home's money card: the balance on its own line, then "At month end" and "Spent this month", each with its amount at the right (below, if there's no room).
+
+## One look everywhere (Phase 4, approved 23 Dec 2026)
+- Side margin 16 px on every page: `main` gives it, `.wrap` adds nothing. Cards: one 1 px `--line` border, 16 px radius, no shadow. Dark `--line` is `#33443D`, so cards and plain buttons have an edge to see.
+- Adding: the round + for the page's main thing; anything else is a full-width outlined `.btn.addw` ("+ Add loan"), or a small text button in a heading.
+- The round + goes away while scrolling down; it's back on scrolling up, at the page's end and on a new page.
+- A loan, card, property, EPF, PPF or NPS page has its own name and the back arrow in the header, and no Money tabs. A loan starts with a pine card: what's left, then EMI and end date as lines.
+- The ₹ sign and paise are smaller, never faint (contrast 4.5 or more).
+- Descriptions under Settings and More wrap; they never end in "…".

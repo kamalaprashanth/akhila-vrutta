@@ -128,7 +128,7 @@ function draw(root: HTMLElement): void {
   if (!ctx.store) { root.innerHTML = html`<section class="card"><h2>Household</h2><p>Maintenance, appliances with their warranties and bills, and the house lists. Sign in to open it.</p></section>`; return; }
   const r = reader(), t = today(), hs = homes(r);
   if (view.home && !hs.some((h) => h.id === view.home)) view.home = "";
-  const chips = html`<div class="hhtop" role="group" aria-label="Which home">${[["", "All homes"], ...hs.map((h) => [h.id, h.name])].map(([k, l]) => raw(html`<button type="button" class="hchip ${k === view.home ? "on" : ""}" data-home="${k}" aria-pressed="${String(k === view.home)}">${l}</button>`))}<button type="button" class="hchip add" id="addHome" aria-label="Add a home">＋ Home</button></div>`;
+  const chips = html`<div class="hhtop" role="group" aria-label="Which home">${[["", "All homes"], ...hs.map((h) => [h.id, h.name])].map(([k, l]) => raw(html`<button type="button" class="hchip ${k === view.home ? "on" : ""}" data-home="${k}" aria-pressed="${String(k === view.home)}">${l}</button>`))}<button type="button" class="hchip add" id="addHome" aria-label="Add a home">+ Home</button></div>`;
   const body = view.tab === "due" ? dueTab(r, t) : view.tab === "appl" ? applTab(r, t) : view.tab === "veh" ? vehTab(r, t) : listsTab(r, t);
   const scroll = window.scrollY;
   root.innerHTML = html`<div class="mv hhv"><div class="wrap" id="hhView">${raw(chips)}<div class="hhbody">${raw(body)}</div></div></div>`;

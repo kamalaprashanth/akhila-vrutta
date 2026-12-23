@@ -18,7 +18,6 @@ export function backupCard(): string {
   if (!st || !ctx.session) return "";
   const last = lastBackup(st.all<LogRec>(BACKUP_LOG)), on = weeklyOn((c) => st.all(c));
   return html`<section class="card" id="bkCard">
-    <h2>Backup</h2>
     <p>One file with everything: Money, Household, Habits, and the list of your vault files. Encrypted with your passphrase.</p>
     <p class="note" id="bkLast">${last ? `Last backup: ${when(last.made)} (${WHERE[last.where]}) · ${fileSize(last.size)}` : "No backup yet."}</p>
     <label class="bksw"><span><b>Weekly backup to Google Drive</b><span class="note">Every Sunday (the first time the app opens), into “Akhila Vrutta/Backups”. The last 8 are kept.${isNative() ? "" : " On the website it needs a tap on Back up to Drive."}</span></span><input type="checkbox" id="bkWeekly" role="switch" ${on ? "checked" : ""}></label>

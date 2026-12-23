@@ -350,7 +350,7 @@ function goalsTab(d: MoneyData): string {
     <div class="note" style="margin:2px 0 0">${esc(x.sub)}</div>${x.rows.length ? `<div class="gnum">${x.rows.map(([l, v]) => `<div><i class="gl">${esc(l)}</i><b>${v}</b></div>`).join("")}</div>` : ""}
     <div class="pbar" style="margin-top:10px"><i style="width:${Math.max(0, Math.min(100, x.pct)).toFixed(1)}%"></i></div><div class="gst ${x.ok ? "ok" : "no"}">${esc(x.msg)}</div></div>`;
   };
-  return `<div class="btns" style="margin-top:12px"><button class="btn pri" type="button" id="addGoal">+ Add goal</button></div>
+  return `<div class="btns" style="margin-top:12px"><button class="btn addw" type="button" id="addGoal">+ Add goal</button></div>
   <p class="note">Worked out from your profile (Profile) and your spending. Tap a goal to change its assumptions. Goals don't move money; add the monthly amount as a SIP or regular item.</p>
   ${G.map(card).join("") || '<div class="list" style="margin-top:12px"><div class="empty">No goals yet.</div></div>'}`;
 }
@@ -403,7 +403,7 @@ export function planHtml(d: MoneyData, st: PlanState, h: PageHost): string {
     ["SIPs & investments", "Money you invest on a schedule", active.filter((r) => r.type === "investment")],
   ];
   if (st.classic) return `${seg}
-  <div class="btns" style="margin-top:12px"><button class="btn pri" type="button" id="addRec">+ Add regular item</button></div><input class="lsearch" type="search" data-lsearch placeholder="Search by name" aria-label="Search this list" autocomplete="off">
+  <div class="btns" style="margin-top:12px"><button class="btn addw" type="button" id="addRec">+ Add regular item</button></div><input class="lsearch" type="search" data-lsearch placeholder="Search by name" aria-label="Search this list" autocomplete="off">
   <p class="note">Set these up once. Each one appears in Plan › Month on its schedule, in Cash flow, and in Insights.</p>
   ${active.length ? "" : startersHtml()}${repeatsSection(d, h)}
   ${groups.map(([ttl, hint, list]) => `<div class="sh"><h3>${ttl}</h3>${list.reduce((x, r) => x + monthly(r), 0) > 50 ? `<span class="note" style="margin:0">${money(list.reduce((x, r) => x + monthly(r), 0))} a month</span>` : ""}</div>
@@ -432,7 +432,7 @@ function regularFolded(d: MoneyData, st: PlanState, seg: string, active: Recurri
   };
   const body = F === "ended" ? `<div class="list">${past.map(rline).join("") || '<div class="empty">Nothing has ended.</div>'}</div>` : groups.map(groupHtml).join("");
   return `${seg}
-  <div class="btns" style="margin-top:12px"><button class="btn pri" type="button" id="addRec">+ Add regular item</button></div><input class="lsearch" type="search" data-lsearch placeholder="Search by name" aria-label="Search this list" autocomplete="off">
+  <div class="btns" style="margin-top:12px"><button class="btn addw" type="button" id="addRec">+ Add regular item</button></div><input class="lsearch" type="search" data-lsearch placeholder="Search by name" aria-label="Search this list" autocomplete="off">
   ${active.length ? "" : startersHtml()}${repeatsSection(d, h)}
   ${active.length + past.length ? chipHtml : ""}${body}`;
 }

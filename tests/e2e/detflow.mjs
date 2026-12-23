@@ -113,7 +113,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   const bk = await f.evaluate(() => byId("holdings", "he").epf.books["KNBNG00123450000012345"]);
   ok(bk && bk.est === "TEST EMPLOYER PVT LTD" && bk.fys["2025"] && bk.fys["2025"].rows.length === 2 && bk.fys["2025"].ob[0] === 100000, `a passbook PDF is read and added (${JSON.stringify(bk && { est: bk.est, rows: bk.fys["2025"]?.rows.length, ob: bk.fys["2025"]?.ob })})`);
   ok(/KNBNG00123450000012345/.test(await p.textContent(V)) || (await p.$$(`${V} [data-et]`)).length === 4, "…and the EPF page shows it");
-  await p.click(`${V} .monthbar [data-go="accounts"]`); await settle();
+  await p.evaluate(() => window.go("accounts")); await settle();
   ok((await view()) === "accounts", "‹ back to Accounts");
 
   // PPF.
@@ -126,7 +126,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.fill("#mvLayer #f_amt", "12,000"); await p.click("#mvLayer #modal #sv"); await p.waitForTimeout(900);
   const dep = await f.evaluate(() => S.data.txns.find((t) => t.instrument === "PPF2" && t.amount === 12000));
   ok(dep && dep.accountId, "a PPF deposit is saved as an entry from its account (the planner lost the account)");
-  await p.click(`${V} .monthbar [data-go="accounts"]`); await settle();
+  await p.evaluate(() => window.go("accounts")); await settle();
 
   // NPS.
   await p.click(`${V} .accseg [data-acct="invest"]`); await settle();
@@ -137,12 +137,12 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.click(`${V} [data-na="units"]`); await settle();
   await p.fill("#mvLayer #f_u0", "3600"); await p.click("#mvLayer #modal #sv"); await p.waitForTimeout(900);
   ok(await f.evaluate(() => byId("holdings", "hn").npsLines[0].units === 3600), "…new units are saved");
-  await p.click(`${V} .monthbar [data-go="accounts"]`); await settle();
+  await p.evaluate(() => window.go("accounts")); await settle();
 
   // Property.
   await p.click(`${V} .accseg [data-acct="props"]`); await settle();
   await p.click(`${V} [data-prop="pz"]`); await settle();
-  ok(!(await frameShown()) && (await view()) === "prop" && /Test flat/.test(await p.textContent(`${V} .monthbar`)), "a property opens (drawn by the app)");
+  ok(!(await frameShown()) && (await view()) === "prop" && !!(await p.$(`${V} .inkind`)), "a property opens (drawn by the app)");
   for (const t of ["payments", "loan", "expected"]) { await p.click(`${V} [data-ptab="${t}"]`); await settle(); ok(await pressed(`${V} [data-ptab="${t}"]`), `property ${t} tab`); }
   // A real payment-plan PDF (made here), read on this device by the app: the rows it finds go into Expected.
   p.on("console", (m) => { if (process.env.DBG) console.log("console:", m.text()); });
@@ -167,7 +167,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.click(`${V} [data-pact="edit"]`); await settle();
   ok(/Edit property/.test(await p.textContent(`${L} h3`)) && (await p.inputValue(`${L} #f_pv`)) === "90,00,000", "Edit opens the app's form with the agreement value");
   await p.click(`${L} #cx`); await settle();
-  await p.click(`${V} .monthbar [data-acct="props"]`); await settle();
+  await p.evaluate(() => window.go("props")); await settle();
   ok((await view()) === "accounts" && await pressed(`${V} .accseg [data-acct="props"]`), "‹ back to Properties");
   ok(errors.length === 0, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await ctx.close();

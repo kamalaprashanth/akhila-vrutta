@@ -42,7 +42,7 @@ export function propHtml(d: MoneyData, S: PropState): string | null {
   if (!p || p.deleted) return null;
   const c = propCalc(d, p), I = c.I, tab = S.propTab || "overview";
   const IL = I.l as LoanN | null;
-  const head = `<div class="monthbar"><button class="btn sm" type="button" data-acct="props" aria-label="Back to Properties">‹</button><div class="m" style="text-align:left">${esc(p.name)}</div><span class="chip">${esc(PROP_ST[String(p.status)] || "")}</span></div>`;
+  const head = `<div class="inkind"><span class="chip">${esc(PROP_ST[String(p.status)] || "")}</span></div>`;
   const where = [PROP_KIND[String(p.kind)], p.place, p.since ? `${p.status === "registered" || p.status === "possession" ? "registered" : "since"} ${fmtD(d, p.since)}` : ""].filter(Boolean).join(" · ");
   const seg = `<div class="seg" role="group" aria-label="Property sections" style="margin-top:16px">${[["overview", "Overview"], ["payments", "Payments"], ["expected", "Expected"], ["loan", "Loan"]].map(([k, l]) => `<button type="button" data-ptab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
   const acts = `<div class="btns epfacts"><button class="btn sm pri" type="button" data-pact="add">+ Add payment</button><button class="btn sm" type="button" data-pact="pick">Pick from Transactions</button><button class="btn sm" type="button" data-pact="edit">Edit</button></div>`;

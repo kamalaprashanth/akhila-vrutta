@@ -53,12 +53,12 @@ const spark = (pts: string, c = ""): string => (pts ? html`<svg class="hlspark $
 
 function mainPage(r: Reader, t: string): string {
   const ps = people(r);
-  if (!ps.length) return html`<div class="card hlstart"><b>Whose health?</b><p class="note">Health keeps readings, lab reports, medicines and check-ups for each person in your family. People are shared with Documents.</p><div class="btns"><button class="btn pri" type="button" id="hlAddP">＋ Add yourself</button></div></div>`;
+  if (!ps.length) return html`<div class="card hlstart"><b>Whose health?</b><p class="note">Health keeps readings, lab reports, medicines and check-ups for each person in your family. People are shared with Documents.</p><div class="btns"><button class="btn pri" type="button" id="hlAddP">+ Add yourself</button></div></div>`;
   if (!ps.some((p) => p.id === person)) person = ps[0]!.id;
   // the same person added twice (owner, 10 Dec 2026): one tap merges them (papers, files and health records move over)
   const seen = new Map<string, string>(), dup = ps.map((p) => { const k = String(p.name ?? "").trim().toLowerCase(), first = seen.get(k); if (!first) seen.set(k, p.id); return first ? [first, p.id] as [string, string] : null; }).find(Boolean);
   const dupCard = dup ? html`<div class="card hldup"><b>${ps.find((p) => p.id === dup[0])?.name ?? ""} is here twice</b><p class="note">Merge them into one: their papers, files and health records move over. Nothing is lost.</p><div class="btns"><button class="btn pri" type="button" data-merge="${dup[0]}|${dup[1]}">Merge them</button></div></div>` : "";
-  const chips = html`${raw(dupCard)}<div class="hhtop" role="group" aria-label="Whose">${raw(ps.map((p) => html`<button type="button" class="hchip ${p.id === person ? "on" : ""}" data-person="${p.id}" aria-pressed="${String(p.id === person)}">${p.name}</button>`).join(""))}<button type="button" class="hchip add" id="hlAddP" aria-label="Add a person">＋ Person</button></div>`;
+  const chips = html`${raw(dupCard)}<div class="hhtop" role="group" aria-label="Whose">${raw(ps.map((p) => html`<button type="button" class="hchip ${p.id === person ? "on" : ""}" data-person="${p.id}" aria-pressed="${String(p.id === person)}">${p.name}</button>`).join(""))}<button type="button" class="hchip add" id="hlAddP" aria-label="Add a person">+ Person</button></div>`;
   const h = heightOf(r, person);
   const tiles = KINDS.map((k) => {
     const l = readingsOf(r, person, k.k), last = l[l.length - 1];

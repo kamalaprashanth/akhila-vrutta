@@ -87,6 +87,20 @@ for (const [name, vp, touch] of [["phone", { width: 390, height: 844 }, true], [
   ok(await p.evaluate(() => { const c = document.querySelector("#moneyView .planseg+.sumcard"); if (!c) return false; const tot = c.querySelector(".sr.tot").getBoundingClientRect().top; return [...c.querySelectorAll(".sr:not(.tot)")].every((e) => e.getBoundingClientRect().top > tot); }), "Plan's month card leads with what's still to go");
   await p.evaluate(() => { location.hash = "#/money/accounts"; }); await p.waitForTimeout(800);
   ok(await p.evaluate(() => { const h = document.querySelector("#moneyView .nwh"); return !!h && h.querySelector(".hrow").getBoundingClientRect().top < h.querySelector(".nwg").getBoundingClientRect().top; }), "Accounts' hero leads with net worth");
+  // a loan's own page (23 Dec 2026): its name and a back arrow in the header, no tabs above it
+  const loanOn = await p.evaluate(() => { const l = window.CTX?.store?.all("loans").find((x) => !x.deleted); if (!l) return ""; window.S.loanId = l.id; window.go("loan"); return l.name; });
+  if (loanOn) {
+    await p.waitForTimeout(700);
+    ok(await p.innerText("#title") === loanOn && await p.isVisible("#backBtn") && await p.isHidden("#subnav"), "a loan's page has its name on top and a back arrow");
+    // the round + goes away while scrolling down and comes back on the way up
+    if (touch) {
+      const plus = async (y) => { await p.evaluate((v) => { document.querySelector("#moneyView").scrollTop = v; }, y); await p.waitForTimeout(350); return p.evaluate(() => document.body.classList.contains("fabaway")); };
+      ok(await plus(260) && !(await plus(160)), "…the + goes away while scrolling down, and is back on the way up");
+      await plus(0);
+    }
+    await p.click("#backBtn"); await p.waitForTimeout(700);
+    ok(await hash() === "#/money/accounts" && await p.isVisible('#subnav [data-sub="money:accounts"]'), "…the arrow goes to Accounts");
+  } else console.log("  (no sample loan here)");
   await p.click('#subnav [data-sub="money:insights"]'); await p.waitForTimeout(800);
   ok(await hash() === "#/money/insights" && await onTab('#subnav [data-sub="money:insights"]'), "Insights is its own tab");
   ok(await p.evaluate(() => { const n = document.querySelector("#subnav"), t = n.querySelector(".stab.on").getBoundingClientRect(), r = n.getBoundingClientRect(); return t.left >= r.left - 1 && t.right <= r.right + 1; }), "…and the open tab is fully in view, even when the row is wider than the phone");

@@ -236,7 +236,7 @@ const ACC_LBL: Record<string, string> = { bank: "Bank", card: "Credit card", cas
 function accBanks(d: MoneyData, bal: Map<string, Paise>, st: AccState): string {
   const accs = d.live<Acc>("accounts"), banks = accs.filter((a) => a.type !== "card" && !a.hidden), tot = banks.filter(countsAcc).reduce((x, a) => x + (bal.get(a.id) || 0), 0);
   const arow = (a: Acc): string => `<div class="row tap" ${a.type === "card" && !a.hidden ? `data-card="${esc(a.id)}"` : `data-acc="${esc(a.id)}"`} role="button" tabindex="0"><div class="main"><div class="t">${esc(a.name)}${a.hidden ? ' <span class="chip mute">Hidden</span>' : a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}</div><div class="s">${ACC_LBL[String(a.type)]} · started at ${money(num(a.opening))}${a.type === "card" ? (a.stmtDay ? ` · statement day ${a.stmtDay}${a.dueDay ? `, due day ${a.dueDay}` : ""}` : " · add statement and due day") : ""}</div></div><div class="amt ${(bal.get(a.id) || 0) < 0 ? "neg" : ""}">${money(bal.get(a.id) ?? 0)}</div></div>`;
-  return `<div class="btns" style="margin-top:12px"><button class="btn pri" type="button" id="addAcc">+ Add account or card</button></div>
+  return `<div class="btns" style="margin-top:12px"><button class="btn addw" type="button" id="addAcc">+ Add account or card</button></div>
     <div class="sh"><h3>Bank accounts · ${money(tot)}</h3></div>
     <div class="list">${banks.map((a, i) => { const v = bal.get(a.id) || 0; return `<div class="row tap" data-acc="${esc(a.id)}" role="button" tabindex="0"><span class="cdot" style="background:${CC[i % 5]}"></span><div class="main"><div class="t">${esc(a.name)}${a.main ? ' <span class="chip mute">Main</span>' : ""}${a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}${a.reserve ? ' <span class="chip mute">Reserve</span>' : ""}</div>${intLine(d, a)}</div><div class="amt ${v < -50 ? "neg" : ""}">${money(v)}</div></div>${a.reserve || atomsOf(a as AtomAcc).length ? insideAcc(d, a as AtomAcc, v) : ""}`; }).join("") || '<div class="empty">No bank accounts yet.</div>'}</div>
     <p class="note">Balances as of today. Net worth uses ${esc(mainAcc(d)?.name || "your main account")}'s month-end balance instead. Tap an account to edit it.</p>
@@ -332,7 +332,7 @@ function payoffPanel(d: MoneyData, host: AccHost): string {
 }
 function accLoans(d: MoneyData, host: AccHost): string {
   const loans = d.live<LoanX[0]>("loans").map((l) => [l, loanSum(d, l)] as LoanX).sort((a, b) => b[1].out - a[1].out);
-  return `    <div class="btns" style="margin-top:12px"><button class="btn pri" type="button" id="addLoan">+ Add loan</button></div>
+  return `    <div class="btns" style="margin-top:12px"><button class="btn addw" type="button" id="addLoan">+ Add loan</button></div>
     ${loans.length ? `<div class="sumcard" style="margin-top:12px"><div class="sr"><span>Total outstanding</span><b>${money(loans.reduce((x, [, y]) => x + y.out, 0))}</b></div><div class="sr"><span>EMIs per month</span><b>${money(loans.reduce((x, [, y]) => x + (y.out > 50 ? y.emiNow : 0), 0))}</b></div></div>` : ""}
     ${loanList(d, loans, "No open loans. Add bank loans, money from family and friends, or a mix of both.")}
     ${payoffPanel(d, host)}`;
@@ -399,7 +399,7 @@ export function propsBody(d: MoneyData): string {
   return `<div class="sh"><h3>Properties</h3><button class="lnk" type="button" data-pact="cats">Categories ›</button></div>
     ${C.length ? `<div class="card"><div class="kv" style="margin-top:0"><span>Your money in</span><b>${rs0(own)}</b><span>Still owed: banks</span><b>${rs0(oB)}</b><span>Still owed: family</span><b>${rs0(oF)}</b><span>In net worth</span><b>${rs0(pn.on)}</b></div></div><div style="height:12px"></div>` : ""}
     ${rows || '<div class="list"><div class="empty">No properties yet. Add one to track what it has cost you, with loan interest.</div></div>'}
-    <div class="btns" style="margin-top:12px"><button class="btn pri" type="button" data-pact="newprop">+ Add a property</button></div>
+    <div class="btns" style="margin-top:12px"><button class="btn addw" type="button" data-pact="newprop">+ Add a property</button></div>
     <p class="note"><b>Your money in</b> is what has come out of your own pocket so far: payments you made, loan EMIs and interest, and repayments to family. Money that family or banks paid for you shows under <b>Still owed</b> until you repay it. To add a property to net worth, open it, tap Edit and tick "Count in net worth".</p>`;
 }
 

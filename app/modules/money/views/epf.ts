@@ -42,7 +42,7 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
   const h = epfHold(d, S); if (!h) return null;
   S.epfId = h.id;
   const e = epfCalc(d, h), tab = S.epfTab || "overview";
-  const head = `<div class="monthbar"><button class="btn sm" type="button" data-go="accounts" aria-label="Back to Accounts">‹</button><div class="m" style="text-align:left">EPF</div><span class="chip">Provident fund</span></div>`;
+  const head = `<div class="inkind"><span class="chip">Provident fund</span></div>`;
   const acts = `<div class="btns epfacts"><button class="btn sm pri" type="button" data-ea="add">Add entry</button><button class="btn sm" type="button" data-ea="pdf">Load passbooks</button><button class="btn sm" type="button" data-ea="edit">Assumptions</button><input type="file" id="epfPdfV" accept="application/pdf,.pdf" multiple hidden></div>`;
   if (!e) return head + `<div class="list"><div class="empty">Load your EPF passbooks (PDFs from the EPFO member passbook site) or add entries by hand to see your EPF here.</div></div>` + acts;
   const E = h.epf!, acc = e.accs[e.accs.length - 1], gain = e.value - e.inv;

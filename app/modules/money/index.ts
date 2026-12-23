@@ -68,6 +68,15 @@ const PARENT: Record<string, string> = {
   nps: "accounts", props: "accounts", prop: "accounts", more: "more", advisor: "insights",
 };
 const tabOf = (v: string) => PARENT[v] ?? v;
+const INNER = ["loan", "card", "epf", "ppf", "nps", "prop"];
+const inner = (): boolean => INNER.includes(S.view);
+/** What an inner page is called: the loan's, card's or property's own name (a hidden loan's stays hidden). */
+function innerName(): string {
+  if (!inner() || !ctx.store) return "";
+  const st = S as { loanId?: string; cardId?: string; propId?: string };
+  const [c, id] = S.view === "loan" ? ["loans", st.loanId] : S.view === "card" ? ["accounts", st.cardId] : S.view === "prop" ? ["props", st.propId] : ["", ""];
+  return c ? String(currentData().byId<Rec & { name?: string }>(c, id ?? "")?.name ?? "") : S.view.toUpperCase();
+}
 
 /** The page state the planner kept in its S (filters, month, tabs, open loan / card / holding). */
 const S = { view: lastTab(), month: ymOf(todayOf()), fcH: 12, f: blankFilter() } as PlannerState & Record<string, unknown>;
@@ -113,7 +122,7 @@ function show(): void {
   ensureBox().hidden = false;
   pages?.render(first);
 }
-function refresh(): void { if (shown) pages?.render(); }
+function refresh(): void { if (!shown) return; pages?.render(); if (inner()) window.dispatchEvent(new Event("av:shell")); }
 
 function ensureBox(): HTMLElement {
   if (box) return box;
@@ -285,8 +294,9 @@ export const money: Module = {
   sub: () => tabOf(S.view),
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
   place: () => (S.view === "more" ? "more" : "money"),
-  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : ""),
-  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : "Money"),
+  // a loan, card or other page opened from Accounts has its own name and the header's back arrow (23 Dec 2026)
+  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : inner() ? "#/money/accounts" : ""),
+  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || "Money"),
   render(root) {
     const s = ctx.store;
     if (!s) {

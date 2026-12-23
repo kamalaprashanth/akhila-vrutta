@@ -61,7 +61,7 @@ export function cardHtml(d: MoneyData, S: { cardId?: string; cyc?: number; cardT
     }).join("") + lead;
   };
   const head = `
-  <div class="monthbar"><button class="btn sm" type="button" data-go="accounts" aria-label="Back to Accounts">‹</button><div class="m" style="text-align:left">${esc(a.name)}</div><span class="chip">Credit card</span></div>`;
+  <div class="inkind"><span class="chip">Credit card</span></div>`;
   const acts = `<div class="btns" style="margin-top:12px"><button class="btn sm pri" type="button" data-ca="pay">Pay bill</button><button class="btn sm" type="button" data-ca="spend">Add spend</button><button class="btn sm" type="button" data-ca="edit">Edit card</button></div>`;
   const tx = (from: string, to?: string | null): CardTxn[] => cardTx(d, a, from, to ?? undefined) as CardTxn[];
   if (!c) return `${head}<div class="sumbar"><div><div class="k">Outstanding</div><div class="v neg">${money(Math.max(0, -bal))}</div></div></div>

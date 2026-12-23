@@ -122,11 +122,12 @@ export function loanHtml(d: MoneyData, S: LoanState): string | null {
   const l = S.loanId ? d.byId<L>("loans", S.loanId) : undefined;
   if (!l || l.deleted) return null;
   const x = loanSum(d, l), now = ymOf(d.today), k = x.k, s = x.s, b = x.b;
-  const tile = (t: string, v: string, c = ""): string => `<div class="tile"><div class="k">${t}</div><div class="v ${c}">${v}</div></div>`;
+  // the pine card at the top (approved mockup, 23 Dec 2026): what's left, then the rest as lines
+  const tile = (t: string, v: string): [string, string] => [t, v];
   // full amounts (owner, 12 Dec 2026): were shortened (₹10.33L)
   const tiles = isEmiLike(k) ? [tile("Outstanding", money(x.bank)), tile(k === "cardemi" ? "EMI (before GST)" : "EMI", s ? money(x.emiNow) : "—"), tile("Ends", x.end ? mShort(x.end) : "—")]
-    : k === "family" ? [tile("You owe", money(x.own.out)), tile("Borrowed", money(x.own.borrowed)), tile("Repaid", money(x.own.repaid), "in")]
-    : [tile("Total owed", money(x.out)), tile("Bank part", money(x.bank)), tile("Own money part", money(x.own.out)), ...(x.missed > 50 ? [tile("Missed EMIs owed", money(x.missed), "neg")] : [])];
+    : k === "family" ? [tile("You owe", money(x.own.out)), tile("Borrowed", money(x.own.borrowed)), tile("Repaid", money(x.own.repaid))]
+    : [tile("Total owed", money(x.out)), tile("Bank part", money(x.bank)), tile("Own money part", money(x.own.out)), ...(x.missed > 50 ? [tile("Missed EMIs owed", money(x.missed))] : [])];
   const act = (a: string, t: string, pri?: 1): string => `<button class="btn sm ${pri ? "pri" : ""}" type="button" data-la="${a}">${t}</button>`;
   const acts = (l.closedOn ? [act("reopen", "Reopen loan", 1)] : k === "cardemi" ? [act("close", "Foreclosed / closed")] : k === "emi" ? [act("prepay", "Part payment", 1), s ? act("rate", "Rate change") : "", s ? act("sync", "Match bank statement") : "", act("close", "Mark as closed")]
     : k === "family" ? [act("borrow", "Borrowed", 1), act("repay", "Repaid", 1), act("plan", "Plan repayment"), act("close", "Mark as closed")]
@@ -167,9 +168,9 @@ export function loanHtml(d: MoneyData, S: LoanState): string | null {
   const bb = b as (typeof b & { lender?: string; principal?: Paise; rate?: number; start?: YM }) | null;
   const stx = { f: blankFilter(), month: now, selOn: S.selOn, sel: S.sel };
   return `
-  <div class="monthbar"><button class="btn sm" type="button" data-go="accounts" aria-label="Back to Accounts">‹</button><div class="m" style="text-align:left">${esc(l.name)}</div><span class="chip">${KIND_LBL[k]}</span></div>
+  <div class="inkind"><span class="chip">${KIND_LBL[k]}</span></div>
   <p class="note">${esc(l.lender || "")}${k === "hybrid" && bb!.lender ? ` · bank loan with ${esc(bb!.lender)}` : ""}${k === "cardemi" ? ` · purchase category ${esc(catName(d, l.categoryId))}${num(l.fee) ? ` · processing fee ${money(num(l.fee))} + GST` : ""} · GST ${rateTxt(l.gstRate ?? 18)}% on interest` : ""}${!isEmiLike(k) ? `${l.lender ? " · " : ""}Their own money is interest-free` : ""}</p>
-  <div class="tiles">${tiles.join("")}</div>
+  <div class="hero lnhero"><div class="lbl">${tiles[0]![0]}</div><div class="big">${tiles[0]![1]}</div>${tiles.slice(1).map(([t, v]) => `<div class="lnr"><span>${t}</span><b>${v}</b></div>`).join("")}</div>
   ${bb && s ? `<div class="card" style="margin-top:8px"><div class="s" style="font-size:13.5px">${k === "hybrid" ? `Bank part: EMI ${money(x.emiNow)} · ends ${mShort(x.end ?? "")} · ` : ""}Rate ${rateTxt(x.rateNow)}%${rates.length ? " (floating)" : ""}</div>
     <div class="note" style="margin:4px 0 0">Interest paid so far ${money(x.paidInt)} · still to pay ${money(x.totalInt - x.paidInt)} · total ${money(x.totalInt)}</div>
     <div class="bar"><i style="width:${(num(bb.principal) ? Math.min(100, (1 - x.bank / num(bb.principal)) * 100) : 0).toFixed(1)}%"></i></div></div>` : ""}

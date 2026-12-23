@@ -54,7 +54,7 @@ function namesPage(r: Reader, t: string): string {
   const ns = names(r), up = upcoming(r, t);
   return html`${raw(ns.length ? html`<div class="list">${raw(ns.map((n) => { const hs = headsOf(r, n.id), next = up.find((u) => u.who === n.id); return html`<a class="row morow" href="#/records/${n.id}"><span class="moic rcav">${n.name.slice(0, 1).toUpperCase()}</span><span class="main"><span class="t">${n.name}</span><span class="s">${hs.length} heading${hs.length === 1 ? "" : "s"}${next ? ` · next: ${next.title} · ${dayLabel(next.date, t)}` : ""}</span></span>${raw(chev)}</a>`; }).join(""))}</div>`
       : html`<div class="card rcstart"><b>Keep a journal for anyone</b><p class="note">Add a name (Me, Dad…), then your own headings under it: details you fill in once, values that change over time, a daily routine, dated entries with files, and lists. You choose every word.</p></div>`)}
-    <button type="button" class="btn wide" id="rcAddName">+ Add a name</button>
+    <button type="button" class="btn addw" id="rcAddName">+ Add a name</button>
     <div class="list rcplaces"><a class="row morow" href="#/records/places"><span class="moic">${raw(svg("M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"))}</span><span class="main"><span class="t">Places and people</span><span class="s">${String(places(r).length)} saved · phone and address, linked from entries</span></span>${raw(chev)}</a></div>`;
 }
 
@@ -74,7 +74,7 @@ function namePage(r: Reader, n: RName, t: string): string {
     ${raw(up.length ? html`<div class="card rcup"><b>Coming up</b>${raw(up.slice(0, 4).map((u) => html`<a class="rcupr${u.late ? " late" : ""}" href="${u.href}"><span>${u.title}</span><span>${u.late ? "was " : ""}${dayLabel(u.date, t)}</span></a>`).join(""))}</div>` : "")}
     <div class="rcquick">${raw((() => { const p = dayParts(r, n.id); return p.items.length || p.fields.length ? html`<a class="btn" href="#/records/${n.id}/day">Day · Week · Month</a>` : ""; })())}<a class="btn" href="#/records/${n.id}/timeline">Timeline</a><a class="btn" href="#/records/${n.id}/summary">Summary</a></div>
     ${raw(hs.length ? html`<div class="list">${raw(hs.map(row).join(""))}</div>` : html`<p class="note">No headings yet. Add one: name it in your own words and pick its kind.</p>`)}
-    <button type="button" class="btn wide" id="rcAddHead">+ Add a heading</button>`;
+    <button type="button" class="btn addw" id="rcAddHead">+ Add a heading</button>`;
 }
 
 function headPage(r: Reader, n: RName, h: Head, t: string): string {
@@ -85,7 +85,7 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
     return html`${raw(top)}${raw(sub)}${raw(fs.length ? html`<div class="list">${raw(fs.map((f) => {
       const v = latest(r, f.id), shown = f.type === "date" && v && /birth|born|dob/i.test(f.label) ? `${show(f, v)} · ${yearsSince(String(v.v), t)} years` : show(f, v);
       return html`<div class="row tap" data-field="${f.id}" role="button" tabindex="0"><div class="main"><div class="t">${f.label}${f.hist ? " ⟲" : ""}</div><div class="s">${shown || "Not filled in"}${f.hist && valsOf(r, f.id).length > 1 ? ` · ${String(valsOf(r, f.id).length)} dated` : ""}</div></div>${raw(f.hist ? html`<a class="lnk" href="#/records/${n.id}/f/${f.id}">History</a>` : "")}<button type="button" class="lnk rcfe" data-fedit="${f.id}" aria-label="Change the field ${f.label}">⋯</button></div>`;
-    }).join(""))}</div>` : html`<p class="note">No fields yet.</p>`)}<button type="button" class="btn wide" id="rcAddField">+ Add a field</button>`;
+    }).join(""))}</div>` : html`<p class="note">No fields yet.</p>`)}<button type="button" class="btn addw" id="rcAddField">+ Add a field</button>`;
   }
   if (h.kind === "values") {
     const fs = fieldsOf(r, h.id);

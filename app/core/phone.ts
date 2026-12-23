@@ -52,6 +52,25 @@ export function focusSoon(): void {
 }
 const safeRoute = (r: unknown): string => (typeof r === "string" && /^#\/[a-z][\w/-]*$/.test(r) ? r : "");
 
+/* ---------- the round + ---------- */
+/** It covers what's under it, so it goes away while scrolling down, and is back on scrolling up, at the end of the page,
+ *  and on another page (Phase 4, approved 23 Dec 2026). */
+export function plusAway(y: number, was: number, end: number, away: boolean): boolean {
+  if (y < 24 || y >= end - 4) return false;
+  return Math.abs(y - was) < 8 ? away : y > was;
+}
+function installPlus(): void {
+  const last = new WeakMap<Element, number>(), cl = document.body.classList, back = (): void => cl.remove("fabaway");
+  document.addEventListener("scroll", (e) => {
+    const el = e.target === document ? document.scrollingElement : e.target as Element;
+    if (!el || (el !== document.scrollingElement && el.id !== "moneyView")) return;
+    const y = el.scrollTop, was = last.get(el) ?? 0, end = el.scrollHeight - el.clientHeight;
+    cl.toggle("fabaway", plusAway(y, was, end, cl.contains("fabaway")));
+    if (Math.abs(y - was) >= 8) last.set(el, y);
+  }, { capture: true, passive: true });
+  window.addEventListener("hashchange", back); window.addEventListener("av:shell", back);
+}
+
 /* ---------- pull to refresh ---------- */
 let onRefresh: (() => Promise<void>) | null = null;
 /** What a pull does (the shell sets it: reconnect to the cloud, redraw, and tell pages to reload their lists). */
@@ -85,6 +104,7 @@ function installPull(): void {
 export function installPhone(): void {
   document.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.(HAPTIC)) haptic(); }, true);
   installPull();
+  installPlus();
   // the phone app resizes the page for the keyboard itself; only the website lifts things by --kb (the chat)
   document.documentElement.classList.toggle("native", isNative());
   if (isNative()) {

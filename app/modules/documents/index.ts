@@ -76,7 +76,7 @@ function mainPage(r: Reader, t: string): string {
   };
   const adds: Record<string, string> = { People: "people", Insurance: "insurance", Other: "other" };
   const groupHtml = groups(r).map(([g, l]) => {
-    const add = adds[g] ? html`<button class="btn sm" type="button" data-addowner="${adds[g]!}">＋ ${g === "People" ? "Person" : g === "Insurance" ? "Policy" : "Other"}</button>` : "";
+    const add = adds[g] ? html`<button class="btn sm" type="button" data-addowner="${adds[g]!}">+ ${g === "People" ? "Person" : g === "Insurance" ? "Policy" : "Other"}</button>` : "";
     if (!l.length && !add) return "";
     return html`<div class="sh"><h3>${g}</h3><span class="sp"></span>${raw(add)}</div>${raw(l.length ? html`<div class="list">${raw(l.map((o) => ownerRow(o, g === "Education & work")).join(""))}</div>` : html`<div class="empty dempty">${g === "People" ? "Add yourself and family to keep Aadhaar, PAN, passport, licence and certificates." : g === "Insurance" ? "Add health, term or other policies to keep the policy and premium receipts, with renewal reminders." : "Anything else: bank lockers, pets, memberships…"}</div>`)}`;
   }).join("");
@@ -147,8 +147,8 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
     ${raw(med.length ? html`<div class="sh"><h3>Medical</h3></div>${raw(list(med))}` : "")}
     ${raw(edu.length ? html`<div class="sh"><h3>Education & work</h3></div>${raw(list(edu))}` : "")}
     ${raw(applFiles.length ? html`<div class="sh"><h3>Files from Household</h3></div><div class="list"><div class="row tap" data-appl="${o.id}" role="button" tabindex="0"><div class="main"><div class="t">${applFiles.map((f) => f.name).join(", ")}</div><div class="s">open the appliance in Household</div></div></div></div>` : "")}
-    ${raw(suggest.length ? html`<div class="sh"><h3>Add</h3></div><div class="dsugg">${raw(suggest.map((x) => html`<button type="button" class="btn sm" data-add="${x.k}">＋ ${x.label}</button>`).join(""))}</div>` : "")}
-    <div class="btns" style="margin-top:16px"><button class="btn" type="button" id="dBack">Back</button><button class="btn pri" type="button" id="dAddHere">＋ Add document</button>${raw(o.c === "docOwners" ? '<button class="btn" type="button" id="dEditOwner">Edit</button>' : "")}</div>`;
+    ${raw(suggest.length ? html`<div class="sh"><h3>Add</h3></div><div class="dsugg">${raw(suggest.map((x) => html`<button type="button" class="btn sm" data-add="${x.k}">+ ${x.label}</button>`).join(""))}</div>` : "")}
+    <div class="btns" style="margin-top:16px"><button class="btn" type="button" id="dBack">Back</button><button class="btn pri" type="button" id="dAddHere">+ Add document</button>${raw(o.c === "docOwners" ? '<button class="btn" type="button" id="dEditOwner">Edit</button>' : "")}</div>`;
 }
 
 function draw(root: HTMLElement): void {

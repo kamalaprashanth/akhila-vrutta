@@ -52,7 +52,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
 
   // A card opens its page (drawn here): tabs, earlier statements, Pay bill (the planner's form), back.
   await p.click(`${V} [data-card]`); await p.waitForTimeout(700);
-  ok(!(await frameShown()) && await f.evaluate(() => S.view === "card") && /Credit card/.test(await p.textContent(`${V} .monthbar`)), "a card opens its page (drawn by the app)");
+  ok(!(await frameShown()) && await f.evaluate(() => S.view === "card") && /Credit card/.test(await p.textContent(`${V} .inkind`)), "a card opens its page (drawn by the app)");
   if (await p.$(`${V} [data-ct="unbilled"]`)) {
     await p.click(`${V} [data-ct="unbilled"]`); await settle();
     ok(await p.$eval(`${V} [data-ct="unbilled"]`, (e) => e.getAttribute("aria-pressed") === "true") && /unbilled since/.test(await p.textContent(V)), "Unbilled tab");
@@ -65,7 +65,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(!(await frameShown()) && await p.$eval("#mvLayer #tseg [data-k=transfer]", (e) => e.getAttribute("aria-pressed") === "true") && /bill/.test(await p.inputValue("#mvLayer #f_note")), "Pay bill opens the app's transfer form, noted as the bill");
   await p.click("#mvLayer #modal #cx"); await settle();
   ok(!(await p.$("#mvLayer #modal .sheet")) && await f.evaluate(() => S.view === "card"), "…and closes back to the card");
-  await p.click(`${V} .monthbar [data-go="accounts"]`); await p.waitForTimeout(700);
+  await p.evaluate(() => window.go("accounts")); await p.waitForTimeout(700);
   ok(!(await frameShown()) && (await pressed()) === "banks", "back on Accounts, same section");
 
   // + Add account: the app's own form. A new card, saved in paise, then listed.
@@ -90,7 +90,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(/Are you sure/.test(await p.textContent(`${L} h3`)), "Delete asks first");
   await p.click(`${L} #cn`); await settle();
   ok(await f.evaluate((id) => !S.data.accounts.find((a) => a.id === id).deleted, nc.id), "…Cancel keeps it");
-  await p.click(`${V} .monthbar [data-go="accounts"]`); await settle();
+  await p.evaluate(() => window.go("accounts")); await settle();
 
   // Loans: the payoff plan's settings are remembered and redraw the plan.
   await p.click(`${V} .accseg [data-acct="loans"]`); await settle();
@@ -103,7 +103,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   } else ok(false, "the payoff plan shows");
   // A loan opens its page (drawn here): the part-payment calculator, tabs, a form.
   await p.click(`${V} [data-loan]`); await p.waitForTimeout(700);
-  ok(!(await frameShown()) && await f.evaluate(() => S.view === "loan") && !!(await p.$(`${V} .tiles`)), "a loan opens its page (drawn by the app)");
+  ok(!(await frameShown()) && await f.evaluate(() => S.view === "loan") && !!(await p.$(`${V} .lnhero`)), "a loan opens its page (drawn by the app)");
   if (await p.$(`${V} #spGo`)) {
     await p.click(`${V} #spGo`); await settle();
     ok(!(await p.$(`${V} .simout`)), "Work it out with nothing typed: nothing worked out");
@@ -169,7 +169,6 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   const hv = await p.innerText(V);
   ok(/Bank EMIs/i.test(hv) && !/EMIs to mark/i.test(hv) && !/Missed EMIs/i.test(hv), "a hybrid loan shows one Bank EMIs list");
   ok(await p.locator(`${V} .emirow`).count() >= 3 && /Paid by M/.test(hv) && /Not recorded yet/.test(hv), "…each month not recorded yet has Paid by me / Paid by M");
-  ok(await p.getAttribute(`${V} .monthbar [data-go]`, "data-go") === "accounts", "…and its back arrow goes to Accounts");
   await p.click(`${V} .emirow [data-pay]`); await settle();
   if (await p.$("#mvLayer #modal #sv")) { await p.click("#mvLayer #modal #sv"); await settle(); }
   ok(/Paid by me/.test(await p.innerText(V)) && await p.locator(`${V} [data-undo^="l:hyb1|"]`).count() >= 1, "…Paid by me records it and the month says so");

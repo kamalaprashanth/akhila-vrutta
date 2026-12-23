@@ -25,7 +25,7 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
   const n = npsCalc(d, h), x = n.x, N = n.N as typeof n.N & { pran?: string; contrib?: number; charges?: number; xirr?: number; pfm?: string; choice?: string; stmtDate?: string }, tab = S.npsTab || "overview";
   type Line = (typeof n.lines)[number] & { nm?: string; priceDate?: string; priceSrc?: string };
   const lines = n.lines as Line[];
-  const head = `<div class="monthbar"><button class="btn sm" type="button" data-go="accounts" aria-label="Back to Accounts">‹</button><div class="m" style="text-align:left">NPS</div><span class="chip">Tier I</span></div>`;
+  const head = `<div class="inkind"><span class="chip">Tier I</span></div>`;
   const acts = `<div class="btns epfacts"><button class="btn sm pri" type="button" data-na="add">Add contribution</button><button class="btn sm" type="button" data-na="units">Update from statement</button><button class="btn sm" type="button" data-na="edit">Assumptions</button></div>`;
   const hero = `<div class="hero epfh"><div class="lbl">NPS value</div><div class="big">${rs0(x.value)}</div>
     <div class="epfsub">${esc(N.pfm || "")}${N.choice ? ` · ${esc(N.choice)}` : ""}${N.pran ? ` · PRAN ${esc(N.pran)}` : ""}</div>

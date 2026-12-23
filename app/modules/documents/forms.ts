@@ -266,7 +266,7 @@ export function addPicker(): void {
 function pickOwner(c: Cat): void {
   const l = c.list();
   const open = (owner: Owner): void => { closeModal(); setTimeout(() => docForm(undefined, { owner, type: c.type, ...(TYPES.person.find((t) => t.k === c.type)?.yearly ? { year: fyOf(today()) } : {}) }), 50); };
-  const addNew = c.group ? html`<button type="button" class="btn sm" id="dNewOwner">＋ ${GROUP_LABEL[c.group][0]}</button>` : "";
+  const addNew = c.group ? html`<button type="button" class="btn sm" id="dNewOwner">+ ${GROUP_LABEL[c.group][0]}</button>` : "";
   openSheet(c.label, html`<p class="note">${c.group ? WHO[c.group]! : `Which ${c.label.toLowerCase()}?`}</p>
     ${raw(l.length ? html`<div class="list">${raw(l.map((o) => html`<button type="button" class="row tap dpick" data-key="${oKey(o.owner)}"><div class="main"><div class="t">${o.name}</div>${raw(o.sub ? html`<div class="s">${o.sub}</div>` : "")}</div></button>`).join(""))}</div>` : html`<p class="note">${c.empty || `Nothing here yet. Add the first one.`}</p>`)}
     <div class="btns">${raw(addNew)}<button class="btn" id="dPrev" type="button">Back</button></div>`, (s) => {

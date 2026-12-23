@@ -32,7 +32,7 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0A1210; --bg2:#0E1714; --surface:#121D1A; --sunk:#0F1916; --raised:#182621;
-  --ink:#EEF2EC; --muted:#9AAAA2; --faint:#6F7F78; --line:#22302B; --line2:#33443D;
+  --ink:#EEF2EC; --muted:#9AAAA2; --faint:#6F7F78; --line:#33443D; --line2:#43564E;
   --accent:#E39A6B; --accent-2:#EDB08A; --accent-ink:#0A1210; --accent-soft:#2B211B;
   --good:#5FD39A; --good-soft:#14302A; --bad:#FF8F7E; --bad-soft:#3A1E1A; --warn:#F3BE62; --warn-soft:#33291A;
   --t-green:#1d2f25; --t-green-i:#86cba3; --t-amber:#33291a; --t-amber-i:#e2b764; --t-blue:#1e2537; --t-blue-i:#98acec;
@@ -44,7 +44,7 @@
   color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0A1210; --bg2:#0E1714; --surface:#121D1A; --sunk:#0F1916; --raised:#182621;
-  --ink:#EEF2EC; --muted:#9AAAA2; --faint:#6F7F78; --line:#22302B; --line2:#33443D;
+  --ink:#EEF2EC; --muted:#9AAAA2; --faint:#6F7F78; --line:#33443D; --line2:#43564E;
   --accent:#E39A6B; --accent-2:#EDB08A; --accent-ink:#0A1210; --accent-soft:#2B211B;
   --good:#5FD39A; --good-soft:#14302A; --bad:#FF8F7E; --bad-soft:#3A1E1A; --warn:#F3BE62; --warn-soft:#33291A;
   --t-green:#1d2f25; --t-green-i:#86cba3; --t-amber:#33291a; --t-amber-i:#e2b764; --t-blue:#1e2537; --t-blue-i:#98acec;
@@ -70,8 +70,8 @@ button,input,select,textarea{font-family:inherit}
 .amt,.v,.num,.net,.bal,.vv{font-family:var(--body);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .amt{font-weight:600}
 /* money: rupee small & light, paise muted */
-.cur{font-size:.74em;font-weight:500;opacity:.55;margin-right:.08em;letter-spacing:0}
-.p{opacity:.45;font-size:.8em;font-weight:500;letter-spacing:0}
+.cur{font-size:.8em;font-weight:500;margin-right:.08em;letter-spacing:0}
+.p{font-size:.8em;font-weight:500;letter-spacing:0}
 
 /* ---------- header ---------- */
 header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px)}
@@ -262,7 +262,7 @@ h2 .btn,h2 .chip{text-transform:none;letter-spacing:0}
 .hero .tagx{display:inline-block;background:rgba(255,255,255,.14);border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:700;margin-top:8px;backdrop-filter:blur(4px)}
 .hero .chg{border:0;background:none;color:inherit;opacity:.8;font:600 12px var(--body);padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(255,255,255,.4)}
 .hero .chg:hover{opacity:1}
-.hero .cur,.hero .p{opacity:.6}
+.hero .cur,.hero .p{opacity:.85}
 .nwh .nwg{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .nwh .nwg .hv{font-size:22px;margin-top:4px}
 .nwh .k2{font-size:12px;opacity:.72;margin-top:8px;line-height:1.6;font-weight:500}

@@ -86,7 +86,7 @@ function renderNav(mod: Module): string {
 }
 /** A section's own pages, as tabs at the top. */
 function renderTabs(mod: Module): string {
-    if (mod.place?.() === "more") return "";
+    if (mod.place?.() === "more" || (mod.id === "money" && mod.back?.())) return "";   // a loan or card page has the back arrow instead
   const subs = [...(mod.subs?.() ?? []), ...(mod.more?.() ?? [])].filter((x) => x.href !== "#menu"), cur = mod.sub?.() ?? "";
   return subs.map((x) => html`<a href="${x.href}" data-sub="${mod.id}:${x.id}" class="stab${x.id === cur ? " on" : ""}" ${raw(x.id === cur ? 'aria-current="page"' : "")}>${x.label}</a>`).join("");
 }
@@ -120,7 +120,7 @@ function chrome(mod: Module): void {
     if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft + on.offsetWidth / 2 - tabs.clientWidth / 2); }
   document.body.classList.toggle("hastabs", !!tabHtml);
   const back = $("#backBtn"), to = backOf(mod);
-  if (back) { back.hidden = !to; back.dataset.to = to; back.setAttribute("aria-label", to === "#/settings" ? "Back to Settings" : "Back to More"); }
+  if (back) { back.hidden = !to; back.dataset.to = to; back.setAttribute("aria-label", ({ "#/settings": "Back to Settings", "#/more": "Back to More", "#/money/accounts": "Back to Accounts", "#/money/props": "Back to Properties" } as Record<string, string>)[to] ?? "Back"); }
   if (drawer) drawer.innerHTML = renderDrawer(mod);
   const name = mod.title?.() ?? mod.label;
   if (title) title.textContent = name;
