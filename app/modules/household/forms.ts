@@ -215,10 +215,9 @@ export function viewFile(f: FileRec, back: () => void): void {
   openSheet(f.name, html`<div class="hhview" id="hhViewF"><p class="note">Fetching from Google Drive and decrypting…</p></div>
     <div id="hhOut"></div>
     <div class="btns"><button class="btn" id="cx" type="button">Back</button><button class="btn danger" id="dl" type="button">Delete</button></div>`, (s) => {
-    let url = "", blob: Blob | null = null;
-    const done = (): void => { if (url) URL.revokeObjectURL(url); };
-    $(s, "cx").onclick = () => { done(); closeModal(); back(); };
-    $(s, "dl").onclick = () => askConfirm(`Delete ${f.name} from Google Drive?`, "Delete", () => { void removeFile(f).then(() => { done(); back(); }, (e) => toast(`Couldn't delete: ${e instanceof Error ? e.message : "error"}`)); });
+    let blob: Blob | null = null;
+    $(s, "cx").onclick = () => { closeModal(); back(); };
+    $(s, "dl").onclick = () => askConfirm(`Delete ${f.name} from Google Drive?`, "Delete", () => { void removeFile(f).then(() => { back(); }, (e) => toast(`Couldn't delete: ${e instanceof Error ? e.message : "error"}`)); });
     const share = canShareFile(f);
     const actions = (): void => {
       $(s, "hhOut").innerHTML = html`<div class="btns hhout"><button class="btn pri" id="fsave" type="button">⬇&nbsp; ${isNative() ? "Save to phone" : "Download"}</button>${raw(share ? html`<button class="btn pri" id="fshare" type="button">↗&nbsp; Share</button>` : "")}</div>`;
@@ -240,8 +239,13 @@ export function viewFile(f: FileRec, back: () => void): void {
     void (async () => {
       try {
         const b = await readFile(f), box = $(s, "hhViewF");
-        blob = b; url = URL.createObjectURL(b); actions();
-        if (f.mime.startsWith("image/")) box.innerHTML = html`<img src="${url}" alt="${f.name}">`;
+        blob = b; actions();
+        if (f.mime.startsWith("image/")) {
+          // let go of as soon as it's drawn: closing the sheet with Back used to keep the whole file in memory (23 Dec 2026)
+          const url = URL.createObjectURL(b), im = new Image(); im.alt = f.name;
+          im.onload = im.onerror = () => URL.revokeObjectURL(url);
+          im.src = url; box.replaceChildren(im);
+        }
         else if (f.mime === "application/pdf") { box.innerHTML = ""; for (const c of await pdfCanvases(new Uint8Array(await b.arrayBuffer()), box.clientWidth || 340)) box.appendChild(c); }
         else box.innerHTML = html`<p class="note">${f.name} · ${fileSize(f.size)}. This kind of file can't be shown here; save or share it to open it in another app.</p>`;
       } catch (e) { $(s, "hhViewF").innerHTML = html`<p class="note">Couldn't open it: ${e instanceof Error ? e.message : "error"}</p>`; }
