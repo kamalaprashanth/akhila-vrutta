@@ -15,7 +15,7 @@ const send = async (): Promise<void> => { if (refuse) throw no; };
 const fs: Any = {
   collection: (_: unknown, ...p: string[]) => p.join("/"), doc: (_: unknown, ...p: string[]) => p.join("/"), getDocsFromCache: async () => ({ docs: [] }),
   Timestamp: { fromMillis: (n: number) => n }, where: () => 0, query: (c: unknown) => c, serverTimestamp: () => "ts", setDoc: send, updateDoc: send,
-  onSnapshot: (_: unknown, f: Any) => { listen = f; f({ metadata: { fromCache: false }, docChanges: () => [] }); return () => {}; },
+  onSnapshot: (_: unknown, _o: Any, f: Any) => { listen = f; f({ metadata: { fromCache: false }, docChanges: () => [] }); return () => {}; },
   writeBatch: () => ({ set() {}, update() {}, delete() {}, commit: send }),
 };
 const names = await crypto.subtle.importKey("raw", rnd(32), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -65,3 +65,27 @@ for (const hashed of [false, true]) {
     assert.equal((await open(saved(s), hashed)).get("txns", "old").amount, 4);
   });
 }
+
+test("opening at once: the device's own data is there before the cloud answers, and what waits for the cloud waits", async () => {
+  const quiet = fs.onSnapshot; let hear: Any; fs.onSnapshot = (_: unknown, _o: Any, f: Any) => { hear = f; return () => {}; };
+  try {
+    const make = (): Any => { const s: Any = new (Store as Any)({ fs, db: {} }, "home", "u", dek, ["txns"]); return s; };
+    const s = make(); s.loadSnap = async () => ({ v: 1, colls: { txns: [{ id: "a", amount: 1 }] }, cur: { txns: 1000 } });
+    await s.start(undefined, true); clearTimeout(s.snapTimer);
+    assert.equal(s.get("txns", "a").amount, 1);
+    assert.deepEqual([s.answered, s.caughtUp], [false, false]);
+    let told = 0; s.subscribe(() => { told++; });
+    // first what this device had (still being opened when the cloud says there's nothing more), then the cloud's word
+    const p = hear({ metadata: { fromCache: true }, docChanges: () => [late] });
+    void hear({ metadata: { fromCache: false }, docChanges: () => [] });
+    assert.equal(s.answered, false, "not caught up while a change is still being opened");
+    await p; await settle();
+    assert.equal(s.get("txns", "b").note, "late"); assert.ok(told >= 2, "the screen hears about it");
+    assert.deepEqual([s.answered, s.caughtUp], [true, true]);
+    // nothing on the device: it waits, as before
+    const e = make(); e.loadSnap = async () => null; let open = false; void e.start(undefined, true).then(() => { open = true; }); await settle();
+    assert.equal(open, false); void hear({ metadata: { fromCache: false }, docChanges: () => [] }); await settle();
+    assert.equal(open, true); clearTimeout(e.snapTimer);
+  } finally { fs.onSnapshot = quiet; }
+});
+const late = await change("b", 7000, "late");

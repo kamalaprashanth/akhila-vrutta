@@ -22,13 +22,24 @@ export function syncState(pending: number, since: number, online: boolean, now: 
   return null;
 }
 
+const MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** " · showing 10:42am", or " · showing 18 Dec" on another day; nothing when it isn't known. */
+function showing(at: number, now: number): string {
+  const d = new Date(at), t = new Date(now);
+  return !at ? "" : d.toDateString() === t.toDateString() ? ` · showing ${String(d.getHours() % 12 || 12)}:${String(d.getMinutes()).padStart(2, "0")}${d.getHours() < 12 ? "am" : "pm"}` : ` · showing ${String(d.getDate())} ${MN[d.getMonth()]!}`;
+}
+/** Opened on what this device had, the cloud not heard yet (approved mockup, 23 Dec 2026): after a second, "Updating…";
+ *  with no internet it says so. */
+export function openText(waited: number, from: number, online: boolean, now: number): { kind: SyncKind; text: string } | null {
+  if (online && waited < 1000) return null;
+  return online ? { kind: "sync", text: `Updating…${showing(from, now)}` } : { kind: "wait", text: `No internet${showing(from, now)}` };
+}
+
 /** Signed out while open (approved mockup, 22 Dec 2026): red, "Signed out · not syncing · showing 18 Dec", Sign in. */
 export function outText(lastSynced: number, now: number): string {
-  const MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], d = new Date(lastSynced), t = new Date(now);
-  const when = !lastSynced ? "" : d.toDateString() === t.toDateString() ? ` · showing ${String(d.getHours() % 12 || 12)}:${String(d.getMinutes()).padStart(2, "0")}${d.getHours() < 12 ? "am" : "pm"}` : ` · showing ${String(d.getDate())} ${MN[d.getMonth()]!}`;
-  return `Signed out · not syncing${when}`;
+  return `Signed out · not syncing${showing(lastSynced, now)}`;
 }
-let el: HTMLElement | null = null, unsub: (() => void) | null = null, timer = 0, out = false;
+let el: HTMLElement | null = null, unsub: (() => void) | null = null, timer = 0, out = false, opened = 0;
 function draw(): void {
   const st = ctx.store;
   if (!el) return;
@@ -37,7 +48,7 @@ function draw(): void {
     el.innerHTML = html`<span class="sldot" aria-hidden="true"></span><span>${outText((st as { lastSynced?(): number } | null)?.lastSynced?.() ?? 0, Date.now())}</span><button type="button" class="lnk" id="slSignIn">Sign in</button>`;
     return;
   }
-  const s = st ? syncState(st.pending, st.pendingSince, navigator.onLine, Date.now()) : null;
+  const now = Date.now(), s = !st ? null : syncState(st.pending, st.pendingSince, navigator.onLine, now) ?? (st.answered === false ? openText(now - opened, st.openedFrom, navigator.onLine, now) : null);
   el.hidden = !s;
   if (s) { el.className = `syncline ${s.kind}`; el.innerHTML = html`<span class="sldot" aria-hidden="true"></span><span>${s.text}</span>`; }
 }
@@ -51,6 +62,7 @@ export function installSyncLine(): void {
   unsub?.(); unsub = ctx.store?.subscribe(() => draw()) ?? null;
   window.addEventListener("online", draw); window.addEventListener("offline", draw);
   timer = window.setInterval(draw, 5000);
+  opened = Date.now(); window.setTimeout(draw, 1050);
   el.addEventListener("click", (e) => {
     if (!(e.target as HTMLElement).closest("#slSignIn")) return;
     // the same account catches up; another one is handled by the unlock screen after the reload

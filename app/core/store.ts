@@ -138,6 +138,17 @@ export class Store {
   private refused = new Map<string, Was>();
   private snapTimer = 0;
   private started = false;
+  /* Opening at once (approved mockup, 23 Dec 2026): with data already on this device the app opens on it, and the cloud
+     catches up behind it. What the app writes by itself waits for that, or it would write from old records. */
+  /** Every collection has been compared with the cloud since opening. */
+  answered = false;
+  /** Answered, or waited long enough (offline, or a very slow network). */
+  caughtUp = false;
+  private catchUp: () => void = () => { /* set below */ };
+  /** Resolves when caughtUp. */
+  readonly whenCaughtUp = new Promise<void>((res) => { this.catchUp = () => { this.caughtUp = true; res(); }; });
+  /** When what was opened had last been compared with the cloud (0: not known). */
+  openedFrom = 0;
   readonly home: string;
   readonly uid: string;
   /* scrambled names (your own home only) */
@@ -156,12 +167,12 @@ export class Store {
     for (const c of colls) this.data.set(c, new Map());
   }
 
-  static async open(home: string, uid: string, dek: CryptoKey, onProgress?: (msg: string) => void, colls: readonly string[] = COLLECTIONS, hashNames = false): Promise<Store> {
+  static async open(home: string, uid: string, dek: CryptoKey, onProgress?: (msg: string) => void, colls: readonly string[] = COLLECTIONS, hashNames = false, atOnce = false): Promise<Store> {
     const fb = await initFirebase();
     if (!fb) throw new Error("Firebase isn't configured for this build.");
     const s = new Store(fb, home, uid, dek, colls);
     if (hashNames) s.hk = await nameKey(dek);
-    await s.start(onProgress);
+    await s.start(onProgress, atOnce);
     return s;
   }
 
@@ -319,8 +330,9 @@ export class Store {
   }
   private readonly onHide = (): void => { if (document.visibilityState === "hidden") this.snapSoon(true); };
 
-  private async start(onProgress?: (msg: string) => void): Promise<void> {
+  private async start(onProgress?: (msg: string) => void, atOnce = false): Promise<void> {
     const { fs } = this.fb;
+    this.openedFrom = this.lastSynced();
     // 1. What this device already has: the locked bundle (12 Dec 2026), else ciphertext in Firestore's cache.
     const cursors = new Map<string, number>();
     const bundle = await this.loadSnap();
@@ -356,13 +368,19 @@ export class Store {
     mark(bundle ? "data-bundle" : "data-records");
     mark("data-cached");
     // 2. Anything newer from the cloud, now and as it happens.
-    const first: Promise<void>[] = [];
+    const first: Promise<void>[] = [], live: Promise<void>[] = [];
+    // test servers only: a cloud that answers late
+    const late = config().emulators ? Number((window as unknown as { AV_SLOW?: number }).AV_SLOW) || 0 : 0;
     for (const c of this.colls) {
       const since = (fs.Timestamp as unknown as { fromMillis(ms: number): unknown }).fromMillis(cursors.get(c) ?? 0);
       const q = fs.query!(this.col(c), fs.where!("at", ">", since));
+      let heard: () => void, server = false, busy = 0;   // heard once the cloud answered and all it sent is in memory
+      live.push(new Promise((r) => { heard = r; }));
       first.push(new Promise((res) => {
         let done = false;
-        this.unsubs.push(fs.onSnapshot!(q, async (snap: { metadata?: { fromCache: boolean }; docChanges(): { type: string; doc: { id: string; data(): Doc; metadata?: { hasPendingWrites: boolean } } }[] }) => {
+        // with metadata changes, so that "nothing new" is heard too when the first answer came from this device
+        const listen = (): void => void this.unsubs.push(fs.onSnapshot!(q, { includeMetadataChanges: true }, async (snap: { metadata?: { fromCache: boolean }; docChanges(): { type: string; doc: { id: string; data(): Doc; metadata?: { hasPendingWrites: boolean } } }[] }) => {
+          busy++;
           const keys: { c: string; id: string }[] = [];
           const all = snap.docChanges(), now = this.opening.get(c) ?? []; this.opening.set(c, now);
           const ats = all.filter((ch) => ch.type !== "removed" && !ch.doc.metadata?.hasPendingWrites).map((ch) => ch.doc.data().at?.toMillis?.() ?? 0).filter((at) => at > 0);
@@ -384,13 +402,17 @@ export class Store {
           if (keys.length && (done || this.started)) this.emit({ keys, local: false });
           if (keys.length) this.snapSoon();
           if (!done) { done = true; res(); }
-          if (!snap.metadata?.fromCache) this.markSynced(c);
-        }, (e: unknown) => { console.warn(`listen ${c}`, (e as { code?: string })?.code ?? e); if (!done) { done = true; res(); } }));
+          if (!snap.metadata?.fromCache) { server = true; this.markSynced(c); }
+          if (!--busy && server) heard();
+        }, (e: unknown) => { console.warn(`listen ${c}`, (e as { code?: string })?.code ?? e); heard(); if (!done) { done = true; res(); } }));
+        if (late) setTimeout(listen, late); else listen();
       }));
     }
     // Wait for the first answer, but don't hang forever when offline.
-    await Promise.race([Promise.all(first), new Promise((r) => setTimeout(r, navigator.onLine ? 15000 : 1500))]);
-    mark("data-live");
+    const enough = new Promise<void>((r) => setTimeout(r, navigator.onLine ? 15000 : 1500));
+    void Promise.all(live).then(() => { this.answered = true; this.catchUp(); this.emit({ keys: [], local: false }); });
+    void enough.then(() => this.catchUp());
+    if (!atOnce || !this.count()) { await Promise.race([Promise.all(first), enough]); mark("data-live"); }
     this.started = true;
     document.addEventListener("visibilitychange", this.onHide);
     this.snapSoon();
@@ -609,6 +631,7 @@ export class Store {
    * Unchanged records cost nothing, so re-importing is cheap.
    */
   async replaceAll(incoming: Record<string, Rec[]>, onProgress?: (done: number, total: number) => void, scope: readonly string[] = IMPORT_SCOPE): Promise<{ written: number; removed: number }> {
+    await this.whenCaughtUp;   // compared with what the cloud has now
     const { fs, db } = this.fb;
     const ops: { c: string; id: string; r: Rec | null }[] = [];
     for (const c of scope) {

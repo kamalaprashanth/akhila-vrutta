@@ -1559,6 +1559,22 @@ try {
   const ownRead = await api(`${FS}/homes/${home}`, {}, owner);
   check(ownRead.status === 200, `rules: the owner can read their home (HTTP ${ownRead.status})`);
 
+  progress("opening at once");
+  /* Approved mockup, 23 Dec 2026: device 2 opens on what it has while the cloud is slow, says so, then catches up */
+  await A.page.goto(`${BASE}/#/`); await A.page.waitForFunction(() => window.__avPut);
+  await B.page.goto(`${BASE}/#/`); await B.page.waitForTimeout(6000);   // its saved copy is written
+  await B.ctx.addInitScript(() => { window.AV_SLOW = 9000; });
+  await A.page.evaluate(() => window.__avPut("txns", { id: "whileaway", type: "expense", amount: 4321, date: "2026-12-01", note: "added while device 2 was away" }));
+  await A.page.waitForTimeout(1500);
+  const t0 = Date.now();
+  await B.page.reload(); await unlockWithPass(B.page, PASS2);
+  await B.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
+  const openedIn = Date.now() - t0, has = () => B.page.evaluate(() => S.data.txns.some((t) => t.id === "whileaway")), many = await B.page.evaluate(() => S.data.txns.length);
+  const line = await B.page.waitForFunction(() => /^Updating…/.test(document.querySelector("#syncLine")?.innerText ?? ""), null, { timeout: 5000 }).then(() => B.page.innerText("#syncLine"), () => "");
+  check(many > 0 && !(await has()) && !!line, `device 2 opens on its own ${many} entries before the cloud answers (${openedIn} ms), and says "${line}"`);
+  await B.page.waitForFunction(() => S.data.txns.some((t) => t.id === "whileaway"), null, { timeout: 30000 });
+  await B.page.waitForFunction(() => document.querySelector("#syncLine")?.hidden, null, { timeout: 15000 }).then(() => ok("…then what was added elsewhere arrives and the line goes"), () => bad("the Updating line stayed"));
+
   progress("signing out empties the device");
   /* Phase 2 review (23 Dec 2026): signing out also removes Firestore's own encrypted copy, not only this device's keys */
   const kept = () => B.page.evaluate(async () => {

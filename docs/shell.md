@@ -18,3 +18,11 @@
   section (Money, Home, Health, Papers, Habits) with the words marked; chips narrow it; a transaction or a
   document opens its form. It runs on the device over the decrypted records; recent searches are kept only
   until the app is closed. Tests: `tests/unit/search.test.ts`, `tests/e2e/searchflow.mjs`.
+
+## Start-up (23 Dec 2026)
+- `Store.open(…, atOnce)`: with data on the device the app opens on it; `caughtUp` / `whenCaughtUp` say when the cloud has
+  answered (or 15 seconds have passed; 1.5 offline), `answered` when it really has. A device with no data waits, as before.
+- Anything that writes, asks or shares by itself (automatic Money entries, prices, the agreement, backups, moving names,
+  family, requests) starts from `whenCaughtUp` in `app/main.ts`. Something new of that kind goes there too.
+- Money's data and totals are kept until a record, the day or the hidden loans change (`dataNow` in `money/index.ts`, by
+  the store's `rev`). Never change a record in place: write it through the store, or the totals stay old.

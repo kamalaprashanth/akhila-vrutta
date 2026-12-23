@@ -163,7 +163,7 @@ async function boot(): Promise<void> {
   markStart();
   lockProgress("Opening your data…");
   try {
-    ctx.store = await Store.open(session.home, session.uid, session.dek, lockProgress, undefined, true);
+    ctx.store = await Store.open(session.home, session.uid, session.dek, lockProgress, undefined, true, true);
   } catch (e) {
     lockProgress(`Couldn't open your data: ${e instanceof Error ? e.message : String(e)}. Reload to try again.`);
     return;
@@ -195,23 +195,6 @@ async function boot(): Promise<void> {
 
   // Claude (Advisor, Read with Claude): on for this account? Redraw if that changed.
   void refreshAi().then((changed) => { if (changed) render(); void startActivity(); });
-  // the extras wait until the first page is on screen (start-up speed, 10 Dec 2026)
-  window.setTimeout(() => {
-    // the owner's activity log (9 Dec 2026): a photo at each open and what's done, sealed into their Drive
-    void startActivity();
-    // loans shared with you, and those you share (10 Dec 2026)
-    void startLoanShare();
-    // the chat's dot: this phone's token (when the private space is set up), and opening the app clears it
-    // this phone's notifications (Off / Badge / Sound): for chats and for requests, so every phone app registers
-    void registerDot();
-    // requests to you and from you (a shared loan, a private chat), 10 Dec 2026
-    void startRequests();
-    // private chats: "delivered" (✓✓) for what reached this phone, now, when the app comes back, and every minute
-    // the private space starts fresh for everyone once (owner, 10 Dec 2026), then "delivered" ticks
-    void freshStart().then(() => markDelivered());
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void markDelivered(); });
-    window.setInterval(() => { if (document.visibilityState === "visible" && pvRooms().length) void markDelivered(); }, config().emulators ? 5_000 : 60_000);
-  }, 800);
   clearDot();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") clearDot(); });
   // Web & family: a purchase not yet recorded (phone), then what this account has. On the website, an account
@@ -220,23 +203,45 @@ async function boot(): Promise<void> {
     if (!isNative() && !plan().web) { location.reload(); return; }
     if (changed) render();
   });
-  // Before you start (approved, 13 Dec 2026): once per account, and when the policy changes
-  void askAgree(() => { void signOutNow().then(() => location.reload()); });
-  // Phone reminders from Money, Household, Habits, Documents and Health, whichever tab is open
-  startMoney();
-  startHousehold();
-  startHabits();
-  startDocs();
-  startRecords();   // Records' reminders (and "remind after") from the start, not only once Records is opened (22 Dec 2026)
-  if (__HEALTH__) startHealth();
-  startCalendar();
-  startBackups();
-  // records saved before scrambled names move once, after a backup (approved, 13 Dec 2026)
-  setTimeout(() => { void moveNames(); }, config().emulators ? 20_000 : 30_000);
+  startMoney();   // Home and Money use it from the first page; what it writes by itself waits for the cloud too
   if (config().emulators) Object.assign(window, { __avName: (c: string, id: string) => ctx.store!.nameOf(c, id), __avPutPlain: (c: string, r: { id: string }) => ctx.store!.putPlainForTest(c, r), __avPut: (c: string, r: { id: string }) => ctx.store!.writeMany([{ c, id: r.id, r }]), __avToMove: () => ctx.store!.toMove(), __avMove: () => moveNames() });
-  // the family space, if this account is in one: its shared items join yours
-  startFamilyFiles();
-  void userName().then((n) => startFamily(ctx.store!, n ?? "")).catch((e) => console.warn("family", e));
+  // The app opened on what this device had (approved, 23 Dec 2026). What asks, writes or shares by itself waits until the
+  // cloud has answered (or 15 seconds; 1.5 offline), or it would go by old records.
+  void ctx.store.whenCaughtUp.then(() => {
+    // Before you start (approved, 13 Dec 2026): once per account, and when the policy changes
+    void askAgree(() => { void signOutNow().then(() => location.reload()); });
+    // Phone reminders from Money, Household, Habits, Documents and Health, whichever tab is open
+    startHousehold();
+    startHabits();
+    startDocs();
+    startRecords();   // Records' reminders (and "remind after") from the start, not only once Records is opened (22 Dec 2026)
+    if (__HEALTH__) startHealth();
+    startCalendar();
+    startBackups();
+    // records saved before scrambled names move once, after a backup (approved, 13 Dec 2026)
+    setTimeout(() => { void moveNames(); }, config().emulators ? 20_000 : 30_000);
+    // the family space, if this account is in one: its shared items join yours
+    startFamilyFiles();
+    void userName().then((n) => startFamily(ctx.store!, n ?? "")).catch((e) => console.warn("family", e));
+
+    // the extras wait until the first page is on screen (start-up speed, 10 Dec 2026)
+    window.setTimeout(() => {
+      // the owner's activity log (9 Dec 2026): a photo at each open and what's done, sealed into their Drive
+      void startActivity();
+      // loans shared with you, and those you share (10 Dec 2026)
+      void startLoanShare();
+      // the chat's dot: this phone's token (when the private space is set up), and opening the app clears it
+      // this phone's notifications (Off / Badge / Sound): for chats and for requests, so every phone app registers
+      void registerDot();
+      // requests to you and from you (a shared loan, a private chat), 10 Dec 2026
+      void startRequests();
+      // private chats: "delivered" (✓✓) for what reached this phone, now, when the app comes back, and every minute
+      // the private space starts fresh for everyone once (owner, 10 Dec 2026), then "delivered" ticks
+      void freshStart().then(() => markDelivered());
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void markDelivered(); });
+      window.setInterval(() => { if (document.visibilityState === "visible" && pvRooms().length) void markDelivered(); }, config().emulators ? 5_000 : 60_000);
+    }, 800);
+  });
 
   // The Android app: Back, and locking after a minute away (choosing a file also leaves the app for a moment).
   installNative({ home: "#/today", hint: (t) => toast(t), lockAfterMs: 60 * 1000, lock: () => location.reload(), locks: () => session.mode !== "remember" });
