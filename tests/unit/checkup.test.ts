@@ -52,3 +52,9 @@ test("check-up copy: names, notes, numbers and ids gone", () => {
   // the loan's id as a settings key maps too
   assert.ok(txt.includes(`"${out.loans[0].id}":"self"`));
 });
+test("check-up copy: a lender, payee, employer and group become labels, the same one each time", () => {
+  const c = checkupCols({ loans: [{ id: "loanaaaa1", name: "A", kind: "hybrid", lender: "Ravi Kumar", bank: { lender: "City Bank", principal: 5 } }, { id: "loanaaaa2", name: "B", kind: "family", lender: "ravi kumar " }], recurring: [{ id: "recaaaaa1", name: "Rent", provider: "Mrs Rao" }], holdings: [{ id: "holaaaaa1", name: "EPF", epf: { books: [{ est: "Example Tech" }] }, ppf: { rows: [{ via: "NEFT 123 RAVI", amt: 7 }] } }], accounts: [{ id: "accaaaaa1", name: "X", group: "Ravi's cards" }] } as never) as Record<string, Record<string, unknown>[]>;
+  assert.deepEqual(c.loans!.map((l) => l.lender), ["Lender 1", "Lender 1"]); assert.deepEqual(c.loans![0]!.bank, { lender: "City Bank", principal: 5 });
+  assert.equal(c.recurring![0]!.provider, "Payee 1"); assert.equal(c.accounts![0]!.group, "Group 1");
+  const t = JSON.stringify(c); assert.ok(!/ravi|rao|example/i.test(t), t); assert.ok(t.includes('"amt":7'));
+});

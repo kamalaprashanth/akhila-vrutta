@@ -11,7 +11,7 @@ export function toPaise(input: string | number): Paise | null {
   if (typeof input === "number") {
     return Number.isFinite(input) ? Math.round(input * 100) : null;
   }
-  const cleaned = input.replace(/[₹,\s]/g, "");
+  const cleaned = input.replace(/\u2212/g, "-").replace(/[₹,\s]/g, "");
   if (!/^-?\d*(\.\d{0,2})?$/.test(cleaned) || cleaned === "" || cleaned === "-" || cleaned === ".") return null;
   const negative = cleaned.startsWith("-");
   const [whole = "0", frac = ""] = cleaned.replace("-", "").split(".");

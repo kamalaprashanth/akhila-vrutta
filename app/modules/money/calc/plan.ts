@@ -187,10 +187,13 @@ export function cemiParts(d: MoneyData, l: CardEmiLoan): CemiPart[] {
   const s = schedule(d, l);
   const g = (l.gstRate ?? 18) / 100;
   if (!s) return [];
+  // the months' rounded principal adds up to the whole amount: the last month takes the paise the others rounded away
+  // (23 Dec 2026: up to 12 paise were lost or added over an EMI; months already posted don't change)
+  const total = Math.round(s.rows.reduce((x, r) => x + r.prin, 0)), before = s.rows.slice(0, -1).reduce((x, r) => x + Math.round(r.prin), 0);
   return s.rows.map((r) => {
     const [y, m] = r.ym.split("-").map(Number);
     return { ym: r.ym, stmt: dayIn(y ?? 0, m ?? 0, sd), k: r.k, n: s.rows.length,
-      prin: Math.round(r.prin), intg: Math.round(r.int * (1 + g)), fee: r.k === 1 ? Math.round(num(l.fee) * (1 + g)) : 0 };
+      prin: r.k === s.rows.length ? total - before : Math.round(r.prin), intg: Math.round(r.int * (1 + g)), fee: r.k === 1 ? Math.round(num(l.fee) * (1 + g)) : 0 };
   });
 }
 

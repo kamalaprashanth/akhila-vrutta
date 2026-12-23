@@ -102,7 +102,7 @@ export function askConfirm(msg: string, yesLbl: string, fn: () => void): void {
 export const isInrField = (id: string, label: string, kind: string): boolean =>
   kind === "number" && ((/₹/.test(label) && !/per \$1|per unit/i.test(label)) || /^(sa\d+)$/.test(id));
 export function inrFmt(raw: unknown): string {
-  let s = String(raw ?? "").replace(/[^\d.\-]/g, "");
+  let s = String(raw ?? "").replace(/\u2212/g, "-").replace(/[^\d.\-]/g, "");   // "−" as the app shows it (a pasted −₹500 lost its minus, 23 Dec 2026)
   if (!s) return "";
   const neg = s.startsWith("-");
   s = s.replace(/-/g, "");

@@ -10,7 +10,7 @@ import type { Rec } from "./calc/data.ts";
 /** Fields removed wherever they appear. */
 const DROP = new Set([
   "note", "notes", "tags", "isin", "acct", "accountNo", "folio", "dob", "pran", "uan", "memberId", "place", "aka", "scheme",
-  "spouse", "who", "email", "phone", "address", "editedBy", "editedName", "owner", "ownerName", "catBy",
+  "spouse", "who", "email", "phone", "address", "editedBy", "editedName", "owner", "ownerName", "catBy", "via",
 ]);
 /** Removed when they hold text (a bank's branch names a place); a loan's "bank" part is a record and stays. */
 const TEXT_DROP = new Set(["bank", "branch"]);
@@ -19,6 +19,9 @@ const LABEL: Record<string, string> = {
   accounts: "Account", categories: "Category", recurring: "Regular item", loans: "Loan", payers: "Payer", goals: "Goal",
   props: "Property", kids: "Child", atoms: "Pot", plan: "Step", views: "View", propItems: "Item",
 };
+/** Other fields that name a person, shop or employer: a label each, the same one wherever that name is used (23 Dec 2026:
+ *  a family loan's lender, who a regular item pays, an EPF employer and account groups were left in). */
+const NAMED: Record<string, string> = { lender: "Lender", provider: "Payee", est: "Employer", group: "Group" };
 /** Names that are public market data and stay as they are. */
 const KEEP_NAMES = new Set(["holdings", "trades", "npsLines"]);
 /** An EPF member id (as a key of the passbook books). */
@@ -48,6 +51,8 @@ export function checkupCols(cols: Cols): Cols {
     const hit = ids.get(s); if (hit) return hit;
     return s.replace(/[A-Za-z0-9]{8,}/g, (t) => ids.get(t) ?? t);   // an id inside another ("l:<id>|2026-11", "carry-in-<id>-2026-01")
   };
+  const named = new Map<string, string>();
+  const label = (k: string, s: string): string => { const at = `${k}:${s.trim().toLowerCase()}`; if (!named.has(at)) named.set(at, `${NAMED[k]!} ${next("named:" + k)}`); return named.get(at)!; };
   const members = new Map<string, string>();
   const member = (m: string): string => { if (!members.has(m)) members.set(m, `Member ${members.size + 1}`); return members.get(m)!; };
   const walk = (v: unknown, where: string): unknown => {
@@ -57,6 +62,9 @@ export function checkupCols(cols: Cols): Cols {
     const out: Record<string, unknown> = {};
     for (const [k0, x] of Object.entries(v as Record<string, unknown>)) {
       if (DROP.has(k0) || (TEXT_DROP.has(k0) && typeof x === "string")) continue;
+      // a bank loan's lender is a bank, and stays; a family loan's is a person
+      const isBank = k0 === "lender" && !["family", "hybrid"].includes(String((v as { kind?: unknown }).kind ?? ""));
+      if (NAMED[k0] && typeof x === "string" && !isBank) { if (x.trim()) out[k0] = label(k0, x); continue; }
       let k = ids.get(k0) ?? k0;
       if (MEMBER.test(k0)) k = member(k0);
       if (k0 === "name" && typeof x === "string" && !KEEP_NAMES.has(where)) {
