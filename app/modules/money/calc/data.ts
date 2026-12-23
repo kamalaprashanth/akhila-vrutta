@@ -61,6 +61,7 @@ export class MoneyData {
   private readonly cols: Collections;
   private cache = new Map<string, unknown>();
   private liveCache = new Map<string, Rec[]>();
+  private ids = new Map<string, Map<string, Rec>>();
 
   constructor(cols: Collections, today: Day = todayOf()) {
     this.cols = cols;
@@ -80,7 +81,9 @@ export class MoneyData {
   }
 
   byId<T extends Rec = Rec>(c: string, id: string): T | undefined {
-    return (this.cols[c] ?? []).find((x) => x.id === id) as T | undefined;
+    let m = this.ids.get(c);
+    if (!m) { m = new Map(); for (const x of this.cols[c] ?? []) if (!m.has(x.id)) m.set(x.id, x); this.ids.set(c, m); }
+    return m.get(id) as T | undefined;
   }
 
   /** Computes once per data snapshot. */

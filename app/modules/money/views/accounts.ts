@@ -6,7 +6,7 @@ import { loansVisible } from "../../../core/adminkey.ts";
 import { moneyExtras } from "./extras.ts";
 import { term } from "../../../core/helpview.ts";
 import { esc } from "../../../core/dom.ts";
-import { addM, dLabel, lastDay, mLabel, MN, mShort, ymOf, type Day, type YM } from "../calc/dates.ts";
+import { addM, dLabel, lastDay, mLabel, MN, mShort, ymOf, type Day, type YM, newerFirst } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { accEff, balances, cardInfo, countsAcc, type Account, type CardInfo } from "../calc/accounts.ts";
 import { bankOf, bankOut, isEmiLike, kindOf, loanSum, loanTx, schedule, type LoanSum } from "../calc/loans.ts";
@@ -107,7 +107,7 @@ type T0 = Rec & { type?: string; date?: Day; paidBy?: string; instrument?: strin
 export function nwHistory(d: MoneyData): NwPoint[] {
   return d.memo("nwh", () => {
     const now = ymOf(d.today), snaps = new Map(d.live<Snap>("snaps").map((s) => [s.ym, s]));
-    const tx = d.live<T0>("txns").filter((t) => !t.paidBy && t.type !== "carry").sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const tx = d.live<T0>("txns").filter((t) => !t.paidBy && t.type !== "carry").sort((a, b) => newerFirst(String(a.date), String(b.date)));
     const first = tx.length ? ymOf(tx[tx.length - 1]!.date ?? "") : now, start = [first, addM(now, -60)].sort()[1]!;
     const accs = d.live<Acc>("accounts").filter(countsAcc), bal = balances(d), cur = new Map(accs.map((a) => [a.id, bal.get(a.id) || 0]));
     const H = d.live<Holding>("holdings").filter((h) => !h.excludeNW).map((h) => ({ h, x: holdingSum(d, h), k: String(h.instrument || h.name).trim().toLowerCase(), inv: 0 }));

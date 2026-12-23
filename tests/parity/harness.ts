@@ -13,6 +13,7 @@ class FakeStore {
   subs = new Set<(c: Changes) => void>();
   writes: WriteOp[] = [];
   pending = 0;
+  rev = 0;
   get(c: string, id: string) { return this.data.get(c)?.get(id); }
   all(c: string) { return [...(this.data.get(c)?.values() ?? [])]; }
   count(c?: string) { return c ? this.data.get(c)?.size ?? 0 : 0; }
@@ -22,7 +23,7 @@ class FakeStore {
       if (!this.data.has(op.c)) this.data.set(op.c, new Map());
       if (op.r) this.data.get(op.c)!.set(op.id, structuredClone(op.r)); else this.data.get(op.c)!.delete(op.id);
     }
-    this.writes.push(...ops);
+    this.writes.push(...ops); this.rev++;
   }
 }
 

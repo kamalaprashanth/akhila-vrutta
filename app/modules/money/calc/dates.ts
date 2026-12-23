@@ -37,14 +37,20 @@ export const mLabel = (ym: YM): string => { const [y, m] = ym.split("-"); return
 export const mShort = (ym: YM): string => { const [y, m] = ym.split("-"); return `${MN[Number(m) - 1]} '${(y ?? "").slice(2)}`; };
 export const dLabel = (d: Day): string => { const [, m, dd] = d.split("-"); return `${Number(dd)} ${MN[Number(m) - 1]}`; };
 
+/** Days in a month (1–12); other months go by the calendar, as Date does. */
+const monthLen = (y: number, m: number): number => (m === 2 ? (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 29 : 28) : m >= 1 && m <= 12 ? (m === 4 || m === 6 || m === 9 || m === 11 ? 30 : 31) : new Date(y, m, 0).getDate());
+
+/** Newest first, by day (plain text compare: the same order as localeCompare for days, and many times faster). */
+export const newerFirst = (a: Day, b: Day): number => (a < b ? 1 : a > b ? -1 : 0);
+
 /** Last day of the month. */
 export function lastDay(ym: YM): Day {
   const [y, m] = parts(ym);
-  return `${ym}-${pad(new Date(y, m, 0).getDate())}`;
+  return `${ym}-${pad(monthLen(y, m))}`;
 }
 
 /** Day `d` of a month, clamped to the month's length (31 → 30 Apr). */
-export const dayIn = (y: number, m: number, d: number): Day => `${y}-${pad(m)}-${pad(Math.min(d, new Date(y, m, 0).getDate()))}`;
+export const dayIn = (y: number, m: number, d: number): Day => `${y}-${pad(m)}-${pad(Math.min(d, monthLen(y, m)))}`;
 
 /** The day `n` days after `d` (negative goes back). */
 export function addDays(d: Day, n: number): Day {

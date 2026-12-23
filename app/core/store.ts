@@ -9,7 +9,7 @@
  */
 import { mark } from "./startup.ts";
 import { open, openJSON, openRaw, seal, sealJSON, sealRaw, type Sealed } from "./crypto.ts";
-import { initFirebase, type Fb } from "./firebase.ts";
+import { config, initFirebase, type Fb } from "./firebase.ts";
 
 /** Collections the money planner uses (names match the old app's data). */
 export const MONEY_COLLECTIONS = [
@@ -284,11 +284,13 @@ export class Store {
       return x?.v === 1 ? x : null;
     } catch { return null; }
   }
-  /** Saves the bundle a few seconds after things settle (and at once when the app goes to the background). */
+  /** Saves the bundle once things settle and the phone has a quiet moment, and at once when the app goes to the background
+   *  (half a second's work on a slow phone, 23 Dec 2026). An older bundle loses nothing: what's newer comes from the cloud. */
   private snapSoon(now = false): void {
     if (!this.started) return;
     clearTimeout(this.snapTimer);
-    this.snapTimer = window.setTimeout(() => { void this.saveSnap(); }, now ? 0 : 4000);
+    const save = (): void => { void this.saveSnap(); };
+    this.snapTimer = window.setTimeout(() => { if (!now && "requestIdleCallback" in window) window.requestIdleCallback(save, { timeout: 5000 }); else save(); }, now ? 0 : config().emulators ? 4000 : 12_000);
   }
   /** What the bundle holds now: what's in memory, less what the cloud refused; "newest seen" stops before anything
    *  still being opened. */
@@ -378,7 +380,8 @@ export class Store {
             if (await this.apply(c, ch.doc.id, ch.doc.data())) keys.push({ c, id: ch.doc.id });
           }
           for (const at of ats) now.splice(now.indexOf(at), 1);
-          if (keys.length && done) this.emit({ keys, local: false });
+          // (started: a first answer that came after the wait at the start ended is news too)
+          if (keys.length && (done || this.started)) this.emit({ keys, local: false });
           if (keys.length) this.snapSoon();
           if (!done) { done = true; res(); }
           if (!snap.metadata?.fromCache) this.markSynced(c);

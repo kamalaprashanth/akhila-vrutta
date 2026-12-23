@@ -45,7 +45,11 @@ export function emiOf(l: Loan): Paise {
 
 export const loanEnd = (l: Loan): YM | null => (l.tenure ? addM(l.start ?? "", num(l.tenure) - 1) : null);
 
-export const loanTx = (d: MoneyData, id: string): Txn[] => d.live<Txn>("txns").filter((t) => t.type === "loan" && t.loanId === id);
+export const loanTx = (d: MoneyData, id: string): Txn[] => [...(d.memo("loantx", () => {
+  const by = new Map<string, Txn[]>();
+  for (const t of d.live<Txn>("txns")) if (t.type === "loan" && t.loanId) { const l = by.get(t.loanId); if (l) l.push(t); else by.set(t.loanId, [t]); }
+  return by;
+}).get(id) ?? [])];
 
 export interface ScheduleRow {
   ym: YM;

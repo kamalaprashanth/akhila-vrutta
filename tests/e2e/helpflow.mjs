@@ -96,7 +96,7 @@ await p.evaluate(() => go("home")); await settle();
 ok(!(await p.$("#getStarted")), "…so it stays hidden");
 
 console.log("Regular's starters");
-await p.evaluate(() => { for (const r of FAKE.all("recurring")) FAKE.data.get("recurring").delete(r.id); S.planTab = "regular"; go("plan"); }); await settle();
+await p.evaluate(() => { for (const r of FAKE.all("recurring")) FAKE.data.get("recurring").delete(r.id); FAKE.rev++; S.planTab = "regular"; go("plan"); }); await settle();
 ok((await p.$$eval("#moneyView [data-hgo^='rec:']", (l) => l.length)) >= 6, "an empty Regular offers the starters");
 await p.click("#moneyView [data-hgo='rec:1']"); await settle();
 ok((await sheetTitle()) === "Add planned item" && (await p.inputValue("#mvLayer #f_name")) === "Rent", "+ Rent opens the form with the name filled in");

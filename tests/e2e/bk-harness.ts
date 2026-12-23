@@ -10,6 +10,7 @@ import { COLLECTIONS, stableJSON, type Changes, type Rec, type WriteOp } from ".
 class FakeStore {
   data = new Map<string, Map<string, Rec>>(COLLECTIONS.map((c) => [c, new Map()]));
   subs = new Set<(c: Changes) => void>();
+  rev = 0;
   pending = 0;
   close() { /* nothing open */ }
   get(c: string, id: string) { return this.data.get(c)?.get(id); }
@@ -18,6 +19,7 @@ class FakeStore {
   subscribe(fn: (c: Changes) => void) { this.subs.add(fn); return () => this.subs.delete(fn); }
   writeMany(ops: WriteOp[]) {
     for (const op of ops) { if (op.r) this.data.get(op.c)!.set(op.id, structuredClone(op.r)); else this.data.get(op.c)!.delete(op.id); }
+    this.rev++;
     for (const f of this.subs) f({ keys: ops.map((o) => ({ c: o.c, id: o.id })), local: true });
   }
   async replaceAll(incoming: Record<string, Rec[]>, onProgress?: (d: number, t: number) => void, scope: readonly string[] = []) {

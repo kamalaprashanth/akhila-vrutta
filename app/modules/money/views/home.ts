@@ -6,7 +6,7 @@
 import { isDailyInt } from "../calc/interest.ts";
 import { aiOn } from "../../../core/ai.ts";
 import { esc } from "../../../core/dom.ts";
-import { addDays, addM, dayDiff, dayIn, dLabel, lastDay, mLabel, MN, mShort, ymOf, type Day, type YM } from "../calc/dates.ts";
+import { addDays, addM, dayDiff, dayIn, dLabel, lastDay, mLabel, MN, mShort, ymOf, type Day, type YM, newerFirst } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { balances, cardInfo, countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "../calc/accounts.ts";
 import { accName, catName, catTop, cemiDue, paidMap, planFor } from "../calc/plan.ts";
@@ -454,7 +454,7 @@ export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"fir
   const needs = `<div class="sh"><h3>To confirm &amp; budgets</h3>${need.length > 4 ? `<button class="lnk" type="button" data-go="plan">See all ${need.length} ›</button>` : ""}</div>
     <div class="list">${shown.length ? shown.map((x) => `<div class="need"><div class="main"><div class="t">${esc(x.t)}</div><div class="s">${esc(x.s)}</div></div><div class="side"><div class="amt">${money(x.a)}</div><div class="acts">${x.act}</div></div></div>`).join("") : '<div class="empty">Nothing needs you right now.</div>'}</div>`;
 
-  const recent = d.live<Tx>("txns").filter((t) => t.type !== "carry" && !isDailyInt(t as Tx & { auto?: string })).sort((a, b) => String(b.date).localeCompare(String(a.date)) || num(b.updatedAt) - num(a.updatedAt)).slice(0, 3);
+  const recent = d.live<Tx>("txns").filter((t) => t.type !== "carry" && !isDailyInt(t as Tx & { auto?: string })).sort((a, b) => newerFirst(String(a.date), String(b.date)) || num(b.updatedAt) - num(a.updatedAt)).slice(0, 3);
   const recentH = `<div class="sh"><h3>Recent</h3><button class="lnk" type="button" data-go="activity">All ›</button></div>
     <div class="list">${recent.length ? recent.map((t) => txLine(d, t, { f: { type: "all", cat: "", acc: "", tag: "", period: "month", from: "", to: "", q: "" }, month: now })).join("") : '<div class="empty">No transactions yet. Tap Add to record one.</div>'}</div>`;
   void expenseTree; void CC; void short;

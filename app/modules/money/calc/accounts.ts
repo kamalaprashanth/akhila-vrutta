@@ -5,7 +5,7 @@
  * loan borrowings add and repayments subtract, carry-over pairs net to zero over the month change.
  * Imported history (hist) and spends paid by someone else (paidBy) never move balances.
  */
-import { dayIn, ymOf, type Day, type YM } from "./dates.ts";
+import { dayIn, ymOf, type Day, type YM, newerFirst } from "./dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 
 export interface Account extends Rec {
@@ -186,9 +186,11 @@ export function cardRefund(a: Account, t: BalTxn): Paise {
 
 /** A card's transactions after `from` up to `to`, newest first. */
 export function cardTx(d: MoneyData, a: Account, from: Day, to?: Day): BalTxn[] {
-  return d.live<BalTxn>("txns")
-    .filter((t) => !isHist(t) && (t.date ?? "") > from && (!to || (t.date ?? "") <= to) && cardEff(a, t) !== 0)
-    .sort((p, q) => (q.date ?? "").localeCompare(p.date ?? "") || num(q.updatedAt) - num(p.updatedAt));
+  // the card's own entries once per data snapshot: every cycle, bill and month asks for them again (23 Dec 2026)
+  return d.memo(`cardtx:${a.id}`, () => d.live<BalTxn>("txns")
+    .filter((t) => !isHist(t) && cardEff(a, t) !== 0)
+    .sort((p, q) => newerFirst(p.date ?? "", q.date ?? "") || num(q.updatedAt) - num(p.updatedAt)))
+    .filter((t) => (t.date ?? "") > from && (!to || (t.date ?? "") <= to));
 }
 
 export interface CardInfo extends Cycle {

@@ -46,6 +46,13 @@ export interface MonthFigures {
 /** A repayment of money borrowed (owner's decision, 23 Dec 2026: counts as spending, before and after it's paid). */
 export const isRepay = (t: Txn & { act?: string }): boolean => t.type === "loan" && t.act === "repay";
 
+/** The entries that count in a month (a card spend in its bill's month), sorted into months once per data snapshot. */
+const txnsOf = (d: MoneyData, ym: YM): InvTxn[] => d.memo("txmonths", () => {
+  const by = new Map<YM, InvTxn[]>();
+  for (const t of d.live<InvTxn>("txns")) { const m = t.type === "expense" ? expMonth(d, t) : ymOf(t.date ?? ""), l = by.get(m); if (l) l.push(t); else by.set(m, [t]); }
+  return by;
+}).get(ym) ?? [];
+
 export function monthFigures(d: MoneyData, ym: YM): MonthFigures {
   return d.memo(`mf:${ym}`, () => {
     const now = ymOf(d.today);
@@ -62,8 +69,7 @@ export function monthFigures(d: MoneyData, ym: YM): MonthFigures {
     const sav = fromSavings(d);
     const fee = (v: number): void => { const f = feeCat(d), t = top(f); r.expense += v; addC(r.byCat, t, v); addS(t, f || "none", v); };
 
-    for (const t of d.live<InvTxn>("txns")) {
-      if ((t.type === "expense" ? expMonth(d, t) : ymOf(t.date ?? "")) !== ym) continue;
+    for (const t of txnsOf(d, ym)) {
       if (offBook(t) || histCovered(d, t)) continue;
       if (resvPaid(d, t)) { const v = sav.get(t.id) ?? 0, k = top(t.categoryId); if (v) { r.expense += v; addC(r.byCat, k, v); addS(k, t.categoryId || "none", v); addC(r.extra, k, v); } continue; }
       if (isRepay(t)) { const v = num(t.amount); r.expense += v; addC(r.byCat, "repay", v); addS("repay", "repay", v); addC(r.extra, "repay", v); continue; }

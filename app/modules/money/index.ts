@@ -32,6 +32,7 @@ import { propPage } from "./views/prop.ts";
 import { mountPages } from "./views/pages.ts";
 import { blankFilter } from "./views/txlist.ts";
 import { addM, ymOf, todayOf } from "./calc/dates.ts";
+import type { MoneyData } from "./calc/data.ts";
 import { txFilterSheet } from "./ui/txsheets.ts";
 import { pxLine, pxRefresh } from "./ui/prices.ts";
 import { maybeNotify, plannerData } from "./ui/dataio.ts";
@@ -142,9 +143,19 @@ function ensureBox(): HTMLElement {
 const dueItems = () => phoneItems(currentData());
 /** The family space's shared items are in what Money sees (or there is no family space). */
 const famOk = (): boolean => !ctx.store || familyShown(ctx.store);
-const currentData = () => moneyData((c) => ctx.store!.all(c), MONEY_COLLECTIONS, !loansVisible());
+/** The data and every total worked out from it are kept until a record changes, the day changes, or hidden loans are
+ *  shown or hidden (23 Dec 2026: each page worked them all out again, 2 to 3 seconds on a slow phone). */
+let kept: { store: unknown; rev: number; today: string; raw?: MoneyData; masked?: MoneyData } | null = null;
+function dataNow(mask: boolean): MoneyData {
+  const store = ctx.store!, rev = store.rev, today = todayOf(), make = (m: boolean): MoneyData => moneyData((c) => store.all(c), MONEY_COLLECTIONS, m);
+  if (!kept || kept.store !== store || kept.rev !== rev || kept.today !== today) kept = { store, rev, today };
+  // with no loan hidden both are the same
+  if (!mask || !store.all<Rec & { hidden?: boolean }>("loans").some((l) => l.hidden && !l.deleted)) return (kept.raw ??= make(false));
+  return (kept.masked ??= make(true));
+}
+const currentData = () => dataNow(!loansVisible());
 /** Unmasked (hidden loans by name): for what writes entries or shares a loan. */
-export const rawMoneyData = () => moneyData((c) => ctx.store!.all(c), MONEY_COLLECTIONS);
+export const rawMoneyData = () => dataNow(false);
 
 /** Saves records (in paise), makes the automatic entries that follow, and draws the page again. */
 function writeMoney(ops0: MoneyWrite[]): void {

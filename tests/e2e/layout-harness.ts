@@ -7,6 +7,7 @@ import type { Changes, Rec, WriteOp } from "../../app/core/store.ts";
 class FakeStore {
   data = new Map<string, Map<string, Rec>>();
   subs = new Set<(c: Changes) => void>();
+  rev = 0;
   pending = 0;
   get(c: string, id: string) { return this.data.get(c)?.get(id); }
   all(c: string) { return [...(this.data.get(c)?.values() ?? [])]; }
@@ -17,6 +18,7 @@ class FakeStore {
       if (!this.data.has(op.c)) this.data.set(op.c, new Map());
       if (op.r) this.data.get(op.c)!.set(op.id, structuredClone(op.r)); else this.data.get(op.c)!.delete(op.id);
     }
+    this.rev++;
     for (const f of this.subs) f({ keys: ops.map((o) => ({ c: o.c, id: o.id })), local: true });
   }
 }
