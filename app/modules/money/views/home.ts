@@ -293,7 +293,7 @@ export function needsYou(d: MoneyData): Need[] {
     const sc = schedule(d, l), pm = paidMap(d);
     if (!sc) continue;
     for (const row of sc.rows) if (row.ym < now && !pm.has(`l:${l.id}|${row.ym}`))
-      out.push({ w: 0, t: `${l.name} EMI · ${mLabel(row.ym)}`, s: "Not marked yet", a: row.emi, act: `<button class="btn sm" type="button" data-miss="l:${esc(l.id)}|${row.ym}">Missed</button><button class="btn sm pri" type="button" data-pay="l:${esc(l.id)}|${row.ym}">Paid</button>` });
+      out.push({ w: 0, t: `${l.name} EMI · ${mLabel(row.ym)}`, s: "Not marked yet", a: row.emi, act: `<button class="btn sm" type="button" data-miss="l:${esc(l.id)}|${esc(row.ym)}">Missed</button><button class="btn sm pri" type="button" data-pay="l:${esc(l.id)}|${esc(row.ym)}">Paid</button>` });
   }
   return out.sort((a, b) => a.w - b.w || (a.d || 99) - (b.d || 99));
 }

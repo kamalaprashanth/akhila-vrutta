@@ -133,9 +133,9 @@ export async function leaveShare(sid: string): Promise<void> {
 function takeIncome(sid: string, s: LoanSnap): void {
   const rec = seenRecs().find((x) => x.id === sid);
   if (!rec || !rec.acc || !store()) return;
-  const fresh = newPays(s, rec.got ?? []);
+  const d = moneyNow(), fresh = newPays(s, rec.got ?? [], d.today);
   if (!fresh.length) return;
-  const d = moneyNow(), had = new Set(d.live<Rec & { lnShare?: string }>("txns").map((t) => t.lnShare).filter(Boolean));
+  const had = new Set(d.live<Rec & { lnShare?: string }>("txns").map((t) => t.lnShare).filter(Boolean));
   const cat = repayCategory(d), now = Date.now();
   const add = fresh.filter((p) => !had.has(`${sid}:${p.id}`)).map((p, i) => ({ c: "txns", r: incomeTxn(s, sid, p, rec.acc, cat, `ln${now.toString(36)}${i}${Math.random().toString(36).slice(2, 6)}`, now) as Rec }));
   if (add.length) moneyWrite(add);

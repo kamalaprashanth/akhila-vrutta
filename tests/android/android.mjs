@@ -145,6 +145,8 @@ if (mode === "app") {
   const res = await p.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name));
   ok(res.some((u) => /\/firebase\/firebase-auth\.js$/.test(u)) && !res.some((u) => /gstatic\.com\/firebasejs/.test(u)), "Firebase comes from inside the app, not the internet");
   ok(await p.evaluate(() => !!window.AV_CONFIG?.googleClientId), "the Google sign-in client is set");
+  // the website's policy is in the app too (23 Dec 2026): a script written into the page doesn't run
+  ok(await p.evaluate(async () => { const d = document.createElement("div"); d.innerHTML = '<img src=x onerror="window.__ran=1">'; document.body.append(d); await new Promise((r) => setTimeout(r, 1200)); d.remove(); return window.__ran !== 1; }), "a script put into the page by data doesn't run");
   await p.screenshot({ path: "test-results/android-lock.png" });
   await b.close().catch(() => {});
 }

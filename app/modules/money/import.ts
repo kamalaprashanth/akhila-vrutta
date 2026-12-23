@@ -40,6 +40,15 @@ export interface Parsed {
   exported: string | null;
 }
 
+/** Numbers and dates in a file that aren't (23 Dec 2026, Phase 2 review): left out, so a file made to do harm can't put
+ *  text where the app expects a number. Names and notes are kept as they are (they're always shown as plain text). */
+const PLAIN = /^(day|dueDay|stmtDay|rate|tenure|emi|limit|units|price|qty|months|every|mins|pct|start|end|ym|date|by|when|until|closedOn|openingDate|openDate|unitsAsOf|asOf|intFrom|freq|k)$/;
+function tidy<T>(v: T, depth = 0): T {
+  if (!v || typeof v !== "object" || depth > 5) return v;
+  if (Array.isArray(v)) return v.map((x) => tidy(x as unknown, depth + 1)) as T;
+  return Object.fromEntries(Object.entries(v).filter(([k, x]) => !(PLAIN.test(k) && typeof x === "string" && /[<>"'&`]/.test(x))).map(([k, x]) => [k, tidy(x as unknown, depth + 1)])) as T;
+}
+
 /** Checks the file and turns it into records per collection. Throws a readable error. */
 export function parseOldExport(j: unknown): Parsed {
   const x = j as OldExport;
@@ -58,7 +67,7 @@ export function parseOldExport(j: unknown): Parsed {
       if (!/^[A-Za-z0-9_.:-]{1,200}$/.test(id) || id.startsWith("__")) throw new Error(`"${c}" has an unusable id: ${id}`);
       if (seen.has(id)) throw new Error(`"${c}" has the id ${id} twice.`);
       seen.add(id);
-      const st = toStored(c, r as Rec) as Rec & { parts?: Array<Record<string, unknown>>; steps?: unknown };
+      const st = toStored(c, tidy(r as Rec)) as Rec & { parts?: Array<Record<string, unknown>>; steps?: unknown };
       { const P = (v: unknown): unknown => (typeof v === "number" ? Math.round(v * 100) : v), z = st as Rec & Record<string, unknown>;
         if (x.partsRupees && c === "txns" && z.split && typeof z.split === "object") z.split = Object.fromEntries(Object.entries(z.split as Record<string, number>).map(([k, v]) => [k, P(v)]));
         if (x.partsRupees && c === "accounts") {

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
-import { incomeTxn, newPays, repayCategory, shareState, snapKey, snapOf } from "../../app/modules/loanshare/data.ts";
+import { incomeTxn, goodPay, newPays, repayCategory, shareState, snapKey, snapOf } from "../../app/modules/loanshare/data.ts";
 
 const data = (): MoneyData => new MoneyData({
   loans: [{ id: "L1", name: "Amma's loan", kind: "family", lender: "Amma" }],
@@ -27,7 +27,7 @@ test("the shared figures: what's owed to them, borrowed, repaid, and each repaym
 
 test("only repayments not yet recorded become income, into the chosen account, marked so they're never added twice", () => {
   const s = snapOf(data(), "L1", "KP")!;
-  const fresh = newPays(s, ["r1"]);
+  const fresh = newPays(s, ["r1"], "2026-12-23");
   assert.deepEqual(fresh.map((p) => p.id), ["r2"]);
   const t = incomeTxn(s, "S1", fresh[0]!, "acc1", repayCategory(data()), "t1", 5);
   assert.equal(t.type, "income");
@@ -104,4 +104,13 @@ test("a loan taken on their behalf (21 Dec 2026): the bank loan in their name, i
   assert.deepEqual(s.emis?.map((e) => [e.ym, e.st, e.on ?? ""]), [["2027-01", "due", ""], ["2026-12", "lender", ""], ["2026-11", "repaid", "2026-12-15"]]);
   assert.equal(s.missed, undefined, "no 'Missed' for the lender paying the EMI: that's the arrangement");
   assert.equal(s.owed, 8000000 + 1120000, "what they gave, plus the EMI they paid not yet repaid");
+});
+
+test("what someone else's app sends is checked: only real repayments become income", () => {
+  const ok = { id: "a1", date: "2026-12-20", amount: 5000 }, t = "2026-12-23";
+  const bad = [{ ...ok, amount: -90000000 }, { ...ok, amount: 1e15 }, { ...ok, amount: "5000" }, { ...ok, amount: 0 }, { ...ok, amount: NaN }, { ...ok, date: "2027-03-01" }, { ...ok, date: "<img src=x>" }, { ...ok, date: undefined }, { ...ok, id: "a b\"><i>" }, { ...ok, purpose: { x: 1 } }, null, "x"];
+  assert.equal(goodPay(ok, t), true);
+  for (const p of bad) assert.equal(goodPay(p, t), false, JSON.stringify(p));
+  assert.deepEqual(newPays({ pays: [...bad, ok] } as never, [], t), [ok]);
+  assert.deepEqual(newPays({} as never, [], t), []);
 });

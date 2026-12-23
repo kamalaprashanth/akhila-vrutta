@@ -4,11 +4,15 @@
 //   node mobile/prepare.mjs <site dir> [--icons]
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { copySdk } from "../scripts/firebase-sdk.mjs";
+import { policyInto } from "../scripts/app-csp.mjs";
 
 const src = process.argv[2] ?? "dist";
 const WWW = "mobile/www";
 rmSync(WWW, { recursive: true, force: true });
 cpSync(src, WWW, { recursive: true });
+
+/* the website's Content-Security-Policy, in the app's own pages */
+console.log(`policy: in ${policyInto(WWW)} pages`);
 
 /* the Firebase SDK the app asks for (scripts/firebase-sdk.mjs) */
 if (!process.argv.includes("--no-sdk")) await copySdk(WWW);

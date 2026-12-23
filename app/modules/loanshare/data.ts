@@ -113,8 +113,17 @@ export function snapOf(d: MoneyData, loanId: string, who: string): LoanSnap | nu
 /** The same snapshot without its date: what decides whether it needs sending again. */
 export const snapKey = (s: LoanSnap): string => JSON.stringify({ ...s, asOf: "" });
 
+/** A repayment as it should be: a real day (not in the future), an amount above zero and below ₹100 crore. What
+ *  arrives comes from someone else's app, so anything else is left out (23 Dec 2026, Phase 2 review). */
+const MAX_PAY = 100_00_00_000_00;
+export function goodPay(p: unknown, today: Day): p is Pay {
+  const x = p as Partial<Pay> | null;
+  if (!x || typeof x !== "object" || typeof x.id !== "string" || !/^[\w.:-]{1,100}$/.test(x.id)) return false;
+  if (typeof x.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x.date) || Number.isNaN(Date.parse(x.date)) || x.date < "2000-01-01" || Date.parse(x.date) > Date.parse(today) + 864e5) return false;
+  return typeof x.amount === "number" && Number.isFinite(x.amount) && x.amount > 0 && x.amount <= MAX_PAY && (x.purpose === undefined || (typeof x.purpose === "string" && x.purpose.length <= 200));
+}
 /** Repayments not yet recorded as income on this side. */
-export const newPays = (s: LoanSnap, got: readonly string[]): Pay[] => s.pays.filter((p) => !got.includes(p.id));
+export const newPays = (s: LoanSnap, got: readonly string[], today: Day): Pay[] => (Array.isArray(s.pays) ? s.pays : []).filter((p) => goodPay(p, today) && !got.includes(p.id)).slice(0, 500);
 
 /** The income one repayment becomes in the receiver's Money (marked so it's never added twice). */
 export function incomeTxn(s: LoanSnap, sid: string, p: Pay, acc: string, categoryId: string | undefined, id: string, now: number): Txn & Record<string, unknown> {

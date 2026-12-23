@@ -57,7 +57,7 @@ type Row = ForecastRow & { budget?: Paise; spent?: Paise; paidC?: boolean; canMi
 
 /** One planned item: Paid / Received / Missed buttons for this month's items. */
 export function plannedRow(d: MoneyData, it: Row | (PlanItem & Partial<Row>), showPaid: boolean): string {
-  if (it.src === "c") return `<div class="row"><div class="main"><div class="t">${esc(it.name)} <span class="chip mute">Card</span></div><div class="s">${it.day ? `Due ${it.day} · ` : ""}${esc(it.sub)}</div></div>
+  if (it.src === "c") return `<div class="row"><div class="main"><div class="t">${esc(it.name)} <span class="chip mute">Card</span></div><div class="s">${it.day ? `Due ${esc(it.day)} · ` : ""}${esc(it.sub)}</div></div>
     <div class="amt">${money(num(it.amount))}</div>${showPaid ? (it.paidC ? '<span class="chip good">Paid</span>' : `<button class="btn sm" type="button" data-cpay="${esc(it.id)}">Pay</button>`) : ""}</div>`;
   if (it.src === "b") {
     const spent = num(it.spent), budget = num(it.budget), over = spent - budget, pct = budget ? Math.min(100, spent / budget * 100) : 0, left = Math.max(0, budget - spent);
@@ -67,11 +67,11 @@ export function plannedRow(d: MoneyData, it: Row | (PlanItem & Partial<Row>), sh
       <div class="ccamt"><div class="cclbl">${over > 50 ? "Over" : "Left"}</div><div class="amt ${over > 50 ? "neg" : ""}">${money(over > 50 ? over : left)}</div></div></div>`;
   }
   // bank interest still to come: an estimate, recorded by itself or by you (9 Dec 2026)
-  if (it.src === "i") return `<div class="row"><div class="main"><div class="t">${esc(it.name)} <span class="chip good">Interest</span></div><div class="s">${it.day ? `By ${it.day} · ` : ""}${esc(it.sub ?? "")}</div></div><div class="amt in">+≈ ${money(num(it.amount))}</div></div>`;
+  if (it.src === "i") return `<div class="row"><div class="main"><div class="t">${esc(it.name)} <span class="chip good">Interest</span></div><div class="s">${it.day ? `By ${esc(it.day)} · ` : ""}${esc(it.sub ?? "")}</div></div><div class="amt in">+≈ ${money(num(it.amount))}</div></div>`;
   const sign = it.type === "income" ? "in" : it.type === "transfer" ? "" : "out";
   const tag = it.type === "transfer" ? '<span class="chip mute">Transfer</span>' : it.type === "investment" ? '<span class="chip">Invest</span>' : it.src === "l" ? '<span class="chip mute">EMI</span>' : it.src === "p" ? '<span class="chip mute">Repay</span>' : it.type === "income" ? '<span class="chip good">Income</span>' : "";
   return `<div class="row"><div class="main"><div class="t">${esc(it.name)} ${tag} ${it.ends ? '<span class="chip good">Last one</span>' : ""}</div>
-    <div class="s">${it.day ? `Due ${it.day} · ` : ""}${esc(it.sub || (it.type === "investment" ? "Investment" : catName(d, it.categoryId)))}</div></div>
+    <div class="s">${it.day ? `Due ${esc(it.day)} · ` : ""}${esc(it.sub || (it.type === "investment" ? "Investment" : catName(d, it.categoryId)))}</div></div>
     <div class="amt ${sign}">${it.type === "income" ? "+" : ""}${money(num(it.amount))}</div>
     ${showPaid ? (it.missed ? `<button type="button" class="chip bad chipbtn" data-undo="${esc(it.key)}" aria-label="Missed. Tap to undo or change">Missed ▾</button>` : it.paid ? `<button type="button" class="chip good chipbtn" data-undo="${esc(it.key)}" aria-label="${it.type === "income" ? "Received" : "Paid"}. Tap to undo or change">${it.type === "income" ? "Received" : "Paid"} ▾</button>` : `<span class="btns" style="flex-wrap:nowrap;gap:6px">${it.canMiss ? `<button class="btn sm" type="button" data-miss="${esc(it.key)}">Missed</button>` : ""}<button class="btn sm" type="button" data-pay="${esc(it.key)}">${it.type === "income" ? "Received" : "Paid"}</button></span>`) : ""}</div>`;
 }
