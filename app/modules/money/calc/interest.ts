@@ -38,6 +38,7 @@ export function closing(d: MoneyData, accId: string, from: Day, to: Day): Map<Da
   const od = a ? openDateOf(a) : null;
   let b = a && (!od || from >= od) ? Number(a.opening) || 0 : 0;
   const ev = new Map<Day, number>();
+  if (a && od && od > from && od <= to) ev.set(od, Number(a.opening) || 0);   // the opening balance, from its own day
   for (const t of d.live<BalTxn>("txns")) {
     if (t.paidBy || t.hist || t.type === "carry") continue;
     const e = accEff(accId, t);

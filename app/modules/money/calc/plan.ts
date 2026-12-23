@@ -6,7 +6,7 @@ import { CREDIT_LBL, intAccounts, interestCat, interestPlanned } from "./interes
 import { addM, dayIn, dLabel, diffM, pad, ymOf, type Day, type YM } from "./dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { bankOf, kindOf, ownTotals, schedule, isEmiLike } from "./loans.ts";
-import { balances, cardEff, cardInfo, cardPay, cardTx, countsAcc, dueOf, expMonth, stmtFor, type Account } from "./accounts.ts";
+import { billLeft, cardEff, cardInfo, countsAcc, dueOf, expMonth, stmtFor, type Account } from "./accounts.ts";
 
 /* ---------- names ---------- */
 
@@ -267,12 +267,12 @@ export function cardBills(d: MoneyData, ym: YM): PlanItem[] {
       const key = `c:${a.id}|${st}`;
       const overdue = st !== sts[sts.length - 1];
       if (st <= td) {
-        const billed = Math.max(0, -(balances(d, st).get(a.id) ?? 0));
+        const b = billLeft(d, a, st);
+        // what's unpaid on the statement before is in this one too, and has its own row: counted once (23 Dec 2026)
+        const [sy, sm] = st.split("-").map(Number) as [number, number], before = billLeft(d, a, sm === 1 ? dayIn(sy - 1, 12, num(a.stmtDay)) : dayIn(sy, sm - 1, num(a.stmtDay))).left;
+        const older = overdue || before < 50 ? 0 : before, billed = Math.max(0, b.billed - older), left = Math.max(0, b.left - older);
         if (billed < 50) continue;
-        let paid = 0;
-        for (const x of cardTx(d, a, st, td)) paid += cardPay(a, x);
-        const left = Math.max(0, billed - paid);
-        if (overdue && left < 50) continue;
+        if ((overdue || older) && left < 50) continue;
         out.push({ key, src: "c", id: a.id, name: `${a.name} bill`, type: "expense", amount: left > 50 ? left : billed, accountId: (a as Account & { pfx?: Record<string, string> }).pfx?.[st] || a.payFrom || null,
           day: overdue ? 1 : num(a.dueDay) || null, ends: false, paidC: left < 50,
           sub: `Statement ${fmtD(d, st)} · ${overdue ? "overdue since" : "due"} ${fmtD(d, due)}` });

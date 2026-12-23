@@ -143,7 +143,7 @@ export interface Cycle { stmt: Day; prev: Day; next: Day; due: Day | null }
 export function cardCycle(d: MoneyData, a: Account, k = 0): Cycle {
   let [y, m] = ymd(d.today);
   const day = Number(d.today.slice(8));
-  if (day < num(a.stmtDay)) m--;
+  if (day < Number(dayIn(y, m, num(a.stmtDay)).slice(8))) m--;   // the 29th to 31st: the month's last day in short months
   m -= k;
   while (m < 1) { m += 12; y--; }
   const at = (yy: number, mm: number): Day => {
@@ -208,6 +208,18 @@ export interface CardInfo extends Cycle {
   days: number | null;
 }
 
+/** What's still to pay on the bill of statement `st`: payments since, never more than what's owed once something was paid,
+ *  and nothing when nothing is owed. After the next statement, refunds have gone into that one (23 Dec 2026). */
+export function billLeft(d: MoneyData, a: Account, st: Day): { billed: Paise; paid: Paise; refunds: Paise; left: Paise } {
+  const billed = Math.max(0, -(balances(d, st).get(a.id) ?? 0)), owed = Math.max(0, -(balances(d).get(a.id) ?? 0));
+  const [y, m] = ymd(st), next = m === 12 ? dayIn(y + 1, 1, num(a.stmtDay)) : dayIn(y, m + 1, num(a.stmtDay));
+  let paid = 0, refunds = 0, rolled = 0;
+  for (const x of cardTx(d, a, st, d.today)) { paid += cardPay(a, x); const r = cardRefund(a, x); refunds += r; if (next <= d.today && (x.date ?? "") <= next) rolled += r; }
+  let left = Math.max(0, billed - paid - rolled);
+  if (paid > 0) left = Math.min(left, owed); else if (owed < 50) left = 0;
+  return { billed, paid, refunds, left };
+}
+
 /** Where a card stands: last statement, what's left to pay on it, unbilled spend, days to the due date. */
 export function cardInfo(d: MoneyData, a: Account, k = 0): CardInfo | null {
   if (!isCycledCard(a)) return null;
@@ -218,7 +230,7 @@ export function cardInfo(d: MoneyData, a: Account, k = 0): CardInfo | null {
   let paid = 0, refunds = 0;
   for (const x of cardTx(d, a, cy.stmt, until)) { paid += cardPay(a, x); refunds += cardRefund(a, x); }
   const billed = Math.max(0, -atStmt);
-  const dueLeft = Math.max(0, billed - paid);
+  const dueLeft = k === 0 ? billLeft(d, a, cy.stmt).left : Math.max(0, billed - paid);
   const owed = Math.max(0, -now);
   const unbilled = Math.max(0, owed - dueLeft);
   const days = cy.due ? Math.round((Date.parse(`${cy.due}T00:00`) - Date.parse(`${d.today}T00:00`)) / 864e5) : null;

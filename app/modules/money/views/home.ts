@@ -11,10 +11,10 @@ import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/da
 import { balances, cardInfo, countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "../calc/accounts.ts";
 import { accName, catName, catTop, cemiDue, paidMap, planFor } from "../calc/plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
-import { backBy, bigBills, isAutoItem, itemDate, monthSetAside, parkEarns, parkComingBack, parkedMainLines, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
+import { backBy, bigBills, isAutoItem, itemDate, monthSetAside, parkEarns, fromSavings, parkComingBack, parkedMainLines, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
 import { parkAcc, reserveAcc } from "../calc/properties.ts";
 import { parkOff, parkPick } from "../ui/parksel.ts";
-import { catLbl, feeCat, invChg, monthFigures, offBook, type MonthFigures } from "../calc/insights.ts";
+import { catLbl, feeCat, invChg, isRepay, monthFigures, offBook, type MonthFigures } from "../calc/insights.ts";
 import { kindOf, schedule } from "../calc/loans.ts";
 import { money, txLine, type Tx } from "./txlist.ts";
 import { CC, lastMonths, nwHistory, rs0, short } from "./accounts.ts";
@@ -306,8 +306,11 @@ export function expenseTree(d: MoneyData, ym: YM): [string, Grp][] {
   const add = (g: Grp, top: string, sub: string | null, v: Paise): void => { g.total += v; if (!g.cats.has(top)) g.cats.set(top, { total: 0, subs: new Map() }); const c = g.cats.get(top)!; c.total += v; if (sub != null) c.subs.set(sub, (c.subs.get(sub) || 0) + v); };
   const accGrp = (id?: string | null): Grp => { const a = id ? d.byId<Account>("accounts", id) : undefined; return a ? grp("a:" + a.id, String(a.name), a.type === "card" ? 1 : 0) : grp("a:none", "No account", 2); };
   type T = Tx & { link?: string };
-  for (const t of d.live<T>("txns")) if (t.type === "expense" && !offBook(t) && !histCovered(d, t) && !resvPaid(d, t) && expMonth(d, t) === ym) {
-    const v = num(t.amount);
+  const sav = fromSavings(d);
+  for (const t of d.live<T & { loanId?: string }>("txns")) if (isRepay(t) && !offBook(t) && ymOf(t.date ?? "") === ym) { const l = d.byId<Rec & { name?: string; lender?: string }>("loans", t.loanId ?? ""); add(grp("repay", "Loan repayments", 4), l ? `Repay ${l.lender || l.name}` : "Repayment", null, num(t.amount)); }
+  for (const t of d.live<T>("txns")) if (t.type === "expense" && !offBook(t) && !histCovered(d, t) && expMonth(d, t) === ym) {
+    const v = resvPaid(d, t) ? sav.get(t.id) ?? 0 : num(t.amount);
+    if (!v) continue;
     if (t.link && t.link.startsWith("l:")) { const l = d.byId<Rec & { name?: string }>("loans", t.link.slice(2).split("|")[0]!); add(grp("emi", "EMIs", 3), l ? `${l.name} EMI` : "EMI", null, v); continue; }
     if (t.link && t.link.startsWith("p:")) { const l = d.byId<Rec & { name?: string; lender?: string }>("loans", t.link.slice(2).split(":")[0]!); add(grp("repay", "Loan repayments", 4), l ? `Repay ${l.lender || l.name}` : "Repayment", null, v); continue; }
     const top = (t.categoryId ? catTop(d, t.categoryId) : "") || "none";
@@ -318,9 +321,9 @@ export function expenseTree(d: MoneyData, ym: YM): [string, Grp][] {
   if (ym >= now) {
     const paid = paidMap(d);
     for (const it of planFor(d, ym)) {
-      if (it.type === "investment" && it.chg && !(it._m === now && paid.has(it.key))) { const f = feeCat(d); add(accGrp(it.accountId), (f ? catTop(d, f) : "") || "none", f || "none", Math.min(num(it.amount), it.chg)); continue; }
-      if (it.type !== "expense" || it.src === "c" || (it._m === now && paid.has(it.key)) || resvPlanned(d, it)) continue;
-      const v = num(it.amount);
+      if (it.type === "investment" && it.chg && !paid.has(it.key)) { const f = feeCat(d); add(accGrp(it.accountId), (f ? catTop(d, f) : "") || "none", f || "none", Math.min(num(it.amount), it.chg)); continue; }
+      if (it.type !== "expense" || it.src === "c" || paid.has(it.key)) continue;
+      const v = resvPlanned(d, it) ? sav.get(it.key) ?? 0 : num(it.amount);
       if (!v) continue;
       if (it.src === "l") add(grp("emi", "EMIs", 3), it.name, null, v);
       else if (it.src === "p") add(grp("repay", "Loan repayments", 4), it.name, null, v);

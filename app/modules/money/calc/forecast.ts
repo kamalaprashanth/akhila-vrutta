@@ -2,7 +2,7 @@
  * The main account, month-end carry-overs and the cash-flow forecast. Same rules as KP Money Planner, in paise.
  */
 import { addM, lastDay, ymOf, type YM } from "./dates.ts";
-import type { MoneyData, Paise } from "./data.ts";
+import { num, type MoneyData, type Paise } from "./data.ts";
 import { accEff, balances, countsAcc, isHist, monthNet, type Account, type BalTxn, countsIncome } from "./accounts.ts";
 import { paidMap, planned, type PlanItem } from "./plan.ts";
 
@@ -97,7 +97,8 @@ export function forecast(d: MoneyData, h: number): { months: ForecastMonth[]; st
   const now = ymOf(d.today);
   const paid = paidMap(d);
   const bal = balances(d);
-  const start = d.live<Account>("accounts").filter(countsAcc).reduce((s, a) => s + (bal.get(a.id) ?? 0), 0);
+  // what's owed on a card with a statement day comes as its bills, so it isn't taken off here too (23 Dec 2026)
+  const start = d.live<Account>("accounts").filter(countsAcc).reduce((s, a) => { const b = bal.get(a.id) ?? 0; return s + (a.type === "card" && num(a.stmtDay) >= 1 ? Math.max(0, b) : b); }, 0);
   let run = start;
   const months: ForecastMonth[] = [];
   for (let i = 0; i < h; i++) {
@@ -108,7 +109,7 @@ export function forecast(d: MoneyData, h: number): { months: ForecastMonth[]; st
       return { ...it, paid: !!p || !!it.paidC, missed: !!(p && p.act === "missed") };
     });
     for (const it of rows) {
-      if (i === 0 && it.paid) continue; // already in this month's balance
+      if (it.paid) continue; // already in the balance (a later month's paid early too)
       if (it.type === "transfer") {
         const fa = it.accountId ? d.byId<Account>("accounts", it.accountId) : undefined;
         const ta = it.toAccountId ? d.byId<Account>("accounts", it.toAccountId) : undefined;

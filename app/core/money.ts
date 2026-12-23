@@ -37,11 +37,11 @@ export interface FormatOptions {
 
 /** Paise → "₹12,34,567" (or with paise). Negative amounts get a leading minus sign. */
 export function formatINR(p: Paise, opts: FormatOptions = {}): string {
-  const negative = p < 0;
-  const abs = Math.abs(p);
+  const paise = opts.paise ?? Math.round(Math.abs(p)) % 100 !== 0;
+  const abs = Math.abs(p), negative = p < 0 && Math.round(paise ? abs : abs / 100) > 0;   // never "−₹0"
   const sign = negative ? "−" : "";
   const sym = opts.bare ? "" : "₹";
-  if (opts.paise ?? Math.round(abs) % 100 !== 0) {
+  if (paise) {
     const whole = Math.floor(Math.round(abs) / 100);
     const frac = String(Math.round(abs) % 100).padStart(2, "0");
     return `${sign}${sym}${groupIndian(whole)}.${frac}`;
@@ -54,7 +54,7 @@ export function formatShort(p: Paise): string {
   const r = Math.abs(p) / 100;
   const sign = p < 0 ? "−" : "";
   const trim = (n: number, d: number) => n.toFixed(d).replace(/\.?0+$/, "");
-  if (r >= 1e7) return `${sign}₹${trim(r / 1e7, 2)} crore`;
+  if (r >= 99.95e5) return `${sign}₹${trim(r / 1e7, 2)} crore`;
   if (r >= 1e5) return `${sign}₹${trim(r / 1e5, 1)} lakh`;
   return formatINR(p);
 }

@@ -431,6 +431,10 @@ const report = await f.evaluate(() => {
       // Changed on purpose (22 Dec 2026): later months set aside what Plan asks from next month (worked out from what the
       // reserve holds after this month), not this month's ask again. Checked in tests/unit/bigbillsmove.test.ts.
       const later = k > 0;
+      // Changed on purpose (approved 23 Dec 2026): a loan repayment counts as spending once paid too, and a later month's
+      // item paid early counts once. Months with either are checked in tests/unit/review1.test.ts instead.
+      const rp = S.data.txns.some((t) => !t.deleted && t.type === "loan" && t.act === "repay" && ymOf(t.date) === ym), early = later && planFor(ym).some((it) => paidMap().has(it.key));
+      if (rp || early) { same(a.kind, b.kind, `${label} ${ym}: kind`); continue; }
       for (const f of later ? ["income", "expense", "investment"] : ["income", "expense", "investment", "setAside", "balance"]) close(a[f], b[f], `${label} ${ym}: ${f}`);
       same(a.kind, b.kind, `${label} ${ym}: kind`);
       cmpMap(a.byCat, b.byCat, `${label} ${ym}: spending in`); cmpMap(a.byInc, b.byInc, `${label} ${ym}: income in`); cmpMap(a.byInv, b.byInv, `${label} ${ym}: investing in`);
@@ -450,7 +454,7 @@ const report = await f.evaluate(() => {
     rs.B.forEach((x, i) => { const y = ns.B[i]; if (y) { close(x.have, y.have, `${label} big bill ${x.r.id}: have`); close(x.ask, y.ask, `${label} big bill ${x.r.id}: ask`); } });
     rs.funds.forEach((f, i) => { const g = ns.funds[i]; if (g) for (const k of ["need", "have", "monthly"]) close(f[k], g[k], `${label} fund ${f.p.id}: ${k}`); });
     for (const days of [45, 60]) {
-      const ob = obligations(days), nob = NR.obligations(d, days);
+      const ob = obligations(days).filter((o) => o.src !== "c"), nob = NR.obligations(d, days).filter((o) => o.src !== "c");   // card bills: see compareForecast
       same(ob.map((o) => [o.key, o.date, o.anyDay, !!o.auto, !!o.budget, !!o.big, o.acc]), nob.map((o) => [o.key, o.date, o.anyDay, !!o.auto, !!o.budget, !!o.big, o.acc]), `${label}: obligations ${days} days`);
       ob.forEach((o, i) => nob[i] && close(o.amount, nob[i].amount, `${label} obligation ${o.key}: amount`));
     }
@@ -458,7 +462,9 @@ const report = await f.evaluate(() => {
     same(ra.map((s) => [s.acc.id, s.date, s.item.key, s.from?.id ?? null, s.by]), rb.map((s) => [s.acc.id, s.date, s.item.key, s.from?.id ?? null, s.by]), `${label}: dips below minimum`);
     ra.forEach((s, i) => { if (rb[i]) { close(s.need, rb[i].need, `${label} dip ${s.acc.id} ${s.date}: need`); close(s.bal, rb[i].bal, `${label} dip ${s.acc.id} ${s.date}: balance`); } });
     same(ra.lows.map((x) => [x.acc.id, x.lowD]), rb.lows.map((x) => [x.acc.id, x.lowD]), `${label}: lowest points`);
-    ra.lows.forEach((x, i) => { if (rb.lows[i]) { close(x.low, rb.lows[i].low, `${label} ${x.acc.id}: lowest`); close(x.min, rb.lows[i].min, `${label} ${x.acc.id}: minimum`); } });
+    // card bills counted once now (see compareForecast): an account that pays one twice in the old planner runs lower there
+    const dues = (L) => L.filter((o) => o.src === "c").reduce((x, o) => x + o.amount, 0), sameCards = Math.abs(dues(obligations(60)) - dues(NR.obligations(d, 60)) / 100) < 0.01;
+    ra.lows.forEach((x, i) => { if (rb.lows[i]) { if (sameCards) close(x.low, rb.lows[i].low, `${label} ${x.acc.id}: lowest`); close(x.min, rb.lows[i].min, `${label} ${x.acc.id}: minimum`); } });
     return n;
   }
 
@@ -500,10 +506,14 @@ const report = await f.evaluate(() => {
     const NF = N.forecast;
     same(mainAcc()?.id ?? null, NF.mainAcc(d)?.id ?? null, `${label}: main account`);
     const o = forecast(36), n = NF.forecast(d, 36);
-    close(o.start, n.start, `${label} forecast: starting balance`);
+    // Changed on purpose (Phase 1 review, approved 23 Dec 2026): card dues are taken off once (as bills, not in the
+    // starting balance too), an unpaid statement isn't in the next one again, and a later month's item paid early isn't
+    // taken off twice. So card bills, the start and the running balance differ from the old planner; the rest doesn't.
+    // Checked in tests/unit/review1.test.ts.
+    const card = (r) => r.src === "c", early = (m, i) => i > 0 && m.rows.some((r) => r.paid), bills = (m) => m.rows.filter((r) => card(r) && !r.paid).reduce((x, r) => x + r.amount, 0);
     o.months.forEach((m, i) => { const q = n.months[i]; if (!q) return;
-      for (const k of ["inc", "out", "inv", "emi", "net", "bal"]) close(m[k], q[k], `${label} forecast ${m.ym}: ${k}`);
-      same(m.rows.map((r) => [r.key, r.paid, r.missed]), q.rows.map((r) => [r.key, r.paid, r.missed]), `${label} forecast ${m.ym}: rows`);
+      if (!early(m, i)) { for (const k of ["inc", "inv", "emi"]) close(m[k], q[k], `${label} forecast ${m.ym}: ${k}`); close(m.out - bills(m), q.out - bills(q), `${label} forecast ${m.ym}: out without card bills`); }
+      same(m.rows.filter((r) => !card(r)).map((r) => [r.key, r.paid, r.missed]), q.rows.filter((r) => !card(r)).map((r) => [r.key, r.paid, r.missed]), `${label} forecast ${m.ym}: rows`);
       same(m.ending.map((r) => r.key), q.ending.map((r) => r.key), `${label} forecast ${m.ym}: ending`);
     });
     // Carry-overs: run the planner's own ensureCarry on a copy and compare what it adds with what the new code would make.
@@ -527,7 +537,8 @@ const report = await f.evaluate(() => {
     for (let k = -3; k <= 24; k++) months.push(addM(ymOf(T), k));
     const MONEY = ["amount", "budget", "spent", "chg"];
     const norm = (it, scale) => { const o = {}; for (const [k, v] of Object.entries(it)) { if (k === "plan" || k === "l") continue; o[k] = MONEY.includes(k) ? (v == null ? v : Math.round((scale ? v / 100 : v) * 1e6) / 1e6) : v ?? null; } return o; };
-    const cmpItems = (a, b, what) => {
+    const cmpItems = (a0, b0, what) => {
+      const a = a0.filter((x) => x.src !== "c"), b = b0.filter((x) => x.src !== "c");   // card bills: see compareForecast
       same(a.length, b.length, `${what}: count`);
       a.forEach((x, i) => { const y = b[i]; if (!y) return; const A = norm(x, false), B = norm(y, true);
         for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) {
@@ -540,7 +551,6 @@ const report = await f.evaluate(() => {
       const o = planned(ym), n = NP.planned(d, ym); items += o.length;
       cmpItems(o, n, `${label} planned ${ym}`);
       cmpItems(planFor(ym), NP.planFor(d, ym), `${label} planFor ${ym}`);
-      cmpItems(cardBills(ym), NP.cardBills(d, ym), `${label} card bills ${ym}`);
       const cd = cemiDue(ym), nd = NP.cemiDue(d, ym);
       same(cd.length, nd.length, `${label} card EMI due ${ym}: count`);
       cd.forEach((x, i) => { if (nd[i]) { close(x.v, nd[i].v, `${label} card EMI due ${ym} #${i}`); same([x.card, x.cat ?? null], [nd[i].card, nd[i].cat ?? null], `${label} card EMI due ${ym} #${i}: where`); } });

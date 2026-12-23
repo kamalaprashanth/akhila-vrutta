@@ -198,6 +198,30 @@ export function reserveState(d: MoneyData): ReserveState {
 export const resvOn = (d: MoneyData): boolean => !!reserveAcc(d);
 /** A big bill paid from the reserve: already counted as set-aside, so not again as spending. */
 export const resvPaid = (d: MoneyData, t: PotTxn): boolean => t.type === "expense" && t.pot === "reserve" && resvOn(d);
+/**
+ * Big bills paid with savings moved into Big bills (owner's decision, 23 Dec 2026): that money was never set aside from a
+ * month, so the bill counts as spending when it's paid, up to what was moved. The rest was set aside month by month.
+ * By transaction id for bills paid, by plan key for ones to come.
+ */
+export function fromSavings(d: MoneyData): Map<string, Paise> {
+  return d.memo("fromSav", () => {
+    const out = new Map<string, Paise>(), a = reserveAcc(d) as { atomMoves?: { date: string; from: string; to: string; amt: unknown }[] } | null;
+    if (!a) return out;
+    const ev: [string, number, Paise, string][] = [];
+    for (const m of a.atomMoves ?? []) { if (m.to === BB) ev.push([m.date, 0, num(m.amt), ""]); if (m.from === BB) ev.push([m.date, 0, -num(m.amt), ""]); }
+    if (!ev.length) return out;
+    for (const t of d.live<PotTxn>("txns")) if (resvPaid(d, t)) ev.push([t.date ?? "", 1, num(t.amount), t.id]);
+    ev.sort((x, y) => x[0].localeCompare(y[0]) || x[1] - y[1]);
+    let pool = 0;
+    for (const [, kind, v, id] of ev) { if (!kind) pool = Math.max(0, pool + v); else { const n = Math.min(pool, Math.max(0, v)); pool -= n; if (n) out.set(id, n); } }
+    const now = ymOf(d.today), paid = paidMap(d);
+    for (let i = 0; i < 37 && pool > 0; i++) for (const it of planned(d, addM(now, i))) {
+      if (paid.has(it.key) || !resvPlanned(d, it) || d.byId<Account>("accounts", it.accountId ?? "")?.type === "card") continue;
+      const n = Math.min(pool, num(it.amount)); pool -= n; if (n) out.set(it.key, n);
+    }
+    return out;
+  });
+}
 export const resvPlanned = (d: MoneyData, it: PlanItem): boolean => it.type === "expense" && resvOn(d) && isBigItem(d, it);
 
 /** What's set aside for big bills in a month: actual for past months, this month's ask now, the plan later. */
