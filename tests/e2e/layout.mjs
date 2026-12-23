@@ -133,7 +133,7 @@ for (const [wname, w, h, touch, scale = 1] of WIDTHS) {
     if (open) { const ok = await p.locator(open).first().click({ timeout: 2000 }).then(() => true, () => false); if (!ok) { report.push({ w: wname, page: pname, missing: true }); continue; } await p.waitForTimeout(400); }
     const r = await p.evaluate(audit, { touch, W: w });
     report.push({ w: wname, page: pname, ...r });
-    if (["phone", "phone dark", "laptop", "tablet"].includes(wname)) await p.screenshot({ path: `test-results/layout/${wname.replace(/ /g, "-")}-${pname.replace(/ /g, "-")}.png`, fullPage: true });
+    if (["phone", "phone dark", "laptop", "tablet"].includes(wname)) await p.screenshot({ animations: "disabled", path: `test-results/layout/${wname.replace(/ /g, "-")}-${pname.replace(/ /g, "-")}.png`, fullPage: true });
     // the sheets this page's own buttons open
     if (["small phone", "phone", "laptop"].includes(wname)) {
       const ids = await p.evaluate(() => [...document.querySelectorAll("#main button[id]")].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.id));
@@ -143,7 +143,7 @@ for (const [wname, w, h, touch, scale = 1] of WIDTHS) {
         if (await p.$("#mvLayer #modal > *")) {
           const s = await p.evaluate(audit, { touch, W: w });
           report.push({ w: wname, page: `${pname} › sheet #${id}`, ...s });
-          if (wname === "phone") await p.screenshot({ path: `test-results/layout/sheet-${pname.replace(/ /g, "-")}-${id}.png` });
+          if (wname === "phone") await p.screenshot({ animations: "disabled", path: `test-results/layout/sheet-${pname.replace(/ /g, "-")}-${id}.png` });
           await p.evaluate(() => document.querySelector("#mvLayer #modal")?.replaceChildren());
         }
         if (!(await p.evaluate((x) => location.hash.startsWith(x), hash))) break;
