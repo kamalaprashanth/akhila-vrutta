@@ -156,7 +156,7 @@ body.hassubs .nav{display:grid}
   .lockc{flex:none;border-radius:0 0 28px 28px}
 }
 .lockm{margin:0;color:var(--muted)}
-.lockm.err,.err{color:#b4442e}
+.lockm.err,.err{color:var(--neg)}
 @media (prefers-color-scheme:dark){.lockm.err,.err{color:#ef8f78}}
 .lockf,.inl{display:grid;gap:8px;text-align:left;margin-top:8px}
 .lockl,.inl label{font-size:13px;font-weight:600}
@@ -171,7 +171,8 @@ body.hassubs .nav{display:grid}
 .lockopt span{color:var(--muted)}
 .lockalt{background:transparent;border-color:transparent;color:var(--accent)}
 .inl .opt{display:flex;gap:10px;align-items:center;font-weight:500;font-size:15px;min-height:40px}
-.btn.danger{border-color:#b4442e;color:#b4442e}
+.btn.danger{border-color:var(--neg);color:var(--neg)}
+.acsteps{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}.acsteps li{display:flex;gap:8px}.acsteps .bad{color:var(--neg)}
 .btn:disabled{opacity:.6;cursor:default}
 .confirm{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--accent-soft)}
 .confirm p{margin:0 0 8px}
@@ -201,9 +202,9 @@ body[data-mod="money"] main{padding:0}
 .pwmeter{display:grid;gap:4px;text-align:left}
 .pwmeter .bars{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
 .pwmeter .bars i{height:6px;border-radius:3px;background:var(--line)}
-.pwmeter.l0 .bars i.on{background:#b4442e}.pwmeter.l1 .bars i.on{background:#c98a1b}.pwmeter.l2 .bars i.on,.pwmeter.l3 .bars i.on{background:var(--accent)}
+.pwmeter.l0 .bars i.on{background:var(--neg)}.pwmeter.l1 .bars i.on{background:#c98a1b}.pwmeter.l2 .bars i.on,.pwmeter.l3 .bars i.on{background:var(--accent)}
 .pwnote{font-size:12.5px;color:var(--muted)}
-.pwmeter.l0 .pwnote b{color:#b4442e}.pwmeter.l1 .pwnote b{color:#b06d0f}.pwmeter.l2 .pwnote b,.pwmeter.l3 .pwnote b{color:var(--accent)}
+.pwmeter.l0 .pwnote b{color:var(--neg)}.pwmeter.l1 .pwnote b{color:#b06d0f}.pwmeter.l2 .pwnote b,.pwmeter.l3 .pwnote b{color:var(--accent)}
 .lockm.small{font-size:13px}
 
 /* backup */
@@ -317,7 +318,7 @@ body[data-mod="money"] main{padding:0}
 .acrow .note,.adrow .note{margin:0}
 .acdel{border-top:1px solid var(--line);padding-top:4px}
 .acdel h3,#adCard h3{margin:12px 0 4px;font:700 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.acdel h3{color:#a3321f}
+.acdel h3{color:var(--neg)}
 .adstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:4px 0}
 .adstats>span{display:grid;gap:2px}.adstats .note{margin:0}.adstats b{font-size:20px}
 .adadd{display:grid;grid-template-columns:1fr auto;gap:8px;margin:10px 0}.adadd>input:first-child{grid-column:1/-1}
@@ -490,7 +491,7 @@ body.hlppub{padding:0}
 .pvview img,.pvview video{max-width:100%;max-height:70vh;display:block}
 .pvview .note{color:#ddd;padding:20px}
 .pvmeta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:13.5px}
-.pvdel{color:var(--bad,#a33)}
+.pvdel{color:var(--neg)}
 .pvcode{font:600 20px/1.5 var(--sans);text-align:center;padding:14px;border-radius:12px;background:var(--accent-soft);word-spacing:6px}
 /* private space: Photos | Chat tabs and the chat (4 Dec 2026) */
 .pvtabs{display:flex;gap:6px}

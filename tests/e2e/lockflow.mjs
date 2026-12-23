@@ -44,9 +44,9 @@ await on(null, "second", async (p, has, text) => {
   ok(await has() === "first", "…and the first account carries on with its keys");
 });
 await on(null, "second", async (p, has) => {
-  await p.click("#lk_so2"); await p.waitForSelector("#lk_new"); await p.click("#lk_new"); await p.waitForFunction(() => !document.querySelector("#lk_new"));
-  await p.waitForFunction(async () => !(await window.IDB.get("device")));
-  ok(await has() === null, "…setting this device up for the new account removes the first one's keys");
+  await p.click("#lk_so2"); await p.waitForSelector("#lk_new"); await Promise.all([p.waitForNavigation(), p.click("#lk_new")]);
+  await p.waitForFunction(() => window.IDB);
+  ok(await has() === null && await p.evaluate(() => localStorage.getItem("av.wipe") === "1"), "…setting this device up for the new account removes the first one's keys and copy, and starts again");
 });
 await on("offline", "close", async (p, has, text) => {
   await p.waitForSelector("#lk_try"); const t = await text();

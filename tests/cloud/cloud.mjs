@@ -1559,6 +1559,27 @@ try {
   const ownRead = await api(`${FS}/homes/${home}`, {}, owner);
   check(ownRead.status === 200, `rules: the owner can read their home (HTTP ${ownRead.status})`);
 
+  progress("signing out empties the device");
+  /* Phase 2 review (23 Dec 2026): signing out also removes Firestore's own encrypted copy, not only this device's keys */
+  const kept = () => B.page.evaluate(async () => {
+    let n = 0;
+    for (const { name } of await indexedDB.databases()) {
+      if (!name?.startsWith("firestore/")) continue;
+      const db = await new Promise((r, j) => { const q = indexedDB.open(name); q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); });
+      const c = [...db.objectStoreNames].find((x) => /^remoteDocuments/.test(x));
+      if (c) n += await new Promise((r) => { const q = db.transaction(c).objectStore(c).count(); q.onsuccess = () => r(q.result); });
+      db.close();
+    }
+    return n;
+  });
+  await B.page.goto(`${BASE}/#/settings/sec`);
+  await B.page.waitForSelector("#secOut", { timeout: 30000 });
+  const before = await kept();
+  await B.page.click("#secOut"); await B.page.click("#secOut");
+  await B.page.waitForSelector("#lk_g", { timeout: 30000 });
+  const after = await kept();
+  check(before > 0 && after === 0, `device 2 signed out: its encrypted copy is gone (${before} records before, ${after} after)`);
+
   for (const d of [A, B, C, X]) await d.ctx.close();
 } catch (e) {
   bad(`stopped: ${e.message.split("\n")[0]}`);

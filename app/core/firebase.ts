@@ -66,6 +66,27 @@ export interface Fb {
   fs: FsModule;
 }
 
+/* Signing out or deleting the account removes Firestore's own (encrypted) copy from this device too (Phase 2 review,
+   23 Dec 2026). It can't go while it's in use, so it's marked, the page reloads, and it goes before it's opened again. */
+const WIPE = "av.wipe";
+export function wipeNextStart(): void { try { localStorage.setItem(WIPE, "1"); } catch { /* private mode: nothing is kept anyway */ } }
+async function wipeIfAsked(projectId: string): Promise<void> {
+  // tried once: a later start must never remove changes made since (a delete that's held up by another tab still finishes)
+  try { if (localStorage.getItem(WIPE) !== "1") return; localStorage.removeItem(WIPE); } catch { return; }
+  const known = (await indexedDB.databases?.().catch(() => []))?.map((d) => d.name ?? "").filter((n) => n.startsWith("firestore/")) ?? [];
+  await Promise.all((known.length ? known : [`firestore/[DEFAULT]/${projectId}/main`]).map((n) => new Promise<void>((res) => {
+    const q = indexedDB.deleteDatabase(n);
+    q.onsuccess = q.onerror = () => res();
+    setTimeout(res, 4000);   // another tab still has it open
+  })));
+}
+/** Has everything saved here reached the cloud? (false: still waiting after a few seconds, or offline) */
+export async function allSent(ms = 3000): Promise<boolean> {
+  const fb = await initFirebase().catch(() => null);
+  if (!fb) return true;
+  return Promise.race([(fb.fs.waitForPendingWrites!(fb.db) as Promise<void>).then(() => true, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), ms))]);
+}
+
 let ready: Promise<Fb | null> | null = null;
 let current: SignedInUser | null = null;
 let known: Promise<void> | null = null;
@@ -85,6 +106,7 @@ export function initFirebase(): Promise<Fb | null> {
     if (!emu) await startAppCheck(app, cfg);
     const auth = authMod.getAuth!(app);
     if (emu) authMod.connectAuthEmulator!(auth, emu.auth, { disableWarnings: true });
+    await wipeIfAsked(cfg.projectId);
     // The cache on this device holds only ciphertext, the same as the cloud.
     const db = fs.initializeFirestore!(app, {
       // no size limit (re-review 3 Dec 2026): over the default 40 MB, Firestore would quietly drop older records

@@ -17,7 +17,7 @@ import { TimedOut, withTimeout } from "./timeout.ts";
 import { isNative, nativeCall } from "./native.ts";
 import { aesKey, formatSecretKey, fromB64, needsUpgrade, open, parseSecretKey, rnd, seal, SecretKeyNeeded, toB64, unwrapWithPass, wrapWithPass, type PassWrap, type Sealed } from "./crypto.ts";
 import { IDB } from "./idb.ts";
-import { appCheckError, currentUser, initFirebase, signIn, type Fb } from "./firebase.ts";
+import { appCheckError, currentUser, initFirebase, signIn, wipeNextStart, type Fb } from "./firebase.ts";
 
 export type UnlockMode = "bio" | "remember" | "pass";
 export const MODE_LABEL: Record<UnlockMode, string> = {
@@ -282,8 +282,17 @@ export async function unlockPass(dev: { uid: string; home: string }, pass: strin
 
 export { currentUser, signIn, SecretKeyNeeded };
 
-/** Removes everything this device knows (the cloud copy stays). */
+/** Is this the account's passphrase? (before deleting the account, or making the Emergency Kit again) */
+export async function passphraseRight(s: { uid: string; home: string }, pass: string, typedSk?: string): Promise<boolean> {
+  const raw = await unlockPass(s, pass, typedSk);
+  raw?.fill(0);
+  return !!raw;
+}
+
+/** Removes everything this device knows (the cloud copy stays). Reload the page after it: the database's own copy goes
+ *  as the page starts again. */
 export async function forgetDevice(): Promise<void> {
+  wipeNextStart();
   await IDB.clear();
   await dropSnapshots();   // the locked start-up bundles (12 Dec 2026)
 }

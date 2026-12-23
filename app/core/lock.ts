@@ -183,7 +183,7 @@ export async function unlock(): Promise<Session> {
     let user = await currentUser().catch(() => cantReach()) ?? (await signedOut());
     // another account (approved mockup, 23 Dec 2026): asks before this device's keys go
     while (user.uid !== dev.uid) {
-      if (await otherAccount()) { await forgetDevice(); return setup(); }
+      if (await otherAccount()) { await forgetDevice(); location.reload(); return new Promise(() => {}); }   // starts again, signed in with the new account
       await signOutNow(); user = await signedOut();
     }
     await webGate(dev.uid);

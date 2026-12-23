@@ -12,8 +12,8 @@ import { html, raw } from "../core/dom.ts";
 import { ctx } from "../core/app.ts";
 import { appCheckError, callable, config, currentUser, signOutNow, userName } from "../core/firebase.ts";
 import { isNative } from "../core/native.ts";
-import { forgetDevice } from "../core/vault.ts";
-import { connectDrive, driveBackups, famDrive, pvDrive, driveCheckNeedsTap, linkDrive, removeFile, testLink, vaultIndex, type FileRec } from "../core/files.ts";
+import { forgetDevice, passphraseRight, SecretKeyNeeded } from "../core/vault.ts";
+import { connectDrive, driveCheckNeedsTap, linkDrive, testLink, vaultIndex, wipeDrive, type FileRec } from "../core/files.ts";
 import { count, FREE, summarise, usd, CALLS_FREE, type UsageReply } from "../core/usage.ts";
 import { FILES } from "../core/store.ts";
 import { appCheckSeen, isOwner } from "../core/ai.ts";
@@ -50,36 +50,58 @@ export function wireAccount(root: HTMLElement): void {
     const sp = space();
     if (sp?.role === "owner" && members().length > 1) { area.innerHTML = html`<p class="note err">You own your family space. Make another member its owner (Profile › Family), or remove them, before deleting your account.</p>`; return; }
     // what goes, said plainly (approved mockup, 13 Dec 2026)
-    const gone = ["Your home and every record in it", "Your files in your Google Drive (the Akhila Vrutta folder, chat copies included)", "Your notification setup on each phone",
+    const gone = ["Your home and every record in it", "The Akhila Vrutta folder in your Google Drive: files, chat copies and backups", "Your notification setup on each phone",
       "Your public key, so nobody can find or invite you", "Requests you sent or received; loans you shared stop", "Chats you started (with everyone in them); you leave the others",
       "Delivered marks, look-up counts, purchases on this account"];
     area.innerHTML = html`<div class="confirm"><p><b>This deletes all your data for good:</b></p><ul class="delist">${raw(gone.map((g) => html`<li>${g}</li>`).join(""))}</ul>
       <p class="note">A family space with others in it stays: the next person becomes its owner.</p><p>Type <b>DELETE</b> to confirm.</p>
-      <input class="skin" id="acDelIn" autocomplete="off" aria-label="Type DELETE to confirm"><div class="btns"><button class="btn danger" type="button" id="acDelGo">Delete everything</button><button class="btn" type="button" id="acDelNo">Cancel</button></div><p class="note" id="acDelSt"></p></div>`;
+      <input class="skin" id="acDelIn" autocomplete="off" aria-label="Type DELETE to confirm">
+      <label for="acDelPass">Your passphrase</label><input class="skin" id="acDelPass" type="password" autocomplete="current-password">
+      <div id="acDelSkW" hidden><label for="acDelSk">Secret Key (from your Emergency Kit)</label><input class="skin" id="acDelSk" type="text" autocomplete="off" spellcheck="false"></div>
+      <div class="btns"><button class="btn danger" type="button" id="acDelGo">Delete everything</button><button class="btn" type="button" id="acDelNo">Cancel</button></div><p class="note" id="acDelSt" role="status"></p>
+      <p class="note">Files in your Google Drive go to its bin, which Google empties after 30 days.</p></div>`;
     area.querySelector("#acDelNo")!.addEventListener("click", () => { area.innerHTML = ""; });
+    const val = (id: string): string => area.querySelector<HTMLInputElement>(id)?.value.trim() ?? "";
+    const say = (t: string): void => { const e = area.querySelector<HTMLElement>("#acDelSt"); if (e) e.textContent = t; };
+    /** The account itself: the cloud, the sign-in, this device. */
+    const rest = async (): Promise<void> => {
+      say("Deleting your data in the cloud…");
+      await (await callable("deleteAccount", 300000))({ confirm: "DELETE" });
+      try { localStorage.clear(); } catch { /* private mode */ }
+      await forgetDevice();
+      await signOutNow().catch(() => {});
+      say("Your account and data are deleted.");
+      setTimeout(() => location.reload(), 1200);
+    };
+    const finish = (b: HTMLButtonElement): void => { b.disabled = true; void rest().catch((e) => { b.disabled = false; say(`Couldn't finish: ${err(e)}. Try again.`); }); };
+    /** Drive first, while the account can still be used to try again. */
+    const start = async (b: HTMLButtonElement): Promise<void> => {
+      b.disabled = true; say("Removing the Akhila Vrutta folder from your Google Drive…");
+      try { await connectDrive(); await wipeDrive(); } catch (e) { return notAll(err(e)); }
+      finish(b);
+    };
+    // something is still there (approved mockup, 23 Dec 2026): said plainly, and nothing else goes until they choose
+    const notAll = (why: string): void => {
+      area.innerHTML = html`<div class="confirm" id="acDelLeft"><p><b>Not everything was deleted</b></p><ul class="acsteps"><li class="bad"><span aria-hidden="true">⚠</span><span>Your files, chat copies and backups may still be in your Google Drive (${why}).</span></li></ul>
+        <p>Your account is not deleted yet, so you can try again.</p>
+        <div class="btns"><button class="btn pri" type="button" id="acDelAgain">Try again</button><button class="btn danger" type="button" id="acDelAny">Delete the account anyway</button></div><p class="note" id="acDelSt" role="status"></p>
+        <p class="note">You can remove them yourself: the Akhila Vrutta folder in Google Drive.</p></div>`;
+      area.querySelector<HTMLButtonElement>("#acDelAgain")!.addEventListener("click", (e) => void start(e.currentTarget as HTMLButtonElement));
+      area.querySelector<HTMLButtonElement>("#acDelAny")!.addEventListener("click", (e) => finish(e.currentTarget as HTMLButtonElement));
+    };
     area.querySelector("#acDelGo")!.addEventListener("click", () => void (async () => {
-      if (area.querySelector<HTMLInputElement>("#acDelIn")!.value.trim() !== "DELETE") { toast("Type DELETE to confirm"); return; }
-      const st = area.querySelector<HTMLElement>("#acDelSt")!, go = area.querySelector<HTMLButtonElement>("#acDelGo")!;
-      go.disabled = true;
+      if (val("#acDelIn") !== "DELETE") { toast("Type DELETE to confirm"); return; }
+      const go = area.querySelector<HTMLButtonElement>("#acDelGo")!, skW = area.querySelector<HTMLElement>("#acDelSkW")!, pass = area.querySelector<HTMLInputElement>("#acDelPass")!.value;
+      if (!pass) { toast("Type your passphrase"); return; }
+      go.disabled = true; say("Checking your passphrase…");
       try {
-        // 1. the encrypted files and backups in their Google Drive (the app made them, so it can delete them)
-        const files = (ctx.store?.own<FileRec>(FILES) ?? []).filter((f) => !f.deleted);   // your own only, never the family's
-        if (files.length) { st.textContent = `Deleting ${files.length} files from your Google Drive…`; await connectDrive(); for (const f of files) await removeFile(f).catch(() => {}); }
-        // your copies of family files (the family keeps its own)
-        try { if (famDrive.ready() || files.length) { for (const id of await famDrive.list()) await famDrive.remove(id).catch(() => {}); } } catch { /* no Family folder */ }
-        // private chats' copies (Akhila Vrutta/Library)
-        try { if (famDrive.ready() || files.length) { for (const id of await pvDrive.list()) await pvDrive.remove(id).catch(() => {}); } } catch { /* no Library folder */ }
-        try { st.textContent = "Deleting your backups…"; for (const b of await driveBackups.list()) await driveBackups.remove(b.id).catch(() => {}); } catch { /* no backups folder */ }
-        // 2. everything in the cloud, and the sign-in
-        st.textContent = "Deleting your data in the cloud…";
-        await (await callable("deleteAccount", 300000))({ confirm: "DELETE" });
-        // 3. this device
-        await forgetDevice();
-        try { localStorage.clear(); } catch { /* private mode */ }
-        await signOutNow().catch(() => {});
-        st.textContent = "Your account and data are deleted.";
-        setTimeout(() => location.reload(), 1200);
-      } catch (e) { go.disabled = false; st.textContent = `Couldn't finish: ${err(e)}. Nothing more was deleted; try again.`; }
+        if (!(await passphraseRight(s, pass, skW.hidden ? undefined : val("#acDelSk")))) { go.disabled = false; say("That passphrase doesn't match."); return; }
+      } catch (e) {
+        go.disabled = false;
+        if (e instanceof SecretKeyNeeded) { skW.hidden = false; say("This device doesn't have your Secret Key: type it from your Emergency Kit."); } else say(err(e));
+        return;
+      }
+      await start(go);
     })());
   });
 }

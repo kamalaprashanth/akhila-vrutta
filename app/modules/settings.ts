@@ -16,11 +16,14 @@ import { askConfirm, closeModal, openSheet } from "../core/ui.ts";
 import { exportSheet } from "./money/ui/exportsheet.ts";
 import { startMoney } from "./money/index.ts";
 import { html, raw, toast } from "../core/dom.ts";
-import { config, signOutNow } from "../core/firebase.ts";
+import { allSent, config, signOutNow } from "../core/firebase.ts";
+import { backupDrive, type LogRec } from "../core/backup.ts";
+import { replaceBackups } from "../core/backup-auto.ts";
+import { connectDrive } from "../core/files.ts";
 import { ctx } from "../core/app.ts";
 import { bioCapable, changePassphrase, forgetDevice, MODE_LABEL, setMode, type UnlockMode } from "../core/vault.ts";
 import { confirmPassphrase } from "../core/lock.ts";
-import { META } from "../core/store.ts";
+import { BACKUP_LOG, META } from "../core/store.ts";
 import { BAR_CHOICES, barLabel, barTabs, setBarTabs } from "../core/bar.ts";
 import { MORE_SECTIONS } from "./more/index.ts";
 /** The areas this build has (Health only on the website). */
@@ -148,7 +151,17 @@ async function wireSecurity(root: HTMLElement): Promise<void> {
   root.querySelector("#secOut")?.addEventListener("click", (ev) => {
     const b = ev.currentTarget as HTMLButtonElement;
     if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "Tap again: sign out and remove this device's copy"; b.classList.add("danger"); return; }
-    void (async () => { ctx.store?.close(); await forgetDevice(); await signOutNow(); location.reload(); })();
+    const out = async (): Promise<void> => { ctx.store?.close(); await forgetDevice(); await signOutNow(); location.reload(); };
+    void (async () => {
+      b.disabled = true;
+      // changes that haven't reached the cloud would go with this device's copy (owner's choice, 23 Dec 2026: warn)
+      if (!ctx.store?.pending && await allSent()) return out();
+      b.disabled = false;
+      area.innerHTML = html`<div class="confirm" id="outWarn"><p><b>Some changes haven't reached the cloud yet.</b></p><p>If you sign out now, they're lost. Check your connection and wait a moment, then try again.</p>
+        <div class="btns"><button class="btn pri" type="button" id="outWait">Wait</button><button class="btn danger" type="button" id="outAny">Sign out anyway</button></div></div>`;
+      area.querySelector("#outWait")!.addEventListener("click", () => { area.innerHTML = ""; delete b.dataset.arm; b.textContent = "Sign out of this device"; b.classList.remove("danger"); });
+      area.querySelector("#outAny")!.addEventListener("click", () => void out());
+    })();
   });
   root.querySelector("#secMode")?.addEventListener("click", async () => {
     const canBio = await bioCapable();
@@ -192,7 +205,7 @@ async function wireSecurity(root: HTMLElement): Promise<void> {
       b.disabled = true; b.textContent = "Changing…";
       try {
         const skw = area.querySelector<HTMLElement>("#npskw")!;
-        if (await changePassphrase(s, v("op"), v("np"), skw.hidden ? undefined : v("npsk"))) { area.innerHTML = ""; toast("Passphrase changed"); }
+        if (await changePassphrase(s, v("op"), v("np"), skw.hidden ? undefined : v("npsk"))) { area.innerHTML = ""; toast("Passphrase changed"); void oldBackups(); }
         else { toast("The current passphrase is wrong."); }
       } catch (e) {
         if (e instanceof SecretKeyNeeded) { area.querySelector<HTMLElement>("#npskw")!.hidden = false; toast("This device doesn't have your Secret Key yet: type it from your Emergency Kit."); }
@@ -200,6 +213,25 @@ async function wireSecurity(root: HTMLElement): Promise<void> {
       }
       b.disabled = false; b.textContent = "Change";
     });
+  });
+}
+
+/** Older backups open with the passphrase they were made with, so changing it doesn't lock them (approved mockup, 23 Dec
+ *  2026): offers to replace them. Nothing is asked when none was ever put in Drive. */
+async function oldBackups(): Promise<void> {
+  const d = backupDrive();
+  if (!d || !(ctx.store?.all<LogRec>(BACKUP_LOG) ?? []).some((x) => x.where === "drive")) return;
+  const n = d.available() ? await d.list().then((l) => l.filter((f) => f.name.endsWith(".avb")).length, () => -1) : -1;
+  if (!n) return;
+  openSheet("Passphrase changed", html`<p>${n > 0 ? `${String(n)} older backup${n === 1 ? "" : "s"} in your Google Drive still open${n === 1 ? "s" : ""} with your old passphrase.` : "Older backups in your Google Drive still open with your old passphrase."}</p>
+    <div class="lockopts"><button class="btn pri" type="button" id="obGo">Replace them with a new backup</button><button class="btn" type="button" id="obNo">Keep them</button></div>
+    <p class="note">Replacing makes one new backup, then moves the old ones to Drive's bin. Copies you downloaded still need the old passphrase.</p>`, (s) => {
+    s.querySelector<HTMLElement>("#obNo")!.onclick = closeModal;
+    s.querySelector<HTMLButtonElement>("#obGo")!.onclick = (e) => void (async () => {
+      const b = e.currentTarget as HTMLButtonElement; b.disabled = true; b.textContent = "Replacing…";
+      try { await connectDrive(); const left = await replaceBackups(); closeModal(); toast(left ? `New backup made. ${String(left)} older one${left === 1 ? "" : "s"} couldn't be removed.` : "Backups replaced"); }
+      catch (x) { b.disabled = false; b.textContent = "Replace them with a new backup"; toast(`Couldn't replace them: ${x instanceof Error ? x.message : String(x)}`); }
+    })();
   });
 }
 

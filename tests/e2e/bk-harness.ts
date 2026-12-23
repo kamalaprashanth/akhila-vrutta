@@ -11,6 +11,7 @@ class FakeStore {
   data = new Map<string, Map<string, Rec>>(COLLECTIONS.map((c) => [c, new Map()]));
   subs = new Set<(c: Changes) => void>();
   pending = 0;
+  close() { /* nothing open */ }
   get(c: string, id: string) { return this.data.get(c)?.get(id); }
   all(c: string) { return [...(this.data.get(c)?.values() ?? [])]; }
   count(c?: string) { return c ? this.data.get(c)?.size ?? 0 : 0; }

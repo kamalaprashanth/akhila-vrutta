@@ -18,6 +18,18 @@ export async function backupNow(): Promise<Uint8Array<ArrayBuffer>> {
   return makeBackup(wrap, s.dek, (c) => [...(st.own?.(c) ?? st.all(c)), ...sharedByMe(c)], config().build);
 }
 
+/** After a new passphrase: one new backup in Drive, and the older ones (they open with the old passphrase) to its bin.
+ *  Returns how many older ones couldn't be removed. */
+export async function replaceBackups(): Promise<number> {
+  const d = backupDrive(); if (!d) throw new Error("Google Drive isn't available here.");
+  const old = (await d.list()).filter((f) => f.name.endsWith(".avb")), bytes = await backupNow();
+  await d.upload(fileName(), bytes);   // the new one is there before any old one goes
+  logBackup(bytes.length, "drive", fileName());
+  let left = 0;
+  for (const f of old) await d.remove(f.id).catch(() => { left++; });
+  return left;
+}
+
 let running = false;
 export async function weeklyBackup(force = false): Promise<boolean> {
   const st = ctx.store, d = backupDrive();

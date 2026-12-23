@@ -291,6 +291,17 @@ export const actDrive = {
   async remove(id: string): Promise<void> { if (config().emulators) { testAct.delete(id); return; } await drive.remove(id); },
 };
 
+/** Deleting the account: the whole Akhila Vrutta folder goes to Drive's bin (files, chat and family copies, activity,
+ *  backups); Google empties the bin after 30 days. Throws when it can't be done or can't be checked. */
+export async function wipeDrive(): Promise<void> {
+  if (config().emulators) { if ((window as unknown as { AV_DRIVE_FAIL?: boolean }).AV_DRIVE_FAIL) throw new Error("Google Drive said 503"); testAct.clear(); testBackend = null; return; }
+  const q = encodeURIComponent(`name='${FOLDER}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+  const find = async (): Promise<string[]> => ((await (await call(`${API}?q=${q}&fields=files(id)&spaces=drive&pageSize=100`)).json()) as { files: { id: string }[] }).files.map((f) => f.id);
+  for (const id of await find()) await drive.remove(id);
+  if ((await find()).length) throw new Error("the folder is still there");
+  folder = null; bfolder = null; subs.clear();
+}
+
 /* ---------- weekly backups: "Akhila Vrutta/Backups" ---------- */
 let bfolder: Promise<string> | null = null;
 const backupsFolder = (): Promise<string> => (bfolder ??= (async () => {
@@ -324,7 +335,7 @@ export const needsDriveTap = (item?: { c: string; id: string }): boolean => back
 let onDrive: (() => void) | null = null;
 /** Called when Drive becomes usable on this device (the family copier then catches up). */
 export const whenDriveReady = (fn: () => void): void => { onDrive = fn; };
-export const connectDrive = async (): Promise<void> => { if (backend === drive) await auth(); onDrive?.(); };
+export const connectDrive = async (): Promise<void> => { if (backend === drive && !config().emulators) await auth(); onDrive?.(); };
 export const isPopupBlocked = (e: unknown): boolean => /popup-blocked|popup_blocked/i.test(String((e as { code?: string })?.code ?? "") + String((e as Error)?.message ?? ""));
 
 const dek = (): CryptoKey => {

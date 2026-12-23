@@ -4,7 +4,7 @@ import { ctx } from "../core/app.ts";
 import { formatSecretKey, newSecretKey, parseSecretKey, SecretKeyNeeded } from "../core/crypto.ts";
 import { saveBlob } from "../core/files.ts";
 import { kitPdf } from "../core/kit.ts";
-import { localSecretKey, secretKeyOn, setSecretKey } from "../core/vault.ts";
+import { localSecretKey, passphraseRight, secretKeyOn, setSecretKey } from "../core/vault.ts";
 
 const KIT_NAME = "Akhila Vrutta Emergency Kit.pdf";
 const account = (): string => `UID ...${(ctx.session?.uid ?? "").slice(-7)}`;
@@ -34,10 +34,28 @@ export function wireSk(root: HTMLElement): void {
         <ol class="skl"><li>This phone and laptop remember it, so unlocking stays the same: fingerprint or passphrase.</li><li>On a <b>new</b> phone or computer, or to restore a backup there, you type it in once (or scan it).</li><li>Keep the <b>Emergency Kit</b>, a one-page PDF with the key, printed at home.</li></ol>
         <div class="bkwarn"><b>If you lose the Emergency Kit and every device that remembers the key, your data can't be opened by anyone.</b></div>
         <div class="btns"><button class="btn pri" type="button" id="skOn">Turn on Secret Key</button></div>`;
-    body.querySelector("#skKit")?.addEventListener("click", () => void download(here!).catch((e) => toast(`Couldn't make the kit: ${err(e)}`)));
+    body.querySelector("#skKit")?.addEventListener("click", () => kitAgain(here!));
     body.querySelector("#skOn")?.addEventListener("click", () => turnOn());
     body.querySelector("#skOff")?.addEventListener("click", () => turnOff());
   })();
+
+  /** The kit holds the Secret Key, so an unlocked phone isn't enough (approved mockup, 23 Dec 2026). */
+  function kitAgain(key: string): void {
+    area.innerHTML = html`<form class="inl bkstep" id="skKitF" autocomplete="off"><input type="text" name="username" value="akhila-vrutta" autocomplete="username" hidden>
+      <p><b>Download Emergency Kit</b></p><p>It holds your Secret Key, so enter your passphrase first.</p>
+      <label for="skPass3">Your passphrase</label><input id="skPass3" type="password" autocomplete="current-password" required>
+      <div class="btns"><button class="btn pri" type="submit">Download</button><button class="btn ghost" type="button" id="skX">Cancel</button></div></form>`;
+    area.querySelector("#skX")!.addEventListener("click", () => { area.innerHTML = ""; });
+    area.querySelector("form")!.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const b = area.querySelector<HTMLButtonElement>(".btn.pri")!; b.disabled = true;
+      try {
+        if (await passphraseRight(s!, area.querySelector<HTMLInputElement>("#skPass3")!.value)) { area.innerHTML = ""; await download(key); return; }
+        toast("That passphrase doesn't match.");
+      } catch (e) { toast(`Couldn't make the kit: ${err(e)}`); }
+      b.disabled = false;
+    });
+  }
 
   function turnOn(): void {
     const bytes = newSecretKey(), key = formatSecretKey(bytes);
