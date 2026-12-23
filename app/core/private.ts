@@ -27,7 +27,7 @@ import { frontPhoto } from "./camera.ts";
 import { ctx } from "./app.ts";
 import { aesKey, argon2Raw, fromB64, openJSON, rnd, sealJSON, TE, toB64, type Sealed } from "./crypto.ts";
 import { config, initFirebase, userName } from "./firebase.ts";
-import { inviteFor } from "./family.ts";
+import { inviteFor, letBack, takeOut } from "./family.ts";
 import { cancelRequest, closeRequest, outgoing, sendRequest, type Incoming, type Person } from "./requests.ts";
 import { linkDrive, LinkError, pvDrive } from "./files.ts";
 import { allSealed, cache, CHUNK, chunkAad, ctLen, endStream, isV2, keepFromCopy, openAll, pieces, pool, sealedPiece, streamReady, streamUrl } from "./pvmedia.ts";
@@ -387,6 +387,7 @@ export async function addPerson(who: Person): Promise<void> {
 async function askToJoin(home: string, who: Person): Promise<void> {
   const room = pvRooms().find((r) => r.home === home)!;
   const given = ownIn<Rec & { name?: string }>(stores.get(home), "pvRules").find((x) => x.id === "name")?.name || room.name;
+  await letBack(home, who.uid);
   // the invite lets them add themselves to the chat (as the family space's do); its 6 words are never shown
   const inv = await inviteFor(me, home, room.key, { kind: "private", name: given }, 7);   // 7 days to accept (owner, 10 Dec 2026)
   await sendRequest(who, "chat", home, { what: given, home, key: room.key, invite: inv.id });
@@ -420,7 +421,7 @@ export async function removeMember(uid: string): Promise<void> {
   notePrivate("took someone out of a chat");
   const room = pvRooms().find((r) => r.home === active); if (!room || room.role !== "owner" || uid === me) return;
   const fb = await initFirebase(); if (!fb) return;
-  await fb.fs.updateDoc!(fb.fs.doc!(fb.db, "homes", room.home), { [`members.${uid}`]: fb.fs.deleteField!() });
+  await takeOut(fb.fs.doc!(fb.db, "homes", room.home), uid);
   pv?.writeMany([{ c: "pvMembers", id: uid, r: null }]);
 }
 /** Deletes the chat on screen for everyone (owner): its photos, videos and messages, and everyone else's way in. */

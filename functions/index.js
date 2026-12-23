@@ -59,7 +59,7 @@ exports.aiStatus = onCall({ region: "asia-south1", memory: "256MiB", maxInstance
   const uid = req.auth.uid;
   // and whether that was the Android app or the website (11 Dec 2026), for Admin › Accounts; nothing else
   const plat = req.data && (req.data.plat === "android" || req.data.plat === "web") ? req.data.plat : null;
-  await getFirestore().doc(`seen/${uid}`).set({ at: FieldValue.serverTimestamp(), ...(plat ? { [plat]: FieldValue.serverTimestamp() } : {}) }, { merge: true }).catch(() => {});
+  if (APP_CHECK.value() !== "enforce" || req.app) await getFirestore().doc(`seen/${uid}`).set({ at: FieldValue.serverTimestamp(), ...(plat ? { [plat]: FieldValue.serverTimestamp() } : {}) }, { merge: true }).catch(() => {});
   return { on: await aiAllowed(uid), owner: uid === OWNER_UID.value(), appCheck: !!req.app };
 });
 
@@ -224,10 +224,24 @@ exports.capHomes = onSchedule({ schedule: "40 3 * * *", timeZone: "Asia/Kolkata"
     const full = (await homeSize(h.ref)) > CAP.value() || (await blobCount(h.ref)) > BLOBS_CAP;
     if (!!h.data().full !== full) await h.ref.update({ full });
   }
+  const trimmed = await trimShared(db).catch((e) => { console.warn("trimShared", e.message); return 0; });
+  if (trimmed) console.info(`trimShared: ${trimmed} removed`);
   // what last night's emptying did, for Settings › Admin
   await db.doc("jobStatus/trash").set({ at: FieldValue.serverTimestamp(), removed, failed });
 });
-exports._cap = { homeSize, emptyTrash };
+/* Requests and shared loans live outside the homes, so the cap above doesn't count them (Phase 2 review, 23 Dec 2026):
+   each account keeps its newest 50 requests (none older than 90 days) and its newest 100 shared loans. */
+const { overLimit } = require("./trim-core");
+const REQ_MAX = 50, REQ_DAYS = 90, SHARE_MAX = 100;
+async function trimShared(db) {
+  const old = async (c, who, max, days) => {
+    const list = (await db.collection(c).select(who, "at").get()).docs.map((d) => ({ who: d.data()[who], at: d.data().at?.toMillis?.() ?? 0, ref: d.ref })), gone = overLimit(list, max, days);
+    for (let i = 0; i < gone.length; i += 400) { const b = db.batch(); gone.slice(i, i + 400).forEach((r) => b.delete(r)); await b.commit(); }
+    return gone.length;
+  };
+  return (await old("requests", "from", REQ_MAX, REQ_DAYS)) + (await old("loanShares", "owner", SHARE_MAX, 0));
+}
+exports._cap = { homeSize, emptyTrash, trimShared };
 
 exports.askClaude = onCall(
   { region: "asia-south1", secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 300, memory: "256MiB", maxInstances: 2, concurrency: 4 },
@@ -278,7 +292,7 @@ exports._test = { checkMessages, istDay };
 /* daily official prices for mutual funds, NPS, Indian and US shares (README › Automatic prices) */
 Object.assign(exports, require("./prices")(OWNER_UID));
 Object.assign(exports, require("./billing")({ OWNER_UID, genuine }));
-Object.assign(exports, require("./errors")({ OWNER_UID }));
+Object.assign(exports, require("./errors")({ OWNER_UID, genuine }));
 Object.assign(exports, require("./usage")({ OWNER_UID, genuine }));
 
 /* Notifications on the phone (owner, 10 Dec 2026): each phone chooses Off, Badge only, or Notification with sound
@@ -379,6 +393,7 @@ exports.pvNudge = onCall({ region: "asia-south1", memory: "256MiB", maxInstances
 });
 
 /* A request was sent (a shared loan, a private chat): the person it's for gets the update. */
+const NUDGES_A_DAY = 30;
 exports.reqNudge = onCall({ region: "asia-south1", memory: "256MiB", maxInstances: 4 }, async (req) => {
   if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
   genuine(req);
@@ -386,7 +401,15 @@ exports.reqNudge = onCall({ region: "asia-south1", memory: "256MiB", maxInstance
   if (typeof id !== "string" || !/^[A-Za-z0-9]{10,40}$/.test(id)) throw new HttpsError("invalid-argument", "That isn't a request.");
   const r = (await getFirestore().doc(`requests/${id}`).get()).data();
   if (!r || r.from !== req.auth.uid) throw new HttpsError("permission-denied", "That isn't your request.");
-  return { sent: await pushTo(r.to, `req:${id}`) };
+  // 30 request notifications a day per account (23 Dec 2026): past that the request is still there, without the ping
+  const db = getFirestore(), ref = db.doc(`lookups/${req.auth.uid}`), day = istDay();
+  const ok = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref), d = s.exists ? s.data() : {}, n = d.nday === day ? d.nudges || 0 : 0;
+    if (n >= NUDGES_A_DAY) return false;
+    tx.set(ref, { nday: day, nudges: n + 1 }, { merge: true });
+    return true;
+  });
+  return { sent: ok ? await pushTo(r.to, `req:${id}`) : 0 };
 });
 
 /* A test notification to your own phones (private space › Settings › Send test). */
@@ -408,7 +431,7 @@ exports.whoIs = onCall({ region: "asia-south1", memory: "256MiB", maxInstances: 
   const ok = await db.runTransaction(async (tx) => {
     const s = await tx.get(ref), d = s.exists ? s.data() : {}, n = d.day === day ? d.n || 0 : 0;
     if (n >= LOOKUPS_A_DAY) return false;
-    tx.set(ref, { day, n: n + 1 });
+    tx.set(ref, { day, n: n + 1 }, { merge: true });
     return true;
   });
   if (!ok) throw new HttpsError("resource-exhausted", "That's enough looking up for today. Try again tomorrow.");

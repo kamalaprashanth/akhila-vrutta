@@ -311,6 +311,7 @@ export async function inviteByEmail(who: Person): Promise<void> {
   const sp = space();
   if (!sp || sp.role !== "owner" || !mine) throw new Error("Only the family space's owner can invite.");
   if (members().length >= 5) throw new Error("A family space has 5 people at most.");
+  await letBack(sp.home, who.uid);
   const inv = await inviteFor(me, sp.home, sp.key, { kind: "family" }, 7);
   await sendRequest(who, "family", sp.home, { what: "family space", home: sp.home, key: sp.key, invite: inv.id });
 }
@@ -343,8 +344,20 @@ export async function leaveFamily(): Promise<void> {
 export async function removeMember(uid: string): Promise<void> {
   const sp = space(); if (!sp || sp.role !== "owner" || uid === me) return;
   const { fs, db } = await fb();
-  await fs.updateDoc!(fs.doc!(db, "homes", sp.home), { [`members.${uid}`]: fs.deleteField!() });
+  await takeOut(fs.doc!(db, "homes", sp.home), uid);
   fam?.writeMany([{ c: "famMembers", id: uid, r: null }]);
+}
+/** Takes someone out of a space, and notes it there: an invite they still hold doesn't let them back in (23 Dec 2026). */
+export async function takeOut(home: unknown, uid: string): Promise<void> {
+  const { fs } = await fb();
+  try { await fs.updateDoc!(home, { [`members.${uid}`]: fs.deleteField!(), [`removed.${uid}`]: true }); }
+  catch (e) { if ((e as { code?: string }).code !== "permission-denied") throw e; await fs.updateDoc!(home, { [`members.${uid}`]: fs.deleteField!() }); }   // the cloud's rules not updated yet
+}
+/** Asking someone again: they may come back. */
+export async function letBack(home: string, uid: string): Promise<void> {
+  const { fs, db } = await fb(), ref = fs.doc!(db, "homes", home);
+  const d = (await fs.getDoc!(ref)).data() as { removed?: Record<string, boolean> } | undefined;
+  if (d?.removed?.[uid]) await fs.updateDoc!(ref, { [`removed.${uid}`]: fs.deleteField!() });
 }
 
 /** The owner hands the family space to another member (and becomes a member). */

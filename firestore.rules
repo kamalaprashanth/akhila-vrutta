@@ -34,6 +34,8 @@ service cloud.firestore {
         && d.ct is string && d.ct.size() > 0 && d.ct.size() < 900000
         && (!('z' in d) || d.z in [0, 1]);
     }
+    // the same, and no bigger than it needs to be (Phase 2 review, 23 Dec 2026)
+    function sealedUnder(d, n) { return sealed(d) && d.ct.size() < n; }
 
     // Automatic prices: public price lists written by the daily job (it bypasses these rules); read-only here.
     match /prices/{src} {
@@ -72,16 +74,16 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['owner', 'viewers', 'invited', 'box', 'at'])
         && request.resource.data.viewers is map && request.resource.data.viewers.size() == 0
         && request.resource.data.invited is string && request.resource.data.invited != request.auth.uid
-        && sealed(request.resource.data.box) && request.resource.data.at == request.time;
+        && sealedUnder(request.resource.data.box, 200000) && request.resource.data.at == request.time;
       allow update: if allowed() && resource.data.owner == request.auth.uid
         && request.resource.data.owner == resource.data.owner
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['box', 'at'])
-        && sealed(request.resource.data.box) && request.resource.data.at == request.time;
+        && sealedUnder(request.resource.data.box, 200000) && request.resource.data.at == request.time;
       allow update: if allowed() && resource.data.owner != request.auth.uid
         && resource.data.get('invited', '') == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewers', 'invited', 'vname'])
         && request.resource.data.invited == null
-        && (!('vname' in request.resource.data) || sealed(request.resource.data.vname))
+        && (!('vname' in request.resource.data) || sealedUnder(request.resource.data.vname, 2000))
         && request.resource.data.viewers.diff(resource.data.viewers).addedKeys() == [request.auth.uid].toSet()
         && request.resource.data.viewers.diff(resource.data.viewers).removedKeys().size() == 0
         && request.resource.data.viewers[request.auth.uid] == true;
@@ -115,7 +117,7 @@ service cloud.firestore {
         && request.resource.data.kind in ['loan', 'chat', 'family']
         && request.resource.data.ref is string && request.resource.data.ref.size() < 100
         && request.resource.data.epk is string && request.resource.data.epk.size() < 400
-        && sealed(request.resource.data.box) && request.resource.data.at == request.time
+        && sealedUnder(request.resource.data.box, 20000) && request.resource.data.at == request.time
         // a private chat is started only by the app's owner (owner, 10 Dec 2026)
         && (request.resource.data.kind != 'chat' || appOwner());
       allow delete: if allowed() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
@@ -170,7 +172,9 @@ service cloud.firestore {
              && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.home == home)
             || hasFamily());
       allow update: if owner(home)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'schema'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'schema', 'removed'])
+        // who the owner took out (23 Dec 2026): they can't come back with an old invite, only after being asked again
+        && (!('removed' in request.resource.data) || (request.resource.data.removed is map && request.resource.data.removed.size() <= 50))
         // there is always an owner (the owner may hand over to a member)
         && request.resource.data.members.values().hasAny(['owner'])
         // nobody is added this way (only with an invite), and a family space has 5 people at most
@@ -178,6 +182,7 @@ service cloud.firestore {
         && request.resource.data.members.size() <= 5;
       // Joining a family space: you add only yourself, as a member, with a live invite for this home.
       allow update: if allowed() && !(request.auth.uid in resource.data.members)
+        && !(request.auth.uid in resource.data.get('removed', {}))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'invite'])
         && request.resource.data.members.diff(resource.data.members).addedKeys() == [request.auth.uid].toSet()
         && request.resource.data.members.diff(resource.data.members).changedKeys().size() == 0
@@ -209,8 +214,9 @@ service cloud.firestore {
       match /{coll}/{id} {
         allow read: if member(home) && coll != 'keys';
         allow create, update: if member(home) && coll != 'keys'
-          // a home over the storage cap can only remove things (the daily job sets 'full')
-          && (homeDoc(home).data.get('full', false) != true || request.resource.data.get('del', false) == true)
+          // a home over the storage cap can only remove things (the daily job sets 'full'), and only what's there: a
+          // new record already marked deleted would be a way round the cap (23 Dec 2026)
+          && (homeDoc(home).data.get('full', false) != true || (resource != null && request.resource.data.get('del', false) == true))
           && coll in ['accounts', 'categories', 'txns', 'recurring', 'loans', 'holdings', 'payers',
                       'snaps', 'goals', 'views', 'trades', 'props', 'propItems', 'settings', 'meta',
                       'hhHomes', 'hhJobs', 'hhDone', 'hhAppliances', 'hhItems', 'hhVehicles', 'hhFuel', 'files',

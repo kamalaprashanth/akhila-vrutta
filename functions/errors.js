@@ -8,9 +8,10 @@ const crypto = require("node:crypto");
 const REGION = "asia-south1";
 const scrub = (s, n) => String(s ?? "").replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "@").replace(/\d{4,}/g, "#").slice(0, n);
 
-module.exports = ({ OWNER_UID }) => {
+module.exports = ({ OWNER_UID, genuine = () => {} }) => {
   const logError = onCall({ region: REGION, memory: "256MiB", maxInstances: 2 }, async (req) => {
     if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    genuine(req);
     const d = req.data || {};
     const msg = scrub(d.msg, 300), where = scrub(d.where, 200), stack = scrub(d.stack, 1500);
     if (!msg) return { ok: false };

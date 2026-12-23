@@ -1524,7 +1524,23 @@ try {
   await api(`${FS}/homes/${xHome}?updateMask.fieldPaths=full`, { method: "PATCH", body: JSON.stringify({ fields: { full: { booleanValue: true } } }) });
   const rec = { fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "abc" }, by: { stringValue: "intruder-uid" }, at: { timestampValue: new Date().toISOString() } } };
   await denied("a home over the storage cap can't add records", api(`${FS}/homes/${xHome}/txns?documentId=capx`, { method: "POST", body: JSON.stringify(rec) }, intr));
+  // the Phase 2 review's fixes (23 Dec 2026)
+  const cm = (writes, tok) => api(`${FS}:commit`, { method: "POST", body: JSON.stringify({ writes }) }, tok), DOCS = `projects/${PROJECT}/databases/(default)/documents`;
+  const capPut = (path, extra = {}) => ({ update: { name: `${DOCS}/${path}`, fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "abc" }, by: { stringValue: "intruder-uid" }, ...extra } }, updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }] });
+  await denied("…not even one already marked deleted (that went round the cap)", cm([capPut(`homes/${xHome}/txns/capdel`, { del: { booleanValue: true } })], intr));
   await api(`${FS}/homes/${xHome}?updateMask.fieldPaths=full`, { method: "PATCH", body: JSON.stringify({ fields: { full: { booleanValue: false } } }) });
+  check((await cm([capPut(`homes/${xHome}/txns/capok`)], intr)).status === 200, "…under the cap a record saves (the same write)");
+  { // someone taken out of a family can't come back with an invite they still hold, until they're asked again
+    const T = (ms) => ({ timestampValue: new Date(Date.now() + ms).toISOString() }), fam = "rejoinhome0001";
+    const seed = (removed) => cm([{ update: { name: `${DOCS}/homes/${fam}`, fields: { members: { mapValue: { fields: { "visitor-uid": { stringValue: "owner" } } } }, schema: { integerValue: "1" }, created: T(0), ...(removed ? { removed: { mapValue: { fields: { "intruder-uid": { booleanValue: true } } } } } : {}) } } },
+      { update: { name: `${DOCS}/invites/rejoininvite01`, fields: { home: { stringValue: fam }, by: { stringValue: "visitor-uid" }, exp: T(5 * 864e5), box: { mapValue: { fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "abc" } } } } } } }]);
+    const join = () => cm([{ update: { name: `${DOCS}/homes/${fam}`, fields: { members: { mapValue: { fields: { "intruder-uid": { stringValue: "member" } } } }, invite: { stringValue: "rejoininvite01" } } }, updateMask: { fieldPaths: ["members.`intruder-uid`", "invite"] }, currentDocument: { exists: true } }], intr);
+    await seed(true); await denied("someone taken out can't rejoin with an old invite", join());
+    await seed(false); check((await join()).status === 200, "…asked again, the invite works");
+    await api(`${FS}/homes/${fam}`, { method: "DELETE" }); await api(`${FS}/invites/rejoininvite01`, { method: "DELETE" });
+  }
+  const big = { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "a".repeat(30000) } };
+  await denied("a request can't carry a huge box", cm([{ update: { name: `${DOCS}/requests/bigrequest0001`, fields: { from: { stringValue: "intruder-uid" }, to: { stringValue: "visitor-uid" }, kind: { stringValue: "loan" }, ref: { stringValue: "x" }, epk: { stringValue: "k" }, box: { mapValue: { fields: big } } } }, updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }] }], intr));
   // Deleting an account removes everything of theirs, and nothing of anyone else's
   const del0 = await fnAs("deleteAccount", intr, {});
   check(del0.status === 400 || del0.body?.error?.status === "INVALID_ARGUMENT", "deleting an account needs the typed confirmation");

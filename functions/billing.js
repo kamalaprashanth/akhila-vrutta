@@ -87,6 +87,7 @@ module.exports = ({ OWNER_UID, genuine }) => {
 
   const webAccess = onCall({ region: REGION, memory: "256MiB", maxInstances: 4 }, async (req) => {
     if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+    genuine(req);
     const uid = req.auth.uid, db = getFirestore();
     const own = (await db.doc(`entitlements/${uid}`).get()).data();
     const homes = uid === OWNER() || own?.web ? [] : (await db.collection("homes").where(new FieldPath("members", uid), "==", "member").get()).docs.map((d) => d.data().members);
