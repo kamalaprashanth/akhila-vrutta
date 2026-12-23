@@ -1,3 +1,5 @@
+import { installTextSize } from "../../app/core/textsize.ts";
+installTextSize();
 /* Test page: the Money tab with a fake in-memory store filled from an export (no cloud, no encryption). */
 import { ctx } from "../../app/core/app.ts";
 import { money } from "../../app/modules/money/index.ts";

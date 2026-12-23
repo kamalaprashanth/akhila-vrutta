@@ -140,3 +140,13 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Records › Add a past day: date (starts yesterday), a row per planned check (value, unit, time, Skipped) and per item time (amount or Done, time); blank = not noted; "Save and next day ›".
 - Opening at once (approved mockup, 23 Dec 2026): the app opens on what the device has. If the cloud hasn't answered after 1 second, the sync line says "Updating… · showing 10:42am" (--pos-soft), or "No internet · showing 10:42am" (--warn-soft); it goes when the cloud has answered. Figures show normally meanwhile. Changes not sent yet come first on that line.
 - Signed out on a device (approved mockup, 22 Dec 2026): when the device knows the account but Google has signed it out, the lock shows "Signed out on this device" (why, in one line), "Sign in with Google" (primary), "Then your passphrase as usual…", and "Use another Google account" (starts this device again). It never opens the old copy. If it happens while open, the sync line turns red: "Signed out · not syncing · showing 18 Dec" with Sign in; Settings › Account says "Not signed in on this device".
+
+## Any text size (Phase 4, approved 23 Dec 2026)
+- The app follows the phone's own text size; it has no setting of its own. `core/textsize.ts` measures it and sets `--ts` (the scale), `--cap` and `html.big`.
+- Android multiplies **every** font size by it, also ones in `vw` or `cqw`: a size tied to a width divides by `var(--ts,1)`.
+- Headline amounts are never cut off: `font-size:min(36px, calc(10.5cqw/var(--ts,1)))` inside a card with `container-type:inline-size`.
+- `html.big` (large text, or a very narrow phone): what sat side by side goes one below the other, amounts and buttons under the text; names keep whole words, nothing gets "…".
+- Labels that must fit side by side (the bottom bar) stop growing at 1.15: `font-size:calc(12px*var(--cap,1))`.
+- While the keyboard is up, a sheet's Save and Cancel are at its top.
+- `tests/e2e/layout.mjs` checks all pages at 1.3 and 2 times the text size, and typing in a form at those sizes.
+- Home's money card: the balance on its own line, then "At month end" and "Spent this month", each with its amount at the right (below, if there's no room).
