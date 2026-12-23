@@ -13,7 +13,7 @@ if (process.env.CI && !process.env.AV_DATES && last.getDate() - t.getDate() > 5)
 const bad = [];
 for (const day of [fmt(next1), fmt(last)]) {
   console.log(`\n=== page checks on ${day} ===`);
-  const r = spawnSync("npm", ["run", "-s", "test:e2e"], { stdio: "inherit", env: { ...process.env, AV_TODAY: day, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ./tests/e2e/clock.mjs`.trim() } });
+  const r = spawnSync("npm", ["run", "-s", "test:e2e", "--", ...process.argv.slice(2)], { stdio: "inherit", env: { ...process.env, AV_TODAY: day, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ./tests/e2e/clock.mjs`.trim() } });
   if (r.status !== 0) bad.push(day);   // the other day is still checked, so everything to fix shows at once
 }
 if (bad.length) { console.error(`page checks failed on ${bad.join(" and ")}`); process.exit(1); }

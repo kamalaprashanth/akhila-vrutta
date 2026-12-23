@@ -40,10 +40,40 @@ jobs:
           echo "run=$R" >> "$GITHUB_OUTPUT"
           [ -n "$R" ] && echo "::notice title=Checks::Already passed on its branch (run $R); releasing that build" || echo "::notice title=Checks::Not checked on a branch; checking here"
 
-  check:
+  # The checks run side by side (23 Dec 2026: one after the other took 24 minutes): code and calculations with the
+  # production build, the cloud tests, and the page checks in three shares. "check" is all of them together.
+  code:
     needs: seen
     if: needs.seen.outputs.run == ''
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - name: Production build (carrying its own Firebase SDK)
+        run: AV_SELF_SDK=1 npm run build && node scripts/firebase-sdk.mjs dist
+        env:
+          APP_CHECK_SITE_KEY: 6Lch6zEuAAAAALR8YHNMm7kpKExb7c2uR-iWEDpt
+          FIREBASE_WEB_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
+          AUTH_DOMAIN: kp-akhila-vrutta.web.app
+      - name: Calculations match the planner (made-up sample)
+        run: npm run test:calc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
+        with:
+          name: dist
+          path: dist
+
+  cloud:
+    needs: seen
+    if: needs.seen.outputs.run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
@@ -55,38 +85,64 @@ jobs:
           java-version: 21
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
-      - run: npm run typecheck
-      - run: npm run test:unit
       - name: Release tools (exact versions)
         run: npm ci --prefix tools --no-audit --no-fund
       - name: Cloud tests on the Firebase emulators
-        timeout-minutes: 12
+        timeout-minutes: 14
         run: |
           (cd functions && npm ci --no-audit --no-fund)
           printf 'ANTHROPIC_API_KEY=test-not-a-key\nALPHAVANTAGE_KEY=test-not-a-key\n' > functions/.secret.local
           AV_EMULATORS=1 AV_SELF_SDK=1 node scripts/build.mjs && node scripts/firebase-sdk.mjs dist
           $FT emulators:exec --only auth,firestore,hosting,functions --project demo-akhila-vrutta "node tests/cloud/cloud.mjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
+        if: always()
+        with:
+          name: screenshots-cloud
+          path: test-results
+          if-no-files-found: ignore
+
+  pages:
+    needs: seen
+    if: needs.seen.outputs.run == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
       - name: Production build (carrying its own Firebase SDK)
         run: AV_SELF_SDK=1 npm run build && node scripts/firebase-sdk.mjs dist
         env:
           APP_CHECK_SITE_KEY: 6Lch6zEuAAAAALR8YHNMm7kpKExb7c2uR-iWEDpt
           FIREBASE_WEB_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
           AUTH_DOMAIN: kp-akhila-vrutta.web.app
-      - run: npm run test:e2e
-      - name: Calculations match the planner (made-up sample)
-        run: npm run test:calc
-      - name: Page checks on the 1st of next month and this month's last day
-        run: npm run test:dates
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
-        with:
-          name: dist
-          path: dist
+      - name: Page checks (a third of them)
+        run: npm run test:e2e -- --part ${{ matrix.part }}/3
+      - name: The same on the 1st of next month and this month's last day
+        run: npm run test:dates -- --part ${{ matrix.part }}/3
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
         if: always()
         with:
-          name: screenshots-check
+          name: screenshots-pages-${{ matrix.part }}
           path: test-results
           if-no-files-found: ignore
+
+  check:
+    # what main's rule asks for: every check above passed (or, on main, passed already on its branch)
+    needs: [seen, code, cloud, pages]
+    if: always() && needs.seen.outputs.run == ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "code: ${{ needs.code.result }} · cloud: ${{ needs.cloud.result }} · pages: ${{ needs.pages.result }}"
+          [ "${{ needs.code.result }}${{ needs.cloud.result }}${{ needs.pages.result }}" = successsuccesssuccess ]
 
   android:
     # The Android app: built from this commit's site, tested on an emulator; on main, signed and attached

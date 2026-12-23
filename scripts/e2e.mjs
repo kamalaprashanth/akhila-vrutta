@@ -7,12 +7,13 @@ import { existsSync, readdirSync } from "node:fs";
 const SECONDS = { layout: 250, dcflow: 86, txflow: 85, detflow: 77, hhflow: 60, hbflow: 60, rcflow: 60, shellflow: 60, catflow: 62, accflow: 58, planflow: 36, insflow: 29 };
 /** Tools and helpers, not checks. */
 const NOT = new Set(["_nh", "clock", "pvlook", "tour"]);
-const LATER = ["layout"];   // reads the made-up data the Household, Habits, Documents and Health checks leave
+/** These read the made-up data the four in SEEDS leave in test-results/seed: they run after them, in the same share. */
+const LATER = ["shellflow", "phoneflow", "searchflow", "layout"];
 const SEEDS = ["hhflow", "hbflow", "dcflow", "hlflow"];
 const all = readdirSync("tests/e2e").filter((f) => f.endsWith(".mjs")).map((f) => f.slice(0, -4)).filter((n) => !NOT.has(n));
 export function share(names, k, n) {
   const parts = Array.from({ length: n }, () => ({ t: 0, l: [] })), cost = (x) => SECONDS[x] ?? 20, put = (p, x) => { p.l.push(x); p.t += cost(x); };
-  for (const x of [...SEEDS, ...LATER]) if (names.includes(x)) put(parts[0], x);   // together: the last needs what the others leave
+  for (const x of [...SEEDS, ...LATER]) if (names.includes(x)) put(parts[0], x);   // together
   for (const x of names.filter((y) => !parts[0].l.includes(y)).sort((a, b) => cost(b) - cost(a) || a.localeCompare(b))) put(parts.reduce((a, b) => (b.t < a.t ? b : a)), x);
   return parts[k - 1].l;
 }

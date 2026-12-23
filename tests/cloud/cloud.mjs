@@ -30,7 +30,7 @@ const watchdog = setTimeout(async () => {
   }
   console.error("  console:\n    " + consoleLines.slice(-30).join("\n    "));
   process.exit(1);
-}, 8 * 60 * 1000);   // (8: the unanswered-unlock step waits about 40 seconds on purpose)
+}, 11 * 60 * 1000);   // (the unanswered-unlock step waits about 40 seconds on purpose)
 watchdog.unref();
 const ok = (m) => console.log(`✓ ${m}`);
 const bad = (m) => { failed++; console.error(`✗ ${m}`); };
@@ -174,10 +174,30 @@ async function moneyFrame(page, view = "accounts") {
 }
 const plannerTxns = (f) => f.evaluate(() => S.data.txns.filter((t) => !t.deleted).map((t) => ({ note: t.note, amount: t.amount })));
 
-try {
-  progress("first device");
+// Each part runs even when one before it stopped (Phase 5, 23 Dec 2026: the run used to end at the first missing button,
+// hiding whatever came after). What later parts use is declared here; a part whose needs were never made is skipped.
+let A, f, home, allowed, fA, B, owner, SK, intr, X, denied, xHome, famHome, pinIn, png, fnAs, C, xUser;
+async function part(name, needs, run) {
+  progress(name);
+  const missing = Object.entries(needs()).filter(([, v]) => v === undefined).map(([k]) => k);
+  if (missing.length) { bad(`${name}: skipped, an earlier part stopped before making ${missing.join(", ")}`); return; }
+  try { await run(); } catch (e) {
+    bad(`${name}: stopped: ${e.message.split("\n")[0]}${/waiting for (.*)/.exec(e.message)?.[0] ? ` (${/waiting for (.*)/.exec(e.message)[0].slice(0, 120)})` : ""}`);
+    console.error("  at " + (/cloud\.mjs:\d+/.exec(e.stack ?? "")?.[0] ?? "?"));
+    for (const [name, page] of openPages.filter(([, x]) => !x.isClosed())) {
+      const t = await page.locator("#lock").innerText({ timeout: 1000 }).catch(() => "(no lock screen)");
+      console.error(`  ${name} screen: ${t.replace(/\s+/g, " ").slice(0, 300)}`);
+      const m = await page.evaluate(() => `${location.hash} ${document.querySelector("#main")?.textContent ?? ""} ${[...document.querySelectorAll(".toast")].map((x) => x.textContent).join(" | ")}`).catch(() => "");
+      console.error(`  ${name} page: ${m.replace(/\s+/g, " ").slice(0, 300)}`);
+      await page.screenshot({ path: `${SHOTS}/failed-${step}-${name.replace(/\W/g, "")}.png` }).catch(() => {});
+    }
+    console.error("  console:\n    " + consoleLines.slice(-25).join("\n    "));
+  }
+}
+
+await part("first device", () => ({  }), async () => {
   /* 1. First device: sign in, create the passphrase, choose "passphrase every time" */
-  const A = await device("device 1", { manualAgree: true });
+  A = await device("device 1", { manualAgree: true });
   await signInAndSetup(A.page, { create: true, pass: PASS1 });
   ok("first device: signed in, passphrase created, unlocked");
   // Google signed this device out (22 Dec 2026): it says so and asks to sign in again, instead of opening an old copy
@@ -200,8 +220,10 @@ try {
     await A.page.waitForSelector("#lk_try", { timeout: 30000 }).then(() => ok("Google's files can't load at start: says it can't reach Google, not that you're signed out"), async () => bad(`no internet at start: ${(await lockText(A.page)).slice(0, 120)}`));
     await A.page.unroute(cut); await A.page.goto(`${BASE}/help`); await A.page.goto(BASE);
     await unlockWithPass(A.page, PASS1); await A.page.waitForSelector("#lock", { state: "detached", timeout: 30000 }); }
+});
+
   // the secret key (21 Dec 2026): set in Admin, Admin leaves Settings, Search with the key opens it, leaving hides it
-  progress("secret key");
+await part("secret key", () => ({ A }), async () => {
   await A.page.goto(`${BASE}/#/settings/admin/key`); await A.page.waitForSelector("#akWord", { timeout: 20000 });
   await A.page.fill("#akWord", "cloud key 21"); await A.page.press("#akWord", "Enter"); await A.page.waitForTimeout(1500);
   await A.page.goto(`${BASE}/#/settings`); await A.page.waitForTimeout(800);
@@ -244,8 +266,9 @@ try {
     await A.page.waitForTimeout(2500);
     check(!(await A.page.$("#agreeGo")), "…and isn't asked again"); }
   await shot(A.page, "unlocked");
+});
 
-  progress("import");
+await part("import", () => ({ A }), async () => {
   /* 2. Import the sample export */
   await A.page.goto(`${BASE}/#/settings/data`);
   // the first sync can redraw the page just after it opens (new keys are saved), which drops a chosen file: try again
@@ -267,10 +290,11 @@ try {
     const tx = j.data?.txns ?? [];
     check(j.checkup === true && /check-up/.test(dl.suggestedFilename()) && tx.some((t) => t.amount === 1234.56) && !txt.includes("sample expense") && !txt.includes("Test Bank") && !tx.some((t) => "note" in t),
       `…the check-up copy has the amounts, without notes or account names (${dl.suggestedFilename()}, ${tx.length} transactions)`); }
+});
 
-  progress("money frame");
+await part("money frame", () => ({ A }), async () => {
   /* 3. The Money tab: the planner frame loads with its styles (today's bug) and shows the data */
-  let f = await moneyFrame(A.page);
+  f = await moneyFrame(A.page);
   const styled = await f.evaluate(() => {
     const card = document.querySelector("#moneyView .card"), font = card ? getComputedStyle(card).fontFamily : "";
     return { frame: !!document.querySelector("#moneyFrame, iframe[src*='money/app']"), radius: card ? getComputedStyle(card).borderRadius : "none", font };
@@ -333,19 +357,20 @@ try {
     for (let i = 0; i < 120 && !said; i++) { await A.page.waitForTimeout(500); said = await A.page.evaluate(() => { const t = document.querySelector("#mvLayer .toast"); const a = document.querySelector("#moneyView .adva:not(#advLive)"); return t ? "toast: " + t.textContent : a ? "answer" : ""; }); }
     check(!!said && !/permission|sign in|allowed/i.test(said), `Advisor: the app's own call reaches askClaude (${said || "nothing came back"})`);
   }
+});
 
-  progress("edit and reload");
+await part("edit and reload", () => ({ A, f }), async () => {
   /* 4. An edit in the planner is saved: encrypted, in paise, and comes back after a reload */
   await f.evaluate(() => upsert("txns", { id: uid(), type: "expense", amount: 777.77, date: new Date().toISOString().slice(0, 10), accountId: S.data.accounts.find((a) => a.name === "Test Bank").id, note: "cloud test 42", updatedAt: Date.now() }));
   await A.page.waitForTimeout(3000);
-  const owner = await idToken("owner");
+  owner = await idToken("owner");
   const users = await api(`${FS}/users/${OWNER_UID}`, {}, owner);
-  const home = users.body?.fields?.home?.stringValue;
+  home = users.body?.fields?.home?.stringValue;
   check(!!home, "the account points to its home");
   const raw = await api(`${FS}/homes/${home}/txns?pageSize=100`);
   const docs = raw.body.documents ?? [];
   check(docs.length >= 6, `the transactions are in the cloud (${docs.length} records)`);
-  const allowed = new Set(["iv", "ct", "z", "at", "by", "del"]);
+  allowed = new Set(["iv", "ct", "z", "at", "by", "del"]);
   const shapes = docs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k)));
   // Look inside the stored bytes: none of the plain text may appear (timestamps are allowed to contain digits).
   const plainHits = docs.filter((d) => {
@@ -385,7 +410,7 @@ try {
   await A.page.fill("#lk_p", PASS1);
   await A.page.click("#lock .btn.pri");
   await A.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
-  const fA = await moneyFrame(A.page, "activity");
+  fA = await moneyFrame(A.page, "activity");
   const back = (await plannerTxns(fA)).find((t) => t.note === "cloud test 42");
   check(back?.amount === 777.77, `after reload the edit is back as ₹777.77 (got ${back?.amount})`);
 
@@ -408,8 +433,9 @@ try {
   await A.page.waitForTimeout(3000);
   wrap = fromFs((await api(keyUrl, {}, owner)).body.fields ?? {});
   check(wrap.kdf === "argon2id" && !("iter" in wrap) && !!(await CRY.unwrapWithPass(PASS1, wrap)), `after a passphrase unlock, the older lock was upgraded to Argon2id (${wrap.kdf ?? "pbkdf2"})`);
+});
 
-  progress("household");
+await part("household", () => ({ A, home, allowed }), async () => {
   /* 4b. Household: a home and a to-do are saved encrypted, survive a Money re-import, and come back after a reload */
   await A.page.goto(`${BASE}/#/household`);
   await A.page.waitForSelector("#hhView #addHome", { timeout: 20000 });
@@ -547,11 +573,13 @@ try {
   await A.page.goto(`${BASE}/#/health`);
   await A.page.waitForSelector("#hlView .hltile", { timeout: 20000 });
   check(/70\.5/.test(await A.page.innerText("#hlView")) && /Cloud vitamin/.test(await A.page.innerText("#hlView")), "…and so are the reading and the medicine");
-  await moneyFrame(A.page, "activity");   // back to Transactions for the next steps
+  await moneyFrame(A.page, "activity");
+});
 
-  progress("second device");
+   // back to Transactions for the next steps
+await part("second device", () => ({ A, fA }), async () => {
   /* 5. Second device: "welcome back", same data, and changes flow between devices */
-  const B = await device("device 2");
+  B = await device("device 2");
   await signInAndSetup(B.page, { create: false, pass: PASS1 });
   const fB = await moneyFrame(B.page, "activity");
   check((await plannerTxns(fB)).length === (await plannerTxns(fA)).length, "second device sees the same transactions as the first");
@@ -573,8 +601,9 @@ try {
   for (let i = 0; i < 30 && !formSeen; i++) { await B.page.waitForTimeout(500); formSeen = (await plannerTxns(fB)).some((t) => t.note === "added with the new form" && t.amount === 321.5); }
   check(formSeen, "an entry added with the app's own form reaches device 2 (₹321.50)");
   await shot(B.page, "device2");
+});
 
-  progress("passphrase change");
+await part("passphrase change", () => ({ A, B }), async () => {
   /* 6. Change the passphrase on device 1; device 2 must use the new one */
   await A.page.goto(`${BASE}/#/settings/sec`);
   await A.page.click("#secPass");
@@ -588,14 +617,15 @@ try {
   await B.page.fill("#lk_p", PASS2); await B.page.click("#lock .btn.pri");
   await B.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
   ok("device 2: old passphrase refused, new one works");
+});
 
-  progress("secret key");
+await part("secret key", () => ({ A, home, B, owner }), async () => {
   /* 6b. The Secret Key: turned on on device 1 (Emergency Kit downloaded), the key in the cloud needs it; device 2
      is asked for it once, then remembers it */
   await A.page.goto(`${BASE}/#/settings/sk`);
   await A.page.waitForSelector("#skCard #skOn", { timeout: 20000 });
   await A.page.click("#skCard #skOn");
-  const SK = (await A.page.innerText("#skCard #skKey")).trim();
+  SK = (await A.page.innerText("#skCard #skKey")).trim();
   const [kit] = await Promise.all([A.page.waitForEvent("download", { timeout: 20000 }), A.page.click("#skCard #skDl")]);
   const kitText = (await readFile(await kit.path())).toString("latin1");
   check(/^A1-[0-9A-Z]{6}-[0-9A-Z]{6}-[0-9A-Z]{6}-[0-9A-Z]{6}-[0-9A-Z]{4}$/.test(SK) && kitText.startsWith("%PDF") && kitText.includes(SK), `a Secret Key is made, and its Emergency Kit downloads as a PDF with the key in it (${kit.suggestedFilename()})`);
@@ -620,8 +650,9 @@ try {
   await unlockWithPass(B.page, PASS2);
   await B.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
   ok("…the right one (typed in any case, with spaces) unlocks it, and next time the passphrase is enough there");
+});
 
-  progress("unlocking when the cloud doesn't answer");
+await part("unlocking when the cloud doesn't answer", () => ({ SK }), async () => {
   /* 5b. A new device whose first unlock gets no answer from the database (2 Dec 2026: a fresh phone install sat on
      "Unlocking…" for minutes): it says what it's waiting for, gives up with a message keeping what was typed, and
      Unlock again works once the cloud answers */
@@ -647,10 +678,11 @@ try {
   await D.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
   ok("…and once the cloud answers, Unlock again opens it");
   await D.ctx.close();
+});
 
-  progress("fingerprint");
+await part("fingerprint", () => ({ SK }), async () => {
   /* 7. Fingerprint unlock (virtual authenticator with PRF) */
-  const C = await device("device 3", { bio: true });
+  C = await device("device 3", { bio: true });
   try {
     await signInAndSetup(C.page, { create: false, pass: PASS2, mode: "bio", sk: SK });
     await C.page.reload();
@@ -662,8 +694,9 @@ try {
     else bad(`fingerprint unlock: ${e.message.split("\n")[0]} | screen: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
     await shot(C.page, "bio");
   }
+});
 
-  progress("web and family purchases");
+await part("web and family purchases", () => ({  }), async () => {
   /* 8a. Web & family (2 Dec 2026): on the website, an account without Web sees only the Web access screen. A
      purchase is checked by the functions (made-up "test-" tokens in the emulator), counts for its own account only,
      and opens the website. */
@@ -692,10 +725,11 @@ try {
   await V.ctx.close();
   const px = await fnCall("verifyPurchase", intr0, { product: "web", token: "test-web-x1" });
   check(px.body?.result?.web === true, "the other test account buys Web too");
+});
 
-  progress("intruder and rules");
+await part("intruder and rules", () => ({ home, owner }), async () => {
   /* 8. Open to everyone: another Google account sets up its own home, and still can't touch the owner's */
-  const X = await device("intruder", { user: "intruder", forceSk: true });
+  X = await device("intruder", { user: "intruder", forceSk: true });
   await X.page.goto(BASE);
   check(/Only you can read it/.test(await lockText(X.page)) && /Terms/.test(await lockText(X.page)), "a new account sees the welcome: what the app is, privacy, Terms and Privacy policy");
   await signInAndSetup(X.page, { create: true, pass: "lantern ochre walrus fifteen quilt", newSk: true });
@@ -719,15 +753,15 @@ try {
   await X.page.reload(); await unlockWithPass(X.page, "lantern ochre walrus fifteen quilt"); await X.page.waitForSelector("#lock", { state: "detached", timeout: 30000 });
   await X.page.waitForSelector("#getStarted", { timeout: 30000 });
   check(!(await X.page.$("#moneyView .avtip")), "…a hidden note stays hidden after a reload (saved to the cloud, encrypted)");
-  const intr = await idToken("intruder");
+  intr = await idToken("intruder");
 
-  const xUser = await api(`${FS}/users/intruder-uid`, {}, intr), xHome = xUser.body?.fields?.home?.stringValue;
+  xUser = await api(`${FS}/users/intruder-uid`, {}, intr), xHome = xUser.body?.fields?.home?.stringValue;
   { const h = await api(`${FS}/homes/${xHome}/settings/${await X.page.evaluate(() => window.__avName("settings", "help"))}`, {}, intr); check(h.status === 200 && !!h.body?.fields?.ct && !h.body?.fields?.tips, "…its Help settings are saved encrypted, like every record"); }
   check(xUser.status === 200 && !!xHome && xHome !== home, `…its own home, not the owner's (${xHome})`);
   check((await api(`${FS}/homes/${xHome}`, {}, intr)).status === 200 && (await api(`${FS}/homes/${xHome}`, {}, owner)).status === 403, "…which it can read, and the owner can't");
   check((await api(`${FS}/homes/${xHome}/keys/intruder-uid`)).body?.fields?.sk?.integerValue === "1", "…and its key needs the Secret Key from the start");
   check(typeof intr === "string" && intr.length > 20 && typeof owner === "string" && owner.length > 20, "test sign-in tokens obtained");
-  const denied = async (label, p) => { const r = await p; check(r.status === 403, `rules: ${label} (HTTP ${r.status}${r.status === 403 ? "" : " " + JSON.stringify(r.body).slice(0, 160)})`); };
+  denied = async (label, p) => { const r = await p; check(r.status === 403, `rules: ${label} (HTTP ${r.status}${r.status === 403 ? "" : " " + JSON.stringify(r.body).slice(0, 160)})`); };
   await denied("another account can't read the home", api(`${FS}/homes/${home}`, {}, intr));
   await denied("another account can't list records", api(`${FS}/homes/${home}/txns?pageSize=5`, {}, intr));
   await denied("another account can't read the wrapped key", api(`${FS}/homes/${home}/keys/${OWNER_UID}`, {}, intr));
@@ -740,7 +774,7 @@ try {
   await denied("another account can't write a price watch list", api(`${FS}/priceWatch/intruder-uid`, { method: "PATCH", body: JSON.stringify({ fields: { us: { arrayValue: { values: [{ stringValue: "AAPL" }] } } } }) }, intr));
   const pw = await api(`${FS}/priceWatch/${OWNER_UID}`, { method: "PATCH", body: JSON.stringify({ fields: { us: { arrayValue: { values: [{ stringValue: "AAPL" }] } }, at: { stringValue: "now" } } }) }, owner);
   check(pw.status === 200, `rules: the owner can save their US ticker list (HTTP ${pw.status})`);
-  const fnAs = async (name, token, data) => {
+  fnAs = async (name, token, data) => {
     const r = await fetch(`${FN}/${name}`, { signal: AbortSignal.timeout(60000), method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ data }) });
     return { status: r.status, body: await r.json().catch(() => ({})) };
   };
@@ -761,9 +795,11 @@ try {
   check(on2.body?.result?.on === true && lst.body?.result?.people?.some((p) => p.uid === "intruder-uid" && p.name === "Test" && p.on), "admin: the owner switches Claude on for another account, and it's on for them");
   await fnAs("adminAiSet", owner, { uid: "intruder-uid", remove: true });
   check((await fnAs("aiStatus", intr, {})).body?.result?.on === false, "…and off again");
+});
+
   /* Family space: the owner starts one and invites by email; the other account accepts in Settings › Requests; a transaction tagged
      Home is shared (sealed with the family key), and the rules hold */
-  progress("family");
+await part("family", () => ({ A, home, allowed, owner, intr, X, denied, xHome }), async () => {
   await A.page.goto(`${BASE}/#/family`);
   await A.page.waitForSelector("#fmNew", { timeout: 20000 });
   await A.page.click("#fmNew");
@@ -775,7 +811,7 @@ try {
   await A.page.click("#mvLayer #fmGo");
   await A.page.waitForFunction(() => !document.querySelector("#mvLayer #fmGo"), null, { timeout: 30000 }).then(() => ok("the owner starts a family space and invites by email"), () => bad("family: the email invitation didn't send"));
   const homesOf = async (uid) => ((await api(`${FS}:runQuery`, { method: "POST", body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "homes" }], where: { fieldFilter: { field: { fieldPath: `members.\`${uid}\`` }, op: "EQUAL", value: { stringValue: "owner" } } } } }) })).body ?? []).map((x) => x.document?.name?.split("/").pop()).filter(Boolean);
-  const famHome = (await homesOf(OWNER_UID)).find((h) => h !== home);
+  famHome = (await homesOf(OWNER_UID)).find((h) => h !== home);
   check(!!famHome, `…a second home, the family space (${famHome})`);
   check((await api(`${FS}/homes/${famHome}`, {}, intr)).status === 403, "rules: before joining, the other account can't read the family space");
   check((await api(`${FS}/invites?pageSize=5`, {}, intr)).status === 403, "rules: invites can't be listed");
@@ -925,10 +961,12 @@ try {
   let gone = false;
   for (let i = 0; i < 30 && !gone; i++) { await A.page.waitForTimeout(1000); gone = (await api(`${FS}/homes/${famHome}`)).status === 404; }
   check(gone, "the owner, alone in the family space, leaves and the space is deleted");
+});
+
   /* Shared loans (by email, 10 Dec 2026): + Share asks someone who uses the app by their sign-up email; they get a
      request under Accounts › Loans and accept it; then they see the loan, view only; the cloud holds only sealed
      boxes (the request's, the loan's); Stop takes it back at once */
-  progress("shared loans");
+await part("shared loans", () => ({ A, X }), async () => {
   { const oT = await idToken("owner"), iT = await idToken("intruder");
     // Settings › Privacy › Let people find me by email (approved, 13 Dec 2026): off until switched on
     const n0 = await fnCall("whoIs", iT, { email: "owner@test.local" });
@@ -1029,12 +1067,14 @@ try {
   await X.page.waitForFunction(() => /stopped sharing/.test(document.querySelector(".lnview")?.textContent ?? ""), null, { timeout: 20000 }).then(() => ok("…and the other side says it was stopped"), () => bad("shared loans: the other side didn't see it stop"));
   await X.page.click("#lnLeave"); await X.page.click("#mvLayer #cy");
   await X.page.waitForFunction(() => location.hash.startsWith("#/money"), null, { timeout: 10000 }).catch(() => {});
+});
+
   /* The private space (4 Dec 2026; chats each with their own lock, 9 Dec 2026; by email, 10 Dec 2026): only the
      owner starts it, from Settings › Admin, and starts chats by asking someone by their sign-up email; they accept in
      Settings › Your account › Requests, choosing their own secret word and PIN; it opens with that word in Search and
      the PIN, every time, and a photo is kept of every PIN typed; photos travel sealed per chat */
-  progress("private space");
-  const pinIn = async (pg, digits) => { for (const d of digits) await pg.click(`.pvkeys [data-k="${d}"]`); await pg.waitForTimeout(300); };
+await part("private space", () => ({ A, X, famHome }), async () => {
+  pinIn = async (pg, digits) => { for (const d of digits) await pg.click(`.pvkeys [data-k="${d}"]`); await pg.waitForTimeout(300); };
   await A.page.goto(`${BASE}/#/settings/admin/pv`);
   await A.page.waitForSelector("#pvStart", { timeout: 30000 });
   await A.page.fill("#pvNewWord", "mango rain");
@@ -1059,7 +1099,7 @@ try {
   for (let i = 0; i < 30 && !chatReq; i++) { await A.page.waitForTimeout(500); chatReq = ((await api(`${FS}/requests?pageSize=50`)).body?.documents ?? []).find((d) => d.fields?.kind?.stringValue === "chat" && d.fields?.to?.stringValue === "intruder-uid"); }
   check(!!chatReq && !JSON.stringify(chatReq).includes("Ravi"), "…sends a chat request: a sealed box (no chat name, no key)");
   check((await api(`${FS}/requests?pageSize=50`, { method: "POST", body: JSON.stringify({ fields: { from: { stringValue: "intruder-uid" }, to: { stringValue: OWNER_UID }, kind: { stringValue: "chat" }, ref: { stringValue: "x" }, epk: { stringValue: "{}" }, at: { timestampValue: new Date().toISOString() }, box: { mapValue: { fields: { iv: { stringValue: "AAAAAAAAAAAAAAAA" }, ct: { stringValue: "x" } } } } } }) }, await idToken("intruder"))).status !== 200, "rules: only the owner starts a private chat");
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGM4EaABRwzEcQASUhQBFGG4BQAAAABJRU5ErkJggg==", "base64");
+  png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGM4EaABRwzEcQASUhQBFGG4BQAAAABJRU5ErkJggg==", "base64");
   const dumpA = async (why) => { console.error(`  ${why} · owner at ${await A.page.evaluate(() => location.hash)}: ${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 400)}`); console.error("  console:\n    " + consoleLines.filter((l) => l.startsWith("device 1")).slice(-20).join("\n    ")); };
   await A.page.waitForSelector('.pvwrap[data-view="chat"]', { timeout: 20000 }).catch(() => dumpA("the new chat didn't open"));
   await A.page.click('[data-tab="photos"]');
@@ -1329,8 +1369,10 @@ try {
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length === 1 && !!document.querySelector("#pvMsgs .pvm mark"), null, { timeout: 5000 }).then(() => ok("chat: search shows only matching messages, the words marked (any case)"), async () => bad(`chat: search didn't filter (${await X.page.locator("#pvMsgs").innerText()})`));
   await X.page.click("#pvMsgs .pvm.hit");
   await X.page.waitForFunction(() => document.querySelectorAll("#pvMsgs .pvm").length >= 2 && document.querySelector("#pvFindBar").hidden, null, { timeout: 5000 }).then(() => ok("…tapping a result goes to it in the chat"), () => bad("chat: tapping a search result didn't go back to the chat"));
+});
+
   // the same person on a second device (18 Dec 2026: the owner's chats on the website weren't on his phone, or back)
-  progress("private chat on a second device");
+await part("private chat on a second device", () => ({ A, B, X, pinIn, png }), async () => {
   await B.page.goto(`${BASE}/#/search`); await B.page.waitForSelector("#srIn", { timeout: 30000 });
   await B.page.fill("#srIn", "mango rain");
   await B.page.waitForSelector(".pvkeys", { timeout: 30000 }).then(() => ok("second device: the secret word opens the PIN pad"), () => bad("second device: the secret word didn't open the PIN pad"));
@@ -1485,8 +1527,10 @@ try {
   check(/Photos and videos · 0/i.test(await A.page.innerText("#pvMBody").catch(() => "")) && /Files · 1/i.test(await A.page.innerText("#pvMBody").catch(() => "")), "…a document is under Files, voice notes stay in the chat, and neither is among Photos and videos");
   await A.page.click('[data-tab="chat"]');
   await A.page.click("#pvClose");
+});
+
   // the owner's activity log (9 Dec 2026): a photo at the open and what was done, read back from "Drive"
-  progress("activity log");
+await part("activity log", () => ({ A, X }), async () => {
   await A.page.evaluate(() => { location.hash = "#/settings"; });   // the same open (a reload would be a new one)
   await A.page.waitForTimeout(600);
   // hidden until the version in About is tapped 7 times (11 Dec 2026)
@@ -1512,8 +1556,10 @@ try {
   await X.page.goto(`${BASE}/#/activity`);
   await X.page.waitForSelector("#main .card", { timeout: 15000 }).catch(() => {});
   check(/Only for the app's owner/.test(await X.page.innerText("#main").catch(() => "")) && !(await X.page.$(".acrow")), "activity log: not for anyone else");
+});
+
   // the fresh start (10 Dec 2026): a private space made before it is emptied once, everywhere
-  progress("private space: fresh start");
+await part("private space: fresh start", () => ({ A, home, owner, intr, denied, xHome, famHome, fnAs }), async () => {
   await A.page.evaluate(async () => { window.__pvOld(); await window.__pvFresh(); });
   let pvLeft = 1;
   for (let i = 0; i < 30 && pvLeft; i++) { await A.page.waitForTimeout(500); pvLeft = ((await api(`${FS}/homes?pageSize=100`)).body?.documents ?? []).filter((d) => d.fields?.members?.mapValue?.fields?.["intruder-uid"] && d.fields?.members?.mapValue?.fields?.[OWNER_UID] && !d.name.endsWith(famHome)).length; }
@@ -1558,8 +1604,9 @@ try {
   check((await api(`${FS}/homes/${home}`)).status === 200, "…and the owner's home is untouched");
   const ownRead = await api(`${FS}/homes/${home}`, {}, owner);
   check(ownRead.status === 200, `rules: the owner can read their home (HTTP ${ownRead.status})`);
+});
 
-  progress("opening at once");
+await part("opening at once", () => ({ A, B }), async () => {
   /* Approved mockup, 23 Dec 2026: device 2 opens on what it has while the cloud is slow, says so, then catches up */
   await A.page.goto(`${BASE}/#/`); await A.page.waitForFunction(() => window.__avPut);
   await B.page.goto(`${BASE}/#/`); await B.page.waitForTimeout(6000);   // its saved copy is written
@@ -1574,8 +1621,9 @@ try {
   check(many > 0 && !(await has()) && !!line, `device 2 opens on its own ${many} entries before the cloud answers (${openedIn} ms), and says "${line}"`);
   await B.page.waitForFunction(() => S.data.txns.some((t) => t.id === "whileaway"), null, { timeout: 30000 });
   await B.page.waitForFunction(() => document.querySelector("#syncLine")?.hidden, null, { timeout: 15000 }).then(() => ok("…then what was added elsewhere arrives and the line goes"), () => bad("the Updating line stayed"));
+});
 
-  progress("signing out empties the device");
+await part("signing out empties the device", () => ({ A, B, X, C }), async () => {
   /* Phase 2 review (23 Dec 2026): signing out also removes Firestore's own encrypted copy, not only this device's keys */
   const kept = () => B.page.evaluate(async () => {
     let n = 0;
@@ -1596,19 +1644,9 @@ try {
   let after = await kept();   // the button shows while the page is still starting
   for (let i = 0; i < 20 && after; i++) { await B.page.waitForTimeout(500); after = await kept(); }
   check(before > 0 && after === 0, `device 2 signed out: its encrypted copy is gone (${before} records before, ${after} after)`);
+});
 
-  for (const d of [A, B, C, X]) await d.ctx.close();
-} catch (e) {
-  bad(`stopped: ${e.message.split("\n")[0]}`);
-  for (const [name, page] of openPages) {
-    const t = await page.locator("#lock").innerText({ timeout: 1000 }).catch(() => "(no lock screen)");
-    console.error(`  ${name} screen: ${t.replace(/\s+/g, " ").slice(0, 300)}`);
-    const m = await page.evaluate(() => `${location.hash} ${document.querySelector("#main")?.textContent ?? ""} ${[...document.querySelectorAll(".toast")].map((x) => x.textContent).join(" | ")}`).catch(() => "");
-    console.error(`  ${name} page: ${m.replace(/\s+/g, " ").slice(0, 300)}`);
-    await page.screenshot({ path: `${SHOTS}/failed-${name.replace(/\W/g, "")}.png` }).catch(() => {});
-  }
-  console.error("  console:\n    " + consoleLines.slice(-25).join("\n    "));
-}
+for (const d of [A, B, C, X]) await d?.ctx.close().catch(() => {});
 await browser.close();
 const unclassifiedLines = consoleLines.filter((l) => /not classified as money/.test(l));
 if (unclassifiedLines.length) bad(`number fields saved that aren't classified as money or not:\n  ${unclassifiedLines.join("\n  ")}`);

@@ -15,6 +15,8 @@
   keep runtime npm dependencies at zero.
 - Before pushing: `npm run check` (typecheck, unit, build, page checks). Never commit real data. The old KP Money
   Planner is no longer a reference (owner, 10 Dec 2026): don't compare against it or run `test:parity` with real data.
+- CI runs code, cloud tests and page checks side by side; `check` is all of them. The cloud test is in parts
+  (`await part(name, needs, …)`): each runs even when one before it stopped, so read every ✗ before fixing.
 - Work on a branch; CI runs the cloud tests (`tests/cloud`, Firebase emulators with the real firebase.json and
   rules) on every push. Merge to `main` only when green.
 - `main` releases itself: preview channel → `tests/live` on the preview → that exact build cloned to live →
