@@ -259,8 +259,8 @@ jobs:
         with:
           name: dist
           path: dist
-          # the branch run's build when this commit was checked there
-          run-id: ${{ needs.seen.outputs.run }}
+          # the branch run's build when this commit was checked there, else this run's own (23 Dec 2026)
+          run-id: ${{ needs.seen.outputs.run || github.run_id }}
           github-token: ${{ github.token }}
       - name: Release tools (exact versions)
         run: npm ci --prefix tools --no-audit --no-fund
