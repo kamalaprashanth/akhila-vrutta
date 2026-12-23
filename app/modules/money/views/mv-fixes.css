@@ -605,3 +605,30 @@
 .mv .sheet .btns{padding-bottom:calc(4px + var(--sa-bottom))}
 .mv .rcchart polyline.two{stroke:var(--muted);stroke-dasharray:4 3}
 .mv .row .s.rcdue{margin-top:0}.mv .row .s.rcdue.late{color:var(--neg);font-weight:600}
+
+/* ---------- any text size (Phase 4, approved 23 Dec 2026) ----------
+   Headline amounts are never wider than their card. html.big (core/textsize.ts): large text or a very narrow phone; what
+   sat side by side goes one below the other, nothing is shortened, and names keep whole words. */
+.mv .hero{container-type:inline-size}
+.mv .hero .big{font-size:min(36px,calc(10.5cqw/var(--ts,1)));white-space:nowrap}
+.mv .hero.nwh .nwv{font-size:min(32px,calc(10cqw/var(--ts,1)));white-space:nowrap}
+.big .mv .nwh .nwg,.big .mv .ig,.big #mvLayer .grid2,.big .mv .grid2{grid-template-columns:minmax(0,1fr)}
+.big .mv .row,.big .row,.big .tdrow,.big .dbmc .dbrow,.big .mv .ptrow,.big .mv .ptnext,.big .mv .insfold,.big .mv .pth,.big .mv .hrow,.big .mv .dayhd,.big .mv .sumcard .sr{flex-wrap:wrap}
+.big .row>.main,.big .mv .row>.main,.big .mv .ptrow>.main,.big .tdrow>.tdmain,.big .dbmc .dbt{flex:1 1 64%}
+.big .mv .row .t,.big .mv .row .s,.big .mv .ptrow .t,.big .mv .ptrow .s,.big .row .t,.big .row .s,.big .tdt b,.big .tdt span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}
+.big .top h1{white-space:nowrap}
+.big .mv .seg{overflow-x:auto;scrollbar-width:none}.big .mv .seg button{flex:1 0 auto;white-space:nowrap}
+.big .mv .hbdays{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr);overflow-x:auto;scrollbar-width:none}
+.mv .aplbl{white-space:normal;overflow-wrap:break-word}   /* the picked account and its balance, in full */
+.big .mv .kp4,.big .mv .cols.tx .sumcard:not(.txio){grid-template-columns:minmax(0,1fr)}
+.big .mv .cols.tx .sumcard .sr{border-left:0}
+.big .mv .sumcard.txio{flex-wrap:wrap}.big .mv .txio1{white-space:normal}
+.big .mv .rgh{flex-wrap:wrap;padding-top:10px;padding-bottom:10px;gap:4px 10px}.big .mv .rgt{flex:1 1 64%}
+.big .mv .gk{white-space:normal;overflow:visible}
+.mv .acct{container-type:inline-size}.mv .acct-v{font-size:min(20px,calc(13.5cqw/var(--ts,1)));white-space:nowrap}
+.big .mv .accts{grid-template-columns:minmax(0,1fr)}
+.big .mv .lnhist{grid-template-columns:auto 14px minmax(0,1fr)}.big .mv .lnrail{grid-row:span 2}.big .mv .lna{grid-column:3;text-align:left;margin-top:-12px;padding-bottom:16px}
+.big .tdrow>.tdamt{margin-left:48px}
+body.kb .mv .txsum{top:55px;z-index:1}   /* under Save and Cancel, which are at the top while typing (styles.css) */
+@media (max-width:359px){.mv .seg button{padding-left:4px;padding-right:4px}}
+.big .mv .tiles{grid-template-columns:minmax(0,1fr)}

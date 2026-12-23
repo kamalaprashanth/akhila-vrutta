@@ -53,7 +53,7 @@ await p.goto(`${base}/shell.html#/today`); await settle();
 console.log("Dashboard");
 const dash = await p.innerText("#main");
 ok((await p.innerText("#title")) === "Home" && (await p.textContent('#nav [data-sub="main:today"]'))?.includes("Home"), "Today is called Home (title and bottom bar; was Dashboard until 10 Dec 2026)");
-ok(/Money/.test(dash) && !!(await p.$(".dbmoney")) && /Month-end/.test(await p.innerText(".dbmoney")) && /Spent this month/.test(await p.innerText(".dbmoney")), "a Money card: today, month-end, Pay by Tuesday, spent this month");
+ok(/Money/.test(dash) && !!(await p.$(".dbmoney")) && /At month end|Short at month end/.test(await p.innerText(".dbmoney")) && /Spent this month/.test(await p.innerText(".dbmoney")), "a Money card: today, month-end, Pay by Tuesday, spent this month");
 
 // Money on the Dashboard (approved mockup, 17 Dec 2026): what to do, each amount's why on a tap, the buttons work here
 ok(!(await p.$(".dbwhy")), "…no why shown until asked");

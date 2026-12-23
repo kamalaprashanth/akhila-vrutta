@@ -3,6 +3,7 @@ import { startActivity } from "./core/activity.ts";
 import { startLoanShare } from "./modules/loanshare/index.ts";
 import { startRequests } from "./core/requests.ts";
 import { markDone, markStart } from "./core/startup.ts";
+import { installTextSize } from "./core/textsize.ts";
 import { clearDot, registerDot } from "./core/dot.ts";
 import { freshStart, markDelivered, pvRooms, pvSpace } from "./core/private.ts";
 import { focusSoon, installPhone, setRefresh, takePendingRoute } from "./core/phone.ts";
@@ -140,6 +141,7 @@ function installShell(): void {
 const hideBoot = (): void => { document.getElementById("boot")?.remove(); };
 async function boot(): Promise<void> {
   installErrorReports();
+  installTextSize();
   ctx.rerender = render;
   installShell();
   installHelp();

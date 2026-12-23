@@ -142,11 +142,11 @@ function moneyCard(): string {
   const tue = `${String(+m.tue.slice(8, 10))} ${MN[+m.tue.slice(5, 7) - 1]!}`;
   const amt = (key: string, a: number, label: string): string => html`<button type="button" class="dbamt" data-why="${key}" aria-expanded="${String(whyOpen.has(key))}" aria-label="${label}: why">${formatINR(a)}</button>`;
   const why = (key: string, text: string): string => (whyOpen.has(key) ? html`<p class="dbwhy">${raw(text)}</p>` : "");
-  const hero = html`<section class="dbmoney"><a class="dbh" href="#/money/home"><span>Money</span><span>Open ›</span></a>
-    <div class="dbm2"><span>${m.name} today</span><span>Month-end</span></div>
-    <div class="dbm2"><b class="dbbig">${formatINR(m.cb)}</b>${raw(amt("end", m.end, "Month-end"))}</div>
+  const hero = html`<section class="dbmoney"><a class="dbh" href="#/money/home"><span>${m.name} today</span><span>Open ›</span></a>
+    <b class="dbbig">${formatINR(m.cb)}</b>
+    <div class="dbm2 dbline"><span>${m.end < -5000 ? "Short at month end" : "At month end"}</span>${raw(amt("end", m.end, "Month-end"))}</div>
     ${raw(whyOpen.has("end") ? html`<p class="dbwhy on">${raw(dm.endWhy)}</p>` : "")}
-    <div class="dbm2 dbline"><span>${m.end < -5000 ? "Short at month end" : "On track"}</span><span>Spent this month <b>${formatINR(m.spent)}</b></span></div></section>`;
+    <div class="dbm2"><span>Spent this month</span><b>${formatINR(m.spent)}</b></div></section>`;
   const payTot = dm.pay.reduce((x, o) => x + o.amount, 0);
   const payWhy = dm.pay.map((o) => `${o.name} ${formatINR(o.amount)}${o.date < moneyNow().today ? " (was due)" : ""}`).join(" · ");
   const moves = dm.moves.map((v, i) => html`<div class="dbrow"><div class="dbt"><b>${v.from} → ${v.to}</b><span>by Tue ${tue}</span></div>${raw(amt(`mv${String(i)}`, v.amt, `${v.from} to ${v.to}`))}<button type="button" class="btn sm pri" ${raw(v.act)}>Move</button></div>${raw(why(`mv${String(i)}`, v.why))}`).join("");

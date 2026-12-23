@@ -1,6 +1,6 @@
 // Layout check: every page (and the sheets its buttons open) at phone, tablet and laptop widths, on the real
 // shell. Reports: the page scrolling sideways, things cut off at the edge, things hidden under the tab bar,
-// taps smaller than 40px on touch widths, text under 12px. Screenshots go to test-results/layout/.
+// (what a closed fold holds is skipped); taps smaller than 40px on touch widths, text under 12px. Screenshots go to test-results/layout/.
 // Seed data: what the Household, Habits, Documents and Health flows made (they leave it in test-results/seed).
 // Fails on: sideways scrolling, things cut off, hidden under the tab bar or the + button, a page that won't open,
 // errors. Small taps and small text are listed in test-results/layout/report.json.
@@ -18,27 +18,37 @@ seed.famDays = [{ id: "fd1", kind: "birthday", name: "Amma", date: "1958-08-14",
 const harness = (await build({ entryPoints: ["tests/e2e/layout-harness.ts"], bundle: true, format: "esm", write: false, target: "es2022" })).outputFiles[0].text;
 const shell = (await readFile("dist/index.html", "utf8")).replace(/<script src="config.js"><\/script>/, "").replace(/<script type="module" src="app.js"><\/script>/, '<script type="module" src="/harness.js"></script>').replace(/<link[^>]*fonts\.g[^>]*>/g, "");
 const T = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm", ".json": "application/json" };
+// Bigger phone text (Phase 4, 23 Dec 2026): Android's WebView multiplies every font size by the phone's text size, whatever
+// its unit, and line heights set in px. The browser has no such setting, so the served styles and scripts are multiplied.
+let textScale = 1;
+const enlarge = (t) => { const x = (n) => (n * textScale).toFixed(2); return textScale === 1 ? t : t
+  .replace(/(font-size:\s*)([\d.]+)px/g, (_, a, n) => `${a}${x(n)}px`)
+  .replace(/(font:[^;}"'`]*?\s|font:)([\d.]+)px(\/([\d.]+)px)?/g, (_, a, n, l, h) => `${a}${x(n)}px${l ? `/${x(h)}px` : ""}`)
+  .replace(/font-size:\s*((?:calc|min|max|clamp)\([^;}]*\))(?=\s*[;}])/g, (_, v) => `font-size:calc((${v})*${textScale})`)
+  .replace(/(line-height:\s*)([\d.]+)px/g, (_, a, n) => `${a}${x(n)}px`); };
 const server = createServer(async (req, res) => {
   const url = decodeURIComponent((req.url ?? "/").split("?")[0]);
   if (url === "/export.json") return res.end(await readFile("tests/fixtures/sample-export.json"));
   if (url === "/seed.json") return res.end(JSON.stringify(seed));
-  if (url === "/harness.js") return res.writeHead(200, { "content-type": T[".js"] }).end(harness);
+  if (url === "/harness.js") return res.writeHead(200, { "content-type": T[".js"] }).end(enlarge(harness));
   if (url === "/" || url === "/shell.html") return res.writeHead(200, { "content-type": T[".html"] }).end(shell);
   const file = join("dist", normalize(url).replace(/^(\.\.[/\\])+/, ""));
-  try { res.writeHead(200, { "content-type": T[extname(file)] ?? "application/octet-stream" }).end(await readFile(file)); } catch { res.writeHead(404).end(); }
+  try { res.writeHead(200, { "content-type": T[extname(file)] ?? "application/octet-stream" }).end(file.endsWith(".css") ? enlarge(await readFile(file, "utf8")) : await readFile(file)); } catch { res.writeHead(404).end(); }
 });
 await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}/shell.html`;
 await mkdir("test-results/layout", { recursive: true });
 
-const WIDTHS = [["small phone", 320, 640, true], ["phone", 390, 844, true], ["big phone", 430, 932, true], ["phone landscape", 844, 390, true], ["tablet", 768, 1024, true], ["laptop", 1280, 800, false], ["desktop", 1920, 1080, false]];
+const WIDTHS = [["small phone", 320, 640, true], ["phone", 390, 844, true], ["big phone", 430, 932, true], ["phone landscape", 844, 390, true], ["tablet", 768, 1024, true], ["laptop", 1280, 800, false], ["desktop", 1920, 1080, false],
+  ["large text", 393, 851, true, 1.3], ["largest text", 393, 851, true, 2], ["small phone, large text", 320, 640, true, 1.3]];
 const PAGES = [["today", "#/today"], ["money home", "#/money/home"], ["money activity", "#/money/activity"], ["money accounts", "#/money/accounts"], ["money plan", "#/money/plan"], ["money insights", "#/money/insights"], ["money advisor", "#/money/advisor"], ["money more", "#/money/more"],
   ["household due", "#/household/due"], ["household appliances", "#/household/appl"], ["household vehicles", "#/household/veh"], ["household lists", "#/household/lists"],
   ["habits", "#/habits"], ["habit page", "#/habits", null, "[data-habit]"], ["health", "#/health"], ["health lab", `#/health/lab/${seed.hlLabs?.[0]?.id}`], ["documents", "#/docs"], ["documents owner", "#/docs", null, "[data-owner]"], ["settings", "#/settings"], ["search", "#/search"], ["calendar", "#/calendar"], ["profile", "#/profile"], ["family", "#/family"], ["help", "#/help"], ["help article", "#/help/plan"], ["help questions", "#/help/faq"], ["help words", "#/help/words"]];
 
-const audit = (touch) => {
-  const W = innerWidth, H = innerHeight, out = { sideways: document.documentElement.scrollWidth > W + 1 ? document.documentElement.scrollWidth : 0, cut: [], under: [], small: [], tiny: [] };
-  const vis = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && +s.opacity !== 0; };
+// W is the width that was set: on a phone the browser zooms out to fit a page that's too wide, and innerWidth then says it fits
+const audit = ({ touch, W }) => {
+  const H = innerHeight, out = { sideways: document.documentElement.scrollWidth > W + 1 ? document.documentElement.scrollWidth : 0, cut: [], under: [], small: [], tiny: [] };
+  const vis = (e) => { if (e.checkVisibility && !e.checkVisibility()) return false; const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && +s.opacity !== 0; };
   const scroller = (e) => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { const s = getComputedStyle(a); if (/(auto|scroll|hidden|clip)/.test(s.overflowX)) return true; } return false; };
   const name = (e) => `${e.tagName.toLowerCase()}${e.id ? "#" + e.id : ""}${e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : ""} "${(e.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 28)}"`;
   const layer = document.querySelector("#mvLayer #modal > *");
@@ -55,6 +65,15 @@ const audit = (touch) => {
     const lab = e.matches("input") ? e.closest("label") ?? (e.id ? document.querySelector(`label[for="${e.id}"]`) : null) : null;
     const big = !!lab && (() => { const lr = lab.getBoundingClientRect(); return lr.height >= 32 && (lr.height >= 40 || lr.width >= 40); })();
     if (touch && !big && e.matches("a[href],button,[role=button],input:not([type=hidden]),select,textarea,[data-tick],label.chk") && (r.height + grow < 40 && r.width + grow < 40 || r.height + grow < 32) && !e.closest("p, .note, .hint")) out.tiny.push(`${name(e)} ${Math.round(r.width)}×${Math.round(r.height)}`);
+  }
+  // amounts and words cut off by a box that hides its overflow (not the "…" kind, and not something that scrolls)
+  out.lost = [];
+  for (const e of all) {
+    if (e.closest("svg") || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || getComputedStyle(e).textOverflow === "ellipsis") continue;
+    const r = e.getBoundingClientRect(); if (r.width <= 1) continue;
+    let right = W;
+    for (let a = e; a && a !== document.body; a = a.parentElement) { const s = getComputedStyle(a), x = s.overflowX; if (a.clientWidth <= 1) { right = 1e9; break; } if (/auto|scroll/.test(x) && a.scrollWidth > a.clientWidth + 1 && !a.matches("#moneyView,.sheet,#modal")) { right = 1e9; break; } if (s.textOverflow === "ellipsis") { right = 1e9; break; } if (/hidden|clip/.test(x)) right = Math.min(right, a.getBoundingClientRect().right); }
+    if (r.right > right + 1.5) out.lost.push(`${name(e)} by ${Math.round(r.right - right)}px`);
   }
   // the last thing on the page, scrolled to the bottom, must sit above the tab bar
   const nav = document.querySelector("#nav");
@@ -74,13 +93,14 @@ const audit = (touch) => {
     for (const e of [...root.querySelectorAll("button,a[href],input,select,b,strong,.amt,[class*=amt]")].filter(vis)) { if (fab.contains(e)) continue; const r = e.getBoundingClientRect(); if (r.right > f.left + 2 && r.left < f.right - 2 && r.bottom > f.top + 2 && r.top < f.bottom - 2) out.fab.push(name(e)); }
     sc.scrollTop = 0;
   }
-  for (const k of ["cut", "small", "tiny"]) out[k] = [...new Set(out[k])];
+  for (const k of ["cut", "lost", "small", "tiny"]) out[k] = [...new Set(out[k])];
   return out;
 };
 
 const browser = await chromium.launch();
 const report = [];
-for (const [wname, w, h, touch] of WIDTHS) {
+for (const [wname, w, h, touch, scale = 1] of WIDTHS) {
+  textScale = scale;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch && w < 900 });
   await ctx.route(/fonts\.g/, (r) => r.abort());
   const p = await ctx.newPage();
@@ -92,7 +112,7 @@ for (const [wname, w, h, touch] of WIDTHS) {
     await p.waitForTimeout(hash.startsWith("#/money") ? 900 : 300);
     if (tab) { await p.click(`[data-tab="${tab}"]`).catch(() => {}); await p.waitForTimeout(200); }
     if (open) { const ok = await p.locator(open).first().click({ timeout: 2000 }).then(() => true, () => false); if (!ok) { report.push({ w: wname, page: pname, missing: true }); continue; } await p.waitForTimeout(400); }
-    const r = await p.evaluate(audit, touch);
+    const r = await p.evaluate(audit, { touch, W: w });
     report.push({ w: wname, page: pname, ...r });
     if (["phone", "laptop", "tablet"].includes(wname)) await p.screenshot({ path: `test-results/layout/${wname}-${pname.replace(/ /g, "-")}.png`, fullPage: true });
     // the sheets this page's own buttons open
@@ -102,7 +122,7 @@ for (const [wname, w, h, touch] of WIDTHS) {
         await p.evaluate((i) => document.getElementById(i)?.click(), id);
         await p.waitForTimeout(250);
         if (await p.$("#mvLayer #modal > *")) {
-          const s = await p.evaluate(audit, touch);
+          const s = await p.evaluate(audit, { touch, W: w });
           report.push({ w: wname, page: `${pname} › sheet #${id}`, ...s });
           if (wname === "phone") await p.screenshot({ path: `test-results/layout/sheet-${pname.replace(/ /g, "-")}-${id}.png` });
           await p.evaluate(() => document.querySelector("#mvLayer #modal")?.replaceChildren());
@@ -111,12 +131,27 @@ for (const [wname, w, h, touch] of WIDTHS) {
       }
     }
   }
+  // typing with the keyboard up: the box being typed in is never under Save and Cancel
+  if (scale > 1) for (const [pname, hash, btn] of [["add vehicle", "#/household/veh", "addVeh"], ["add transaction", "#/money/home", null]]) {
+    await p.evaluate((x) => { document.querySelector("#mvLayer #modal")?.replaceChildren(); location.hash = x; }, hash); await p.waitForTimeout(900);
+    await p.evaluate((b) => (b ? document.getElementById(b) : document.querySelector(".fab"))?.click(), btn); await p.waitForTimeout(400);
+    await p.setViewportSize({ width: w, height: Math.round(h * 0.58) }); await p.waitForTimeout(500);
+    const hid = await p.evaluate(async () => {
+      const out = [], F = [...document.querySelectorAll("#mvLayer #modal input:not([type=hidden],[type=checkbox],[type=radio],[type=file]),#mvLayer #modal textarea")].filter((e) => e.offsetWidth > 1);
+      if (!F.length) return ["no form opened"];
+      for (const e of F) { document.body.classList.add("kb"); e.focus(); await new Promise((r) => setTimeout(r, 500)); const b = e.getBoundingClientRect(), t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); if (b.top < 0 || b.bottom > innerHeight + 1 || (t && t !== e && !e.contains(t) && !t.contains(e) && !t.closest("label")?.contains(e))) out.push(e.id || e.name || e.placeholder); }
+      const s = document.querySelector("#mvLayer .sheet>.btns:last-child .btn")?.getBoundingClientRect(); if (!s || s.top < 0 || s.bottom > innerHeight) out.push("Save isn't in view");
+      document.body.classList.remove("kb"); return out;
+    });
+    report.push({ w: wname, page: `${pname} › keyboard`, hid });
+    await p.setViewportSize({ width: w, height: h }); await p.evaluate(() => document.querySelector("#mvLayer #modal")?.replaceChildren());
+  }
   if (errors.length) report.push({ w: wname, page: "errors", errors: [...new Set(errors)] });
   await ctx.close();
 }
 await browser.close(); server.close();
 await writeFile("test-results/layout/report.json", JSON.stringify(report, null, 1));
-const bad = report.filter((r) => r.sideways || r.cut?.length || r.under?.length || r.fab?.length || r.missing || r.errors);
+const bad = report.filter((r) => r.sideways || r.cut?.length || r.lost?.length || r.hid?.length || r.under?.length || r.fab?.length || r.missing || r.errors);
 console.log(`${report.length} screens; sideways/cut/under/missing/errors on ${bad.length}; tiny taps on ${report.filter((r) => r.tiny?.length).length}; small text on ${report.filter((r) => r.small?.length).length}`);
-if (bad.length) { for (const r of bad) console.error("  ✗", r.w, r.page, JSON.stringify({ sideways: r.sideways, cut: r.cut, under: r.under, fab: r.fab, missing: r.missing, errors: r.errors })); process.exit(1); }
+if (bad.length) { for (const r of bad) console.error("  ✗", r.w, r.page, JSON.stringify({ sideways: r.sideways, cut: r.cut, lost: r.lost, hid: r.hid, under: r.under, fab: r.fab, missing: r.missing, errors: r.errors })); process.exit(1); }
 console.log("layout: all passed");
