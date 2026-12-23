@@ -42,7 +42,7 @@ import { familyShown } from "../../core/family.ts";
 import { closeModal, ensureLayer, onSheet, sheetOpen, toast as kitToast } from "./ui/kit.ts";
 import { phoneReminders } from "./ui/phone.ts";
 import { scheduleReminders, setReminderSource } from "../../core/reminders.ts";
-import { notePage, onBackClose } from "../../core/native.ts";
+import { onBackClose } from "../../core/native.ts";
 import { prefGet, prefSet, setEnv, uid, type WriteOp as MoneyWrite } from "./ui/env.ts";
 import { txnForm } from "./ui/txform.ts";
 import { mainAcc, monthEndBalance } from "./calc/forecast.ts";
@@ -111,7 +111,6 @@ function go(v0: string): void {
   window.dispatchEvent(new Event("av:shell"));
   const want = `#/money/${v}`;
   if (location.hash.startsWith("#/money") && location.hash !== want && !(v === "more" && location.hash.startsWith("#/money/more/"))) history.replaceState(null, "", want);
-  notePage(want);
   show();
   // a tab comes back where it was; another page starts at the top
   if (changed && box) { const b = box, y = SUBTABS.some(([id]) => id === v) ? scrolls.get(v) ?? 0 : 0; requestAnimationFrame(() => { b.scrollTop = y; }); }

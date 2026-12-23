@@ -158,3 +158,9 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - A loan, card, property, EPF, PPF or NPS page has its own name and the back arrow in the header, and no Money tabs. A loan starts with a pine card: what's left, then EMI and end date as lines.
 - The ₹ sign and paise are smaller, never faint (contrast 4.5 or more).
 - Descriptions under Settings and More wrap; they never end in "…".
+
+## Home, Money's tabs, Back and landscape (Phase 4, approved 23 Dec 2026)
+- Home: greeting, the pine money card, Pay by Tuesday (each bill with Pay), To confirm (Paid / Missed), Also today, Habits, To do, Next up. A bill shown in a Money card isn't listed again below.
+- Money's five tabs are icons with small labels, all in view on every phone. Other sections keep text tabs.
+- Back: the page's own arrow, then Home, then (twice) closes the app.
+- A phone on its side: the bottom bar is at the left; a section with tabs has no title row.

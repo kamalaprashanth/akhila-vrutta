@@ -629,6 +629,7 @@
 .big .mv .accts{grid-template-columns:minmax(0,1fr)}
 .big .mv .lnhist{grid-template-columns:auto 14px minmax(0,1fr)}.big .mv .lnrail{grid-row:span 2}.big .mv .lna{grid-column:3;text-align:left;margin-top:-12px;padding-bottom:16px}
 .big .tdrow>.tdamt{margin-left:48px}
+.big .dbnext{flex-wrap:wrap}.big .dbnext>.tdt{flex:1 1 60%}.big .dbnext>.tdamt{margin-left:60px}
 body.kb .mv .txsum{top:55px;z-index:1}   /* under Save and Cancel, which are at the top while typing (styles.css) */
 @media (max-width:359px){.mv .seg button{padding-left:4px;padding-right:4px}}
 .big .mv .tiles{grid-template-columns:minmax(0,1fr)}

@@ -61,8 +61,10 @@ await p.click(".dbmoney [data-why=end]"); await settle();
 ok(/has ₹[\d,.]+ today\. ₹[\d,.]+ comes in and ₹[\d,.]+ goes out by .*, leaving ₹/.test(await p.innerText(".dbmoney .dbwhy")), "…tapping the month-end amount says how it's worked out");
 await p.click(".dbmoney [data-why=end]"); await settle();
 ok(!(await p.$(".dbmoney .dbwhy")), "…and tapping again hides it");
-{ const pay = await p.$(".dbmc [data-why=pay]");
-  if (pay) { await pay.click(); await settle(); ok(/₹/.test(await p.innerText(".dbmc .dbwhy")), "…Pay by Tuesday's amount lists the bills it's for"); } }
+// each bill once (approved mockup, 23 Dec 2026)
+{ const names = await p.$$eval(".dbmc .dbrow:has([data-ptpay],[data-pay]) .dbt b", (e) => e.map((x) => x.textContent)), rest = await p.$$eval(".tdrow .tdt b", (e) => e.map((x) => x.textContent));
+  ok(names.length > 0 && !names.some((n) => rest.includes(n)), `a bill in Pay by Tuesday or To confirm isn't listed under Also today again (${names.join(", ")})`);
+  if (await p.$(".dbmc [data-ptpay]")) { await p.click(".dbmc [data-ptpay] >> nth=0"); await settle(); ok(!!(await p.$("#mvLayer .sheet")), "…and its Pay button opens the payment"); await p.keyboard.press("Escape"); await settle(); if (await p.$("#mvLayer .sheet")) await p.click("#mvLayer .scrim", { position: { x: 5, y: 5 } }).catch(() => {}); await settle(); } }
 { const n0 = await p.$$eval(".dbmc [data-pay]", (e) => e.length);
   if (n0) { await p.click(".dbmc [data-pay] >> nth=0"); await settle(); await p.waitForTimeout(600);
     const n1 = await p.$$eval(".dbmc [data-pay]", (e) => e.length);

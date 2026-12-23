@@ -135,10 +135,11 @@ const nextRow = (x: Item, t: Day): string => html`<a class="dbnext" href="${x.hr
 /** Money on the Dashboard (approved mockup, 17 Dec 2026): the balance and month-end, then what to do (Pay by Tuesday's
     moves, the Park, bills to confirm), each amount with its "why" on a tap. */
 const whyOpen = new Set<string>();
-function moneyCard(): string {
+function moneyCard(): { html: string; keys: Set<string> } {
+  const none = { html: "", keys: new Set<string>() };
   let m: ReturnType<typeof moneySummary> = null, dm: ReturnType<typeof dashMoney> = null;
-  try { const d = moneyNow(); m = moneySummary(d); dm = dashMoney(d); } catch { return ""; }
-  if (!m || !dm) return "";
+  try { const d = moneyNow(); m = moneySummary(d); dm = dashMoney(d); } catch { return none; }
+  if (!m || !dm) return none;
   const tue = `${String(+m.tue.slice(8, 10))} ${MN[+m.tue.slice(5, 7) - 1]!}`;
   const amt = (key: string, a: number, label: string): string => html`<button type="button" class="dbamt" data-why="${key}" aria-expanded="${String(whyOpen.has(key))}" aria-label="${label}: why">${formatINR(a)}</button>`;
   const why = (key: string, text: string): string => (whyOpen.has(key) ? html`<p class="dbwhy">${raw(text)}</p>` : "");
@@ -147,15 +148,18 @@ function moneyCard(): string {
     <div class="dbm2 dbline"><span>${m.end < -5000 ? "Short at month end" : "At month end"}</span>${raw(amt("end", m.end, "Month-end"))}</div>
     ${raw(whyOpen.has("end") ? html`<p class="dbwhy on">${raw(dm.endWhy)}</p>` : "")}
     <div class="dbm2"><span>Spent this month</span><b>${formatINR(m.spent)}</b></div></section>`;
-  const payTot = dm.pay.reduce((x, o) => x + o.amount, 0);
-  const payWhy = dm.pay.map((o) => `${o.name} ${formatINR(o.amount)}${o.date < moneyNow().today ? " (was due)" : ""}`).join(" · ");
+  const td = moneyNow().today, due = (d: Day): string => (d < td ? `was due ${short(d)}` : d === td ? "due today" : `due ${short(d)}`);
+  // each bill once, with its Pay button (approved mockup, 23 Dec 2026; it was one total here, and each bill in Today too)
+  const PAY = 4, payRows = dm.pay.slice(0, PAY).map((o) => html`<div class="dbrow"><div class="dbt"><b>${o.name}</b><span class="${o.date < td ? "late" : ""}">${formatINR(o.amount)} · ${due(o.date)}</span></div><button type="button" class="btn sm pri" data-ptpay="${o.key}">Pay</button></div>`).join("")
+    + (dm.pay.length > PAY ? html`<a class="dbmore" href="#/money/home">${String(dm.pay.length - PAY)} more · ${formatINR(dm.pay.slice(PAY).reduce((x, o) => x + o.amount, 0))} ›</a>` : "");
   const moves = dm.moves.map((v, i) => html`<div class="dbrow"><div class="dbt"><b>${v.from} → ${v.to}</b><span>by Tue ${tue}</span></div>${raw(amt(`mv${String(i)}`, v.amt, `${v.from} to ${v.to}`))}<button type="button" class="btn sm pri" ${raw(v.act)}>Move</button></div>${raw(why(`mv${String(i)}`, v.why))}`).join("");
-  const payCard = dm.pay.length || dm.moves.length ? html`<section class="tdcard dbmc"><div class="dbh2"><h2>${dm.isTue ? "Pay today" : `Pay by Tue ${tue}`}</h2><a href="#/money/home">Money ›</a></div>
-    ${raw(dm.pay.length ? html`<div class="dbrow"><div class="dbt"><b>${String(dm.pay.length)} to pay</b><span>bills and EMIs</span></div>${raw(amt("pay", payTot, "To pay"))}</div>${raw(why("pay", html`${payWhy}`))}` : "")}
+  const payCard = dm.pay.length || dm.moves.length ? html`<section class="tdcard dbmc"><div class="dbh2"><h2>${dm.isTue ? "Pay today" : "Pay by Tuesday"}</h2><a href="#/money/home">${dm.isTue ? "Money" : tue} ›</a></div>
+    ${raw(payRows)}
     ${raw(moves)}</section>` : "";
   const pk = dm.park, park = pk ? html`<section class="tdcard dbmc"><div class="dbrow"><div class="dbt"><b>Park in ${pk.to}</b><span>${pk.till ? `back by Tue ${String(+pk.till.slice(8, 10))} ${MN[+pk.till.slice(5, 7) - 1]!}` : ""}${pk.earns > 5000 ? ` · earns about ${formatINR(pk.earns)}` : ""}</span></div>${raw(amt("park", pk.amt, "Park"))}<button type="button" class="btn sm" data-samove="1">Park</button></div>${raw(why("park", pk.why))}</section>` : "";
-  const conf = dm.confirm.length ? html`<section class="tdcard dbmc"><div class="dbh2"><h2>To confirm · ${String(dm.confirm.length)}</h2></div>${raw(dm.confirm.slice(0, 3).map((c) => html`<div class="dbrow"><div class="dbt"><b>${c.t}</b><span class="late">${c.s}</span></div><span class="dbamt0">${formatINR(c.a)}</span><span class="dbacts">${raw(c.act)}</span></div>`).join(""))}${raw(dm.confirm.length > 3 ? html`<a class="dbmore" href="#/money/home">${String(dm.confirm.length - 3)} more ›</a>` : "")}</section>` : "";
-  return hero + payCard + park + conf;
+  const conf = dm.confirm.length ? html`<section class="tdcard dbmc"><div class="dbh2"><h2>To confirm · ${String(dm.confirm.length)}</h2></div>${raw(dm.confirm.slice(0, 3).map((c) => html`<div class="dbrow"><div class="dbt"><b>${c.t}</b><span class="late">${formatINR(c.a)} · ${c.s}</span></div><span class="dbacts">${raw(c.act)}</span></div>`).join(""))}${raw(dm.confirm.length > 3 ? html`<a class="dbmore" href="#/money/home">${String(dm.confirm.length - 3)} more ›</a>` : "")}</section>` : "";
+  // the bills these cards show, so Home doesn't list them again
+  return { html: hero + payCard + park + conf, keys: new Set([...dm.pay, ...dm.confirm].filter((x) => x.key).map((x) => `m:${x.key}`)) };
 }
 function todoCard(t: Day): string {
   const r = reader(), list = (r.all<ToDo>("hhItems")).filter((i) => !i.deleted && i.list === "todo" && !i.doneOn)
@@ -171,15 +175,15 @@ function draw(root: HTMLElement): void {
   const greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
   const date = now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
   if (!ctx.store) { root.innerHTML = html`<div class="tdy"><p class="tddate">${date}</p><h1 class="tdh">${greet}</h1></div>`; return; }
-  const all = itemsNow(t), today = all.filter((x) => x.date === t && x.area !== "Habit"), habits = all.filter((x) => x.date === t && x.area === "Habit");
+  const mon = moneyCard(), all = itemsNow(t).filter((x) => !mon.keys.has(x.key)), today = all.filter((x) => x.date === t && x.area !== "Habit"), habits = all.filter((x) => x.date === t && x.area === "Habit");
   const next = all.filter((x) => x.date > t), nx = showAll ? next : next.slice(0, 3);
   const left = today.filter((x) => !x.tick?.on).length, hDone = habits.filter((x) => x.tick?.on || x.done).length;
   root.innerHTML = html`<div class="tdy">
-    <p class="tddate">${date}</p>
     <h1 class="tdh">${greet}</h1>
-    <section class="tdcard" aria-labelledby="tdT"><h2 id="tdT">Today${left ? ` · ${left} to do` : ""}</h2>
-      ${raw(today.length ? today.map(row).join("") : html`<p class="tdnone">Nothing due today.</p>`)}</section>
-    ${raw(moneyCard())}
+    <p class="tddate">${date}</p>
+    ${raw(mon.html)}
+    ${raw(today.length || !mon.html ? html`<section class="tdcard" aria-labelledby="tdT"><h2 id="tdT">${mon.html ? "Also today" : "Today"}${left ? ` · ${left} to do` : ""}</h2>
+      ${raw(today.length ? today.map(row).join("") : html`<p class="tdnone">Nothing due today.</p>`)}</section>` : "")}
     ${raw(habits.length ? html`<section class="tdcard" aria-labelledby="tdH"><div class="dbh2"><h2 id="tdH">Habits · ${String(hDone)} of ${String(habits.length)} today</h2><a href="#/habits">All ›</a></div>${raw(habits.map(row).join(""))}</section>` : "")}
     ${raw(todoCard(t))}
     <section class="tdcard" aria-labelledby="tdW"><h2 id="tdW">Next up</h2>
@@ -190,7 +194,7 @@ function draw(root: HTMLElement): void {
 
 let rootEl: HTMLElement | null = null;
 function onTap(e: Event): void {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tk],[data-slot],[data-todo],#tdAll,#tdAdd,[data-why],.dbmc [data-ptmove],.dbmc [data-samove],.dbmc [data-pay],.dbmc [data-miss]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tk],[data-slot],[data-todo],#tdAll,#tdAdd,[data-why],.dbmc [data-ptmove],.dbmc [data-ptpay],.dbmc [data-samove],.dbmc [data-pay],.dbmc [data-miss]");
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "today") return;
   if (el.dataset.why) { const k = el.dataset.why; if (whyOpen.has(k)) whyOpen.delete(k); else whyOpen.add(k); draw(rootEl); return; }
   if (el.closest(".dbmc")) { try { appAct(el, moneyNow()); } catch { location.hash = "#/money/home"; } return; }

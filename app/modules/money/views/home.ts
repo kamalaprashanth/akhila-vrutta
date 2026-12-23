@@ -135,16 +135,16 @@ function tueReadiness(d: MoneyData): Shortfall[] {
     each with its "why", shown on a tap. Strings are escaped here. */
 export interface DashMoney {
   name: string; cb: Paise; end: Paise; endWhy: string;
-  tue: Day; isTue: boolean; pay: { name: string; amount: Paise; date: Day }[];
+  tue: Day; isTue: boolean; pay: { key: string; name: string; amount: Paise; date: Day }[];
   moves: { from: string; to: string; amt: Paise; act: string; why: string }[];
   park: { to: string; amt: Paise; till: Day | null; earns: Paise; why: string } | null;
-  confirm: { t: string; s: string; a: Paise; act: string }[];
+  confirm: { key: string; t: string; s: string; a: Paise; act: string }[];
 }
 export function dashMoney(d: MoneyData): DashMoney | null {
   const f = mainFigures(d), mn = mainAcc(d);
   if (!f || !mn) return null;
   const td = d.today, T = payTue(d), end = addDays(T, 6), endM = lastDay(ymOf(td));
-  const pay = obligations(d, 21).filter((o) => !o.auto && o.type !== "income" && o.type !== "investment" && !o.budget && o.date <= end).map((o) => ({ name: o.name, amount: o.amount, date: o.date }));
+  const pay = obligations(d, 21).filter((o) => !o.auto && o.type !== "income" && o.type !== "investment" && !o.budget && o.date <= end).map((o) => ({ key: o.key, name: o.name, amount: o.amount, date: o.date }));
   const moves = tueReadiness(d).filter((s) => s.from && s.by! <= end).map((s) => isBringBack(d, s)
     ? { from: String(s.from!.name), to: String(s.acc.name), amt: s.first, act: `data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(parkedFor(d, s))}"`, why: `Parked for ${esc(parkedFor(d, s))}; ${esc(s.acc.name)} pays them on ${dShort(s.date)}.` }
     : { from: String(s.from!.name), to: String(s.acc.name), amt: s.first, act: `data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(s.item.name)}"`, why: `${esc(s.acc.name)} is ${shortHead(s)}: ${shortWhy(s)}.` });
@@ -160,7 +160,7 @@ export function dashMoney(d: MoneyData): DashMoney | null {
         why: `${esc(m.from.name)} can spare ${money(pick.total)} until ${dShort(m.firstBack ?? till ?? td)}${names ? `, for ${names}` : ""}.${earns > 50 && till ? ` In ${esc(m.to.name)} it earns about ${money(earns)} till ${dShort(till)}, when it comes back.` : ""}` };
     }
   }
-  const confirm = needsYou(d).filter((x) => x.w === 0).map((x) => ({ t: x.t, s: x.s, a: x.a, act: x.act.replace(/<span class="pill[^"]*">[^<]*<\/span>/g, "") }));
+  const confirm = needsYou(d).filter((x) => x.w === 0).map((x) => ({ key: /data-pay="([^"]*)"/.exec(x.act)?.[1] ?? "", t: x.t, s: x.s, a: x.a, act: x.act.replace(/<span class="pill[^"]*">[^<]*<\/span>/g, "") }));
   const endWhy = `${esc(f.name)} has ${money(f.cb)} today. ${money(f.inS)} comes in and ${money(f.outS)} goes out by ${dShort(endM)}, leaving ${money(f.end)}.`;
   return { name: f.name, cb: f.cb, end: f.end, endWhy, tue: T, isTue: T === td, pay, moves, park, confirm };
 }

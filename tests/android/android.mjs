@@ -89,7 +89,7 @@ if (mode === "test") {
   ok(mine, "…and Back from it returns to the app");
   await sleep(1000);
 
-  // Back: closes a sheet, then goes back a page, then at Overview twice closes the app.
+  // Back: closes a sheet, then goes to Overview (the first page here), then twice closes the app.
   // (The emulator delivers Back a moment later, so each step waits for its result.)
   const until = async (fn, ms = 10000) => { for (let t = 0; t < ms; t += 250) { if (await fn().catch(() => false)) return true; await sleep(250); } return false; };
   const hash = () => ev(() => `${location.hash} (Backs seen ${window.__backs ?? "?"})`).catch(() => "the app's page closed");
@@ -108,9 +108,7 @@ if (mode === "test") {
   await ev(() => { location.hash = "#/money/activity"; }); await sleep(800);
   await ev(() => { location.hash = "#/money/plan"; }); await sleep(800);
   back();
-  ok(await until(async () => /activity/.test(await hash())), `Back goes to the page before (${await hash()})`);
-  back();
-  ok(await until(async () => /home/.test(await hash())), `…and again, to Overview (${await hash()})`);
+  ok(await until(async () => /home/.test(await hash())), `Back goes to the first page, not through every page before (${await hash()})`);
   // (closing finishes the app's screen; Android may keep the process around, so look at what's on screen)
   const onScreen = () => adb("shell", "dumpsys", "window").split("\n").some((l) => /mCurrentFocus|mFocusedApp/.test(l) && l.includes(PKG));
   back();

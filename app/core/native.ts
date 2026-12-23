@@ -56,24 +56,17 @@ export async function nativeOn(plugin: string, event: string, cb: (data: unknown
 const closers: (() => boolean)[] = [];
 export const onBackClose = (fn: () => boolean): void => { closers.push(fn); };
 
-/** Pages visited, for Back (money pages replace the address rather than adding to it). */
-const visited: string[] = [];
-export function notePage(route: string): void {
-  if (visited[visited.length - 1] !== route) visited.push(route);
-  if (visited.length > 50) visited.splice(0, visited.length - 50);
-}
-
 let exitArmed = 0;
+/** Where Back goes (Phase 4, approved 23 Dec 2026; it used to step through up to 50 earlier pages): the page's own back
+ *  arrow first (a loan to Accounts, Settings to More), then Home, then "" (closing the app). */
+export function backTo(here: string, up: string, home: string): string {
+  if (here === home || here === "" || here === "#/") return "";
+  return up && up !== here ? up : home;
+}
 async function back(home: string, hint: (t: string) => void): Promise<void> {
   for (const c of closers) if (c()) return;
-  if (visited.length > 1) {
-    visited.pop();
-    const to = visited.pop()!;
-    location.hash = to;
-    return;
-  }
-  const here = location.hash || "#/";
-  if (here !== home) { visited.length = 0; location.hash = home; return; }
+  const to = backTo(location.hash, document.getElementById("backBtn")?.dataset.to ?? "", home);
+  if (to) { location.hash = to; return; }
   if (Date.now() - exitArmed < 2000) { await nativeCall("App", "exitApp"); return; }
   exitArmed = Date.now();
   hint("Press back again to close Akhila Vrutta");
@@ -82,8 +75,6 @@ async function back(home: string, hint: (t: string) => void): Promise<void> {
 /** The phone's own behaviour: Back, and locking after a minute away. */
 export function installNative(o: { home: string; hint: (t: string) => void; lockAfterMs: number; lock: () => void; locks: () => boolean }): void {
   if (!isNative()) return;
-  notePage(location.hash || o.home);
-  window.addEventListener("hashchange", () => notePage(location.hash || o.home));
   void nativeOn("App", "backButton", () => { void back(o.home, o.hint); });
   let away = 0;
   void nativeOn("App", "appStateChange", (d) => {
