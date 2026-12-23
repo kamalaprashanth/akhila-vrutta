@@ -977,6 +977,7 @@ body:has(.pvfs) #mvLayer.mv{z-index:80}body:has(.pvfs) #toast{z-index:81}
 .rcnrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0}#mvLayer .rcnrow input[type=time]{width:118px;flex:none}
 .rcnck{display:flex;align-items:center;gap:8px;flex:1;min-width:90px;min-height:44px}.rcnck small{color:var(--muted)}.rcnck input{width:20px;height:20px;accent-color:var(--accent)}
 #mvLayer .rcamt{display:flex;align-items:center;gap:6px}#mvLayer .rcamt input{width:72px;font-size:18px;padding:8px 10px}#mvLayer .rcamt.big input{width:150px;font-size:26px}.rcamt span{color:var(--muted)}.rcamt small{color:var(--muted);font-size:12px}
+.rcneed{margin:4px 0 0;font-size:14px}#mvLayer .rcamt input.rcmiss{border-color:var(--bad)}
 .rcskip{margin-top:10px}.rcskip>summary{cursor:pointer;color:var(--accent);padding:10px 0;list-style:none;min-height:44px}.rcskip>summary::-webkit-details-marker{display:none}
 .rcprow{display:grid;grid-template-columns:minmax(0,1fr) auto 118px;gap:6px 8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .rcprow .main{display:flex;flex-direction:column;min-width:0}.rcprow small{color:var(--muted);font-size:12px}.rcprow .rcamt input{width:76px;font-size:16px}

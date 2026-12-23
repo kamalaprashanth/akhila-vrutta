@@ -2,7 +2,7 @@
 // (approved mockups, 22 Dec 2026). Made-up sample; general words only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { afterNotes, avgDay, dayRows, lastAmt, valsOf, hm, type Reader } from "../../app/modules/records/data.ts";
+import { afterNotes, avgDay, dayRows, lastAmt, moveTime, timeUses, valsOf, hm, type Reader } from "../../app/modules/records/data.ts";
 
 const store = (cols: Record<string, Array<Record<string, unknown>>>): Reader => ({
   all: (c) => (cols[c] ?? []) as never, get: (c, id) => (cols[c] ?? []).find((x) => x.id === id) as never,
@@ -70,4 +70,23 @@ test("remind 2 hours after the meal was noted, until the check is noted", () => 
   assert.equal(ns[0]!.at.getHours(), 15); assert.equal(ns[0]!.title, "Pa: After lunch");
   const done = base(); done.rcVals.push({ id: "v5", field: "chk", v: 170, date: "2026-12-22", at: "15:05", slot: "After lunch" });
   assert.equal(afterNotes(store(done), new Date(2026, 11, 22, 13, 30)).length, 0);
+});
+
+test("a reminder that falls after midnight is still there when the app is opened after midnight", () => {
+  const b = base(); b.rcTakes.push({ id: "t9", item: "meal", slot: "Lunch", date: "2026-12-21", at: "22:45" } as never); b.rcVals = b.rcVals.filter((v) => v.date !== "2026-12-21");
+  b.rcTakes = b.rcTakes.filter((t) => t.id !== "t2");
+  const ns = afterNotes(store(b), new Date(2026, 11, 22, 0, 10));
+  assert.equal(ns.length, 1);
+  assert.equal(ns[0]!.at.getTime(), new Date(2026, 11, 22, 0, 45).getTime());
+});
+
+test("a renamed time takes its reminder, entries and links along; a dropped one stops them", () => {
+  const r = store(base()), meal = r.get("rcItems", "meal") as never as { slots: string[] };
+  assert.deepEqual(timeUses(r, "meal", "Lunch"), { past: 1, after: [{ name: "After lunch", mins: 120 }], parts: [] });
+  assert.deepEqual(timeUses(r, "dose", "Lunch").parts, ["Meal"]);
+  const x = { ...meal, slots: ["Breakfast", "Midday", "Dinner"] } as never, ops = moveTime(r, x, meal as never, "Lunch", "Midday");
+  assert.equal((ops.find((o) => o.c === "rcFields")!.r as never as { after: Record<string, { slot: string }> }).after["After lunch"]!.slot, "Midday");
+  assert.equal((ops.find((o) => o.c === "rcTakes")!.r as never as { slot: string }).slot, "Midday");
+  const d = r.get("rcItems", "dose") as never, gone = moveTime(r, d, d, "Lunch", null);
+  assert.deepEqual(gone.map((o) => [o.c, (o.r as { with?: { Lunch?: { ask?: string; parts?: unknown } } }).with]), [["rcItems", { Lunch: { ask: "chk" } }]]);
 });

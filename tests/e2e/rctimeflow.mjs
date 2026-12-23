@@ -124,6 +124,35 @@ ok(/Pa 2026-12-01 to 2026-12-31\.pdf/.test(pdf.suggestedFilename()), "the month 
 // the value's page lists the skipped one; deleting the item takes its times with it
 await go(`#/records/${pa.id}/f/${lvl.id}`);
 ok(/Skipped[\s\S]*Not at home/.test(await text()), "the value's page lists what was skipped");
+// the Phase 1 review's fixes (23 Dec 2026): dates corrected, skipping, a missing amount, a past day, a renamed time
+const day = async (d) => (await recs("rcTakes")).filter((t) => t.date === d && !t.deleted).map((t) => `${t.item === quick.id ? "Q" : "M"} ${t.slot} ${t.skip ?? t.amt ?? "-"}`).sort().join(", ");
+const ticks = async (h, d) => ((await recs("habitLog")).find((l) => l.h === h && l.d === d && !l.deleted)?.s ?? []).join();
+const tap = async (h, d, s) => { await p.evaluate(([h, d, s]) => window.HOOKTAP(h, d, s), [h, d, s]); await settle(); };
+await tap(quick.habit, "2026-12-22", "Dinner"); await p.fill(`${L} #namt`, "7"); await save();
+await tap(quick.habit, "2026-12-22", "Dinner"); await p.fill(`${L} #f_nd`, "2026-12-21"); await save();
+ok(await day("2026-12-21") === "Q Breakfast 6, Q Dinner 7" && !/Dinner/.test(await day("2026-12-22")) && await ticks(quick.habit, "2026-12-22") === "Lunch" && await ticks(quick.habit, "2026-12-21") === "Breakfast,Dinner", `a corrected date moves the entry and its tick (${await day("2026-12-21")} | ${await day("2026-12-22")})`);
+await tap(meal.habit, "2026-12-22", "Lunch"); await p.click(`${L} .rcskip summary`); await p.click(`${L} [data-why="Forgot"]`); await settle();
+ok(await day("2026-12-22") === "M Lunch Forgot, Q Lunch 8", `skipping the meal keeps the amount already noted (${await day("2026-12-22")})`);
+await tap(meal.habit, "2026-12-22", "Lunch"); await p.check(`${L} #np0`); await p.fill(`${L} #npa0`, ""); await save(); await look();
+ok(/How much of Quick one\? Last time: 8 u/.test(await p.innerText(L)) && await p.isVisible(`${L} #sv0`) && await day("2026-12-22") === "M Lunch Forgot, Q Lunch 8", "a ticked item with no amount asks for it, and saves nothing yet");
+await p.fill(`${L} #npa0`, "9"); await save();
+ok(await day("2026-12-22") === "M Lunch -, Q Lunch 9", "…typing it and Save saves both");
+await tap(quick.habit, "2026-12-22", "Breakfast"); await p.click(`${L} #sv`); await settle(); await p.click(`${L} #sv0`); await settle();
+ok(/Q Breakfast -/.test(await day("2026-12-22")), "…or Save without the amount");
+await tap(lvl.habit, "2026-12-22", "After lunch"); await p.fill(`${L} #f_nd`, "2026-12-21"); await save();
+ok(await ticks(lvl.habit, "2026-12-22") === "" && await ticks(lvl.habit, "2026-12-21") === "Early,After lunch", "a check moved to another day takes its tick along");
+await go(`#/records/${pa.id}/day`); await p.click(`${V} #rcPast`); await settle();
+await p.fill(`${L} [data-v="t|${quick.id}|Dinner"]`, ""); await p.fill(`${L} [data-v="v|${lvl.id}|Early"]`, ""); await p.click(`${L} #sv1`); await settle();
+ok(await day("2026-12-21") === "Q Breakfast 6" && !(await recs("rcVals")).some((v) => v.date === "2026-12-21" && v.slot === "Early") && await ticks(quick.habit, "2026-12-21") === "Breakfast", "Add a past day: clearing a number removes it, and its tick");
+await p.click(`${V} #rcPast`); await settle(); await p.fill(`${L} [data-v="t|${quick.id}|Lunch"]`, "11"); await p.fill(`${L} #f_pd`, "2026-12-20"); await p.dispatchEvent(`${L} #f_pd`, "change"); await settle();
+ok(await p.inputValue(`${L} [data-v="t|${quick.id}|Lunch"]`) === "11" && await p.inputValue(`${L} [data-v="t|${quick.id}|Breakfast"]`) === "" && await p.inputValue(`${L} #f_pd`) === "2026-12-20", "…changing the date keeps what was typed, and only that");
+await p.click(`${L} #cx`); await settle();
+await p.evaluate((id) => window.ITEMFORM(id), meal.id); await settle();
+await p.click(`${L} [data-rm="Lunch"]`); await own("Midday"); await save(); await look();
+ok(/Is this a new name for Lunch\?/.test(await p.innerText(L)) && /1 past entry and a reminder: After lunch, 2 hours later/.test(await p.innerText(L)), `a time taken off and another added: asks if it's a new name (${(await p.innerText(L)).slice(0, 160).replace(/\n+/g, " / ")})`);
+await p.click(`${L} [data-to="0"]`); await settle();
+{ const m = (await recs("rcItems")).find((x) => x.id === meal.id), f = (await recs("rcFields")).find((x) => x.id === lvl.id);
+  ok(m.slots.includes("Midday") && !m.slots.includes("Lunch") && m.with?.Midday?.parts?.[0]?.item === quick.id && !m.with.Lunch && f.after?.["After lunch"]?.slot === "Midday" && /M Midday -/.test(await day("2026-12-22")) && await ticks(meal.habit, "2026-12-22") === "Midday", "…yes: entries, ticks, the reminder and what's noted together move to the new name"); }
 const bad = seen.join("\n").match(HEALTH);
 ok(!bad, `no health words on these screens${bad ? `: "${bad[0]}"` : ""}`);
 ok(!errors.length, `no page errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);

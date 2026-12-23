@@ -11,8 +11,8 @@ import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core
 import { viewFile, costFields, costOps } from "../household/forms.ts";
 import { fileTiles } from "../shared/filetiles.ts";
 import {
-  changesOf, copyPlan, dayLabel, parseRead, readPrompt, evalFormula, habitOf, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, pinLines, places, rangeText, refsOf, running, SLOTS, valsOf, whoOf, skipsOf, takesOf, habitOfField,
-  type Change, type Doc, type Due, type EpLog, type Event, type Field, type FType, type Head, type Item, type Kind, type Tog, type ListItem, type Log, type Place, type RName, type Val,
+  changesOf, copyPlan, dayLabel, parseRead, readPrompt, evalFormula, habitOf, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, pinLines, places, rangeText, refsOf, running, SLOTS, moveTime, timeUses, valsOf, whoOf, skipsOf, takesOf, habitOfField,
+  type Change, type Doc, type Due, type EpLog, type Event, type Field, type FType, type Head, type Item, type Kind, type Tog, type ListItem, type Log, type Place, type Reader, type RName, type Val,
 } from "./data.ts";
 import { ICONS } from "../habits/data.ts";
 import { rcWrite, reader, today } from "./index.ts";
@@ -124,7 +124,7 @@ export function fieldForm(head: string, id?: string): void {
       pl.innerHTML = plan.map((z) => html`<span class="hchip rcslot on rcmine">${z}<button type="button" data-prm="${z}" aria-label="Remove ${z}">×</button></span>`).join("");
       s.querySelector<HTMLElement>("#fafter")!.innerHTML = items.length && plan.length ? html`<p class="note">Remind (optional)</p>${raw(plan.map((z) => { const a = after[z]; return html`<div class="rctogrow"><b>${z}</b><label><span>after</span><select data-af="${z}"><option value="">—</option>${raw(items.flatMap((i) => i.slots.map((sl) => { const k = `${i.id}|${sl}`; return html`<option value="${k}" ${a && `${a.item}|${a.slot}` === k ? "selected" : ""}>${i.label} · ${sl}</option>`; })).join(""))}</select></label><label><span>hours</span><input type="number" data-ah="${z}" min="0.25" step="0.25" value="${String(a ? a.mins / 60 : 2)}" inputmode="decimal"></label></div>`; }).join(""))}` : "";
     };
-    const addPlan = (): void => { readAfter(); const v = (s.querySelector<HTMLInputElement>("#fpnew")?.value ?? "").trim().slice(0, 30); if (v && !plan.some((z) => z.toLowerCase() === v.toLowerCase())) plan.push(v); const i0 = s.querySelector<HTMLInputElement>("#fpnew"); if (i0) i0.value = ""; drawPlan(); };
+    const addPlan = (): void => { readAfter(); const v = (s.querySelector<HTMLInputElement>("#fpnew")?.value ?? "").replace(/\|/g, "/").trim().slice(0, 30); if (v && !plan.some((z) => z.toLowerCase() === v.toLowerCase())) plan.push(v); const i0 = s.querySelector<HTMLInputElement>("#fpnew"); if (i0) i0.value = ""; drawPlan(); };
     drawPlan();
     s.querySelector<HTMLInputElement>("#f_fplan")?.addEventListener("change", (e) => { s.querySelector<HTMLElement>("#fplanrow")!.hidden = !(e.target as HTMLInputElement).checked; });
     s.querySelector<HTMLElement>("#fpok")?.addEventListener("click", addPlan);
@@ -284,7 +284,7 @@ export function itemForm(head: string, id?: string): void {
     const drawAll = (): void => { if (s.querySelector("#itog")?.childElementCount) readTog(); drawTimes0(); drawTog(); };
     drawTimes(); drawTog();
     s.querySelector<HTMLInputElement>("#f_iamt")!.addEventListener("change", (e) => { s.querySelector<HTMLElement>("#iamtrow")!.hidden = !(e.target as HTMLInputElement).checked; });
-    const addOwn = (): void => { const v = (s.querySelector<HTMLInputElement>("#inew")!.value).trim().slice(0, 30); if (v && !slots.some((z) => z.toLowerCase() === v.toLowerCase())) slots.push(v); s.querySelector<HTMLInputElement>("#inew")!.value = ""; s.querySelector<HTMLElement>("#iaddrow")!.hidden = true; drawAll(); };
+    const addOwn = (): void => { const v = (s.querySelector<HTMLInputElement>("#inew")!.value).replace(/\|/g, "/").trim().slice(0, 30); if (v && !slots.some((z) => z.toLowerCase() === v.toLowerCase())) slots.push(v); s.querySelector<HTMLInputElement>("#inew")!.value = ""; s.querySelector<HTMLElement>("#iaddrow")!.hidden = true; drawAll(); };
     s.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("[data-q],[data-rm],#iadd,#inewok,[data-icon]"); if (!b) return;
       if (b.dataset.q) { slots = slots.includes(b.dataset.q) ? slots.filter((z) => z !== b.dataset.q) : [...slots, b.dataset.q]; drawAll(); }
@@ -315,9 +315,26 @@ export function itemForm(head: string, id?: string): void {
     $(s, "cx").onclick = closeModal;
     $(s, "sv").onclick = () => {
       const o = read(); if (!o) return;
-      const ops = itemOps(o, x);
-      if (x?.habit && !o.habit) ops.push(...stopHabit(x.habit, t));
-      closeModal(); rcWrite(ops);
+      const more: Op[] = [], fresh = o.slots.filter((z) => !(x?.slots ?? []).includes(z));
+      const gone = (x?.slots ?? []).filter((z) => !o.slots.includes(z)).map((z) => ({ z, u: timeUses(r, x!.id, z) })).filter(({ u }) => u.past || u.after.length || u.parts.length);
+      // each step sees the ones before it (two times renamed at once can touch the same record)
+      const now = new Map<string, Rec>(), rr: Reader = { all: <T extends Rec>(c: string) => r.all<T>(c).map((z) => (now.get(`${c}/${z.id}`) as T | undefined) ?? z), get: <T extends Rec>(c: string, i: string) => (now.get(`${c}/${i}`) as T | undefined) ?? r.get<T>(c, i) };
+      const move = (z: string, to: string | null): void => { for (const op of moveTime(rr, o, x!, z, to)) { now.set(`${op.c}/${op.r.id}`, op.r); more.push(op); } };
+      const done = (): void => { const ops = [...itemOps(o, x), ...more]; if (x?.habit && !o.habit) ops.push(...stopHabit(x.habit, t)); rcWrite(ops); };
+      const ask = (): void => {
+        const g = gone.shift(); if (!g) { done(); return; }
+        if (!fresh.length) { move(g.z, null); if (g.u.after.length) toast(`The reminder after ${g.z} stops.`); ask(); return; }
+        const has = [g.u.past ? `${String(g.u.past)} past ${g.u.past === 1 ? "entry" : "entries"}` : "", ...g.u.after.map((a) => `a reminder: ${a.name}, ${a.mins % 60 ? `${String(a.mins)} minutes` : `${String(a.mins / 60)} hour${a.mins === 60 ? "" : "s"}`} later`), ...g.u.parts.map((p) => `a link from ${p}`)].filter(Boolean);
+        openSheet(`Is this a new name for ${g.z}?`, html`<p>${g.z} has ${has.length > 1 ? `${has.slice(0, -1).join(", ")} and ${has.at(-1)!}` : has[0]!}.</p>
+          <div class="lockopts">${raw(fresh.map((z, i) => html`<button class="btn pri" type="button" data-to="${String(i)}">Yes, rename to ${z}</button>`).join(""))}
+          <p class="note">What's above moves to the new name.</p>
+          <button class="btn" type="button" id="rnNo">No, it's a different time</button>
+          <p class="note">${g.u.past ? `Past entries stay as ${g.z}. ` : ""}${g.u.after.length ? "The reminder stops." : g.u.parts.length ? "The link stops." : ""}</p></div>`, (w) => {
+          w.querySelectorAll<HTMLElement>("[data-to]").forEach((b) => { b.onclick = () => { const to = fresh.splice(Number(b.dataset.to), 1)[0]!; move(g.z, to); closeModal(); ask(); }; });
+          w.querySelector<HTMLElement>("#rnNo")!.onclick = () => { move(g.z, null); closeModal(); ask(); };
+        });
+      };
+      closeModal(); ask();
     };
     s.querySelector<HTMLElement>("#istop")?.addEventListener("click", () => { const o = read(); if (!o) return; o.stopped = t; closeModal(); rcWrite(itemOps(o, x)); toast(`${o.label} stopped`); });
     s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${x!.label}" and its history? To keep the history, use Stop.`, "Delete", () => {

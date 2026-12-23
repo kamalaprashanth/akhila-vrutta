@@ -56,7 +56,8 @@ export function noteTime(itemId: string, slot0: string, d0: Day = today()): void
       ${raw(askF ? html`<p class="rcsec">${askF.label} <small>before (optional)</small></p><div class="rcnrow"><div class="rcamt"><input id="nask" type="number" inputmode="decimal" step="any" value="${String(checkOn(r, askF.id, `Before ${slot}`, d0)?.v ?? "")}" aria-label="${askF.label} before ${slot}"><span>${askF.unit ?? ""}</span></div></div>` : "")}
       ${raw(field(["nd", "Date", "date", { value: d0 }]))}
       ${raw(had?.skip ? html`<p class="note">Skipped: ${had.skip}</p>` : "")}
-      <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button>${raw(had ? html`<button class="btn danger" id="dl" type="button">Delete</button>` : "")}</div>
+      <p class="rcneed err" id="need" role="alert" hidden></p>
+      <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="sv0" type="button" hidden>Save without the amount</button><button class="btn" id="cx" type="button">Cancel</button>${raw(had ? html`<button class="btn danger" id="dl" type="button">Delete</button>` : "")}</div>
       <details class="rcskip"><summary>Skipped this one</summary>${raw(skipChips(had?.skip))}</details>`, (s) => {
       s.addEventListener("click", (e) => {
         const b = (e.target as HTMLElement).closest<HTMLElement>("[data-sl],[data-why]"); if (!b) return;
@@ -65,22 +66,40 @@ export function noteTime(itemId: string, slot0: string, d0: Day = today()): void
       });
       q(s, "#cx")!.onclick = closeModal;
       q(s, "#dl")?.addEventListener("click", () => { const ops: Op[] = [{ c: "rcTakes", id: had!.id, r: null }, ...tickOps(x.habit, d0, slot, false, new Map())]; closeModal(); rcWrite(ops); });
-      q(s, "#sv")!.onclick = () => save();
+      q(s, "#sv")!.onclick = () => { if (!missing()) save(); };
+      q(s, "#sv0")!.onclick = () => save();
+      /** A ticked item whose amount is empty (approved mockup, 23 Dec 2026): asks for it, or saves without on a second button. */
+      function missing(): boolean {
+        const rows: [Item, string, string, string][] = [[x, slot, "#nmain", "#namt"], ...parts.map(({ p, it }, i): [Item, string, string, string] => [it, p.slot, `#np${String(i)}`, `#npa${String(i)}`])];
+        s.querySelectorAll(".rcmiss").forEach((e) => { e.classList.remove("rcmiss"); e.removeAttribute("aria-invalid"); });
+        const no = rows.filter(([it, , ck, box]) => it.amt != null && (q<HTMLInputElement>(s, ck)?.checked ?? true) && num(q<HTMLInputElement>(s, box)?.value ?? "") == null);
+        const need = q(s, "#need")!; need.hidden = !no.length; q(s, "#sv0")!.hidden = !no.length;
+        if (!no.length) return false;
+        for (const [, , , box] of no) { const e = q(s, box)!; e.classList.add("rcmiss"); e.setAttribute("aria-invalid", "true"); }
+        need.textContent = no.map(([it, sl]) => { const l = lastAmt(r, it.id, sl); return `How much of ${it.label}?${l != null ? ` Last time: ${fmtNum(l)}${it.amt ? ` ${it.amt}` : ""}` : ""}`; }).join(" · ");
+        q(s, no[0]![3])!.focus();
+        return true;
+      }
       function save(skip?: string): void {
-        const d = val("nd") || d0, ex = new Map<string, HLog | null>(), ops: Op[] = [];
+        const d = val("nd") || d0, moved = d !== d0, ex = new Map<string, HLog | null>(), ops: Op[] = [];
         if (d > today()) { toast("That date hasn't come yet."); return; }
         const put = (it: Item, sl: string, on: boolean, amtS: string, at: string, sk?: string): void => {
-          const prev = takeOn(r, it.id, sl, d) ?? (d === d0 && it.id === x.id && sl === slot ? had : undefined);
-          if (!on && !sk) { if (prev) ops.push({ c: "rcTakes", id: prev.id, r: null }, ...tickOps(it.habit, d, sl, false, ex)); return; }
+          // another date (23 Dec 2026): the entry moves there, rather than staying on both days
+          const old = takeOn(r, it.id, sl, d0), there = moved ? takeOn(r, it.id, sl, d) : old, prev = there ?? old;
+          if (!on && !sk) { if (old) ops.push({ c: "rcTakes", id: old.id, r: null }, ...tickOps(it.habit, d0, sl, false, ex)); return; }
+          if (moved && old) { if (there) ops.push({ c: "rcTakes", id: old.id, r: null }); ops.push(...tickOps(it.habit, d0, sl, false, ex)); }
           const o: Take = { ...(prev ?? { id: uid(), item: it.id, slot: sl }), date: d } as Take;
           if (sk) { o.skip = sk; delete o.amt; delete o.at; } else { delete o.skip; const a = num(amtS); if (a != null) o.amt = a; else delete o.amt; if (at) o.at = at; else delete o.at; }
           ops.push({ c: "rcTakes", r: o }, ...tickOps(it.habit, d, sl, !sk, ex));
         };
         const mainOn = skip ? true : (q<HTMLInputElement>(s, "#nmain")?.checked ?? true), at = q<HTMLInputElement>(s, "#nat")?.value ?? "";
         put(x, slot, mainOn, q<HTMLInputElement>(s, "#namt")?.value ?? "", at, skip);
-        parts.forEach(({ p, it }, i) => put(it, p.slot, skip ? true : !!q<HTMLInputElement>(s, `#np${String(i)}`)?.checked, q<HTMLInputElement>(s, `#npa${String(i)}`)?.value ?? "", q<HTMLInputElement>(s, `#npt${String(i)}`)?.value ?? "", skip));
+        // skipping keeps what was already noted with it, and leaves anything unticked alone (23 Dec 2026)
+        const noted = (it: Item, sl: string): boolean => [d0, d].some((z) => { const k = takeOn(r, it.id, sl, z); return !!k && !k.skip; });
+        parts.forEach(({ p, it }, i) => skip && (noted(it, p.slot) || !q<HTMLInputElement>(s, `#np${String(i)}`)?.checked) ? undefined : put(it, p.slot, skip ? true : !!q<HTMLInputElement>(s, `#np${String(i)}`)?.checked, q<HTMLInputElement>(s, `#npa${String(i)}`)?.value ?? "", q<HTMLInputElement>(s, `#npt${String(i)}`)?.value ?? "", skip));
         if (askF && !skip) {
-          const n = num(q<HTMLInputElement>(s, "#nask")?.value ?? ""), prev = checkOn(r, askF.id, `Before ${slot}`, d);
+          const n = num(q<HTMLInputElement>(s, "#nask")?.value ?? ""), was = checkOn(r, askF.id, `Before ${slot}`, d0), there = moved ? checkOn(r, askF.id, `Before ${slot}`, d) : was, prev = there ?? was;
+          if (moved && was && there) ops.push({ c: "rcVals", id: was.id, r: null });
           if (n != null) ops.push({ c: "rcVals", r: { ...(prev ?? { id: uid(), field: askF.id, slot: `Before ${slot}` }), v: n, date: d, ...(at ? { at } : {}) } as Val });
           else if (prev) ops.push({ c: "rcVals", id: prev.id, r: null });
         }
@@ -125,7 +144,11 @@ export function noteCheck(fieldId: string, slot0?: string, d0: Day = today(), va
         if (skip) { o.v = ""; o.skip = skip; delete o.at; } else { o.v = n!; delete o.skip; if (at) o.at = at; else delete o.at; }
         const ops: Op[] = [{ c: "rcVals", r: o }];
         if (had && had.id !== o.id) ops.push({ c: "rcVals", id: had.id, r: null });
-        if (slot && plan.includes(slot)) ops.push(...tickOps(f.habit, d, slot, !skip, new Map()));
+        if (slot && plan.includes(slot)) {
+          const ex = new Map<string, HLog | null>();
+          if (had && had.date !== d) ops.push(...tickOps(f.habit, had.date, slot, false, ex));   // moved to another day
+          ops.push(...tickOps(f.habit, d, slot, !skip, ex));
+        }
         closeModal(); rcWrite(ops); toast(skip ? `Skipped: ${skip}` : "Noted");
       }
     });
@@ -134,7 +157,7 @@ export function noteCheck(fieldId: string, slot0?: string, d0: Day = today(), va
 }
 
 /* ---------- a whole past day ---------- */
-export function pastDay(who: string, d0?: Day): void {
+export function pastDay(who: string, d0?: Day, typed?: Map<string, string | boolean>): void {
   const r = reader(), t = today(), mine = new Set(headsOf(r, who).map((h) => h.id));
   const items = r.all<Item>("rcItems").filter((x) => !x.deleted && mine.has(x.head) && (x.amt != null || Object.keys(x.with ?? {}).length || takesOf(r, x.id).length || r.all<Item>("rcItems").some((y) => !y.deleted && Object.values(y.with ?? {}).some((w) => w.parts?.some((p) => p.item === x.id)))));
   const fields = r.all<Field>("rcFields").filter((f) => !f.deleted && mine.has(f.head) && f.plan?.length);
@@ -150,21 +173,26 @@ export function pastDay(who: string, d0?: Day): void {
     <p class="note">Blank means not noted. Nothing is filled in for you.</p>
     <div class="btns"><button class="btn pri" id="sv" type="button">Save and next day ›</button><button class="btn" id="sv1" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
     q(s, "#cx")!.onclick = closeModal;
-    q<HTMLInputElement>(s, "#f_pd")!.addEventListener("change", () => { const nd = val("pd"); if (nd && nd <= t) { closeModal(); pastDay(who, nd); } });
+    q<HTMLInputElement>(s, "#f_pd")!.addEventListener("change", () => { const nd = val("pd"); if (nd && nd <= t) { const keep = changed(); closeModal(); pastDay(who, nd, keep); } });
+    // what's typed stays when the date is changed (23 Dec 2026)
+    const boxes = (): [string, HTMLInputElement][] => [...s.querySelectorAll<HTMLInputElement>("#prows input")].map((e) => [Object.entries(e.dataset).map(([k, v]) => `${k}:${v ?? ""}`).join(), e]);
+    const changed = (): Map<string, string | boolean> => new Map(boxes().filter(([, e]) => (e.type === "checkbox" ? e.checked !== e.defaultChecked : e.value !== e.defaultValue)).map(([k, e]) => [k, e.type === "checkbox" ? e.checked : e.value]));
+    if (typed) for (const [k, e] of boxes()) { const v = typed.get(k); if (typeof v === "boolean") e.checked = v; else if (v !== undefined) e.value = v; }
     const save = (): Day | null => {
       const dd = val("pd") || d; if (dd > t) { toast("That date hasn't come yet."); return null; }
       const ops: Op[] = [], ex = new Map<string, HLog | null>();
       for (const el of s.querySelectorAll<HTMLElement>(".rcprow")) {
-        const k = el.dataset.k!, [kind, id, sl] = k.split("|") as [string, string, string];
+        const [kind, id, ...nm] = el.dataset.k!.split("|") as [string, string, ...string[]], sl = nm.join("|");
         const v = el.querySelector<HTMLInputElement>("[data-v]")?.value ?? "", at = el.querySelector<HTMLInputElement>("[data-at]")?.value ?? "", sk = !!el.querySelector<HTMLInputElement>("[data-sk]")?.checked, done = el.querySelector<HTMLInputElement>("[data-done]");
         if (kind === "v") {
           const f = r.get<Field>("rcFields", id)!, prev = checkOn(r, id, sl, dd), n = num(v);
           if (sk) ops.push({ c: "rcVals", r: { ...(prev ?? { id: uid(), field: id, slot: sl }), date: dd, v: "", skip: "Other" } as Val }, ...tickOps(f.habit, dd, sl, false, ex));
           else if (n != null) { const o = { ...(prev ?? { id: uid(), field: id, slot: sl }), date: dd, v: n } as Val; delete o.skip; if (at) o.at = at; else delete o.at; ops.push({ c: "rcVals", r: o }, ...tickOps(f.habit, dd, sl, true, ex)); }
+          else if (prev && !prev.skip) ops.push({ c: "rcVals", id: prev.id, r: null }, ...tickOps(f.habit, dd, sl, false, ex));   // cleared
         } else {
           const x = r.get<Item>("rcItems", id)!, prev = takeOn(r, id, sl, dd), n = num(v), on = done ? done.checked : n != null;
           if (on) { const o = { ...(prev ?? { id: uid(), item: id, slot: sl }), date: dd } as Take; delete o.skip; if (n != null) o.amt = n; else delete o.amt; if (at) o.at = at; else delete o.at; ops.push({ c: "rcTakes", r: o }, ...tickOps(x.habit, dd, sl, true, ex)); }
-          else if (prev && done) ops.push({ c: "rcTakes", id: prev.id, r: null }, ...tickOps(x.habit, dd, sl, false, ex));
+          else if (prev && (done || prev.amt != null)) ops.push({ c: "rcTakes", id: prev.id, r: null }, ...tickOps(x.habit, dd, sl, false, ex));
         }
       }
       rcWrite(ops); toast(`${dayLabel(dd, t)} saved`); return dd;

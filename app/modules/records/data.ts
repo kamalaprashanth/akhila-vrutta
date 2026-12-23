@@ -496,10 +496,42 @@ export function avgDay(r: Reader, who: string, from: Day, to: Day, today: Day): 
   }
   return { checks, takes, noted, planned, inRange: numN ? Math.round((inR / numN) * 100) : null };
 }
+/** What an item's time carries besides itself: its past entries, reminders after it, and items noted together with it. */
+export function timeUses(r: Reader, item: string, slot: string): { past: number; after: { name: string; mins: number }[]; parts: string[] } {
+  return {
+    past: takesOf(r, item).filter((k) => k.slot === slot).length,
+    after: live<Field>(r, "rcFields").flatMap((f) => Object.entries(f.after ?? {}).filter(([, a]) => a.item === item && a.slot === slot).map(([name, a]) => ({ name, mins: a.mins }))),
+    parts: live<Item>(r, "rcItems").filter((y) => Object.values(y.with ?? {}).some((w) => w.parts?.some((p) => p.item === item && p.slot === slot))).map((y) => y.label),
+  };
+}
+/** An item's time got a new name (approved mockup, 23 Dec 2026): its past entries, ticks, reminders and links move to it.
+ *  `to` null: the time is gone, so what pointed at it stops. `x` is the item as saved now (changed here when needed). */
+export function moveTime(r: Reader, x: Item, was: Item, slot: string, to: string | null): { c: string; r: Rec }[] {
+  const out: { c: string; r: Rec }[] = [];
+  for (const f of live<Field>(r, "rcFields")) {
+    const hit = Object.entries(f.after ?? {}).filter(([, a]) => a.item === x.id && a.slot === slot); if (!hit.length) continue;
+    const after = { ...f.after }; for (const [k, a] of hit) if (to) after[k] = { ...a, slot: to }; else delete after[k];
+    const o = { ...f, after }; if (!Object.keys(after).length) delete (o as Field).after;
+    out.push({ c: "rcFields", r: o });
+  }
+  const fix = (w: NonNullable<Item["with"]>): NonNullable<Item["with"]> => Object.fromEntries(Object.entries(w).map(([z, v]) => {
+    if (!v.parts?.some((p) => p.item === x.id && p.slot === slot)) return [z, v];
+    const parts = v.parts.flatMap((p) => (p.item === x.id && p.slot === slot ? (to ? [{ ...p, slot: to }] : []) : [p])), o = { ...v, parts }; if (!parts.length) delete (o as { parts?: unknown }).parts;
+    return [z, o]; }).filter(([, v]) => Object.keys(v as object).length));
+  for (const y of live<Item>(r, "rcItems")) if (y.id !== x.id && Object.values(y.with ?? {}).some((w) => w.parts?.some((p) => p.item === x.id && p.slot === slot))) { const w = fix(y.with!), o = { ...y, with: w }; if (!Object.keys(w).length) delete (o as Item).with; out.push({ c: "rcItems", r: o }); }
+  if (!to) return out;
+  const own = was.with?.[slot];
+  if (own && !x.with?.[to]) x.with = { ...x.with, [to]: own };
+  if (own?.ask) for (const v of live<Val>(r, "rcVals")) if (v.field === own.ask && v.slot === `Before ${slot}`) out.push({ c: "rcVals", r: { ...v, slot: `Before ${to}` } });
+  for (const k of takesOf(r, x.id)) if (k.slot === slot) out.push({ c: "rcTakes", r: { ...k, slot: to } });
+  if (x.habit) for (const l of r.all<Rec & { h: string; s?: string[]; deleted?: boolean }>("habitLog")) if (!l.deleted && l.h === x.habit && l.s?.includes(slot)) out.push({ c: "habitLog", r: { ...l, s: l.s.map((z) => (z === slot ? to : z)) } });
+  return out;
+}
 /** "Remind N after": a planned check that's due some minutes after an item's time was noted today, not yet noted. */
 export function afterNotes(r: Reader, now: Date): { title: string; body: string; at: Date; who: string }[] {
-  const d = dayOf(now), out: { title: string; body: string; at: Date; who: string }[] = [];
-  for (const f of live<Field>(r, "rcFields")) for (const [sl, a] of Object.entries(f.after ?? {})) {
+  // yesterday's too (23 Dec 2026): a late one can fall after midnight
+  const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1), out: { title: string; body: string; at: Date; who: string }[] = [];
+  for (const d of [dayOf(y), dayOf(now)]) for (const f of live<Field>(r, "rcFields")) for (const [sl, a] of Object.entries(f.after ?? {})) {
     const t = takeOn(r, a.item, a.slot, d), m = mins(t?.at);
     if (!t || t.skip || m == null || checkOn(r, f.id, sl, d)) continue;
     const at = parseDay(d); at.setHours(0, m + a.mins, 0, 0);
