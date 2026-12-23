@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
 import { closing, intAccounts, interestNow, interestPlanned, interestToMake, isDailyInt } from "../../app/modules/money/calc/interest.ts";
 import { balances, billLeft, cardInfo, cardTx, histCovered } from "../../app/modules/money/calc/accounts.ts";
-import { bankOut, emiOf, loanSum, nper, pmt, schedule } from "../../app/modules/money/calc/loans.ts";
+import { bankOut, emiOf, loanEnd, loanSum, nper, pmt, schedule } from "../../app/modules/money/calc/loans.ts";
 import { carriesToMake, carriesToRefresh, forecast, mainAcc, monthEndBalance } from "../../app/modules/money/calc/forecast.ts";
 import { cardBills, cemiDue, cemiFuture, cemiParts, famPlan, paidMap, planFor, stockCharges } from "../../app/modules/money/calc/plan.ts";
-import { bigBills, fromSavings, isAutoItem, monthSetAside, parkedMainLines, payTue, readiness, reserveBack, reserveHeld, reserveState } from "../../app/modules/money/calc/reserve.ts";
+import { backBy, bigBills, fromSavings, isAutoItem, obligations, parkComingBack, parkEarns, parkPlan, setAsideOf, monthSetAside, parkedMainLines, payTue, readiness, reserveBack, reserveHeld, reserveState } from "../../app/modules/money/calc/reserve.ts";
 import { toStored } from "../../app/modules/money/paise.ts";
 import { toPaise } from "../../app/core/money.ts";
 
@@ -238,6 +238,76 @@ test("an account that's short is helped by the one with the most to spare, never
   // salary comes in before the move is due: that account can be asked
   const pay = (day: number) => readiness(md({ accounts: [bank("z", 0), bank("b", 0, { main: true })], recurring: [E, { id: "i", name: "Salary", type: "income", amount: 700000, freq: "once", start: "2026-12", day, accountId: "b" }] }), 21).map((s) => s.from?.id ?? null);
   assert.deepEqual(pay(12), ["b"]); assert.deepEqual(pay(18), [null]);
+});
+
+/* ---------- the reserve, round two: what planted mistakes still got past (23 Dec 2026) ---------- */
+const move = (id: string, date: string, amount: number, o: object = {}): any => ({ id, type: "transfer", date, amount, accountId: "b", toAccountId: "r", pot: "reserve", ...o });
+test("what's to pay: as many days ahead as asked, up to and including the last one, with budgets marked", () => {
+  const R = [{ id: "x", name: "X", type: "expense", amount: 5000, freq: "monthly", start: "2026-12", day: 20, accountId: "b" }, { id: "g", name: "G", type: "expense", budget: true, amount: 7000, freq: "monthly", start: "2026-12", day: 15, accountId: "b" }];
+  const P = { id: "p", name: "Flat", plan: [{ id: "r1", name: "Slab", amt: 1000, gst: 50, when: "2026-12-30", who: "you", status: "confirmed" }] };
+  const at = (days: number) => obligations(md({ accounts: [M], recurring: R, props: [P] }), days).map((o) => `${o.name.replace(/^Flat.*/, "Flat")} ${o.date.slice(5)}${o.budget ? " budget" : ""}`);
+  assert.deepEqual(at(9), ["G 12-15 budget"]); assert.deepEqual(at(10), ["G 12-15 budget", "X 12-20"]);
+  assert.deepEqual(at(19).length, 2); assert.deepEqual(at(20).length, 3);
+  assert.deepEqual(at(130).filter((x) => x.startsWith("X")), ["X 12-20", "X 01-20", "X 02-20", "X 03-20", "X 04-19"].slice(0, 4));
+  assert.equal(at(131).filter((x) => x.startsWith("X")).length, 5);
+});
+test("next month's ask: what's held, plus this month's share, less a bill paid this month, over the months left", () => {
+  const Q = { id: "q", name: "Q", type: "expense", amount: 30000, freq: "quarterly", start: "2026-12", accountId: "r" };
+  const s = (R: object[], T: object[] = [], o: object = {}) => { const x = reserveState(md({ accounts: [{ ...M, opening: 9000000 }, { ...RES, ...o }], recurring: R, txns: T })); return [x.monthly, x.nextMonth]; };
+  // ₹12,000 in April, nothing held: ₹3,000 now, and the same again next month
+  assert.deepEqual(s([Y]), [300000, 300000]);
+  // ₹3,000 already held: the ₹9,000 left over 4 months
+  assert.deepEqual(s([Y], [], { reserveStart: 300000 }), [225000, 225000]);
+  // ₹300 due this month: all of it now; from next month ₹150 a month for March's
+  assert.deepEqual(s([Q]), [30000, 15000]);
+  // ₹5,000 put in this month, more than the ₹3,000 asked: the ₹7,000 left over 3 months, in whole rupees
+  assert.deepEqual(s([Y], [move("m", "2026-12-02", 500000)]), [300000, 233400]);
+});
+test("set aside in a month: what went in, only into the reserve, and only that month", () => {
+  const T = [move("a", "2026-11-05", 1000), move("b1", "2026-11-06", 20, { pot: "prop:p" }), move("c", "2026-10-06", 300), move("d", "2026-11-07", 4, { accountId: "r", toAccountId: "b" })], d = md({ accounts: [{ ...M, opening: 9000000 }, RES], recurring: [Y], txns: T });
+  assert.equal(setAsideOf(d, "2026-11"), 1000); assert.equal(setAsideOf(d, "2026-10"), 300); assert.equal(setAsideOf(d, "2026-09"), 0);
+});
+test("savings' free money is what's left after the reserve, property funds, parked money and atoms", () => {
+  const A = { ...RES, opening: 1000000, reserveStart: 200000, atoms: [{ id: "t", name: "Trip" }], atomMoves: [{ id: "m", date: "2026-12-01", from: "", to: "t", amt: 50000 }] }, P = { id: "p", name: "Flat", value: 0, fund: { by: "2027-02", start: 30000 }, plan: [{ id: "r", name: "R", amt: 100000, gst: 0, who: "you" }] };
+  const s = reserveState(md({ accounts: [M, A], recurring: [Y], props: [P] })); assert.equal(s.free, 1000000 - 200000 - 30000 - 50000); assert.equal(s.emergency, s.free);
+  assert.deepEqual([s.funds[0]!.need, s.funds[0]!.have, s.funds[0]!.monthly], [100000, 30000, 35000]);   // ₹700 over 2 months
+  const now = reserveState(md({ accounts: [M, A], recurring: [Y], props: [{ ...P, fund: { by: "2026-12", start: 30000 } }] })); assert.equal(now.funds[0]!.monthly, 70000);
+});
+test("parked money: back by the bill's Tuesday, and only the main account's bills bring it back", () => {
+  assert.equal(backBy("2026-12-25", "2026-12-10"), "2026-12-22"); assert.equal(backBy("2026-12-22", "2026-12-10"), "2026-12-22"); assert.equal(backBy("2026-12-11", "2026-12-10"), "2026-12-10"); assert.equal(backBy("2026-12-15", "2026-12-15"), "2026-12-15");
+  const PK = { ...RES, park: true, rate: 3.65 }, C = card({ payFrom: undefined }), T = [tx("s", "expense", "2026-11-20", 500000, "c"), move("k", "2026-12-01", 500000, { pot: undefined, parts: [{ park: "bills", amt: 500000, keys: ["c:c|2026-12-05"] }] })];
+  const d = md({ accounts: [{ ...M, opening: 900000 }, PK, C], txns: T }); assert.equal(parkComingBack(d), 500000); assert.equal(parkPlan(d), null);
+  assert.equal(parkComingBack(md({ accounts: [{ ...M, opening: 900000 }, { ...PK, park: false }, C], txns: T })), 0);
+  const only = md({ accounts: [{ ...PK, main: true }, C], txns: T }); assert.equal(parkComingBack(only), 0); assert.equal(parkPlan(only), null);
+  const f = md({ accounts: [{ ...M, opening: 900000 }, PK, C], txns: [T[0]] }), p = parkPlan(f)!; assert.equal(p.bills, 500000);
+  assert.equal(parkEarns(f, p.cards), 600);   // ₹5,000 for 12 days (to Tue 22 Dec) at 3.65%
+});
+test("the set-aside card: what the main account can spare, and how short moving it all would leave it", () => {
+  const at = (opening: number, o: object = {}) => { const x = monthSetAside(md({ accounts: [{ ...M, opening, minBal: 100000, ...o }, RES], recurring: [Y] }))!; return [x.spare, x.after?.need ?? null, x.short]; };
+  assert.deepEqual(at(1000000), [900000, null, null]); assert.deepEqual(at(400000), [300000, null, null]);
+  assert.deepEqual(at(250000), [150000, 150000, null]); assert.deepEqual(at(249950), [149900, 150100, null]);
+});
+test("one account's spare isn't promised twice, and parked money comes back to the main account first", () => {
+  const E = (id: string, acc: string, amount: number): any => ({ id, name: id, type: "expense", amount, freq: "once", start: "2026-12", day: 20, accountId: acc }), from = (A: object[], R: object[], T: object[] = []) => readiness(md({ accounts: A, recurring: R, txns: T }), 21).map((s) => [s.acc.id, s.from?.id ?? null]).sort();
+  assert.deepEqual(from([bank("z", 0), bank("y", 0), bank("b", 700000, { main: true })], [E("e1", "z", 500000), E("e2", "y", 500000)]).filter((x) => x[1]).length, 1);
+  assert.deepEqual(from([bank("z", 0), bank("y", 0), bank("b", 1000000, { main: true })], [E("e1", "z", 500000), E("e2", "y", 500000)]), [["y", "b"], ["z", "b"]]);
+  // salary on the 12th: enough for one of the two, not both
+  const pay = { id: "i", name: "Salary", type: "income", amount: 700000, freq: "once", start: "2026-12", day: 12, accountId: "b" };
+  assert.equal(from([bank("z", 0), bank("y", 0), bank("b", 0, { main: true })], [pay, E("e1", "z", 500000), E("e2", "y", 500000)]).filter((x) => x[1] === "b").length, 1);
+  assert.deepEqual(from([bank("z", 0), bank("b", 0, { main: true, minBal: 250000 })], [pay, E("e1", "z", 500000)]), [["z", null]]);
+  // ₹4,000 parked for the main account's bills, and another bank with more: the parked money first, but never for another account
+  const PK = { ...RES, park: true, opening: 1000000 }, T = [move("k", "2026-12-01", 400000, { pot: undefined, parts: [{ park: "bills", amt: 400000, keys: [] }] })];
+  assert.deepEqual(from([bank("b", 500000, { main: true }), PK, bank("q", 900000)], [E("e", "b", 400000)], T), [["b", "r"]]);
+  assert.deepEqual(from([bank("b", 500000, { main: true }), PK, bank("z", 0), bank("q", 900000)], [E("e", "z", 300000)], T), [["z", "q"]]);
+});
+test("loans: months to repay, when it ends, interest paid so far, and all its parts together", () => {
+  assert.equal(nper(100000, 0.01, 10000), 11); assert.equal(nper(100000, 0, 30000), 4); assert.equal(loanEnd({ id: "l", start: "2026-06", tenure: 12 } as never), "2027-05"); assert.equal(loanEnd({ id: "l", start: "2026-06" } as never), null);
+  const R = { ...L, rate: 12 }, s = schedule(md({ loans: [R] }), R)!, x = loanSum(md({ loans: [R] }), R);
+  assert.ok(Math.abs(x.paidInt - s.rows.slice(0, 6).reduce((a, r) => a + r.int, 0)) < 1e-6); assert.ok(x.paidInt > 0);
+  assert.equal(s.rows.length, 12); assert.ok(Math.abs(s.rows.at(-1)!.bal) < 1e-6);
+  const c = { ...R, closedOn: "2026-10" }, t = schedule(md({ loans: [c] }), c)!; assert.equal(t.rows.length, 5); assert.ok(Math.abs(t.totalInt - s.rows.slice(0, 5).reduce((a, r) => a + r.int, 0)) < 1e-6);
+  const H = { id: "h", name: "H", kind: "hybrid", bank: { principal: 1200000, tenure: 12, rate: 0, start: "2026-06" } } as any, T = [tx("b", "loan", "2026-01-01", 50000, "b", { act: "borrow", loanId: "h" }), tx("m", "loan", "2026-11-05", 100000, "", { act: "missed", loanId: "h", ym: "2026-11" }), tx("n", "loan", "2026-11-05", 999, "b", { act: "borrow" })];
+  const y = loanSum(md({ loans: [H], txns: T }), H); assert.deepEqual([y.bank, y.own.out, y.missed, y.out], [600000, 50000, 100000, 750000]);
 });
 
 /* ---------- saving and typing ---------- */

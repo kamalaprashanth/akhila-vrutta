@@ -1,4 +1,5 @@
 // The Android app on an emulator (CI). Drives its WebView through Playwright's Android support (debug builds only).
+//   (CI: "test" on a branch that touches the Android app, before it is merged; both on main)
 //   node tests/android/android.mjs test <test.apk>   Money test page: native plugins, pages, reminders, Back, auto-lock
 //   node tests/android/android.mjs app  <app.apk>    the real app: opens to the sign-in screen with its own Firebase SDK
 import { execFileSync } from "node:child_process";

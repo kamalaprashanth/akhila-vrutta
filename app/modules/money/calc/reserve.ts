@@ -316,7 +316,9 @@ export function readiness(d: MoneyData, days = 45): Shortfall[] & { lows: Low[] 
       const src = [...spare.entries()].filter(([id, v]) => id !== s.acc.id && v >= s.need && (forMain || id !== pk || id !== res?.id))
         .sort((x, y) => (forMain ? (y[0] === pk ? 1 : 0) - (x[0] === pk ? 1 : 0) : 0) || y[1] - x[1])[0];
       s.from = src ? d.byId<Account>("accounts", src[0]) ?? null : null;
-      if (src) spare.set(src[0], src[1] - s.need);
+      // what's promised to one account isn't offered to another, whichever way it's found (23 Dec 2026: ₹7,000 to spare
+      // was offered as ₹5,000 to each of two accounts)
+      if (src) { spare.set(src[0], src[1] - s.need); used.set(src[0], (used.get(src[0]) ?? 0) + s.need); }
       const back = (new Date(`${s.date}T00:00`).getDay() - 2 + 7) % 7, tue = addDays(s.date, -back);
       s.by = tue < td ? td : tue;
       // nothing spare all the way from today: an account that has it from the day the move is due (HDFC after the 1st's
@@ -330,7 +332,7 @@ export function readiness(d: MoneyData, days = 45): Shortfall[] & { lows: Low[] 
           const room = Math.min(before, lo) - p.min - (used.get(id) ?? 0);
           if (room >= s.need && (!best || room > best[1])) best = [id, room];
         }
-        if (best) { s.from = d.byId<Account>("accounts", best[0]) ?? null; used.set(best[0], (used.get(best[0]) ?? 0) + s.need); }
+        if (best) { s.from = d.byId<Account>("accounts", best[0]) ?? null; used.set(best[0], (used.get(best[0]) ?? 0) + s.need); spare.set(best[0], Math.max(0, Math.min(spare.get(best[0]) ?? 0, best[1] - s.need))); }
       }
     }
     const r = short.sort((a, b) => a.date.localeCompare(b.date)) as Shortfall[] & { lows: Low[] };
