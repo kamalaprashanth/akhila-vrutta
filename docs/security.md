@@ -10,7 +10,9 @@ What protects the data, and what was decided (25 Nov 2026, with the owner).
   from its C source with clang 18 (`scripts/build-hash-wasm.sh`), checked against the published test vectors.
   The CSP allows WebAssembly ('wasm-unsafe-eval') for it. Firestore and Drive hold only ciphertext; the rules
   refuse anything else (`firestore.rules`, including the shape of the passphrase lock).
-- Only listed accounts may use the project (`allowed()` in the rules); the Claude function checks the owner.
+- Any Google account may sign up (since 26 Nov 2026); each reads and writes only its own home, a family space it belongs
+  to, and what was sent to it (`firestore.rules`). Web and Family need a purchase, written only by the functions; Claude
+  needs the owner's switch (`aiAccess`); Admin actions check the owner's account on the server.
 - Web headers: strict CSP, X-Frame-Options, HSTS, nosniff, Referrer-Policy, Permissions-Policy (`firebase.json`).
 - The site and the Android app carry their own copy of the Firebase SDK (`scripts/firebase-sdk.mjs`), so the page
   loads no script from Google's CDN; the CSP's script-src allows only the site and Google sign-in.
@@ -20,7 +22,15 @@ What protects the data, and what was decided (25 Nov 2026, with the owner).
 - Android: release WebView not debuggable, backups off, fingerprint key in the Keystore (invalidated on a new
   fingerprint), FLAG_SECURE (blank in recent apps, no screenshots), FileProvider limited to the camera's Pictures
   folder and cache/share.
-- No PAN, account, PRAN or folio numbers beyond the last 4; notifications name things, never amounts.
+- No bank account or folio numbers beyond the last 4. ID numbers in Documents (Aadhaar, PAN, PRAN, passport…) are kept in
+  full, encrypted, hidden until tapped (owner's decision, 27 Nov 2026). Notifications name things, never amounts.
+- The Android app's pages carry the same CSP as the site, in a meta tag (`scripts/app-csp.mjs`, 23 Dec 2026).
+- What a shared loan sends is checked before it becomes income (`goodPay`); imported files are tidied (`tidy`).
+- Deleting the account and downloading the Emergency Kit ask for the passphrase. Signing out also removes Firestore's own
+  encrypted copy, at the next start.
+- Someone removed from a family space can't rejoin with an old invite (`removed` on the home, 23 Dec 2026).
+- Build tools, GitHub Actions and the release's Firebase tools are locked to exact versions (`package-lock.json`,
+  `tools/`, commit SHAs in the workflows).
 
 ## Secret Key (owner's design, 25 Nov 2026)
 - 128 random bits made on the device, written as `A1-XXXXXX-XXXXXX-XXXXXX-XXXXXX-XXXX` (Crockford base32, 2 check
@@ -31,7 +41,8 @@ What protects the data, and what was decided (25 Nov 2026, with the owner).
   off there: the Secret Key is asked for (typed, or scanned from the kit's QR where the browser can read QR codes).
 - Emergency Kit: a one-page PDF made on the device (`app/core/kit.ts`, QR by qrcode-generator, MIT, vendored).
 - Settings › Secret Key: turn on (key shown, kit, confirm the last 4, passphrase), download the kit again, turn off.
-- Backups made before it was turned on still open with the passphrase alone.
+- Backups made before it was turned on still open with the passphrase alone, and backups made before a passphrase change
+  still open with the old one: changing it offers to replace the ones in Drive (23 Dec 2026).
 
 ## Decided against
 - Root detection and certificate pinning: little gain with end-to-end encryption; pinning breaks on Google's
@@ -39,15 +50,20 @@ What protects the data, and what was decided (25 Nov 2026, with the owner).
 - An in-app TOTP code: the passphrase is already the second lock after Google sign-in. Instead: 2-Step
   Verification (Authenticator or a passkey) on the Google account.
 
-## App Check (watch-only since 25 Nov 2026)
-- Providers registered (`.github/workflows/appcheck-setup.yml`): reCAPTCHA Enterprise for the website (site key
+## App Check (enforced on Firestore since 3 Dec 2026, and on the functions)
+- Providers registered: reCAPTCHA Enterprise for the website (site key
   made by the owner, domains kp-akhila-vrutta.web.app and .firebaseapp.com), Play Integrity for the Android app
   (Cloud project linked in Play Console by the owner).
 - Website: `initializeAppCheck` with ReCaptchaEnterpriseProvider (APP_CHECK_SITE_KEY at build). Android: a
   CustomProvider asking our plugin (`AkhilaNative.appCheckToken`, Firebase App Check + Play Integrity natively,
   with the Android app's id and key read from Firebase in CI, never committed). Failures are only logged.
-- Next: after a few days, look at the verified/unverified counts, then enforce on Firestore and the Claude
-  function (`enforceAppCheck`). The GitHub APK won't pass Play Integrity: installs are from Play only from then on.
+- Firestore: turned on or off with `.github/workflows/app-check.yml`. Functions: `APP_CHECK` in
+  `functions/.env.akhila-vrutta`. The GitHub APK doesn't pass Play Integrity: install from Google Play.
+
+## Known limits
+- Hidden loans, the Admin secret key and the chat's word and PIN hide things on the screen; they aren't extra encryption.
+- The chat's security code isn't remembered, so a later change of someone's key isn't warned about (needs a design).
+- Record names are scrambled only in a person's own home, not in family spaces and chats.
 
 ## Next
 - A professional penetration test once the app holds documents.

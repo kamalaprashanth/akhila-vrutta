@@ -25,8 +25,7 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
 4. On `main`: the release key from Secret Manager (`android-keystore`) signs the APK, which is attached to a
    GitHub release `android-1.<run>`. Open the release on the phone and tap the `.apk` to install or update.
 
-The key was made once by `.github/workflows/android-setup.yml` (run by pushing to the `android-setup` branch),
-which also registered the Android app and the key's SHA-1/SHA-256 with Firebase. Lose the key and the app can
+The key was made once by a one-off workflow (removed 23 Dec 2026: nothing needs it any more), which also registered the Android app and the key's SHA-1/SHA-256 with Firebase. Lose the key and the app can
 only be reinstalled, not updated.
 
 ## Not tested by CI

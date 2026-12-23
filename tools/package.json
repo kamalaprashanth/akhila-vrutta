@@ -1,0 +1,9 @@
+{
+  "name": "akhila-vrutta-tools",
+  "private": true,
+  "description": "Tools the release uses, locked to exact versions (never shipped in the app).",
+  "devDependencies": {
+    "@capacitor/assets": "3.0.5",
+    "firebase-tools": "14.27.0"
+  }
+}

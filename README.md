@@ -54,5 +54,5 @@ as run artifacts.
 
 - Money is stored in paise (integers). Never floats.
 - Everything personal is end-to-end encrypted before it leaves the phone.
-- Never store PAN, full account numbers, PRAN or folio numbers. Last 4 digits only.
+- Never store full bank account or folio numbers: last 4 digits only. ID numbers in Documents are kept in full, encrypted.
 - No secrets in the repo; API keys live in Secret Manager.

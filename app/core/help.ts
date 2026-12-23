@@ -61,7 +61,7 @@ export const ARTICLES: Article[] = [
   { id: "backups", area: "start", title: "Backups and your data", sub: "Weekly backups, downloads, deleting", body: [
     "Once a week the app saves an encrypted backup to your Google Drive by itself, and keeps the last 8. Settings › Backup also lets you make one now, download one, or restore from one.",
     "Settings › Your data › <b>Download my data</b> gives you everything in Money as a file you can keep; <b>Excel</b> gives a spreadsheet.",
-    "Settings › Account › <b>Delete my account and data</b> removes everything for good, including the backups and files in your Drive that the app made.",
+    "Settings › Account › <b>Delete my account and data</b> removes everything for good, after asking for your passphrase. The backups and files the app made in your Drive go to Drive's bin, which Google empties after 30 days.",
   ] },
 
   /* ---------- money ---------- */

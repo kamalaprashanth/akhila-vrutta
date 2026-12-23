@@ -18,13 +18,13 @@
 <body>
 <main>
   <h1>Akhila Vrutta: privacy</h1>
-  <p class="muted">Last updated 13 December 2026. Applies to the website kp-akhila-vrutta.web.app and the Android app (in.kp.akhilavrutta).</p>
+  <p class="muted">Last updated 23 December 2026. Applies to the website kp-akhila-vrutta.web.app and the Android app (in.kp.akhilavrutta).</p>
   <section>
     <h2>What the app is</h2>
     <p>A private place for your money, home, documents and habits (and, on the website, health records). Anyone can use it with a Google account; each account's data is kept apart and encrypted.</p>
     <h2>Your data is encrypted before it leaves your device</h2>
     <p>Everything you enter is encrypted on your device (AES-256-GCM) with a key made from your passphrase (Argon2id) and, if you turn it on, a Secret Key. Google Cloud (Firebase), where it is stored, holds only the encrypted form. Nobody else, including the developer, Google or Anthropic, can read it, and nobody can reset your passphrase for you.</p>
-    <p>What the encrypted form still shows: how many records of each kind an account has (for example, how many transactions), when they were changed, and their size. Never what they say. Each record's name in the cloud is a scrambled code made with your key, so the names don't show dates or what a record is either.</p>
+    <p>What the encrypted form still shows: how many records of each kind an account has (for example, how many transactions), when they were changed, and their size. Never what they say. In your own home, each record's name in the cloud is a scrambled code made with your key, so the names don't show dates or what a record is either. In a family space, a chat or a shared loan the names are not scrambled: they are codes the app makes up, and some include a date. What's inside is encrypted all the same.</p>
     <h2>Files</h2>
     <p>Bills, reports, warranty cards and photos you add are encrypted on your device and kept in a folder named "Akhila Vrutta" in your own Google Drive, with your encrypted backups. The app asks Google Drive only for access to the files it created itself; it cannot see anything else in your Drive.</p>
     <p>If you share with a family space, what you share is encrypted with the family's own key. Each member keeps their own encrypted copy of shared files in their own Drive (a folder named "Family"), and the family space carries a file across, encrypted, until every member has a copy.</p>
@@ -48,7 +48,7 @@
       <li>No full bank account or folio numbers are kept. ID numbers you choose to save in Documents (Aadhaar, PAN, passport, PRAN and the like) are encrypted on your device like everything else, so only you can read them.</li>
     </ul>
     <h2>Deleting your account and data</h2>
-    <p>In the app: Settings › Account › Delete my account and data. It deletes your encrypted records in the cloud, your encrypted files and backups in your Google Drive, chats you started, your requests and shared loans, your public key, notification and look-up records, your agreement record, and your sign-in, straight away and for good. A family space with others in it stays for them. If you can no longer open the app, write to the address below from your Google account's email and it will be done within 30 days.</p>
+    <p>In the app: Settings › Account › Delete my account and data. It deletes your encrypted records in the cloud, your encrypted files and backups in your Google Drive, chats you started, your requests and shared loans, your public key, notification and look-up records, your agreement record, and your sign-in, straight away. It asks for your passphrase first. The files and backups go to your Google Drive's bin, which Google empties after 30 days; you can empty it yourself sooner. If something couldn't be deleted, the app says what, and your account stays until you try again or choose to go on. A family space with others in it stays for them. If you can no longer open the app, write to the address below from your Google account's email and it will be done within 30 days.</p>
     <h2>Agreeing to this policy</h2>
     <p>After your first sign-in the app asks you to agree to this policy and the terms; it keeps the version and date you agreed to with your account, and asks again if they change in a way that matters.</p>
     <h2>Contact and grievances</h2>
