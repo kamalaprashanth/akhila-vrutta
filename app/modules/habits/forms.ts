@@ -2,7 +2,7 @@
 import { html, raw } from "../../core/dom.ts";
 import { isNative } from "../../core/native.ts";
 import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
-import { dayLabel, DN, habitsOf, HABITS, ICONS, LOG, logsOf, nudgeTime, PREFS, slotsOn, STARTERS, valueOn, type Day, type Habit, type Kind } from "./data.ts";
+import { dayLabel, DN, habitsOf, HABITS, ICON_NAME, ICONS, LOG, logsOf, nudgeTime, PREFS, slotsOn, STARTERS, valueOn, type Day, type Habit, type Kind } from "./data.ts";
 import { hbWrite, reader, setValue, slotChips, timeLabel, today, toggleSlot } from "./index.ts";
 
 const uid = (): string => "hb" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -23,7 +23,7 @@ export function habitForm(id?: string): void {
     <div class="f" id="hbGoalBox"><label class="opt hbopt"><input type="checkbox" id="hbGoalOn" ${h?.goal ? "checked" : ""}><div><b>For a set number of days</b><span>Every day until it's done that many days. A missed day moves the finish on.</span></div></label>
       <div id="hbGoalN">${raw(field(["hbgoal", "Number of days", "number", { value: h?.goal ?? 40 }]))}</div></div>
     <div class="f" id="hbDays"><label>Which days</label><div class="hbdows">${raw(DN.map((n, i) => html`<button type="button" data-dow="${String(i)}" aria-label="${n}">${n.slice(0, 1)}</button>`).join(""))}</div></div>
-    <div class="f"><label>Icon</label><div class="hbicons">${raw(ICONS.map((e) => html`<button type="button" data-icon="${e}">${e}</button>`).join(""))}</div></div>
+    <div class="f"><label>Icon</label><div class="hbicons">${raw(ICONS.map((e) => html`<button type="button" data-icon="${e}" aria-label="${ICON_NAME[e] ?? "Icon"}">${e}</button>`).join(""))}</div></div>
     ${raw(h ? "" : field(["hbstart", "Starts", "date", { value: t }]))}
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button>${raw(h ? '<button class="btn danger" id="dl" type="button">Delete</button>' : "")}</div>`, (s) => {
     const paint = (): void => {

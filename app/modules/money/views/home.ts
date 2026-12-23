@@ -388,7 +388,7 @@ function insightCards(d: MoneyData, st: HomeState, h: PageHost): string {
   const I = smartInsights(d, h);
   if (!I.length) return "";
   if (!st.insOpen) return `<button type="button" class="insfold" data-insopen="1"><span><b>Insights</b> · ${I.length}</span><span class="mut">${esc(I.map((x) => x.tag).slice(0, 3).join(" · "))} ›</span></button>`;
-  return `<div class="sh"><h3>Insights</h3><button class="lnk" type="button" data-insopen="1">Hide</button>${aiOn() ? `<button class="lnk" type="button" data-go="advisor">Ask your advisor ›</button>` : ""}</div><div class="icards">${I.map((x) => `<button class="icard ${x.cls}" type="button" ${x.at}><span class="ii">${IC[x.ic]}</span><span><span class="itag">${x.tag}</span><div class="it">${x.t}</div><div class="is">${x.s}</div></span></button>`).join("")}</div>`;
+  return `<div class="sh"><h3 aria-level="2">Insights</h3><button class="lnk" type="button" data-insopen="1">Hide</button>${aiOn() ? `<button class="lnk" type="button" data-go="advisor">Ask your advisor ›</button>` : ""}</div><div class="icards">${I.map((x) => `<button class="icard ${x.cls}" type="button" ${x.at}><span class="ii">${IC[x.ic]}</span><span><span class="itag">${x.tag}</span><div class="it">${x.t}</div><div class="is">${x.s}</div></span></button>`).join("")}</div>`;
 }
 
 /** The main account today and at month-end: what's still coming in and going out this month. */
@@ -451,11 +451,11 @@ export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"fir
       <button class="heroend${end < -50 ? " bad" : ""}" type="button" id="heroMore"><b>${end < -50 ? `Short by ${rs0(-end)}` : "On track"} · ${rs0(end)} at month end</b><span aria-hidden="true">›</span></button></div>`;
   }
   const need = needsYou(d), shown = need.slice(0, 4);
-  const needs = `<div class="sh"><h3>To confirm &amp; budgets</h3>${need.length > 4 ? `<button class="lnk" type="button" data-go="plan">See all ${need.length} ›</button>` : ""}</div>
+  const needs = `<div class="sh"><h3 aria-level="2">To confirm &amp; budgets</h3>${need.length > 4 ? `<button class="lnk" type="button" data-go="plan">See all ${need.length} ›</button>` : ""}</div>
     <div class="list">${shown.length ? shown.map((x) => `<div class="need"><div class="main"><div class="t">${esc(x.t)}</div><div class="s">${esc(x.s)}</div></div><div class="side"><div class="amt">${money(x.a)}</div><div class="acts">${x.act}</div></div></div>`).join("") : '<div class="empty">Nothing needs you right now.</div>'}</div>`;
 
   const recent = d.live<Tx>("txns").filter((t) => t.type !== "carry" && !isDailyInt(t as Tx & { auto?: string })).sort((a, b) => newerFirst(String(a.date), String(b.date)) || num(b.updatedAt) - num(a.updatedAt)).slice(0, 3);
-  const recentH = `<div class="sh"><h3>Recent</h3><button class="lnk" type="button" data-go="activity">All ›</button></div>
+  const recentH = `<div class="sh"><h3 aria-level="2">Recent</h3><button class="lnk" type="button" data-go="activity">All ›</button></div>
     <div class="list">${recent.length ? recent.map((t) => txLine(d, t, { f: { type: "all", cat: "", acc: "", tag: "", period: "month", from: "", to: "", q: "" }, month: now })).join("") : '<div class="empty">No transactions yet. Tap Add to record one.</div>'}</div>`;
   void expenseTree; void CC; void short;
   return {

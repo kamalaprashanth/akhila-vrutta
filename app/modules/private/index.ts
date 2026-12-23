@@ -52,7 +52,7 @@ function pinPad(title: string, sub: string): string {
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"].map((k) =>
     k === "" ? "<span></span>" : html`<button type="button" class="pvk" data-k="${k}" ${busy ? "disabled" : ""} aria-label="${k === "del" ? "Delete" : k}">${k === "del" ? "Delete" : k}</button>`).join("");
   // approved mockup RvPin (10 Dec 2026): a dark top with a lock tile, big round keys, full screen
-  return html`<div class="pvlock"><div class="pvhero"><a class="pvx" href="#/" aria-label="Close">✕</a><div class="pvic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><h2>${title}</h2><p>${sub}</p></div>
+  return html`<div class="pvlock"><div class="pvhero"><a class="pvx" href="#/" aria-label="Close">✕</a><div class="pvic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><h2 aria-level="1">${title}</h2><p>${sub}</p></div>
     <div class="pvdots" aria-label="${String(pin.length)} of 6">${raw(dots)}</div><div class="pvkeys">${raw(keys)}</div>
     <p class="note pvc">${pvWait() ? `Too many wrong tries. Wait ${pvWait()} minute${pvWait() === 1 ? "" : "s"}.` : "5 wrong tries: it closes, and Search stops answering the word for 30 minutes."}</p></div>`;
 }
@@ -126,7 +126,7 @@ function draw(): void {
   const top = selBar || html`<div class="pvhead">
       <button type="button" class="pvhb" id="pvBack" aria-label="Back to your chats">${raw(ic("back"))}</button>
       <span class="pvav" aria-hidden="true">${(info.name || "?").slice(0, 1).toUpperCase()}</span>
-      <button type="button" class="pvroom" id="pvName" aria-label="Rename this chat"><b>${info.name}</b><span class="note pvwho${typers.length ? " typing" : ""}">${who}</span></button>
+      <h1 class="pvsr">${info.name}</h1><button type="button" class="pvroom" id="pvName" aria-label="Rename this chat"><b>${info.name}</b><span class="note pvwho${typers.length ? " typing" : ""}">${who}</span></button>
       <button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button><button type="button" class="pvhb pvmore" id="pvMenu" aria-label="More" aria-expanded="false">⋮</button>
       <div class="pvmenu" id="pvMenuBox" hidden role="menu"><button type="button" role="menuitem" id="pvRoomSet">People</button><button type="button" role="menuitem" id="pvMedia">Media &amp; files</button><button type="button" role="menuitem" id="pvFind">Search</button><button type="button" role="menuitem" id="pvClear">Clear chat</button>${raw(info.owner ? `<button type="button" role="menuitem" class="bad" id="pvDelChat">Delete chat</button>` : "")}</div></div>
     <div class="pvtabs" id="pvTabs" role="tablist">${raw(tabs)}</div>`;
@@ -166,7 +166,7 @@ function drawList(): void {
   const prev = (m?: PvMsg): string => { if (!m) return "No messages yet"; const it = m.item ? its.get(m.item) : undefined;
     return `${m.by === pvMe() ? "You: " : ""}${m.gone ? "Deleted" : it ? (isMedia(it) ? (isVideo(it) ? "Video" : "Photo") : it.mime.startsWith("audio/") ? "Voice note" : it.once ? "View once" : it.name) : m.item ? "Photo or video" : (m.text ?? "").slice(0, 60)}`; };
   const markup = html`<div class="pvwrap pvchatwrap" data-view="list">
-    <div class="pvhead"><span class="pvroom pvlisttitle"><b>Private</b></span><button type="button" class="pvhb" id="pvSet" aria-label="Settings">${raw(ic("gear"))}</button><button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button></div>
+    <div class="pvhead"><span class="pvroom pvlisttitle" role="heading" aria-level="1"><b>Private</b></span><button type="button" class="pvhb" id="pvSet" aria-label="Settings">${raw(ic("gear"))}</button><button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button></div>
     <div class="pvlistbody">${raw(rooms.length ? html`<div class="list pvrooms">${raw(rooms.map(({ r, i }) => html`<button type="button" class="row pvroomrow" data-room="${r.home}">
         <span class="pvav">${(i.name || "?").slice(0, 1).toUpperCase()}</span>
         <span class="main"><span class="t">${i.name}</span><span class="s">${prev(i.last)}</span></span>
@@ -617,7 +617,7 @@ function drawSettings(): void {
   driveAgain = false;
   const sp = pvSpace(); if (!sp) return;
   const title = setView === "word" ? "Secret word" : setView === "notif" ? "Notifications" : setView === "drive" ? "Drive copies" : "Settings";
-  const head = html`<div class="pvhead"><button type="button" class="pvhb" id="pvSetBack" aria-label="Back">${raw(ic("back"))}</button><span class="pvroom pvlisttitle"><b>${title}</b></span></div>`;
+  const head = html`<div class="pvhead"><button type="button" class="pvhb" id="pvSetBack" aria-label="Back">${raw(ic("back"))}</button><span class="pvroom pvlisttitle" role="heading" aria-level="1"><b>${title}</b></span></div>`;
   let body = "";
   if (setView === "word") {
     body = html`<div class="pvform">

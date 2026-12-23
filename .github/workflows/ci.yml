@@ -30,7 +30,20 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       run: ${{ steps.find.outputs.run }}
+      android: ${{ steps.diff.outputs.android }}
+      before: ${{ steps.diff.outputs.before }}
     steps:
+      # On a branch: does it touch the Android app, and which run checked the version now on main (to compare the looks with)?
+      - id: diff
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          M=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha || true)
+          F=$(gh api "repos/${{ github.repository }}/compare/$M...${{ github.sha }}" --jq '.files[].filename' || true)
+          echo "$F" | grep -qE '^(mobile/|tests/android/|tools/|app/core/(native|phone|reminders|textsize)\.ts|scripts/build\.mjs)' && echo "android=1" >> "$GITHUB_OUTPUT" || true
+          R=$(gh api "repos/${{ github.repository }}/actions/runs?head_sha=$M&status=success&per_page=20" --jq '[.workflow_runs[] | select(.name == "${{ github.workflow }}" and .head_branch != "main" and .event == "push")][0].id // empty' || true)
+          echo "before=$R" >> "$GITHUB_OUTPUT"
       - id: find
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -136,13 +149,113 @@ jobs:
 
   check:
     # what main's rule asks for: every check above passed (or, on main, passed already on its branch)
-    needs: [seen, code, cloud, pages]
+    needs: [seen, code, cloud, pages, android-try]
     if: always() && needs.seen.outputs.run == ''
     runs-on: ubuntu-latest
     steps:
       - run: |
           echo "code: ${{ needs.code.result }} · cloud: ${{ needs.cloud.result }} · pages: ${{ needs.pages.result }}"
           [ "${{ needs.code.result }}${{ needs.cloud.result }}${{ needs.pages.result }}" = successsuccesssuccess ]
+          case "${{ needs.android-try.result }}" in success|skipped) ;; *) echo "the Android test failed"; exit 1 ;; esac
+
+  looks:
+    # Which screens look different from main's version, with before and after (never fails the run)
+    needs: [seen, pages]
+    if: always() && needs.pages.result != 'skipped' && needs.seen.outputs.before != ''
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4
+        with:
+          name: screenshots-pages-1
+          path: after
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4
+        continue-on-error: true
+        with:
+          name: screenshots-pages-1
+          path: before
+          run-id: ${{ needs.seen.outputs.before }}
+          github-token: ${{ github.token }}
+      - run: node scripts/looks.mjs before/layout after/layout looks
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
+        with:
+          name: looks
+          path: looks
+          if-no-files-found: ignore
+
+  android-try:
+    # On a branch that touches the Android app: the test app on an emulator, before it's merged (23 Dec 2026: Android's
+    # own failures only showed on main, while the website was already going live). No keys and nothing released.
+    needs: seen
+    if: needs.seen.outputs.android == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3   # v4
+        with:
+          distribution: temurin
+          java-version: 21
+          # Gradle's downloads kept between runs: Maven's "too many requests" (429) failed Android builds before
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle*
+            mobile/android/**/gradle-wrapper.properties
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: AV_MOBILE=1 node scripts/build.mjs && node tests/android/nohealth.mjs
+      - name: Release tools (exact versions)
+        run: npm ci --prefix tools --no-audit --no-fund
+      - name: Capacitor and the app icon
+        run: |
+          node tests/android/testpage.mjs build-android-test
+          (cd mobile && npm ci --no-audit --no-fund)
+          node mobile/prepare.mjs build-android-test --icons
+          (cd mobile && ../tools/node_modules/.bin/capacitor-assets generate --android --iconBackgroundColor '#0e5e4c' --splashBackgroundColor '#0e5e4c' --splashBackgroundColorDark '#0b4f40')
+      - name: Test app (Money test page with made-up data)
+        run: |
+          node mobile/prepare.mjs build-android-test
+          (cd mobile && npx cap sync android && cd android && ./gradlew --no-daemon -q assembleDebug)
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk test.apk
+      - name: Emulator access (and room for it)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: On an Android emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d   # v2
+        with:
+          api-level: 34
+          # no Google Play services: on the CI machine they keep crashing and take the app down with them
+          # (Google sign-in needs them, and isn't tested here anyway)
+          target: default
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          disk-size: 4G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: node tests/android/android.mjs test test.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
+        if: always()
+        with:
+          name: screenshots-android-try
+          path: test-results
+          if-no-files-found: ignore
 
   android:
     # The Android app: built from this commit's site, tested on an emulator; on main, signed and attached

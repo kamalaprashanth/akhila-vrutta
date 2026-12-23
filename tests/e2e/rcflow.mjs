@@ -53,7 +53,8 @@ const dob = await addField("Date of birth", "date");
 const gender = await addField("Gender", "choice", async () => { await fill("fo", "Male\nFemale\nOther"); });
 const weight = await addField("Weight", "number", async () => { await fill("fu", "kg"); await p.check(`${L} #f_fh`); await p.check(`${L} #f_fsum`); });
 ok(dob?.type === "date" && gender?.options?.length === 3 && weight?.hist === 1 && weight?.unit === "kg", "fields of different types: a date, a choice of three, a number in kg keeping history");
-await p.click(`${V} [data-field="${dob.id}"]`); await fill("vv", "1988-03-04"); await save();
+// (with the keyboard: the row's name is its button)
+await p.focus(`${V} [data-field="${dob.id}"] .t`); await p.keyboard.press("Enter"); await settle(); await fill("vv", "1988-03-04"); await save();
 await p.click(`${V} [data-field="${gender.id}"]`); await p.click(`${L} .rcradio:has-text("Male")`); await save();
 await p.click(`${V} [data-field="${weight.id}"]`); await fill("vv", "80.2"); await fill("vd", "2026-10-01"); await save();
 await p.click(`${V} [data-field="${weight.id}"]`); await fill("vv", "78.4"); await save();

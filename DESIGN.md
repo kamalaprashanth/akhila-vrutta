@@ -164,3 +164,9 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Money's five tabs are icons with small labels, all in view on every phone. Other sections keep text tabs.
 - Back: the page's own arrow, then Home, then (twice) closes the app.
 - A phone on its side: the bottom bar is at the left; a section with tabs has no title row.
+
+## Keyboard and screen reader (Phase 5, approved 23 Dec 2026)
+- A sheet takes the focus, keeps Tab inside, and gives the focus back to its button when it closes (`openSheet` does this).
+- One main heading a page (the title bar's); a section heading is level 2 (`<h3 aria-level="2">` in a `.sh` row).
+- Every button has a name to read out, an emoji one through `aria-label`. No control inside another: a tappable row with its own button makes the row's name the button.
+- `tests/e2e/layout.mjs` checks these, and `scripts/looks.mjs` shows which screens a change makes look different (the `looks` download of a CI run).

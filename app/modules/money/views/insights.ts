@@ -62,9 +62,9 @@ function homePanel(d: MoneyData, st: InsState): string {
   return `${yearNav}
     <div class="sumcard"><div class="sr"><span>Paid by you</span><b>${money(T.you)}</b></div><div class="sr"><span>Paid by ${esc(othersName(d))}</span><b>${money(T.her)}</b></div><div class="sr tot"><span>${esc(tag)} in ${y}</span><b>${money(T.you + T.her)}</b></div></div>
     <div style="height:16px"></div>${homeChart(d, M, y)}
-    <div class="sh"><h3>Month by month</h3></div><div class="list">${rows.length ? "" : `<div class="empty">Nothing tagged ${esc(tag)} in ${y}.</div>`}${rows.map((m) => { const tot = m.you + m.her; return `<div class="row ${tot > 50 ? "tap" : ""}" ${tot > 50 ? `data-homem="${m.ym}" role="button" tabindex="0"` : ""}><div class="main"><div class="t">${mLabel(m.ym)}</div>
+    <div class="sh"><h3 aria-level="2">Month by month</h3></div><div class="list">${rows.length ? "" : `<div class="empty">Nothing tagged ${esc(tag)} in ${y}.</div>`}${rows.map((m) => { const tot = m.you + m.her; return `<div class="row ${tot > 50 ? "tap" : ""}" ${tot > 50 ? `data-homem="${m.ym}" role="button" tabindex="0"` : ""}><div class="main"><div class="t">${mLabel(m.ym)}</div>
       ${tot > 50 ? `<div class="s">You ${money(m.you)} · ${esc(othersName(d))} ${money(m.her)}</div>` : '<div class="s">Nothing</div>'}</div><div class="amt">${money(tot)}</div></div>`; }).join("")}</div>
-    ${cats.size ? `<div class="sh"><h3>By category in ${y}</h3></div><div class="list">${[...cats.entries()].sort((a, b) => (b[1].you + b[1].her) - (a[1].you + a[1].her)).map(([k, c]) => `<div class="row"><div class="main"><div class="t">${esc(k === "none" ? "Uncategorised" : catName(d, k))}</div><div class="s">You ${money(c.you)} · ${esc(othersName(d))} ${money(c.her)}</div></div><div class="amt">${money(c.you + c.her)}</div></div>`).join("")}</div>` : ""}`;
+    ${cats.size ? `<div class="sh"><h3 aria-level="2">By category in ${y}</h3></div><div class="list">${[...cats.entries()].sort((a, b) => (b[1].you + b[1].her) - (a[1].you + a[1].her)).map(([k, c]) => `<div class="row"><div class="main"><div class="t">${esc(k === "none" ? "Uncategorised" : catName(d, k))}</div><div class="s">You ${money(c.you)} · ${esc(othersName(d))} ${money(c.her)}</div></div><div class="amt">${money(c.you + c.her)}</div></div>`).join("")}</div>` : ""}`;
 }
 
 /* ---------- month ---------- */
@@ -82,7 +82,7 @@ function limitsSection(d: MoneyData, ym: YM): string {
   const L = limitRows(d, ym);
   if (!L.length) return `<p class="note" style="margin-top:12px">Tip: give a category a monthly limit (Settings › Categories) to track it here.</p>`;
   const now = ymOf(d.today), dayFrac = ym === now ? (+d.today.slice(8)) / new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate() : 1;
-  return `<div class="sh"><h3>Category limits</h3><span class="note" style="margin:0">${L.filter((x) => x.p > 100).length ? `${L.filter((x) => x.p > 100).length} over` : "all within"}</span></div>
+  return `<div class="sh"><h3 aria-level="2">Category limits</h3><span class="note" style="margin:0">${L.filter((x) => x.p > 100).length ? `${L.filter((x) => x.p > 100).length} over` : "all within"}</span></div>
   <div class="list">${L.map((x) => { const s2 = x.p > 100 ? "bad" : x.p >= 80 ? "warn" : ""; return `<div class="row tap" data-cat="${esc(x.c.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(x.c.name)} ${s2 === "bad" ? '<span class="pill bad">Over</span>' : s2 === "warn" ? '<span class="pill warn">Close</span>' : ""}</div>
     <div class="s">${money(x.sp)} of ${money(x.lim)}${x.p > 100 ? ` · over by ${money(x.sp - x.lim)}` : ` · ${money(x.lim - x.sp)} left`}</div>
     <div class="pbar ${s2}"><i style="width:${Math.min(100, x.p).toFixed(1)}%"></i>${ym === now && dayFrac < 1 ? `<span class="mk" style="left:${(dayFrac * 100).toFixed(1)}%" title="Today"></span>` : ""}</div></div><div class="amt">${x.p.toFixed(0)}%</div></div>`; }).join("")}</div>
@@ -102,7 +102,7 @@ function dailyHeat(d: MoneyData, ym: YM): string {
     cells += v ? `<button class="hc l${l} ${ds === td ? "td" : ""}" type="button" data-day="${ds}" title="${dLabel(ds)}: ${money(v)}" aria-label="${dLabel(ds)}: ${money(v)} spent"><b>${dd}</b>${AX(R(v))}</button>` : `<div class="hc ${ds === td ? "td" : ""}" aria-label="${dLabel(ds)}: nothing spent">${dd}</div>`;
   }
   const big = [...days.entries()].sort((a, b) => b[1] - a[1])[0]!, tot = vals.reduce((a, b) => a + b, 0), active = vals.length;
-  return `<div class="sh"><h3>Daily spending</h3><span class="note" style="margin:0">${active} day${active === 1 ? "" : "s"} with spends</span></div>
+  return `<div class="sh"><h3 aria-level="2">Daily spending</h3><span class="note" style="margin:0">${active} day${active === 1 ? "" : "s"} with spends</span></div>
     ${chartCard("", "", `<div class="heat">${cells}</div><div class="hkey">Less <i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i><i style="background:var(--h5)"></i> More</div>`,
       `<p class="cnote">Biggest day ${dLabel(`${ym}-${pad(big[0])}`)} (${money(big[1])}) · ${money(tot / nd)} a day on average. Uses the date you spent, so card spends show here even if their bill is due later. Tap a day to see its entries.</p>`)}`;
 }
@@ -127,7 +127,7 @@ function resvMonthCard(d: MoneyData, ym: YM): string {
   if (!H) return "";
   const now = ymOf(d.today), put = H.inM(ym), outs = H.outL(ym), paid = outs.reduce((s, t) => s + num(t.amount), 0), end = H.before(addM(ym, 1)), st = reserveState(d);
   if (!put && !paid && ym !== now) return "";
-  return `<div class="sh"><h3>Big-bills reserve</h3><span class="note" style="margin:0">in ${esc(H.a.name)}</span></div>
+  return `<div class="sh"><h3 aria-level="2">Big-bills reserve</h3><span class="note" style="margin:0">in ${esc(H.a.name)}</span></div>
   <div class="card"><div class="kv" style="margin-top:0">
     <span>Put aside</span><b>${money(put)}${ym === now ? ` <span class="mut" style="font-weight:400">of ${money(st.monthly)} asked</span> ${put >= st.monthly - 50 ? '<span class="okc">✓</span>' : ""}` : ""}</b>
     <span>Paid from it</span><b>${money(paid)}</b>
@@ -149,16 +149,16 @@ function monthItems(d: MoneyData, ym: YM): string {
     const attrs = tapRec ? `data-mi="${esc(it.id)}|${ym}" role="button" tabindex="0"` : it.src === "c" ? `data-card="${esc(it.id)}" role="button" tabindex="0"` : it.src === "l" || it.src === "p" ? `data-loan="${esc(it.id)}" role="button" tabindex="0"` : "";
     return `<div class="row tap" ${attrs}><div class="main"><div class="t">${esc(it.name)} ${kind ? `<span class="chip mute">${kind}</span>` : ""} ${it.changed ? '<span class="pill warn">Changed</span>' : ""}</div><div class="s">${it.day && it.src !== "c" ? `Day ${esc(it.day)} · ` : ""}${esc(it.src === "c" ? it.sub : it.src === "b" ? `Spent ${money(num(it.spent))}` : it.sub || (it.type === "investment" ? (d.byId<Rec & { invType?: string }>("recurring", it.id)?.invType || "Investment") : catName(d, it.categoryId)))}</div></div><div class="amt ${it.type === "income" ? "in" : ""}">${money(amtOf(it))}${stt ? `<div>${stt}</div>` : ""}</div></div>`;
   };
-  const grp = (ttl: string, list: It[]): string => (list.length ? `<div class="sh"><h3>${ttl}</h3><span class="note" style="margin:0">${money(list.reduce((x, it) => x + amtOf(it), 0))}</span></div><div class="list">${list.map(row).join("")}</div>` : "");
+  const grp = (ttl: string, list: It[]): string => (list.length ? `<div class="sh"><h3 aria-level="2">${ttl}</h3><span class="note" style="margin:0">${money(list.reduce((x, it) => x + amtOf(it), 0))}</span></div><div class="list">${list.map(row).join("")}</div>` : "");
   // income into an account not counted as income (21 Dec 2026: Slice's interest showed under Income here while the
   // month's Income figure left it out) goes in its own group, so the Income group's total matches the figure
   const counted = (i: It): boolean => countsIncome(d, (i as { accountId?: string }).accountId);
   const its = items as It[], inc = its.filter((i) => i.type === "income" && counted(i)), outInc = its.filter((i) => i.type === "income" && !counted(i)), exp = its.filter((i) => i.type === "expense"), inv = its.filter((i) => i.type === "investment");
-  return `<div class="sh" style="margin-top:28px"><h3>Everything planned for ${mLabel(ym)}</h3></div>
+  return `<div class="sh" style="margin-top:28px"><h3 aria-level="2">Everything planned for ${mLabel(ym)}</h3></div>
     <p class="note" style="margin-top:0">Tap a regular item to change its amount or skip it for ${MN[+ym.slice(5) - 1]} only. EMIs and card bills open their loan or card.${ym < now ? " For what actually happened, see the month's transactions." : ""}</p>
     ${grp("Income", inc)}${grp("Not counted as income", outInc)}${grp("Expenses", exp)}${grp("Investments", inv)}
     ${!items.length ? '<div class="list"><div class="empty">Nothing planned for this month.</div></div>' : ""}
-    ${skipped.length ? `<div class="sh"><h3>Skipped this month</h3></div><div class="list">${skipped.map((r) => `<div class="row tap" data-mi="${esc(r.id)}|${ym}" role="button" tabindex="0"><div class="main"><div class="t" style="color:var(--muted);text-decoration:line-through">${esc(r.name)}</div><div class="s">Usually ${money(num(r.amount))} · tap to restore</div></div><div class="amt mut">${money(0)}</div></div>`).join("")}</div>` : ""}`;
+    ${skipped.length ? `<div class="sh"><h3 aria-level="2">Skipped this month</h3></div><div class="list">${skipped.map((r) => `<div class="row tap" data-mi="${esc(r.id)}|${ym}" role="button" tabindex="0"><div class="main"><div class="t" style="color:var(--muted);text-decoration:line-through">${esc(r.name)}</div><div class="s">Usually ${money(num(r.amount))} · tap to restore</div></div><div class="amt mut">${money(0)}</div></div>`).join("")}</div>` : ""}`;
 }
 function monthView(d: MoneyData, st: InsState): string {
   const now = ymOf(d.today), ym = st.hm || now, f = monthFigures(d, ym), tab = st.hmTab || "expense";
@@ -283,7 +283,7 @@ function taxPanel(d: MoneyData, st: InsState): string {
   ${sec("Section 124", "80CCD(1B)", 5000000, nps + npsP > 50 ? [["NPS (your own contributions)", npsB]] : [], "Extra ₹50,000 for your own NPS contributions, over the Section 123 limit.")}
   ${sec("Section 126", "80D", 2500000, health > 50 ? [["Health insurance", health]] : [], "₹25,000 for yourself, spouse and children (₹50,000 if a senior citizen), plus up to ₹25,000 more for parents. Entries with health insurance or mediclaim in the category or note are counted.")}
   ${sec("Home loan interest", "Sec 24(b)", 20000000, hlI > 50 ? [["Interest", hlI]] : [], hl.length ? `From ${esc(hl.map((l) => l.name).join(", "))}.` : "")}
-  <div class="sh"><h3>Which loans are home loans?</h3></div>
+  <div class="sh"><h3 aria-level="2">Which loans are home loans?</h3></div>
   <div class="list">${d.live<Loan & { taxHome?: boolean; name?: string; lender?: string }>("loans").filter((l) => isEmiLike(kindOf(l)) || kindOf(l) === "hybrid").map((l) => `<label class="row" style="cursor:pointer"><div class="main"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.lender || KIND_LBL[kindOf(l)])}</div></div><input type="checkbox" data-taxhome="${esc(l.id)}" ${l.taxHome ? "checked" : ""} aria-label="${esc(l.name)} is a home loan"></label>`).join("") || '<div class="empty">No bank loans.</div>'}</div>
   <p class="note">Tick a loan to count its principal under Section 123 and its interest under home loan interest, for a self-occupied home.</p>`;
 }

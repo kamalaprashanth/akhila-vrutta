@@ -233,6 +233,8 @@ export const daysLabel = (h: Habit): string => {
   return [...h.days].sort().map((x) => DN[x]).join(", ");
 };
 
+/** What each icon shows, for a screen reader. */
+export const ICON_NAME: Record<string, string> = { "🚶": "Walking", "🏃": "Running", "💧": "Water", "🧘": "Meditation", "📖": "Reading", "🙏": "Prayer", "🏋️": "Weights", "😴": "Sleep", "💊": "Tablet", "🥗": "Healthy food", "🍬": "Sweets", "🚭": "No smoking", "📵": "No phone", "✍️": "Writing", "🎵": "Music", "🌅": "Sunrise" };
 export const ICONS = ["🚶", "🏃", "💧", "🧘", "📖", "🙏", "🏋️", "😴", "💊", "🥗", "🍬", "🚭", "📵", "✍️", "🎵", "🌅"];
 export const STARTERS: Pick<Habit, "name" | "icon" | "kind" | "target" | "unit">[] = [
   { name: "Walk 30 min", icon: "🚶", kind: "check" },

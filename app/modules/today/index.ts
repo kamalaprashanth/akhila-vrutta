@@ -174,12 +174,12 @@ function draw(root: HTMLElement): void {
   const now = new Date(), t = dayOf(now), hr = now.getHours();
   const greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
   const date = now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
-  if (!ctx.store) { root.innerHTML = html`<div class="tdy"><p class="tddate">${date}</p><h1 class="tdh">${greet}</h1></div>`; return; }
+  if (!ctx.store) { root.innerHTML = html`<div class="tdy"><p class="tddate">${date}</p><p class="tdh">${greet}</p></div>`; return; }
   const mon = moneyCard(), all = itemsNow(t).filter((x) => !mon.keys.has(x.key)), today = all.filter((x) => x.date === t && x.area !== "Habit"), habits = all.filter((x) => x.date === t && x.area === "Habit");
   const next = all.filter((x) => x.date > t), nx = showAll ? next : next.slice(0, 3);
   const left = today.filter((x) => !x.tick?.on).length, hDone = habits.filter((x) => x.tick?.on || x.done).length;
   root.innerHTML = html`<div class="tdy">
-    <h1 class="tdh">${greet}</h1>
+    <p class="tdh">${greet}</p>
     <p class="tddate">${date}</p>
     ${raw(mon.html)}
     ${raw(today.length || !mon.html ? html`<section class="tdcard" aria-labelledby="tdT"><h2 id="tdT">${mon.html ? "Also today" : "Today"}${left ? ` · ${left} to do` : ""}</h2>

@@ -78,14 +78,14 @@ function mainPage(r: Reader, t: string): string {
   const groupHtml = groups(r).map(([g, l]) => {
     const add = adds[g] ? html`<button class="btn sm" type="button" data-addowner="${adds[g]!}">+ ${g === "People" ? "Person" : g === "Insurance" ? "Policy" : "Other"}</button>` : "";
     if (!l.length && !add) return "";
-    return html`<div class="sh"><h3>${g}</h3><span class="sp"></span>${raw(add)}</div>${raw(l.length ? html`<div class="list">${raw(l.map((o) => ownerRow(o, g === "Education & work")).join(""))}</div>` : html`<div class="empty dempty">${g === "People" ? "Add yourself and family to keep Aadhaar, PAN, passport, licence and certificates." : g === "Insurance" ? "Add health, term or other policies to keep the policy and premium receipts, with renewal reminders." : "Anything else: bank lockers, pets, memberships…"}</div>`)}`;
+    return html`<div class="sh"><h3 aria-level="2">${g}</h3><span class="sp"></span>${raw(add)}</div>${raw(l.length ? html`<div class="list">${raw(l.map((o) => ownerRow(o, g === "Education & work")).join(""))}</div>` : html`<div class="empty dempty">${g === "People" ? "Add yourself and family to keep Aadhaar, PAN, passport, licence and certificates." : g === "Insurance" ? "Add health, term or other policies to keep the policy and premium receipts, with renewal reminders." : "Anything else: bank lockers, pets, memberships…"}</div>`)}`;
   }).join("");
   // the free app keeps 10 (approved design Q-DocsCount, 3 Dec 2026)
   const lim = docLimit(), used = lim === null ? 0 : docCount(r);
   const quota = lim === null ? "" : html`<a class="dquota" href="#/plans"><span class="r"><b>${String(Math.min(used, lim))} of ${String(lim)} free documents</b><span>Unlimited with Web ›</span></span><span class="dbar"><i style="width:${String(Math.min(100, Math.round((used / lim) * 100)))}%"></i></span></a>`;
   return html`${raw(quota)}<div class="dsearch"><input id="dq" type="search" placeholder="Search: khata, passport, RC, 2025…" value="${query}" aria-label="Search documents" autocomplete="off"></div>
-    ${raw(query ? html`<div class="sh"><h3>${hits.length ? `${hits.length} found` : "Nothing found"}</h3></div>${raw(hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}" role="button" tabindex="0"><span class="dico">${raw(kindIcon(h.info))}</span><div class="main"><div class="t">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div></div>`).join(""))}</div>` : "")}` : html`
-    ${raw(att.length ? html`<div class="sh"><h3>Needs attention</h3></div><div class="datt">${raw(att.map((a) => html`<button type="button" class="card" ${raw(a.docId ? `data-doc="${a.docId}"` : `data-owner="${a.owner.c}/${a.owner.id}"`)}><b>${a.title}</b><span class="${a.level}">${a.sub}</span></button>`).join(""))}</div>` : "")}
+    ${raw(query ? html`<div class="sh"><h3 aria-level="2">${hits.length ? `${hits.length} found` : "Nothing found"}</h3></div>${raw(hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}" role="button" tabindex="0"><span class="dico">${raw(kindIcon(h.info))}</span><div class="main"><div class="t">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div></div>`).join(""))}</div>` : "")}` : html`
+    ${raw(att.length ? html`<div class="sh"><h3 aria-level="2">Needs attention</h3></div><div class="datt">${raw(att.map((a) => html`<button type="button" class="card" ${raw(a.docId ? `data-doc="${a.docId}"` : `data-owner="${a.owner.c}/${a.owner.id}"`)}><b>${a.title}</b><span class="${a.level}">${a.sub}</span></button>`).join(""))}</div>` : "")}
     ${raw(groupHtml)}
     ${raw(myTypesHtml(r))}`)}`;
 }
@@ -95,7 +95,7 @@ function myTypesHtml(r: Reader): string {
   if (!L.length) return "";
   const KIND: Record<string, string> = { property: "Property", vehicle: "Vehicle", person: "People", appliance: "Appliance", insurance: "Insurance", account: "Loans and accounts", other: "Other" };
   const used = (k: string): number => r.all<Doc>("docs").filter((d) => !d.deleted && d.type === k).length;
-  return html`<div class="sh"><h3>Your document types</h3></div><div class="list">${raw(L.map((x) => html`<div class="row"><div class="main"><div class="t">${x.label}</div><div class="s">${KIND[x.kind] ?? x.kind} · ${String(used(x.k))} document${used(x.k) === 1 ? "" : "s"}</div></div><button class="btn sm" type="button" data-mtren="${x.k}">Rename</button>${raw(used(x.k) ? "" : html`<button class="btn sm ghost" type="button" data-mtdel="${x.k}">Remove</button>`)}</div>`).join(""))}</div>`;
+  return html`<div class="sh"><h3 aria-level="2">Your document types</h3></div><div class="list">${raw(L.map((x) => html`<div class="row"><div class="main"><div class="t">${x.label}</div><div class="s">${KIND[x.kind] ?? x.kind} · ${String(used(x.k))} document${used(x.k) === 1 ? "" : "s"}</div></div><button class="btn sm" type="button" data-mtren="${x.k}">Rename</button>${raw(used(x.k) ? "" : html`<button class="btn sm ghost" type="button" data-mtdel="${x.k}">Remove</button>`)}</div>`).join(""))}</div>`;
 }
 function setMyType(k: string, change: (x: MyType) => MyType): void {
   const pref = reader().get<TypePref>("docPrefs", TYPES_PREF);
@@ -117,7 +117,7 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
     const sub = x.na ? "Not needed" : x.years ? "" : x.docs.length ? docLine(x.docs[0]!, info.kind) + (x.docs.length > 1 ? ` · +${x.docs.length - 1} more` : "") : "Not added yet";
     const years = x.years && !x.na ? html`<div class="dyears">${raw(x.years.map((y) => { const d = x.docs.find((z) => z.year === y.fy); return html`<button type="button" class="${y.have ? "" : "no"}" ${raw(d ? `data-doc="${d.id}"` : `data-add="${x.type.k}" data-year="${y.fy}"`)}>${fyLabel(y.fy)}${y.have ? "" : " ＋"}</button>`; }).join(""))}</div>` : "";
     const act = x.na ? html`<button type="button" class="btn sm" data-need="${x.type.k}">Needed</button>` : ok || x.years ? "" : html`<button type="button" class="btn sm ghost" data-na="${x.type.k}">Not needed</button>`;
-    return html`<div class="row dchk ${ok || x.years ? "tap" : ""}" ${raw(folded && i >= FIRST ? "hidden " : "")}${raw(!x.years && x.docs[0] ? `data-doc="${x.docs[0].id}" role="button" tabindex="0"` : !x.years && !x.na ? `data-add="${x.type.k}" role="button" tabindex="0"` : "")}>${raw(dot)}<div class="main"><div class="t">${x.type.label}</div>${raw(sub ? html`<div class="s">${sub}</div>` : "")}${raw(years)}</div>${raw(!x.years && !x.na && x.docs[0] ? numBtns(x.docs[0]) : "")}${raw(act)}</div>`;
+    return html`<div class="row dchk ${ok || x.years ? "tap" : ""}" ${raw(folded && i >= FIRST ? "hidden " : "")}${raw(!x.years && x.docs[0] ? `data-doc="${x.docs[0].id}"` : !x.years && !x.na ? `data-add="${x.type.k}"` : "")}>${raw(dot)}<div class="main"><div class="t" ${raw(!x.years && !x.na ? 'role="button" tabindex="0"' : "")}>${x.type.label}</div>${raw(sub ? html`<div class="s">${sub}</div>` : "")}${raw(years)}</div>${raw(!x.years && !x.na && x.docs[0] ? numBtns(x.docs[0]) : "")}${raw(act)}</div>`;
   }).join(""))}</div>${raw(folded ? html`<button type="button" class="lnk dkmore" id="dKeyMore">Show ${String(rows.length - FIRST)} more</button>` : "")}` : "";
   const nNa = rows.filter((x) => x.na).length;
   const keyTypes = new Set(rows.map((x) => x.type.k));
@@ -129,7 +129,7 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
   // a property's tax receipt: by year, optional, with its April reminder only if switched on
   const taxT = info.kind === "property" ? typeOf("property", "tax") : null;
   const taxDocs = taxT ? ds.filter((d) => d.type === "tax") : [], remind = taxT ? taxRemind(r, o) : false;
-  const yearly = taxT ? html`<div class="sh"><h3>Yearly, optional</h3></div><div class="list"><div class="row dchk"><div class="main"><div class="t">${taxT.label}</div><div class="dyears">${raw(recentFys(t).map((fy) => { const d = taxDocs.find((z) => z.year === fy); return html`<button type="button" class="${d ? "" : "no"}" ${raw(d ? `data-doc="${d.id}"` : `data-add="tax" data-year="${fy}"`)}>${fyLabel(fy)}${d ? "" : " ＋"}</button>`; }).join(""))}</div></div></div>
+  const yearly = taxT ? html`<div class="sh"><h3 aria-level="2">Yearly, optional</h3></div><div class="list"><div class="row dchk"><div class="main"><div class="t">${taxT.label}</div><div class="dyears">${raw(recentFys(t).map((fy) => { const d = taxDocs.find((z) => z.year === fy); return html`<button type="button" class="${d ? "" : "no"}" ${raw(d ? `data-doc="${d.id}"` : `data-add="tax" data-year="${fy}"`)}>${fyLabel(fy)}${d ? "" : " ＋"}</button>`; }).join(""))}</div></div></div>
     <label class="row dchk"><div class="main"><div class="t">Remind me each April</div><div class="s">${remind ? "On: reminded on 10 and 25 April until this year's receipt is added" : "Off: no warnings, no reminders"}</div></div><input type="checkbox" id="dTaxRemind" ${remind ? "checked" : ""} aria-label="Remind me each April"></label></div>` : "";
   const applFiles = info.kind === "appliance" ? filesOf(o) : [];
   const suggest = typesOf(info.kind).filter((x) => !x.key && x.k !== "other" && !(info.kind === "property" && x.k === "tax") && !ds.some((d) => d.type === x.k)).slice(0, 6);
@@ -140,14 +140,14 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
   return html`<div class="card dsum"><div class="dhead"><span class="dico big">${raw(kindIcon(info))}</span><div><h2>${info.name}</h2><div class="s">${[info.sub, info.kind === "property" ? "" : `${ds.length} document${ds.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</div></div></div>
     ${raw(info.kind === "property" ? html`<div class="dsumr"><span>${String(k.have)} of ${String(k.of)} key documents</span>${raw(nNa ? html`<span class="mut">${String(nNa)} not needed</span>` : "")}</div><span class="dbar"><i style="width:${String(k.of ? Math.round((k.have / k.of) * 100) : 0)}%"></i></span>` : "")}</div>
     ${raw(share)}
-    ${raw(check ? html`<div class="sh"><h3>${info.kind === "property" ? "Key documents" : "Main documents"}</h3></div>${raw(check)}` : "")}
-    ${raw(id.length ? html`<div class="sh"><h3>${info.kind === "person" ? "ID and certificates" : rows.length ? "Other documents" : "Documents"}</h3></div>${raw(list(id))}` : "")}
+    ${raw(check ? html`<div class="sh"><h3 aria-level="2">${info.kind === "property" ? "Key documents" : "Main documents"}</h3></div>${raw(check)}` : "")}
+    ${raw(id.length ? html`<div class="sh"><h3 aria-level="2">${info.kind === "person" ? "ID and certificates" : rows.length ? "Other documents" : "Documents"}</h3></div>${raw(list(id))}` : "")}
     ${raw(yearly)}
-    ${raw(tax.length ? html`<div class="sh"><h3>Tax</h3></div>${raw(list(tax))}` : "")}
-    ${raw(med.length ? html`<div class="sh"><h3>Medical</h3></div>${raw(list(med))}` : "")}
-    ${raw(edu.length ? html`<div class="sh"><h3>Education & work</h3></div>${raw(list(edu))}` : "")}
-    ${raw(applFiles.length ? html`<div class="sh"><h3>Files from Household</h3></div><div class="list"><div class="row tap" data-appl="${o.id}" role="button" tabindex="0"><div class="main"><div class="t">${applFiles.map((f) => f.name).join(", ")}</div><div class="s">open the appliance in Household</div></div></div></div>` : "")}
-    ${raw(suggest.length ? html`<div class="sh"><h3>Add</h3></div><div class="dsugg">${raw(suggest.map((x) => html`<button type="button" class="btn sm" data-add="${x.k}">+ ${x.label}</button>`).join(""))}</div>` : "")}
+    ${raw(tax.length ? html`<div class="sh"><h3 aria-level="2">Tax</h3></div>${raw(list(tax))}` : "")}
+    ${raw(med.length ? html`<div class="sh"><h3 aria-level="2">Medical</h3></div>${raw(list(med))}` : "")}
+    ${raw(edu.length ? html`<div class="sh"><h3 aria-level="2">Education & work</h3></div>${raw(list(edu))}` : "")}
+    ${raw(applFiles.length ? html`<div class="sh"><h3 aria-level="2">Files from Household</h3></div><div class="list"><div class="row tap" data-appl="${o.id}" role="button" tabindex="0"><div class="main"><div class="t">${applFiles.map((f) => f.name).join(", ")}</div><div class="s">open the appliance in Household</div></div></div></div>` : "")}
+    ${raw(suggest.length ? html`<div class="sh"><h3 aria-level="2">Add</h3></div><div class="dsugg">${raw(suggest.map((x) => html`<button type="button" class="btn sm" data-add="${x.k}">+ ${x.label}</button>`).join(""))}</div>` : "")}
     <div class="btns" style="margin-top:16px"><button class="btn" type="button" id="dBack">Back</button><button class="btn pri" type="button" id="dAddHere">+ Add document</button>${raw(o.c === "docOwners" ? '<button class="btn" type="button" id="dEditOwner">Edit</button>' : "")}</div>`;
 }
 

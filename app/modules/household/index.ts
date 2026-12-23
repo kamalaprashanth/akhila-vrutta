@@ -75,7 +75,7 @@ function dueTab(r: Reader, t: string): string {
   const icOf = (x: (typeof rows)[number]): string => (x.kind === "vehicle" ? "car" : x.kind === "todo" ? "todo" : x.kind === "job" ? jobIcon(x.title) : "appl");
   // what's due now gets a Done (the row's own tap: Mark done)
   const side = (x: (typeof rows)[number], g: string): string => html`<span class="hhside">${raw(chip(dueChip(x, t)))}${raw(x.kind === "job" && !/coming/i.test(g) ? html`<span class="hhgo">Done</span>` : "")}</span>`;
-  return html`${raw(groups.map(([g, l]) => html`<div class="sh"><h3>${g}</h3></div><div class="list">${l.map((x) => raw(row(attr(x), x.title, x.sub, side(x, g), "tap", icOf(x))))}</div>`).join(""))}
+  return html`${raw(groups.map(([g, l]) => html`<div class="sh"><h3 aria-level="2">${g}</h3></div><div class="list">${l.map((x) => raw(row(attr(x), x.title, x.sub, side(x, g), "tap", icOf(x))))}</div>`).join(""))}
     ${raw(!rows.length ? html`<div class="empty">Nothing due${view.home ? " for this home" : ""}. Add the jobs that repeat, like AC service or pest control.</div>` : "")}
     ${raw(noJobs.length ? html`<div class="card hhsuggest"><b>Usual jobs</b><p class="note" style="margin:4px 0 8px">${noJobs.length === 1 ? `${noJobs[0]!.name} has no jobs yet.` : `${noJobs.length} homes have no jobs yet.`} Pick the ones that apply.</p><div class="btns">${noJobs.slice(0, 4).map((h) => raw(html`<button class="btn sm" type="button" data-starter="${h.id}">${h.name}</button>`))}</div></div>` : "")}
     <button class="hhfab" type="button" id="addJob" aria-label="Add a job"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
@@ -92,7 +92,7 @@ function applTab(r: Reader, t: string): string {
     if (c) { const n = Math.round((+new Date(c) - +new Date(t)) / 864e5); return chip([n <= 60 ? `ends ${dayLabel(c, t)}` : `to ${dayLabel(c, t)}`, n <= 60 ? "warn" : ""]); }
     return w ? chip([`ended ${dayLabel(w, t)}`, ""]) : "";
   };
-  const block = (h: string, l: Appliance[]): string => (l.length ? html`<div class="sh"><h3>${h}</h3></div><div class="list">${l.map((a) => raw(row(`data-appl="${a.id}"`, a.name, sub(a), side(a), "tap", "appl")))}</div>` : "");
+  const block = (h: string, l: Appliance[]): string => (l.length ? html`<div class="sh"><h3 aria-level="2">${h}</h3></div><div class="list">${l.map((a) => raw(row(`data-appl="${a.id}"`, a.name, sub(a), side(a), "tap", "appl")))}</div>` : "");
   return html`${raw(block("Under warranty or AMC", under))}${raw(block("Out of warranty", out))}
     ${raw(!list.length ? html`<div class="empty">No appliances yet. Add the washing machine, ACs, fridge… with their warranty, bill and warranty card.</div>` : "")}
     <button class="hhfab" type="button" id="addAppl" aria-label="Add appliance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
@@ -121,7 +121,7 @@ function listsTab(r: Reader, t: string): string {
   return html`${raw(seg([["todo", "To do", n("todo")], ["grocery", "Groceries", n("grocery")]], view.list, "list"))}
     <form class="hhadd" id="hhAdd"><input id="hhNew" placeholder="${view.list === "todo" ? "Add a to-do… (e.g. fix the bathroom tap)" : "Add groceries… (e.g. rice 5 kg)"}" aria-label="Add to the list" autocomplete="off"><button class="btn" type="submit">Add</button></form>
     ${raw(open.length ? html`<div class="list">${open.map((i) => raw(line(i)))}</div>` : html`<div class="empty">${view.list === "todo" ? "Nothing to do." : "The grocery list is empty."}</div>`)}
-    ${raw(done.length ? html`<div class="sh"><h3>Done</h3><span class="sp"></span>${raw(view.list === "grocery" ? '<button class="btn sm" type="button" id="clearDone">Clear</button>' : "")}</div><div class="list">${done.map((i) => raw(line(i)))}</div>` : "")}`;
+    ${raw(done.length ? html`<div class="sh"><h3 aria-level="2">Done</h3><span class="sp"></span>${raw(view.list === "grocery" ? '<button class="btn sm" type="button" id="clearDone">Clear</button>' : "")}</div><div class="list">${done.map((i) => raw(line(i)))}</div>` : "")}`;
 }
 
 function draw(root: HTMLElement): void {

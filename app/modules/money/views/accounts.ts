@@ -94,7 +94,7 @@ function cardCharts(d: MoneyData, bal: Map<string, Paise>): string {
   }), legendHtml(ser) + tableHtml(M.map(mLabel), ser, fmtMoney, true)) : "";
   const lim = cards.filter((a) => num(a.limit) > 0).map((a) => { const o = Math.max(0, -(bal.get(a.id) || 0)); return { a, o, l: num(a.limit), p: o / num(a.limit) * 100 }; }).sort((x, y) => y.p - x.p);
   const tl = lim.reduce((s, x) => s + x.l, 0), to = lim.reduce((s, x) => s + x.o, 0);
-  const util = lim.length ? `<div class="sh"><h3>${term("credit")}</h3><span class="note" style="margin:0">${(to / tl * 100).toFixed(0)}% of ${short(tl)} across ${lim.length} card${lim.length === 1 ? "" : "s"}</span></div>
+  const util = lim.length ? `<div class="sh"><h3 aria-level="2">${term("credit")}</h3><span class="note" style="margin:0">${(to / tl * 100).toFixed(0)}% of ${short(tl)} across ${lim.length} card${lim.length === 1 ? "" : "s"}</span></div>
     <div class="list">${lim.map((x) => { const s2 = x.p >= 75 ? "bad" : x.p >= 30 ? "warn" : ""; return `<div class="row tap" data-card="${esc(x.a.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(x.a.name)}</div><div class="s">${money(x.o)} of ${money(x.l)} · ${money(Math.max(0, x.l - x.o))} available${s2 === "bad" ? " · high" : ""}</div><div class="pbar ${s2}"><i style="width:${Math.min(100, x.p).toFixed(1)}%"></i><span class="mk" style="left:30%" title="30%"></span></div></div><div class="amt">${x.p.toFixed(0)}%</div></div>`; }).join("")}</div>
     <p class="note">Keeping each card under 30% (the mark on each bar) is generally better for your credit score.</p>` : `<p class="note">Add each card's credit limit (Edit card) to see how much of it you're using.</p>`;
   return spend + util;
@@ -156,7 +156,7 @@ function nwChart(d: MoneyData, st: AccState): string {
   const tip = (i: number): string => { const p = P[i]!; return tipRows([{ n: "Banks", v: money(p.banks) }, { n: "Investments", v: money(p.inv) }, ...(p.prop > 50 ? [{ n: "Property", v: money(p.prop) }] : []), { n: "Card bills", v: "−" + money(p.cards) }, { n: "Loans", v: "−" + money(p.loans) }, { n: "Net worth", v: `<span style="font-weight:800">${money(p.total)}</span>` }], mLabel(p.ym) + (p.live ? " (month-end)" : ""), p.est ? "Estimated from your entries" : p.live ? "Live: this month's projected month-end" : "Saved snapshot"); };
   const sel = `<div class="chsel"><div class="pills" role="group" aria-label="Range">${([[12, "1 year"], [24, "2 years"], ["all", "All"]] as [number | "all", string][]).map(([v, l]) => `<button type="button" data-nwn="${v}" aria-pressed="${N === v}">${l}</button>`).join("")}</div></div>`;
   const ser = [{ name: "Net worth", color: "var(--v1)", values: P.map((p) => R(p.total)), dashTo: dashTo > 0 ? dashTo : null, width: 2.5 }];
-  return `<div class="sh"><h3>${term("networth")} over time</h3><span class="note" style="margin:0">${prev ? `${ch >= 0 ? "+" : "−"}${money(Math.abs(ch))} vs ${MN[+prev.ym.slice(5) - 1]}` : ""}</span></div>` +
+  return `<div class="sh"><h3 aria-level="2">${term("networth")} over time</h3><span class="note" style="margin:0">${prev ? `${ch >= 0 ? "+" : "−"}${money(Math.abs(ch))} vs ${MN[+prev.ym.slice(5) - 1]}` : ""}</span></div>` +
     chartCard("", "", sel + lineChart({ labels: lbl, ticks: mTicks(P.map((p) => p.ym)), series: ser, area: 0, h: 200, zero: false, tip, aria: `Net worth by month, now ${money(last.total)}` }),
       `${dashTo > 0 ? `<div class="legend"><span><i class="dash"></i>Estimated</span><span><i style="background:var(--v1)"></i>Saved each month from now on</span></div>` : ""}<p class="cnote">Saved automatically once a day; each month keeps its last figure. Earlier months are worked back from your entries: bank and card balances exactly, investments roughly (scaled from what you'd invested then), and loans from their schedules or as owed when you added them. Treat them as a guide.</p>` +
       tableHtml(P.map((p) => mLabel(p.ym) + (p.est ? " (est.)" : "")), [{ name: "Banks", values: P.map((p) => R(p.banks)) }, { name: "Investments", values: P.map((p) => R(p.inv)) }, ...(P.some((p) => p.prop > 50) ? [{ name: "Property", values: P.map((p) => R(p.prop || 0)) }] : []), { name: "Card bills", values: P.map((p) => R(p.cards)) }, { name: "Loans", values: P.map((p) => R(p.loans)) }, { name: "Net worth", values: P.map((p) => R(p.total)) }]));
@@ -182,7 +182,7 @@ function accOverview(d: MoneyData, bal: Map<string, Paise>, nw: ReturnType<typeo
   for (const ty of INV_TYPES) { const v = H.filter(([h]) => h.type === ty && !h.excludeNW).reduce((a, [, x]) => a + x.value, 0); if (v > 50) parts.push([ty, v]); }
   if (nw.prop > 50) parts.push(["Property", nw.prop]);
   const tot = parts.reduce((a, [, v]) => a + v, 0), COL = [...VC, "var(--vO)", "var(--vO)"];
-  const alloc = tot > 0 ? `<div class="sh"><h3>Where your money is</h3></div><div class="card">
+  const alloc = tot > 0 ? `<div class="sh"><h3 aria-level="2">Where your money is</h3></div><div class="card">
     <div class="stack" style="margin-top:0;height:10px">${parts.map(([n, v], i) => `<i style="flex:${(v / tot).toFixed(4)};background:${COL[i % COL.length]}" title="${esc(n)}"></i>`).join("")}</div>
     <div class="alloc">${parts.map(([n, v], i) => `<div><span class="ad" style="background:${COL[i % COL.length]}"></span><span class="an">${esc(n)}</span><span class="ap">${(v / tot * 100).toFixed(0)}%</span><span class="av">${money(v)}</span></div>`).join("")}</div></div>` : "";
   /* things to look at */
@@ -191,7 +191,7 @@ function accOverview(d: MoneyData, bal: Map<string, Paise>, nw: ReturnType<typeo
   if (stale.length) todo.push(`<div class="row tap" data-acct="invest" role="button" tabindex="0"><div class="main"><div class="t">Update ${stale.length} investment value${stale.length === 1 ? "" : "s"}</div><div class="s">${esc(stale.slice(0, 3).map(([h]) => h.name).join(", "))}${stale.length > 3 ? "…" : ""} · older than a month or not set</div></div><span class="pill warn">Update</span></div>`);
   for (const r of cards) if (r.c && r.pay > 50) { const days = Math.round((+new Date(r.c.due + "T00:00") - +new Date(d.today + "T00:00")) / 864e5); if (days <= 7) todo.push(`<div class="row tap" data-card="${esc(r.a.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(r.a.name)} bill due ${days < 0 ? "overdue" : days === 0 ? "today" : `in ${days} day${days === 1 ? "" : "s"}`}</div><div class="s">Due ${fmtD(d, r.c.due!)}</div></div><div class="amt neg">${money(r.pay)}</div></div>`); }
   for (const [l, x] of loans) if (x.missed > 50) todo.push(`<div class="row tap" data-loan="${esc(l.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(l.name)}: missed EMIs to repay</div><div class="s">Paid by the relative for you</div></div><div class="amt">${money(x.missed)}</div></div>`);
-  return tiles + nwChart(d, st) + alloc + (todo.length ? `<div class="sh"><h3>Needs a look</h3></div><div class="list">${todo.join("")}</div>` : "");
+  return tiles + nwChart(d, st) + alloc + (todo.length ? `<div class="sh"><h3 aria-level="2">Needs a look</h3></div><div class="list">${todo.join("")}</div>` : "");
 }
 /** Interest under a bank row (approved 9 Dec 2026). */
 function intLine(d: MoneyData, a: Acc): string {
@@ -237,10 +237,10 @@ function accBanks(d: MoneyData, bal: Map<string, Paise>, st: AccState): string {
   const accs = d.live<Acc>("accounts"), banks = accs.filter((a) => a.type !== "card" && !a.hidden), tot = banks.filter(countsAcc).reduce((x, a) => x + (bal.get(a.id) || 0), 0);
   const arow = (a: Acc): string => `<div class="row tap" ${a.type === "card" && !a.hidden ? `data-card="${esc(a.id)}"` : `data-acc="${esc(a.id)}"`} role="button" tabindex="0"><div class="main"><div class="t">${esc(a.name)}${a.hidden ? ' <span class="chip mute">Hidden</span>' : a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}</div><div class="s">${ACC_LBL[String(a.type)]} · started at ${money(num(a.opening))}${a.type === "card" ? (a.stmtDay ? ` · statement day ${a.stmtDay}${a.dueDay ? `, due day ${a.dueDay}` : ""}` : " · add statement and due day") : ""}</div></div><div class="amt ${(bal.get(a.id) || 0) < 0 ? "neg" : ""}">${money(bal.get(a.id) ?? 0)}</div></div>`;
   return `<div class="btns" style="margin-top:12px"><button class="btn addw" type="button" id="addAcc">+ Add account or card</button></div>
-    <div class="sh"><h3>Bank accounts · ${money(tot)}</h3></div>
+    <div class="sh"><h3 aria-level="2">Bank accounts · ${money(tot)}</h3></div>
     <div class="list">${banks.map((a, i) => { const v = bal.get(a.id) || 0; return `<div class="row tap" data-acc="${esc(a.id)}" role="button" tabindex="0"><span class="cdot" style="background:${CC[i % 5]}"></span><div class="main"><div class="t">${esc(a.name)}${a.main ? ' <span class="chip mute">Main</span>' : ""}${a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}${a.reserve ? ' <span class="chip mute">Reserve</span>' : ""}</div>${intLine(d, a)}</div><div class="amt ${v < -50 ? "neg" : ""}">${money(v)}</div></div>${a.reserve || atomsOf(a as AtomAcc).length ? insideAcc(d, a as AtomAcc, v) : ""}`; }).join("") || '<div class="empty">No bank accounts yet.</div>'}</div>
     <p class="note">Balances as of today. Net worth uses ${esc(mainAcc(d)?.name || "your main account")}'s month-end balance instead. Tap an account to edit it.</p>
-    <div class="sh"><h3>Credit cards</h3></div>${cardTable(d, bal, true, st) || '<div class="list"><div class="empty">No credit cards.</div></div>'}
+    <div class="sh"><h3 aria-level="2">Credit cards</h3></div>${cardTable(d, bal, true, st) || '<div class="list"><div class="empty">No credit cards.</div></div>'}
     <p class="note">Each card is its own account with its statement and due day. Log card purchases against the card, and record the bill payment as a transfer from your bank to the card, so spending isn't counted twice.</p>
     <div style="height:8px"></div>${cardCharts(d, bal)}
   ${accs.some((a) => a.hidden) ? `<details class="fm" style="margin-top:14px"><summary><span class="mn">Hidden accounts</span><span class="sub" style="text-align:right">${accs.filter((a) => a.hidden).length}</span></summary><div class="list" style="border-radius:0;box-shadow:none">${accs.filter((a) => a.hidden).map(arow).join("")}</div></details>` : ""}`;
@@ -318,7 +318,7 @@ function payoffPanel(d: MoneyData, host: AccHost): string {
   const span = Math.min(plan.tl.length, 360), labels = plan.tl.slice(0, span).map((t) => t.ym);
   const ser = [{ name: "Your plan", color: "var(--v1)", values: plan.tl.slice(0, span).map((t) => t.tot / 100), width: 2.5 }, { name: "EMIs only", color: "var(--vLast)", values: labels.map((_, i) => (base.tl[i] ? base.tl[i]!.tot / 100 : null)), dash: true }];
   const zeroLoans = L.filter((a) => a.rate === 0 && !(a.min > 0));
-  return `<div class="sh"><h3>Payoff plan</h3><span class="note" style="margin:0">${plan.end ? `debt-free ${mLabel(plan.end)}` : ""}</span></div>
+  return `<div class="sh"><h3 aria-level="2">Payoff plan</h3><span class="note" style="margin:0">${plan.end ? `debt-free ${mLabel(plan.end)}` : ""}</span></div>
   <div class="card">
     <div class="grid2 alend">${field(["poExtra", "Extra each month (₹)", "number", { value: extraR || "", step: "1000", ph: "e.g. 20000" }])}${field(["poLump", "One-time now (₹)", "number", { value: lumpR || "", step: "10000", ph: "e.g. 100000" }])}</div>
     <div class="seg" role="group" aria-label="Which loan first">${[["aval", "Highest interest first"], ["snow", "Smallest first"]].map(([k, t]) => `<button type="button" data-po="${k}" aria-pressed="${order === k}">${t}</button>`).join("")}</div>
@@ -353,7 +353,7 @@ function investCharts(d: MoneyData, H: [Holding, HoldingSum][]): string {
 }
 export function investSection(d: MoneyData, host: AccHost): string {
   const H = d.live<Holding>("holdings").map((h) => [h, holdingSum(d, h)] as [Holding, HoldingSum]);
-  const head = `<div class="sh"><h3>Investments</h3><button class="lnk" type="button" id="addHold">+ Add ›</button></div>`;
+  const head = `<div class="sh"><h3 aria-level="2">Investments</h3><button class="lnk" type="button" id="addHold">+ Add ›</button></div>`;
   if (!H.length) return head + `<div class="list"><div class="empty">Add your mutual funds, stocks, PPF, NPS, EPF, gold, US stocks and property to see their value and your net worth.</div></div>`;
   const gl = (g: Paise, p: number | null): string => `<span class="${g < -50 ? "neg" : g > 50 ? "in" : "mut"}">${g >= 0 ? "+" : "−"}${money(Math.abs(g))}${p !== null ? ` (${p >= 0 ? "+" : ""}${p.toFixed(1)}%)` : ""}</span>`;
   const tot = H.filter(([h]) => !h.excludeNW).reduce((a, [, x]) => ({ v: a.v + x.value, i: a.i + x.inv }), { v: 0, i: 0 });
@@ -380,7 +380,7 @@ export function investSection(d: MoneyData, host: AccHost): string {
   }).join("");
   const nTr = d.live("trades").length;
   const trLine = `<div class="btns trbtns"><label class="btn sm" for="trFile" tabindex="0" role="button">Import Kite tradebook</label><input type="file" id="trFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>${nTr ? `<span class="note" style="margin:0">${nTr} trades · listed in Transactions under Trades</span>` : ""}</div>`;
-  return head + `<div class="invt"><b>${money(tot.v)}</b> <span class="mut">worth now ·</span> ${gl(tot.v - tot.i, tot.i > 0 ? (tot.v - tot.i) / tot.i * 100 : null)} <span class="mut">on ${money(tot.i)} invested</span></div>` + host.plannerHtml("pxLine") + investCharts(d, H) + `<div class="sh"><h3>Holdings</h3></div><div class="list hgs">${groups}</div>` + trLine;
+  return head + `<div class="invt"><b>${money(tot.v)}</b> <span class="mut">worth now ·</span> ${gl(tot.v - tot.i, tot.i > 0 ? (tot.v - tot.i) / tot.i * 100 : null)} <span class="mut">on ${money(tot.i)} invested</span></div>` + host.plannerHtml("pxLine") + investCharts(d, H) + `<div class="sh"><h3 aria-level="2">Holdings</h3></div><div class="list hgs">${groups}</div>` + trLine;
 }
 
 /* ---------- property ---------- */
@@ -396,7 +396,7 @@ export function propsBody(d: MoneyData): string {
       <div class="p3c">${cell(reg || !(val > 0) ? (c.interest > 50 ? "Cost with interest" : "Cost") : "Paid so far", shortR(reg || !(val > 0) ? c.withInt : c.cost))}${cell("Your money in", shortR(c.own))}${cell("Still owed", c.owed > 50 ? shortR(c.owed) : "—")}</div>
       ${owedTxt ? `<div class="s">Owed: ${owedTxt}</div>` : ""}${toPay ? `<div class="s">Price still to pay to the builder: ${shortR(toPay)}</div>` : ""}</div>`;
   }).join("");
-  return `<div class="sh"><h3>Properties</h3><button class="lnk" type="button" data-pact="cats">Categories ›</button></div>
+  return `<div class="sh"><h3 aria-level="2">Properties</h3><button class="lnk" type="button" data-pact="cats">Categories ›</button></div>
     ${C.length ? `<div class="card"><div class="kv" style="margin-top:0"><span>Your money in</span><b>${rs0(own)}</b><span>Still owed: banks</span><b>${rs0(oB)}</b><span>Still owed: family</span><b>${rs0(oF)}</b><span>In net worth</span><b>${rs0(pn.on)}</b></div></div><div style="height:12px"></div>` : ""}
     ${rows || '<div class="list"><div class="empty">No properties yet. Add one to track what it has cost you, with loan interest.</div></div>'}
     <div class="btns" style="margin-top:12px"><button class="btn addw" type="button" data-pact="newprop">+ Add a property</button></div>

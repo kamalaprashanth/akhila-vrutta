@@ -11,7 +11,7 @@ export type Link = (id: string) => string;
 /** One block of an article. Article text is written in help.ts (it may hold <b>), so it goes in as built. */
 function blockHtml(b: Block): string {
   if (typeof b === "string") return html`<p class="hlpp">${raw(b)}</p>`;
-  if ("h" in b) return html`<div class="sh"><h3>${b.h}</h3></div>`;
+  if ("h" in b) return html`<div class="sh"><h3 aria-level="2">${b.h}</h3></div>`;
   if ("eg" in b) return html`<div class="hlpeg"><b>Example</b><p>${raw(b.eg)}</p></div>`;
   if ("flow" in b) return html`<div class="hlpflow">${raw(b.flow.map(([t, s], i) => html`${raw(i ? '<i aria-hidden="true">›</i>' : "")}<div><b>${t}</b>${s}</div>`).join(""))}</div>`;
   return html`<ul class="hlpul">${raw(b.list.map((x) => html`<li>${raw(x)}</li>`).join(""))}</ul>`;
@@ -26,26 +26,26 @@ export function helpHome(link: Link, o: { q?: string; faqLink: string; wordsLink
   if (q) {
     const r = searchHelp(q), none = !r.articles.length && !r.faqs.length && !r.words.length;
     return html`${raw(box)}<div id="hlpRes">
-      ${raw(r.words.length ? html`<div class="sh"><h3>Words</h3></div><div class="list">${raw(r.words.map(([id, w]) => html`<button type="button" class="row tap hlpw" data-term="${id}"><div class="main"><div class="t">${w.word}</div><div class="s">${w.text}</div></div></button>`).join(""))}</div>` : "")}
-      ${raw(r.articles.length ? html`<div class="sh"><h3>Articles</h3></div><div class="list">${raw(r.articles.map((a) => row(a, link)).join(""))}</div>` : "")}
-      ${raw(r.faqs.length ? html`<div class="sh"><h3>Questions</h3></div>${raw(r.faqs.map((f) => faqHtml(f, link)).join(""))}` : "")}
+      ${raw(r.words.length ? html`<div class="sh"><h3 aria-level="2">Words</h3></div><div class="list">${raw(r.words.map(([id, w]) => html`<button type="button" class="row tap hlpw" data-term="${id}"><div class="main"><div class="t">${w.word}</div><div class="s">${w.text}</div></div></button>`).join(""))}</div>` : "")}
+      ${raw(r.articles.length ? html`<div class="sh"><h3 aria-level="2">Articles</h3></div><div class="list">${raw(r.articles.map((a) => row(a, link)).join(""))}</div>` : "")}
+      ${raw(r.faqs.length ? html`<div class="sh"><h3 aria-level="2">Questions</h3></div>${raw(r.faqs.map((f) => faqHtml(f, link)).join(""))}` : "")}
       ${raw(none ? html`<div class="list"><div class="empty">Nothing found for “${q}”. Try another word, or write to us (Settings › About).</div></div>` : "")}</div>`;
   }
   const byArea = (id: string): Article[] => ARTICLES.filter((a) => a.area === id);
   return html`${raw(box)}<div id="hlpRes">
-    <div class="sh"><h3>Start here</h3></div><div class="list">${raw(byArea("start").map((a) => row(a, link)).join(""))}</div>
-    ${raw(AREAS.filter((x) => x.id !== "start").map((x) => html`<div class="sh"><h3>${x.title}</h3></div><div class="list">${raw(byArea(x.id).map((a) => row(a, link)).join(""))}</div>`).join(""))}
-    <div class="sh"><h3>Questions people ask</h3></div>
+    <div class="sh"><h3 aria-level="2">Start here</h3></div><div class="list">${raw(byArea("start").map((a) => row(a, link)).join(""))}</div>
+    ${raw(AREAS.filter((x) => x.id !== "start").map((x) => html`<div class="sh"><h3 aria-level="2">${x.title}</h3></div><div class="list">${raw(byArea(x.id).map((a) => row(a, link)).join(""))}</div>`).join(""))}
+    <div class="sh"><h3 aria-level="2">Questions people ask</h3></div>
     ${raw(FAQS.slice(0, 4).map((f) => faqHtml(f, link)).join(""))}
     <div class="list" style="margin-top:8px"><a class="row tap" href="${o.faqLink}"><div class="main"><div class="t">All ${String(FAQS.length)} questions</div></div><span class="hlpgo" aria-hidden="true">›</span></a><a class="row tap" href="${o.wordsLink}"><div class="main"><div class="t">Words used in the app</div><div class="s">Readiness, reserve, budget… in plain language</div></div><span class="hlpgo" aria-hidden="true">›</span></a></div>
-    ${raw(o.extra ? html`<div class="sh"><h3>Page explanations</h3></div>${raw(o.extra)}` : "")}</div>`;
+    ${raw(o.extra ? html`<div class="sh"><h3 aria-level="2">Page explanations</h3></div>${raw(o.extra)}` : "")}</div>`;
 }
 
 export function articleHtml(a: Article, link: Link): string {
   const rel = ARTICLES.filter((x) => x.area === a.area && x.id !== a.id), faqs = FAQS.filter((f) => f.more === a.id);
   return html`<p class="hlpsub">${a.sub}</p>${raw(a.body.map(blockHtml).join(""))}
-    ${raw(faqs.length ? html`<div class="sh"><h3>Questions</h3></div>${raw(faqs.map((f) => faqHtml(f, link)).join(""))}` : "")}
-    ${raw(rel.length ? html`<div class="sh"><h3>Also in ${AREAS.find((x) => x.id === a.area)?.title ?? ""}</h3></div><div class="list">${raw(rel.map((x) => row(x, link)).join(""))}</div>` : "")}`;
+    ${raw(faqs.length ? html`<div class="sh"><h3 aria-level="2">Questions</h3></div>${raw(faqs.map((f) => faqHtml(f, link)).join(""))}` : "")}
+    ${raw(rel.length ? html`<div class="sh"><h3 aria-level="2">Also in ${AREAS.find((x) => x.id === a.area)?.title ?? ""}</h3></div><div class="list">${raw(rel.map((x) => row(x, link)).join(""))}</div>` : "")}`;
 }
 
 export const faqPage = (link: Link, open = ""): string => html`<p class="hlpsub">Tap a question to open it.</p>${raw(FAQS.map((f) => faqHtml(f, link, f.id === open)).join(""))}`;

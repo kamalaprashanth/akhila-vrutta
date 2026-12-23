@@ -37,7 +37,7 @@ export function starterRec(d: MoneyData, i: number): { name: string; type: strin
   const s = STARTERS[i] ?? STARTERS[0]!, c = s.cat ? d.live<Rec & { name?: string; kind?: string }>("categories").find((x) => x.name === s.cat && x.kind === (s.type === "income" ? "income" : "expense")) : undefined;
   return { name: s.name, type: s.type, freq: s.freq, ...(c ? { categoryId: c.id } : {}) };
 }
-const startersHtml = (): string => `<div class="sh"><h3>Start with these</h3></div><div class="hlpst">${STARTERS.map((s, i) => `<button type="button" class="chip chipbtn hlpchip" data-hgo="rec:${i}">+ ${esc(s.name)}${s.freq === "yearly" ? " (yearly)" : ""}</button>`).join("")}</div><p class="note">Tap one: the form opens with the name and how often filled in. You type the amount and the day.</p>`;
+const startersHtml = (): string => `<div class="sh"><h3 aria-level="2">Start with these</h3></div><div class="hlpst">${STARTERS.map((s, i) => `<button type="button" class="chip chipbtn hlpchip" data-hgo="rec:${i}">+ ${esc(s.name)}${s.freq === "yearly" ? " (yearly)" : ""}</button>`).join("")}</div><p class="note">Tap one: the form opens with the name and how often filled in. You type the amount and the day.</p>`;
 import type { Page, PageHost } from "./pages.ts";
 
 export const FREQ_LBL: Record<string, string> = { monthly: "Monthly", quarterly: "Every 3 months", halfyearly: "Every 6 months", yearly: "Yearly", biennial: "Every 2 years", triennial: "Every 3 years", once: "One time" };
@@ -125,7 +125,7 @@ export function findRepeats(d: MoneyData, ignored: string[]): Repeat[] {
 function repeatsSection(d: MoneyData, h: PageHost): string {
   const Rp = findRepeats(d, h.pref<string[]>("repIgnore", []));
   if (!Rp.length) return "";
-  return `<div class="sh"><h3>Repeat payments found</h3><span class="note" style="margin:0">${Rp.length} not in your plan</span></div>
+  return `<div class="sh"><h3 aria-level="2">Repeat payments found</h3><span class="note" style="margin:0">${Rp.length} not in your plan</span></div>
   <div class="list">${Rp.slice(0, 12).map((r) => `<div class="row"><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${FREQ_LBL[r.freq]} · about ${money(r.amount)} · seen ${r.n} times, last ${fmtD(d, r.last)}${r.accountId ? ` · ${esc(accName(d, r.accountId))}` : ""}</div></div>
     <span class="btns" style="flex-wrap:nowrap;gap:6px"><button class="btn sm" type="button" data-repign="${esc(r.key)}">Not regular</button><button class="btn sm pri" type="button" data-repadd="${esc(r.key)}">Add</button></span></div>`).join("")}</div>
   <p class="note">Found in the last 12 months: the same note on the same account, a similar amount, on a schedule. Adding one puts it in your forecast.</p>`;
@@ -136,7 +136,7 @@ function renewalsList(d: MoneyData): string {
   const B = bigBills(d);
   if (!B.length) return "";
   const yr = B.reduce((s, x) => s + x.amt * 12 / x.step, 0);
-  return `<div class="sh"><h3>Renewals</h3><span class="note" style="margin:0">${money(yr)} a year · ${money(yr / 12)} a month</span></div><div class="list">${B.map((x) => {
+  return `<div class="sh"><h3 aria-level="2">Renewals</h3><span class="note" style="margin:0">${money(yr)} a year · ${money(yr / 12)} a month</span></div><div class="list">${B.map((x) => {
     const r = x.r as Recurring & { remind?: number; auto?: boolean; provider?: string }, days = dayDiff(d.today, itemDate({ day: r.day || 1 }, x.next)!), rem = num(r.remind);
     return `<div class="row tap" data-rec="${esc(r.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(r.name)}${r.auto ? ' <span class="chip mute">Auto</span>' : ""}${rem && days <= rem && days >= 0 ? ' <span class="chip warn">Soon</span>' : ""}</div><div class="s">${r.day ? `${r.day} ` : ""}${mLabel(x.next)} · ${FREQ_LBL[String(r.freq)]}${r.provider ? ` · ${esc(r.provider)}` : ""}${rem ? ` · remind ${rem} days before` : ""}</div></div><div class="amt">${money(x.amt)}</div></div>`;
   }).join("")}</div>`;
@@ -158,7 +158,7 @@ function bigMonths(d: MoneyData): string {
   const ser = [{ name: "Regular", color: "var(--v2)", values: reg.map(R) }, { name: "Big bills", color: "var(--v3)", values: big.map(R) }, { name: "Property", color: "var(--v5)", values: pp.map(R) }].filter((s) => s.values.some((v) => v > 0.5));
   const top = M.map((ym, i) => ({ ym, i, t: reg[i]! + big[i]! + pp[i]! })).sort((a, b) => b.t - a.t).slice(0, 3).filter((x) => big[x.i]! + pp[x.i]! > 50);
   const names = (ym: YM): string => [...fc.months.find((m) => m.ym === ym)!.rows.filter((r) => isBigItem(d, r)).map((r) => `${r.name} ${short(num(r.amount))}`), ...props.flatMap((p) => (p.plan ?? []).filter((r) => !r.done && r.when && r.when.slice(0, 7) === ym).map((r) => `${p.name}: ${r.name}`))].join(", ");
-  return `<div class="sh"><h3>Big months · next 12</h3></div>` + chartCard("Going out each month", "",
+  return `<div class="sh"><h3 aria-level="2">Big months · next 12</h3></div>` + chartCard("Going out each month", "",
     barChart({ labels: M.map(mShort), ticks: M.map(mTick), full: M.map(mLabel), series: ser, stack: true, h: 200, aria: "Money going out each month for the next 12 months", foot: (i) => `Total ${money(reg[i]! + big[i]! + pp[i]!)}` }),
     legendHtml(ser) + (top.length ? `<p class="cnote">${top.map((x) => `<b>${mLabel(x.ym)}</b> ${money(x.t)}: ${esc(names(x.ym))}`).join("<br>")}</p>` : "") + `<p class="cnote">Regular is everything monthly (bills, EMIs, SIPs, card bills). Property counts only payments with a month set, your share.</p>`);
 }
@@ -177,7 +177,7 @@ function forecastPanel(d: MoneyData, st: PlanState, h: PageHost): string {
   return `<div class="seg" role="group" aria-label="Forecast length" style="margin-top:12px">${[6, 12, 24].map((x) => `<button type="button" data-h="${x}" aria-pressed="${st.fcH === x}">${x} months</button>`).join("")}</div>
   <div style="height:12px"></div>${forecastChart(d, fc, h)}
   ${short2 ? `<p class="note">${short2} of ${F.length} months spend more than they bring in.${F.every((m) => !m.inc) ? " No income is planned yet: add your salary in Plan." : ""}</p>` : ""}
-  <div class="sh"><h3>Month by month</h3><span class="note" style="margin:0">tap a month for its items</span></div>
+  <div class="sh"><h3 aria-level="2">Month by month</h3><span class="note" style="margin:0">tap a month for its items</span></div>
   ${F.map((m, i) => `<details class="fm" ><summary><span class="mn">${mLabel(m.ym)}${i === 0 ? ' <span class="chip">unpaid only</span>' : ""}</span><span class="net ${m.bal < -50 ? "neg" : ""}">${money(m.bal)}</span>
     <span class="sub">In ${money(m.inc)} · Out ${money(m.out + m.inv)}</span><span class="bal">closing</span></summary>
     <div class="items">${m.rows.length ? m.rows.map((r) => plannedRow(d, r as Row, i === 0)).join("") : '<div class="empty">Nothing planned.</div>'}</div></details>`).join("")}`;
@@ -190,16 +190,16 @@ function readyTab(d: MoneyData, st: PlanState, h: PageHost): string {
 function readyParts(d: MoneyData, st: PlanState, h: PageHost) {
   const Rd = readiness(d, 45), rst = reserveState(d), m0 = mainAcc(d);
   const acc = (a: unknown): Rec & { name: string; minBal?: Paise; emTarget?: Paise } => a as Rec & { name: string; minBal?: Paise; emTarget?: Paise };
-  const rd = `<div class="sh"><h3>${term("readiness")} · next 45 days</h3></div>
+  const rd = `<div class="sh"><h3 aria-level="2">${term("readiness")} · next 45 days</h3></div>
     <div class="list">${Rd.length ? Rd.map((s) => isBringBack(d, s) ? `<div class="row"><div class="main"><div class="t">↩ Bring back ${money(s.first)} from ${esc(s.from!.name)} by ${dShort(s.by!)}</div><div class="s">Parked for ${esc(parkedFor(d, s))} · ${esc(s.acc.name)} pays them${multi(s) ? ` · ${money(s.need)} covers all ${s.outs.length}` : ""}</div></div><button class="btn sm pri" type="button" data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(parkedFor(d, s))}">Bring back</button></div>` : `<div class="row"><div class="main"><div class="t">⚠ ${esc(s.acc.name)} ${shortHead(s)}</div><div class="s">${multi(s) ? shortWhy(s) : s.n > 1 ? `${s.n} payments that day (${money(s.out)}), biggest ${esc(s.big.name)} ${money(num(s.big.amount))}` : `${esc(s.big.name)} ${money(num(s.big.amount))}`}${num(acc(s.acc).minBal) ? ` · keeps the minimum ${money(num(acc(s.acc).minBal))}` : ""}${s.from ? ` · move ${shortMove(s)}` : " · no account has enough spare"}</div></div>${s.from ? `<button class="btn sm pri" type="button" data-ptmove="${esc(s.acc.id)}|${esc(s.from.id)}|${R(s.first)}|${esc(s.item.name)}">Move</button>` : ""}</div>`).join("")
       : `<div class="row"><div class="main"><div class="t">✓ Every account has enough for the next 45 days</div><div class="s">Lowest points: ${Rd.lows.filter((x) => Math.abs(x.low) > 50 || x.acc.id === (m0 || { id: undefined }).id).slice(0, 4).map((x) => `${esc(x.acc.name)} ${money(x.low)} on ${dLabel(x.lowD)}`).join(" · ")}</div></div></div>`}</div>
     <p class="note">Looks at each account's balance today, then adds what's coming in (salary on the 1st) and takes off bills, EMIs, SIPs and card bills on their dates. Set an optional minimum to keep in an account by editing it.</p>`;
   let rs: string;
-  if (!rst.a) rs = `<div class="sh"><h3>${term("reserve")}</h3></div><div class="list"><div class="empty">Choose the account that holds your reserve and emergency fund: edit the account (for example a separate savings account) and tick "Holds my big-bills reserve and emergency fund".</div></div>`;
+  if (!rst.a) rs = `<div class="sh"><h3 aria-level="2">${term("reserve")}</h3></div><div class="list"><div class="empty">Choose the account that holds your reserve and emergency fund: edit the account (for example a separate savings account) and tick "Holds my big-bills reserve and emergency fund".</div></div>`;
   else {
     // the month's set-aside as Overview asks it (1 Dec 2026): the full share, the card spends netted, a warning if short
     const a = acc(rst.a), pct = rst.target > 0 ? Math.min(100, rst.held / rst.target * 100) : 100, msa = monthSetAside(d);
-    rs = `<div class="sh"><h3>${term("reserve")} · in ${esc(a.name)}</h3></div>
+    rs = `<div class="sh"><h3 aria-level="2">${term("reserve")} · in ${esc(a.name)}</h3></div>
     <div class="card"><div class="kv" style="margin-top:0"><span>Put aside this month</span><b>${money(rst.monthly)}</b>
       ${rst.thisIn > 50 ? `<span>Added this month</span><b>${money(rst.thisIn)}</b>` : ""}
       <span class="tot">${rst.doneThis ? "This month" : "Still to put aside"}</span><b class="tot">${rst.doneThis ? "✓ Done" : money(rst.setAsideFull)}</b>
@@ -211,8 +211,8 @@ function readyParts(d: MoneyData, st: PlanState, h: PageHost) {
       <div class="btns" style="margin-top:12px">${rst.doneThis || !msa || msa.total <= 50 ? "" : `<button class="btn pri" type="button" data-samove="1">Move ${money(msa.total)}</button>${msa.short || msa.after ? '<button class="btn" type="button" data-sapart="1">Move part</button>' : ""}`}<button class="btn" type="button" data-ptaside="reserve|extra">Add extra money</button></div></div>
     <div class="list" style="margin-top:12px">${rst.B.map((x) => { const r = x.r as Recurring & { provider?: string }, full = num(x.have) >= x.amt - 50, ask = num(x.askNext) > 50 && !full; return `<div class="row tap" data-rec="${esc(r.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(r.name)}${r.provider ? ` <span class="chip mute">${esc(r.provider)}</span>` : ""}</div><div class="s">${money(x.amt)} due ${dFull(itemDate({ day: r.day || 1 }, x.next)!)} · ${full ? "fully set aside ✓" : `${money(num(x.have))} set aside`}${ask ? ` · ${Math.max(1, x.left - 1)} month${Math.max(1, x.left - 1) === 1 ? "" : "s"} from next month` : ""}</div></div><div class="amt">${ask ? `${money(num(x.askNext))}<div class="s mut" style="font-size:12px;font-weight:400">a month</div>` : "✓"}</div></div>`; }).join("") || '<div class="empty">No bills every 3 months or longer yet. Add them in Regular, with how often they come.</div>'}</div>
     <p class="note">Each bill's amount is spread over the months left before it's due, counting from when you start. If you skip a month, the gap is spread over the months that remain. Extra money goes to the bills due soonest and lowers what's asked in later months. Pay big bills from ${esc(a.name)} with "Paid from the big-bills reserve" ticked.</p>
-    ${EM_CUT}${rst.funds.map((f) => `<div class="sh"><h3>${esc(f.p.name)} fund</h3></div><div class="card"><div class="kv" style="margin-top:0"><span>Needed by ${mLabel(f.by)}</span><b>${money(f.need)}</b><span>Set aside so far</span><b>${money(f.have)}</b><span class="tot">Each month</span><b class="tot">${money(f.monthly)}</b></div><p class="cnote">Your share of the price still to pay, the TDS, loan charges and registration costs from the property's Expected tab. Change the date in the property's Expected tab.</p></div>`).join("")}
-    <div class="sh"><h3>${term("emergency")} · in ${esc(a.name)}</h3></div>
+    ${EM_CUT}${rst.funds.map((f) => `<div class="sh"><h3 aria-level="2">${esc(f.p.name)} fund</h3></div><div class="card"><div class="kv" style="margin-top:0"><span>Needed by ${mLabel(f.by)}</span><b>${money(f.need)}</b><span>Set aside so far</span><b>${money(f.have)}</b><span class="tot">Each month</span><b class="tot">${money(f.monthly)}</b></div><p class="cnote">Your share of the price still to pay, the TDS, loan charges and registration costs from the property's Expected tab. Change the date in the property's Expected tab.</p></div>`).join("")}
+    <div class="sh"><h3 aria-level="2">${term("emergency")} · in ${esc(a.name)}</h3></div>
     <div class="card"><div class="kv" style="margin-top:0">${emergencyAtom(a as AtomAcc) ? `<span>Your ${esc(emergencyAtom(a as AtomAcc)!.name)} atom in ${esc(a.name)}, with its interest</span><b></b>` : `<span>${esc(a.name)} balance</span><b>${money(rst.bal)}</b><span>Less the reserve${rst.funds.length ? " and funds" : ""}</span><b>−${money(rst.bal - rst.emergency - rst.parked)}</b>${rst.parked > 50 ? `<span>Less money parked for bills</span><b>−${money(rst.parked)}</b>` : ""}`}<span class="tot">Emergency fund</span><b class="tot ${rst.emergency < 0 ? "neg" : ""}">${money(rst.emergency)}</b>
       <span>Target${num(a.emTarget) > 0 ? " (yours)" : ` (${emMonths(d)} months)`}</span><b>${money(rst.emTarget)}</b></div>
       <div class="pmini" aria-hidden="true"><i style="width:${rst.emTarget > 0 ? Math.max(0, Math.min(100, rst.emergency / rst.emTarget * 100)).toFixed(1) : 0}%"></i></div>
@@ -271,9 +271,9 @@ function billsCalendar(d: MoneyData, st: PlanState): string {
   return `<div class="monthbar"><button class="btn sm" type="button" data-bcm="-1" aria-label="Previous month">‹</button><div class="m">${mLabel(ym)}</div><button class="btn sm" type="button" data-bcm="1" aria-label="Next month">›</button></div>
   <div class="bcal">${cells}</div>
   <div class="legend" style="margin:8px 4px 0"><span><i style="background:var(--v3)"></i>Bills &amp; EMIs</span><span><i style="background:var(--v2)"></i>SIPs</span><span><i style="background:var(--v1)"></i>Income</span><span><i style="background:var(--v3);opacity:.35"></i>Paid</span></div>
-  <div class="sh"><h3>${selD ? dLabel(`${ym}-${pad(selD)}`) : "Coming up"}</h3>${selD ? `<button class="lnk" type="button" data-bcd="">Show coming up ›</button>` : ""}</div>
+  <div class="sh"><h3 aria-level="2">${selD ? dLabel(`${ym}-${pad(selD)}`) : "Coming up"}</h3>${selD ? `<button class="lnk" type="button" data-bcd="">Show coming up ›</button>` : ""}</div>
   <div class="list">${dayList.length ? dayList.map((it) => plannedRow(d, it, ym === now)).join("") : `<div class="empty">${selD ? "Nothing due on this day." : "Nothing else due this month."}</div>`}</div>
-  ${noDay.length ? `<div class="sh"><h3>Any day this month</h3></div><div class="list">${noDay.map((it) => plannedRow(d, it, ym === now)).join("")}</div>` : ""}
+  ${noDay.length ? `<div class="sh"><h3 aria-level="2">Any day this month</h3></div><div class="list">${noDay.map((it) => plannedRow(d, it, ym === now)).join("")}</div>` : ""}
   <p class="note">Add a due day to regular items (Plan › Regular) to place them on the calendar. For phone reminders, add your bills to Google Calendar from Settings › Reminders.</p>`;
 }
 
@@ -385,9 +385,9 @@ export function planHtml(d: MoneyData, st: PlanState, h: PageHost): string {
       <div class="sr tot"><span>Still to go</span><b>${money(left)}</b></div>
       <div style="padding:2px 0 12px"><div class="bar" style="margin:0"><i style="width:${pct}%"></i></div><div class="note" style="margin:6px 0 0">${pct}% done · ${done.length} of ${out.length} items</div></div>
     </div>
-    <div class="sh"><h3>To do</h3><span class="note" style="margin:0">tap Paid when it goes out</span></div>
+    <div class="sh"><h3 aria-level="2">To do</h3><span class="note" style="margin:0">tap Paid when it goes out</span></div>
     <div class="list">${todo.length ? todo.map((r) => plannedRow(d, r, true)).join("") : '<div class="empty">All done for this month.</div>'}</div>
-    ${incTodo.length ? `<div class="sh"><h3>Coming in</h3></div><div class="list">${incTodo.map((r) => plannedRow(d, r, true)).join("")}</div>` : ""}
+    ${incTodo.length ? `<div class="sh"><h3 aria-level="2">Coming in</h3></div><div class="list">${incTodo.map((r) => plannedRow(d, r, true)).join("")}</div>` : ""}
     ${done.length + incDone.length ? `<details class="fm" style="margin-top:20px"><summary><span class="mn">Done this month</span><span class="sub" style="text-align:right">${done.length + incDone.length} items</span></summary><div class="list" style="border-radius:0">${[...done, ...incDone].map((r) => plannedRow(d, r, true)).join("")}</div></details>` : ""}
     <p class="note" style="margin-top:14px">This list comes from your regular items, loans and card bills. To change what appears here, edit them in Regular, or the loan in Accounts › Loans.</p>`;
   }
@@ -406,7 +406,7 @@ export function planHtml(d: MoneyData, st: PlanState, h: PageHost): string {
   <div class="btns" style="margin-top:12px"><button class="btn addw" type="button" id="addRec">+ Add regular item</button></div><input class="lsearch" type="search" data-lsearch placeholder="Search by name" aria-label="Search this list" autocomplete="off">
   <p class="note">Set these up once. Each one appears in Plan › Month on its schedule, in Cash flow, and in Insights.</p>
   ${active.length ? "" : startersHtml()}${repeatsSection(d, h)}
-  ${groups.map(([ttl, hint, list]) => `<div class="sh"><h3>${ttl}</h3>${list.reduce((x, r) => x + monthly(r), 0) > 50 ? `<span class="note" style="margin:0">${money(list.reduce((x, r) => x + monthly(r), 0))} a month</span>` : ""}</div>
+  ${groups.map(([ttl, hint, list]) => `<div class="sh"><h3 aria-level="2">${ttl}</h3>${list.reduce((x, r) => x + monthly(r), 0) > 50 ? `<span class="note" style="margin:0">${money(list.reduce((x, r) => x + monthly(r), 0))} a month</span>` : ""}</div>
     <div class="list">${list.length ? list.sort((a, b) => num(b.amount) - num(a.amount)).map(rline).join("") : `<div class="empty" style="padding:12px 14px">${hint}. None yet.</div>`}</div>`).join("")}
   ${past.length ? `<details class="fm" style="margin-top:20px"><summary><span class="mn">Ended</span><span class="sub" style="text-align:right">${past.length}</span></summary><div class="list" style="border-radius:0">${past.map(rline).join("")}</div></details>` : ""}`;
   return regularFolded(d, st, seg, active, past, monthly, rline, groups, h);

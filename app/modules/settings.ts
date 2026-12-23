@@ -264,7 +264,7 @@ const SI: Record<string, string> = {
 };
 const srow = (href: string, ic: string, t: string, s: string, id = ""): string =>
   html`<a class="row morow setrow" href="${href}" ${raw(id ? `id="${id}"` : "")}><span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${SI[ic]!}"/></svg></span><span class="main"><span class="t">${t}</span>${raw(s ? html`<span class="s">${s}</span>` : "")}</span><span class="chev" aria-hidden="true">›</span></a>`;
-const group = (h: string, rows: string[]): string => (rows.filter(Boolean).length ? html`<div class="sh setsh"><h3>${h}</h3></div><section class="card setgrp">${raw(rows.filter(Boolean).join(""))}</section>` : "");
+const group = (h: string, rows: string[]): string => (rows.filter(Boolean).length ? html`<div class="sh setsh"><h3 aria-level="2">${h}</h3></div><section class="card setgrp">${raw(rows.filter(Boolean).join(""))}</section>` : "");
 
 function aboutCard(): string {
   return html`<section class="card" id="aboutCard">

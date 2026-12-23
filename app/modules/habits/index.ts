@@ -67,7 +67,7 @@ const fire = (n: number, unit = "days"): string => html`<span class="hbfire">�
 /* ---------- today ---------- */
 function rowFor(h: Habit, L: Logs, d: Day, t: Day): string {
   const icon = html`<span class="hbico" aria-hidden="true">${h.icon || "•"}</span>`;
-  const main = (title: string, sub: string, extra = ""): string => html`<div class="main" data-habit="${h.id}" role="button" tabindex="0"><div class="t">${title}</div><div class="s">${raw(sub)}</div>${raw(extra)}</div>`;
+  const main = (title: string, sub: string, extra = ""): string => html`<div class="main" data-habit="${h.id}"><div class="t" role="button" tabindex="0">${title}</div><div class="s">${raw(sub)}</div>${raw(extra)}</div>`;
   const tick = (on: boolean): string => html`<button type="button" class="hbtick ${on ? "on" : ""}" data-tick="${h.id}" aria-pressed="${String(on)}" aria-label="${on ? "Done" : "Not done"}: ${h.name}">${on ? "✓" : ""}</button>`;
   const v = valueOn(L, h, d), st = streak(L, h, t);
   if (h.goal) {
@@ -119,7 +119,7 @@ function todayPage(r: Reader): string {
     ${raw(finished.map((h) => html`<div class="card hbgoal"><b>🎉 ${h.name}: ${String(h.goal)} days done.</b><div class="btns"><button class="btn pri sm" type="button" data-goaldone="${h.id}">What next?</button></div></div>`).join(""))}
     ${raw(shown.length ? html`<div class="card hblist">${raw(shown.map((h) => rowFor(h, L, d, t)).join(""))}</div>` : all.length ? html`<div class="empty">Nothing asked for ${d === t ? "today" : "on this day"}.</div>` : html`<div class="card hbstart"><b>Start with a few habits</b><p class="note">Walking, water, yoga, reading, sleep, or something to give up. Pick from the usual ones or add your own.</p><div class="btns"><button class="btn pri" type="button" id="hbStarters">Pick from the usual ones</button></div></div>`)}
     <button class="hbadd" type="button" id="addHabit" aria-label="Add habit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-    ${raw(notNow.length ? html`<div class="sh"><h3>Stopped or finished</h3></div><div class="list">${raw(notNow.map((h) => html`<div class="row tap" data-habit="${h.id}" role="button" tabindex="0"><div class="main"><div class="t">${h.icon ?? ""} ${h.name}</div><div class="s">${h.completed ? `${h.goal} days, finished ${dayLabel(h.completed, t)}` : h.stopped ? `stopped ${dayLabel(h.stopped, t)}` : `starts ${dayLabel(h.start, t)}`}</div></div></div>`).join(""))}</div>` : "")}
+    ${raw(notNow.length ? html`<div class="sh"><h3 aria-level="2">Stopped or finished</h3></div><div class="list">${raw(notNow.map((h) => html`<div class="row tap" data-habit="${h.id}" role="button" tabindex="0"><div class="main"><div class="t">${h.icon ?? ""} ${h.name}</div><div class="s">${h.completed ? `${h.goal} days, finished ${dayLabel(h.completed, t)}` : h.stopped ? `stopped ${dayLabel(h.stopped, t)}` : `starts ${dayLabel(h.start, t)}`}</div></div></div>`).join(""))}</div>` : "")}
     <p class="hbnudge" id="hbNudge" role="button" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg> ${nudgeTime(r) ? html`${timeLabel(nudgeTime(r))} nudge if anything's left for today` : "Evening nudge is off"}${isNative() ? "" : " (on the phone)"} · <b>Change</b></p>`;
 }
 export const timeLabel = (hm: string): string => { const h = +hm.slice(0, 2), m = hm.slice(3, 5); return `${h % 12 || 12}${m === "00" ? "" : `:${m}`} ${h < 12 ? "AM" : "PM"}`; };
@@ -160,7 +160,7 @@ function habitPage(r: Reader, h: Habit): string {
   return html`<div class="hbtitle"><span class="hbico big" aria-hidden="true">${h.icon || "•"}</span><div><h2>${h.name}</h2><div class="s">${h.kind === "amount" ? `${h.target} ${h.unit ?? ""} a day · ` : h.kind === "avoid" ? "to avoid · " : ""}${daysLabel(h)} · since ${dayLabel(h.start, t)}</div></div></div>
     <div class="hbstats">${raw(stats.map(([v, l]) => html`<div class="card"><b>${v!}</b><span>${l!}</span></div>`).join(""))}</div>
     ${raw(grid)}${raw(heatHtml)}
-    ${raw(weeks.length ? html`<div class="sh"><h3>Weekly score</h3></div><div class="card hbcard">${raw(weeks.map(([l, v]) => html`<div class="hbws"><span>${l}</span><div class="hbbar"><i style="width:${String(v)}%"></i></div><b>${String(v)}%</b></div>`).join(""))}</div>` : "")}
+    ${raw(weeks.length ? html`<div class="sh"><h3 aria-level="2">Weekly score</h3></div><div class="card hbcard">${raw(weeks.map(([l, v]) => html`<div class="hbws"><span>${l}</span><div class="hbbar"><i style="width:${String(v)}%"></i></div><b>${String(v)}%</b></div>`).join(""))}</div>` : "")}
     <div class="btns" style="margin-top:16px"><button class="btn" type="button" id="hbBack">Back</button><button class="btn" type="button" id="hbEdit">Edit</button>${raw(goingOn ? html`<button class="btn danger" type="button" id="hbStop">${h.goal ? "Give up" : "Stop habit"}</button>` : html`<button class="btn pri" type="button" id="hbRestart">Start again</button>`)}</div>`;
 }
 const goalMissed = (L: Logs, h: Habit, t: Day): number => { let n = 0; for (let d = h.start; d < (h.completed ?? t); d = addDays(d, 1)) if (!doneOn(L, h, d)) n++; return n; };

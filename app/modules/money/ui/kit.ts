@@ -45,17 +45,36 @@ export function toast(t: string): void {
   ensureLayer().appendChild(d);
   window.setTimeout(() => d.remove(), 3800);
 }
-export function closeModal(): void { modal().innerHTML = ""; }
+/** What had the focus before a sheet opened: it gets it back when the sheet closes (Phase 5, 23 Dec 2026). */
+let before: HTMLElement | null = null;
+export function closeModal(): void {
+  const had = sheetOpen(); modal().innerHTML = "";
+  // (the button may have been drawn again meanwhile: the same id is the same button)
+  const b = before && (before.isConnected ? before : before.id ? document.getElementById(before.id) : null); before = null;
+  if (had && b && (!document.activeElement || document.activeElement === document.body)) b.focus({ preventScroll: true });
+}
+/** Tab stays inside the open sheet, going round from its last control to its first. */
+function keepFocus(s: HTMLElement): void {
+  s.tabIndex = -1;
+  s.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const all = [...s.querySelectorAll<HTMLElement>("a[href],button,input,select,textarea,summary,[tabindex]")].filter((x) => x.tabIndex >= 0 && !(x as HTMLButtonElement).disabled && x.checkVisibility?.() !== false && x.offsetWidth > 0);
+    if (!all.length) { e.preventDefault(); return; }
+    const at = document.activeElement, first = all[0]!, last = all[all.length - 1]!;
+    if (e.shiftKey ? at === first || at === s : at === last) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  });
+}
 
 /** Hooks run after a sheet is drawn (pickers attach themselves to the fields they know). */
 let afterOpen: ((sheet: HTMLElement) => void) | null = null;
 export const setAfterOpen = (f: (sheet: HTMLElement) => void): void => { afterOpen = f; };
 
 export function openSheet(title: string, bodyHtml: string, onMount?: (s: HTMLElement) => void): void {
+  if (!sheetOpen()) before = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   modal().innerHTML = `<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${bodyHtml}</div></div>`;
   $("#scrim")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).id === "scrim") closeModal(); });
   const s = modal().querySelector<HTMLElement>(".sheet")!;
-  pullToClose(s);
+  pullToClose(s); keepFocus(s);
   onMount?.(s);
   // Like the planner: a category or account field gets its picker once the sheet is drawn.
   try { attachPickers(E().data(), s); } catch { /* no money data yet */ }
@@ -65,6 +84,8 @@ export function openSheet(title: string, bodyHtml: string, onMount?: (s: HTMLEle
   const phone = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
   const f = phone ? modal().querySelector<HTMLElement>(title === "Add transaction" ? "#f_amount" : "input[type=search][data-autofocus]") : modal().querySelector<HTMLElement>("input, select");
   f?.focus({ preventScroll: true });
+  // no field to type in: the sheet itself, so a screen reader starts there and not on the page behind
+  if (!s.contains(document.activeElement)) s.focus({ preventScroll: true });
 }
 /** Pull a sheet down to close it (approved, 16 Dec 2026): from its top, when it isn't scrolled, by finger only.
  *  Past 90px, or a quick flick, it slides away; otherwise it settles back. */

@@ -14,7 +14,7 @@ import {
   changesOf, copyPlan, dayLabel, parseRead, readPrompt, evalFormula, habitOf, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, pinLines, places, rangeText, refsOf, running, SLOTS, moveTime, timeUses, valsOf, whoOf, skipsOf, takesOf, habitOfField,
   type Change, type Doc, type Due, type EpLog, type Event, type Field, type FType, type Head, type Item, type Kind, type Tog, type ListItem, type Log, type Place, type Reader, type RName, type Val,
 } from "./data.ts";
-import { ICONS } from "../habits/data.ts";
+import { ICON_NAME, ICONS } from "../habits/data.ts";
 import { rcWrite, reader, today } from "./index.ts";
 
 type Op = { c: string; r: Rec | null; id?: string };
@@ -241,7 +241,7 @@ export function itemForm(head: string, id?: string): void {
   openSheet(x ? x.label : "Add an item", html`${raw(field(["il", "Name", "text", { value: x?.label, ph: "Your own words" }]))}
     <div class="f"><label>Times in the day</label><div class="rcchips" id="iquick"></div><div class="rcchips rcown" id="iown"></div>
       <div class="rcaddt" id="iaddrow" hidden><input id="inew" list="iused" maxlength="30" placeholder="After breakfast" aria-label="Your own time"><datalist id="iused">${raw(used.map((z) => html`<option value="${z}">`).join(""))}</datalist><button type="button" class="btn sm pri" id="inewok">Add</button></div></div>
-    <div class="f"><label>Icon in Habits</label><div class="hbicons rcicons">${raw(ICONS.map((e) => html`<button type="button" data-icon="${e}" class="${e === icon ? "on" : ""}" aria-pressed="${String(e === icon)}">${e}</button>`).join(""))}</div></div>
+    <div class="f"><label>Icon in Habits</label><div class="hbicons rcicons">${raw(ICONS.map((e) => html`<button type="button" data-icon="${e}" aria-label="${ICON_NAME[e] ?? "Icon"}" class="${e === icon ? "on" : ""}" aria-pressed="${String(e === icon)}">${e}</button>`).join(""))}</div></div>
     <div class="grid2">${raw(field(["ifrom", "From", "date", { value: x?.from ?? t }]))}${raw(field(["iuntil", "Until (optional)", "date", { value: x?.until ?? "" }]))}</div>
     <div class="grid2">${raw(field(["ileft", "How many left (optional)", "number", { value: x?.left ?? "", step: "1" }]))}${raw(field(["ialert", "Remind me at (optional)", "number", { value: x?.alert ?? "", step: "1" }]))}</div>
     ${raw(check("ihab", "Show in Habits", x ? !!x.habit : true, "A tick for each time, every day it runs"))}

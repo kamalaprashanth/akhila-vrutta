@@ -128,7 +128,7 @@ export function adminCard(): string {
   const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d, ic] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}><span class="setic adic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ic}"/></svg></span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
   return html`<section class="adpage" id="adCard">
     <div class="adstats" id="adStats" ${part ? "hidden" : ""}><span><span class="note">Accounts</span><b>…</b></span><span><span class="note">Active this week</span><b>…</b></span><span><span class="note">Claude today</span><b>…</b></span></div>
-    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3>People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(adminMore() ? html`<div class="sh setsh"><h3>Private</h3></div>${raw(rows(["pv", ...(actAvailable() ? ["act"] : [])]))}` : "")}<div class="sh setsh"><h3>Health of the app</h3></div>${raw(rows(["drive", "use", "err", "health"]))}<div class="sh setsh"><h3>Privacy</h3></div>${raw(rows(["key"]))}</div>
+    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3 aria-level="2">People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(adminMore() ? html`<div class="sh setsh"><h3 aria-level="2">Private</h3></div>${raw(rows(["pv", ...(actAvailable() ? ["act"] : [])]))}` : "")}<div class="sh setsh"><h3 aria-level="2">Health of the app</h3></div>${raw(rows(["drive", "use", "err", "health"]))}<div class="sh setsh"><h3 aria-level="2">Privacy</h3></div>${raw(rows(["key"]))}</div>
     ${raw(sec("acct", html`<section class="card"><div class="list" id="auList"><p class="note">Loading…</p></div>
       <p class="note">The name and email each person signed up with. Tap someone to switch Claude on or give a free plan.</p></section>`))}
     ${raw(sec("claude", html`<section class="card"><div id="adList"><p class="note">Loading…</p></div>
@@ -143,7 +143,7 @@ export function adminCard(): string {
       <form class="gfadd" id="pvNew"><input class="skin" id="pvNewWord" type="text" placeholder="Secret word (at least 6 letters)" aria-label="Secret word" autocomplete="off"><button class="btn pri" type="submit" id="pvStart">Start the private space</button></form>`) : "")}</section>`))}
     ${raw(sec("drive", html`<section class="card"><div class="list" id="drvList"><p class="note">Checking your Drive…</p></div>
       <p class="note">Files you attached are kept only in your Drive, in the Akhila Vrutta folder (encrypted). Private chats are checked inside the private space: its Settings › Drive copies.</p></section>
-      <div class="sh setsh"><h3>Drive links</h3></div>
+      <div class="sh setsh"><h3 aria-level="2">Drive links</h3></div>
       <section class="card"><div class="list" id="lkList"></div>
       <div class="btns"><button type="button" class="btn" id="lkTest">Test Drive link</button></div>
       <p class="note">Chat and family files go from the sender's Drive to the others' by a link (the files are encrypted). The test puts a small file in your Drive, reads it back the way the other phones do, and removes it.</p></section>`))}
@@ -277,13 +277,13 @@ export function wireAdmin(root: HTMLElement): void {
         ${raw(r.err ? html`<section class="card"><p class="note err">${r.err}</p>${raw(r.errCode === "denied" ? html`<p class="note">To allow it: Google Cloud console › IAM & Admin › IAM › the "Default compute service account" › Edit › Add another role › <b>Monitoring Viewer</b> › Save. Then open this again.</p>` : "")}</section>` : html`
         <div class="adstats usestats"><span><span class="note">So far in ${monthName}</span><b>${usd(sm.soFar)}</b></span><span><span class="note">Forecast by ${String(lastDay)} ${monthName.slice(0, 3)}</span><b>${usd(sm.forecast)}</b></span></div>
         <p class="note">${sm.overFree ? `The free daily allowance was passed on ${String(sm.overFree)} day${sm.overFree === 1 ? "" : "s"} this month.` : "Within the free daily allowance every day this month."} The forecast assumes the last 7 days' pace for the ${String(sm.daysLeft)} day${sm.daysLeft === 1 ? "" : "s"} left. An estimate at Google's list prices; the real bill is in the Firebase console › Usage and billing.</p>
-        <div class="sh setsh"><h3>Busiest day against the free daily allowance</h3></div>
+        <div class="sh setsh"><h3 aria-level="2">Busiest day against the free daily allowance</h3></div>
         <section class="card">${raw(meter("reads", "Reads"))}${raw(meter("writes", "Writes"))}${raw(meter("deletes", "Deletes"))}${raw(chart)}</section>
-        <div class="sh setsh"><h3>Cloud Functions</h3></div>
+        <div class="sh setsh"><h3 aria-level="2">Cloud Functions</h3></div>
         <section class="card"><div class="row"><div class="main"><div class="t">${count(sm.calls)} calls this month</div><div class="s">${CALLS_FREE / 1e5} lakh a month are free${sm.callsCost ? ` · ${usd(sm.callsCost)} past that` : ""}</div></div></div></section>`)}
-        <div class="sh setsh"><h3>Waiting in Firebase</h3></div>
+        <div class="sh setsh"><h3 aria-level="2">Waiting in Firebase</h3></div>
         <section class="card"><div class="row"><div class="main"><div class="t">Family files: ${w.n ? `${String(w.n)} (${mb(w.bytes)})` : "none"}</div><div class="s">Only when a Drive link couldn't be read; removed once everyone has their own copy. Private chats: their Settings › Drive copies.</div></div></div></section>
-        <div class="sh setsh"><h3>Claude (billed by Anthropic, not Google)</h3></div>
+        <div class="sh setsh"><h3 aria-level="2">Claude (billed by Anthropic, not Google)</h3></div>
         <section class="card"><div class="row"><div class="main"><div class="t">${ai ? `${count(ai.asks)} question${ai.asks === 1 ? "" : "s"} this month` : "No questions counted yet this month"}</div><div class="s">${ai ? `${count(ai.inTok + ai.cacheRead + ai.cacheWrite)} tokens in (${count(ai.cacheRead)} from the cache) · ${count(ai.outTok)} out · ` : "Counted from 12 Dec 2026 · "}its bill is in the Claude Console</div></div></div></section>
       </div>`;
     } catch (e) { el.innerHTML = html`<p class="note err">Couldn't load: ${err(e)}</p>`; }

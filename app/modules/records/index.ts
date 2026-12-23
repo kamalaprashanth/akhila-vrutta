@@ -84,7 +84,7 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
     const fs = fieldsOf(r, h.id);
     return html`${raw(top)}${raw(sub)}${raw(fs.length ? html`<div class="list">${raw(fs.map((f) => {
       const v = latest(r, f.id), shown = f.type === "date" && v && /birth|born|dob/i.test(f.label) ? `${show(f, v)} · ${yearsSince(String(v.v), t)} years` : show(f, v);
-      return html`<div class="row tap" data-field="${f.id}" role="button" tabindex="0"><div class="main"><div class="t">${f.label}${f.hist ? " ⟲" : ""}</div><div class="s">${shown || "Not filled in"}${f.hist && valsOf(r, f.id).length > 1 ? ` · ${String(valsOf(r, f.id).length)} dated` : ""}</div></div>${raw(f.hist ? html`<a class="lnk" href="#/records/${n.id}/f/${f.id}">History</a>` : "")}<button type="button" class="lnk rcfe" data-fedit="${f.id}" aria-label="Change the field ${f.label}">⋯</button></div>`;
+      return html`<div class="row tap" data-field="${f.id}"><div class="main"><div class="t" role="button" tabindex="0">${f.label}${f.hist ? " ⟲" : ""}</div><div class="s">${shown || "Not filled in"}${f.hist && valsOf(r, f.id).length > 1 ? ` · ${String(valsOf(r, f.id).length)} dated` : ""}</div></div>${raw(f.hist ? html`<a class="lnk" href="#/records/${n.id}/f/${f.id}">History</a>` : "")}<button type="button" class="lnk rcfe" data-fedit="${f.id}" aria-label="Change the field ${f.label}">⋯</button></div>`;
     }).join(""))}</div>` : html`<p class="note">No fields yet.</p>`)}<button type="button" class="btn addw" id="rcAddField">+ Add a field</button>`;
   }
   if (h.kind === "values") {
@@ -131,9 +131,9 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
     };
     const hist = [...xs].filter((x) => logOf(r, x.id).length).sort((a, b) => Number(running(b, t)) - Number(running(a, t)) || (logOf(r, b.id)[0]?.date ?? "").localeCompare(logOf(r, a.id)[0]?.date ?? ""));
     return html`${raw(top)}${raw(sub)}
-      ${raw(on.length ? html`<div class="sh"><h3>Running</h3></div><div class="list">${raw(on.map(item).join(""))}</div>` : html`<p class="note">Nothing running.</p>`)}
+      ${raw(on.length ? html`<div class="sh"><h3 aria-level="2">Running</h3></div><div class="list">${raw(on.map(item).join(""))}</div>` : html`<p class="note">Nothing running.</p>`)}
       ${raw(off.length ? html`<details class="rcold"><summary>Stopped or ended · ${String(off.length)}</summary><div class="list">${raw(off.map(item).join(""))}</div></details>` : "")}
-      ${raw(hist.length ? html`<div class="sh"><h3>History</h3></div>${raw(hist.map(fall).join(""))}` : "")}
+      ${raw(hist.length ? html`<div class="sh"><h3 aria-level="2">History</h3></div>${raw(hist.map(fall).join(""))}` : "")}
       ${raw(fab("rcAddItem", "Add an item"))}`;
   }
   if (h.kind === "events") {
@@ -208,7 +208,7 @@ function summaryPage(r: Reader, n: RName, t: string): string {
 
 function placesPage(r: Reader): string {
   const ps = places(r);
-  return html`${raw(back("#/records", "Places and people"))}${raw(ps.length ? html`<div class="list">${raw(ps.map((p) => html`<div class="row tap" data-place="${p.id}" role="button" tabindex="0"><div class="main"><div class="t">${p.name}</div><div class="s">${[p.phone, p.address?.split("\n")[0]].filter(Boolean).join(" · ")}</div></div>${raw(p.phone ? html`<a class="lnk" href="tel:${p.phone.replace(/[^\d+]/g, "")}">Call</a>` : "")}</div>`).join(""))}</div>` : html`<p class="note">None yet. Save a place or person once, then link entries and files to it.</p>`)}${raw(fab("rcAddPlace", "Add a place or person"))}`;
+  return html`${raw(back("#/records", "Places and people"))}${raw(ps.length ? html`<div class="list">${raw(ps.map((p) => html`<div class="row tap" data-place="${p.id}"><div class="main"><div class="t" role="button" tabindex="0">${p.name}</div><div class="s">${[p.phone, p.address?.split("\n")[0]].filter(Boolean).join(" · ")}</div></div>${raw(p.phone ? html`<a class="lnk" href="tel:${p.phone.replace(/[^\d+]/g, "")}">Call</a>` : "")}</div>`).join(""))}</div>` : html`<p class="note">None yet. Save a place or person once, then link entries and files to it.</p>`)}${raw(fab("rcAddPlace", "Add a place or person"))}`;
 }
 
 function draw(root: HTMLElement): void {
@@ -244,7 +244,8 @@ function onTap(ev: Event): void {
   if (more) { histMore.add(more.dataset.histmore!); histOpen.add(more.dataset.histmore!); draw(rootEl); return; }
   const [who, part, id] = route(), r = reader();
   const head = part === "h" ? id! : part === "f" ? r.get<Field>("rcFields", id!)?.head ?? "" : "";
-  const el = t.closest<HTMLElement>("button,[role=button]");
+  // a row that has its own button inside: its name is the button, and the whole row can be tapped
+  const near = t.closest<HTMLElement>("button,[role=button],[data-field],[data-place]"), el = near?.matches(".t[role=button]") ? near.closest<HTMLElement>("[data-field],[data-place]") : near;
   if (!el) return;
   const d = el.dataset;
   if (el.id === "rcAddName") return nameForm(undefined, (n) => { location.hash = `#/records/${n.id}`; });

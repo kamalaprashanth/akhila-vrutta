@@ -33,7 +33,7 @@ function propPlanTab(d: MoneyData, p: Property): string {
       <div class="btns" style="margin-top:12px"><button class="btn sm pri" type="button" data-pact="planadd">+ Expected payment</button><button class="btn sm" type="button" data-pact="planpdf">Load payment plan (PDF)</button><button class="btn sm" type="button" data-pact="planest">Add usual costs</button><button class="btn sm" type="button" data-pact="planfund">Fund settings</button></div>
       <input type="file" id="planPdf" accept="application/pdf,.pdf" hidden></div>
     <input class="lsearch" type="search" data-lsearch placeholder="Search expected payments" aria-label="Search this list" autocomplete="off">
-    ${grp.map(([hd, L]) => `<div class="sh"><h3>${hd}</h3><span class="note" style="margin:0">${money(L.reduce((s, r) => s + num(r.amt) + num(r.gst), 0))}</span></div><div class="list">${L.map(line).join("")}</div>`).join("") || '<div class="list"><div class="empty">Nothing expected yet. Load the payment plan from your agreement, or add payments one by one.</div></div>'}
+    ${grp.map(([hd, L]) => `<div class="sh"><h3 aria-level="2">${hd}</h3><span class="note" style="margin:0">${money(L.reduce((s, r) => s + num(r.amt) + num(r.gst), 0))}</span></div><div class="list">${L.map(line).join("")}</div>`).join("") || '<div class="list"><div class="empty">Nothing expected yet. Load the payment plan from your agreement, or add payments one by one.</div></div>'}
     <p class="note">When a builder demand arrives, tap its row and choose "Demand received": give the date and how much the bank pays. Your share goes on Pay by Tuesday, and the 1% TDS (Form 26QB, due within 30 days after the month you pay) is added for you once it's paid.</p>`;
 }
 

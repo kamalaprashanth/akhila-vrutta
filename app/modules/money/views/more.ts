@@ -137,15 +137,15 @@ export function moreHtml(d: MoneyData, nOn: boolean): string {
   const pys = payers(d), exps = catTree(d, "expense"), incs = catTree(d, "income"), subs = exps.filter((x) => x.subs.length).length;
   return `
   <a class="mshero" href="#/money/more/setup"><div><b>Setup checklist</b><span>${CK.length ? esc(CK[0]!.t) : "Everything is set up"}</span></div><em>${CK.length ? `${CK.length} to do ›` : "All set ✓"}</em></a>
-  <div class="sh setsh"><h3>You and your money</h3></div><div class="list">
+  <div class="sh setsh"><h3 aria-level="2">You and your money</h3></div><div class="list">
     ${row("#/profile", "◎", "About you", "Income, goals, insurance, nominees (in Profile)")}
     ${row("payers", "⚇", "People and other payers", pys.length ? pys.map((p) => p.name).join(", ") : "Cash, a meal card, your spouse paying")}
     ${row("reminders", "🔔︎", "Reminders", "Bills, EMIs and SIPs on your phone and Google Calendar")}</div>
-  <div class="sh setsh"><h3>Sorting</h3></div><div class="list">
+  <div class="sh setsh"><h3 aria-level="2">Sorting</h3></div><div class="list">
     ${row("expense", "▤", "Expense categories", `${exps.length}${subs ? ` · ${subs} with subcategories` : ""}`)}
     ${row("income", "▥", "Income categories", String(incs.length))}
     ${row("tags", "#", "Tags", tags.length ? tags.slice(0, 4).join(", ") : "None yet")}</div>
-  <div class="sh setsh"><h3>Safety</h3></div><div class="list">
+  <div class="sh setsh"><h3 aria-level="2">Safety</h3></div><div class="list">
     ${row("safety", "⛨", "Security and saving", "Where your money data is kept")}</div>`;
 }
 /** Which part of Money settings is open (#/money/more/<part>), "" for the list. */
