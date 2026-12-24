@@ -8,6 +8,7 @@
  * Homes are Money's properties plus hhHomes; a record's `home` is either id.
  */
 import type { Rec } from "../../core/store.ts";
+import { todosOf } from "../habits/todos.ts";
 
 export type Day = string;
 export type Paise = number;
@@ -64,7 +65,7 @@ export function dueRows(r: Reader, today: Day, home?: string): DueRow[] {
       out.push({ kind: k, id: a.id, home: a.home, title: `${a.name} ${w} ${d < today ? "ended" : "ends"}`, sub: [homeName(r, a.home), a.model, d < today ? "renew it?" : "extend it?"].filter(Boolean).join(" · "), date: d, late: daysBetween(d, today) });
     }
   }
-  for (const i of live<Item>(r, "hhItems")) if (i.list === "todo" && i.due && !i.doneOn && inHome(i.home)) out.push({ kind: "todo", id: i.id, home: i.home, title: i.text, sub: [homeName(r, i.home), "to do"].filter(Boolean).join(" · "), date: i.due, late: daysBetween(i.due, today) });
+  for (const i of todosOf(r)) if (i.due && !i.doneOn && inHome(i.home)) out.push({ kind: "todo", id: i.id, home: i.home, title: i.text, sub: [homeName(r, i.home), "to do"].filter(Boolean).join(" · "), date: i.due, late: daysBetween(i.due, today) });
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
 }
 export function dueGroups(rows: DueRow[], today: Day): [string, DueRow[]][] {
@@ -102,7 +103,7 @@ export function householdNotes(r: Reader, now: Date, days = 45): PhoneNote[] {
   const end = new Date(now.getTime() + days * 864e5), out: PhoneNote[] = [];
   const add = (title: string, at: Date): void => { if (at > now && at <= end) out.push({ title, at }); };
   for (const j of live<Job>(r, "hhJobs")) { add(`${j.name} due tomorrow`, nine(j.due, 1)); add(`${j.name} due today`, nine(j.due)); }
-  for (const i of live<Item>(r, "hhItems")) if (i.list === "todo" && i.due && !i.doneOn) { add(`To do tomorrow: ${i.text}`, nine(i.due, 1)); add(`To do today: ${i.text}`, nine(i.due)); }
+  for (const i of todosOf(r)) if (i.due && !i.doneOn) { add(`To do tomorrow: ${i.text}`, nine(i.due, 1)); add(`To do today: ${i.text}`, nine(i.due)); }
   for (const a of live<Appliance>(r, "hhAppliances")) {
     if (a.warrantyTo) add(`${a.name} warranty ends in 30 days`, nine(a.warrantyTo, 30));
     if (a.amcTo) add(`${a.name} AMC ends in 30 days`, nine(a.amcTo, 30));

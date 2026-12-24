@@ -40,7 +40,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   const recs = (c) => p.evaluate((c) => [...(window.FAKE.data.get(c)?.values() ?? [])], c);
   const text = () => p.innerText(V);
   const row = (n) => p.locator(`${V} .hbrow`, { hasText: n });
-  ok(await p.getAttribute(`${V} #addHabit`, "aria-label") === "Add habit" && await p.isVisible(`${V} #addHabit`), "adding a habit is the round + button (approved mockup RvHabits)");
+  ok(await p.getAttribute(`${V} #addHabit`, "aria-label") === "Add a habit or to-do" && await p.isVisible(`${V} #addHabit`), "adding a habit is the round + button (approved mockup RvHabits)");
   const habitId = async (n) => (await recs("habits")).find((h) => h.name === n)?.id;
 
   // the usual ones
@@ -254,6 +254,72 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.click(`${L} #cx`); await settle();
   await hold("Item T"); ok(!(await p.$(`${L} .sheet`)), "one with times from Records has no day off");
   if (/habits\//.test(p.url())) await list();
+
+  // to-dos, groups, important, a checklist, the order (screens 7, 8 and 11, 24 Dec 2026)
+  await list();
+  const td = async (n) => (await recs("hhItems")).find((x) => x.text === n), box = (n) => p.locator(`${V} [data-list="todos"] .hbrow`, { hasText: n });
+  const addTodo = async (what, fn, kind = "todo") => { await p.click(`${V} #addHabit`); await settle(); await p.click(`${L} [data-new="${kind}"]`); await settle(); await p.fill(`${L} #f_tdtext`, what); await fn?.(); await p.click(`${L} #sv`); await settle(); };
+  await p.click(`${V} #addHabit`); await settle(); await p.fill(`${L} #f_hbname`, "Call the electrician"); await p.click(`${L} [data-new="todo"]`); await settle();
+  ok(await p.inputValue(`${L} #f_tdtext`) === "Call the electrician" && !(await p.$(`${L} #hbKinds`)), "+ then To-do: the name typed already comes along");
+  await p.selectOption(`${L} #f_hbgroup`, "Home"); await p.click(`${L} #sv`); await settle();
+  ok((await td("Call the electrician"))?.due === DAY && (await td("Call the electrician")).list === "todo" && (await td("Call the electrician")).group === "Home" && /Today/.test(await box("electrician").innerText()), "a to-do for today, kept on the same list as Home and Household");
+  await addTodo("Buy rangoli colours", async () => { await p.click(`${L} [data-when="by"]`); await p.fill(`${L} #f_tddue`, "2026-11-28"); await p.check(`${L} #hbImp`); });
+  ok(/By Sat 28 Nov/.test(await box("rangoli").innerText()) && /Important/.test(await box("rangoli").innerText()) && /rangoli/.test(await p.locator(`${V} [data-list="todos"] .hbrow`).first().innerText()), "by a day: on the list from now, and an important one is first");
+  await addTodo("Renew the card", async () => { await p.fill(`${L} #f_tddue`, "2026-11-30"); });
+  ok(!(await box("Renew").count()) && /Coming up, 1/.test(await text()), "one for a later day waits under Coming up");
+  await p.click(`${V} #hbSoon`); await settle(); ok(/Renew the card[\s\S]*Mon 30 Nov/.test(await p.innerText(`${V} .hbahead`)), "…which opens to show it");
+  await p.click(`${V} #hbSoon`); await settle();
+  await addTodo("Water the plants", async () => { await p.click(`${L} [data-oft="every"]`); ok(/Next: Wed 25 Nov, Sat 28 Nov/.test(await p.innerText(`${L} #hbWhen`)), "a repeating to-do says its next days"); }, "rep");
+  await box("Water the plants").locator(".hbsq").click(); await settle();
+  ok((await td("Water the plants"))?.due === "2026-11-28" && (await td("Water the plants")).last === DAY && /Every 3 days · next Sat 28 Nov/.test(await box("Water the plants").innerText()), "ticked: it comes back on Saturday");
+  await box("Water the plants").locator(".hbsq").click(); await settle();
+  ok((await td("Water the plants"))?.due === DAY && !(await td("Water the plants")).last, "…the tick taken off, it's due today again");
+  await p.evaluate(() => window.FAKE.writeMany([{ c: "hhItems", id: "old1", r: { id: "old1", list: "todo", text: "Fix the tap", due: "2026-11-24", added: "2026-11-20" } }, { c: "hhItems", id: "gro", r: { id: "gro", list: "grocery", text: "Rice 5 kg", added: "2026-11-20" } }])); await p.evaluate(() => window.REDRAW()); await settle();
+  ok(/Carried over from Tue 24 Nov/.test(await box("Fix the tap").innerText()) && !/Rice 5 kg/.test(await text()), "one from Household, not done yesterday, is carried over; groceries stay out");
+  await box("electrician").locator(".hbsq").click(); await settle();
+  ok((await td("Call the electrician"))?.doneOn === DAY && await box("electrician").count() === 1, "a ticked to-do stays on today's list, ticked");
+  const score = (await text()).match(/Today \d+ of \d+ done/)[0];
+  await box("Fix the tap").locator(".hbsq").click(); await settle();
+  ok((await text()).match(/Today \d+ of \d+ done/)[0] === score, "to-dos don't change the habits' score");
+  await p.click(`${V} [data-group="Home"]`); await settle();
+  ok(await box("electrician").count() === 1 && !(await box("rangoli").count()) && !(await row("Water").count()), "the group Home shows only what's in it");
+  await p.click(`${V} [data-group=""]`); await settle();
+  await box("electrician").locator(".t").click(); await settle();
+  ok(await p.inputValue(`${L} #f_hbgroup`) === "Home", "tapping a to-do opens it to change");
+  await p.selectOption(`${L} #f_hbgroup`, "+"); await p.fill(`${L} #f_hbgname`, "Garden"); await p.click(`${L} #sv`); await settle();
+  ok((await td("Call the electrician")).group === "Garden" && await p.$(`${V} [data-group="Garden"]`) !== null || (await td("Call the electrician")).doneOn, "…a new group of your own");
+  // the order, by dragging and by the keyboard
+  const names = async (l) => p.$$eval(`${V} [data-list="${l}"] .hbrow .t`, (x) => x.map((e) => e.textContent.trim()));
+  const before2 = await names("habits"), from = before2.indexOf("Reading"), hb = (i) => p.locator(`${V} [data-list="habits"] .hbrow`).nth(i);
+  await hb(from).evaluate((x) => x.scrollIntoView({ block: "center" })); await p.waitForTimeout(100);
+  const a = await hb(from).locator(".t").boundingBox(), b2 = await hb(from - 2).boundingBox();
+  await p.mouse.move(a.x + 5, a.y + 5); await p.mouse.down(); await p.waitForTimeout(600);
+  for (let i = 1; i <= 8; i++) await p.mouse.move(a.x + 5, a.y + 5 + ((b2.y + 4 - a.y - 5) * i) / 8); await p.mouse.up(); await settle();
+  const after2 = await names("habits");
+  ok(after2.indexOf("Reading") === from - 2 && after2.length === before2.length && !(await p.$(`${L} .sheet`)) && !/habits\/./.test(p.url()), `hold and drag puts Reading two places up (${from} → ${after2.indexOf("Reading")}), and opens nothing`);
+  await p.locator(`${V} [data-list="habits"] .hbrow .t`, { hasText: "Reading" }).focus(); await p.keyboard.press("Alt+ArrowDown"); await settle();
+  ok((await names("habits")).indexOf("Reading") === from - 1, "Alt and the down arrow moves it one down");
+  // a checklist
+  await p.click(`${V} #addHabit`); await settle(); await p.fill(`${L} #f_hbname`, "Sunday clean-up"); await p.click(`${L} [data-kind="steps"]`);
+  await p.click(`${L} #sv`); await settle(); ok(!!(await p.$(`${L} #hbStepBox`)), "a checklist needs at least 2 steps");
+  await p.click(`${L} #stepAdd`); const inputs = p.locator(`${L} #hbStepBox input`); for (const [i, x] of ["Dust the puja room", "Change the bed sheets", "Empty the bins"].entries()) await inputs.nth(i).fill(x);
+  await p.click(`${L} [data-need="some"]`); await p.click(`${L} #someMore`); ok(/2 of 3/.test(await p.innerText(`${L} .hbsome`)) && await inputs.nth(1).inputValue() === "Change the bed sheets", "done when at least 2 of 3 are; the names stay");
+  await p.screenshot({ path: `test-results/habit-steps-form-${name}.png` });
+  await p.click(`${L} #sv`); await settle();
+  const cl = () => recs("habits").then((l) => l.find((x) => x.name === "Sunday clean-up"));
+  ok((await cl()).kind === "steps" && (await cl()).target === 2 && (await cl()).steps.length === 3 && /0 of 3 steps/.test(await row("Sunday clean-up").innerText()), "Sunday clean-up: 0 of 3 steps");
+  await row("Sunday clean-up").locator("[data-steps]").click(); await settle();
+  await p.locator(`${L} [data-stp]`).nth(0).click(); await p.locator(`${L} [data-stp]`).nth(2).click(); await p.waitForTimeout(50);
+  ok(/2 of 3 steps/.test(await p.innerText(`${L} #stNow`)), "its sheet counts the ticks");
+  await p.screenshot({ path: `test-results/habit-steps-${name}.png` });
+  await p.click(`${L} #sv`); await settle();
+  const cid = (await cl()).id; ok((await logOf(cid, DAY))?.v === 2 && (await logOf(cid, DAY)).s.length === 2 && /🔥 1/.test(await row("Sunday clean-up").innerText()) && /Done/.test(await row("Sunday clean-up").locator("[data-steps]").innerText()), "2 steps ticked: done for the day");
+  await row("Sunday clean-up").locator("[data-steps]").click(); await settle(); await p.click(`${L} #stepEdit`); await p.locator(`${L} [data-stepdel]`).nth(0).click(); await p.click(`${L} #sv`); await settle();
+  ok((await cl()).steps.length === 2 && (await logOf(cid, DAY)).v === 1, "a step taken off takes its tick with it");
+  await hold("Sunday clean-up"); ok(await p.isVisible(`${L} #dSteps`), "its day has the steps, a day off and a note"); await p.fill(`${L} #f_dnote`, "Only half"); await p.click(`${L} #sv`); await settle();
+  ok((await logOf(cid, DAY)).v === 1 && (await logOf(cid, DAY)).s.length === 1 && (await logOf(cid, DAY)).note === "Only half", "…a note keeps the ticks");
+  await p.screenshot({ path: `test-results/habits-todos-${name}.png`, fullPage: true });
+  await p.click(`${V} #addHabit`); await settle(); await p.click(`${L} [data-new="todo"]`); await settle(); await p.screenshot({ path: `test-results/todo-form-${name}.png` }); await p.click(`${L} #cx`); await settle();
 
   if (name === "phone") { await p.screenshot({ path: "test-results/habits-phone.png", fullPage: true }); }
   ok(!errors.length, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);

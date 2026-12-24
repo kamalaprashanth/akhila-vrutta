@@ -39,3 +39,14 @@ week needs every day.
 `tests/unit/habits.test.ts` (streaks, set number of days, score, nudge), `tests/e2e/hbflow.mjs` (phone and
 laptop on a fixed day), and the cloud step (habit and tick stored as ciphertext, kept through a re-import and reload).
 Not tested by CI: the nudge arriving on a real phone.
+
+## To-dos, groups, checklists (Part 2, 24 Dec 2026)
+
+- To-dos are `hhItems` with `list: "todo"`: the one list Home and Household › Lists show too (`habits/todos.ts`). Added fields: `by`
+  (the day is the last one), `imp`, `group`, `order`, `icon`; repeating: `rep` with `days`/`repeat`/`from`, `due` always its next
+  day, `last` when it was last done, `was` what the tick replaced (to take it off). `doneOn` on a repeating one comes from a phone
+  with an older version and is read as done that day (`settled`).
+- To-dos never count in the score or a streak.
+- `habits`: `imp`, `group`; kind `steps` with `steps` [{id, t}], `need` all/some/any, `target` = how many make it done. The day's
+  record keeps the ticked ids in `s`. Changed steps count from today; earlier days keep the target they had.
+- The order is `order` on the record, important ones first. Hold (450 ms) then move drags; let go without moving opens the day.

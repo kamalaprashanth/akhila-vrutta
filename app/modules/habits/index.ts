@@ -15,10 +15,11 @@ import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
 import { ensureLayer, toast } from "../../core/ui.ts";
 import {
   active, addDays, best, cellOn, dayLabel, dayOf, dayShare, daysLabel, DN, doneOn, dow, goalState, habitNotes, habitsOf, heat, isOff, last30, lateFrom, logOn, logsOf, monthName, notesOf,
-  nudgeTime, offTill, onList, periodAsk, ruleOn, slotsOn, streak, todayCount, valueOn, valueOp, weekCount, weekScore, weekStart, HABITS, type Day, type Habit, type Logs, type Reader,
+  nudgeTime, offTill, onList, periodAsk, ruleOn, slotsOn, stepsOn, streak, todayCount, valueOn, valueOp, weekCount, weekScore, weekStart, HABITS, type Day, type Habit, type Logs, type Reader,
 } from "./data.ts";
 import { habitFixes } from "../records/data.ts";
-import { amountSheet, dayMenu, goalDoneSheet, habitForm, nudgeSheet, starterSheet } from "./forms.ts";
+import { amountSheet, dayMenu, goalDoneSheet, habitForm, nudgeSheet, starterSheet, stepsSheet, todoForm } from "./forms.ts";
+import { byOrder, comingUp, doneOnDay, groupsOf, moved, tickTodo, todoOf, TODOS, todosOf, todosOn, todoSub, type Todo } from "./todos.ts";
 
 export const ICON = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.8 2.8L16.5 9";
 
@@ -29,6 +30,8 @@ export const today = (): Day => dayOf(new Date());
 let viewDay: Day = today();
 /** The month shown big on a habit's page ("YYYY-MM"; empty: this month). */
 let calMonth = "", notesAll = false;
+/** The group shown ("": all), and whether the to-dos coming up are open. */
+let group = "", soon = false;
 
 /** Saves habit records and redraws. null moves a record to the trash. */
 export function hbWrite(ops: { c: string; r: Rec | null; id?: string }[]): void {
@@ -61,7 +64,8 @@ export function toggleSlot(h: Habit, d: Day, slot: string): void {
 export const slotChips = (h: Habit, on: string[], cls = "hbslot", d?: Day): string => html`<div class="hbslots">${raw(h.slots!.map((x) => { const nt = d && noteHook ? noteHook(h, d, x) : ""; return html`<button type="button" class="${cls} ${on.includes(x) ? "on" : ""}" data-slot="${h.id}" data-name="${x}" aria-pressed="${String(on.includes(x))}" aria-label="${x}: ${h.name}${nt ? `, ${nt}` : ""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${on.includes(x) ? "M5 12l5 5 9-10" : "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z"}"/></svg>${x}${nt ? ` · ${nt}` : ""}</button>`; }).join(""))}</div>`;
 
 let rootEl: HTMLElement | null = null;
-const redraw = (): void => { if (rootEl && document.body.dataset.mod === "habits") draw(rootEl); };
+let waiting = false;   // a redraw asked for while a row is held
+const redraw = (): void => { if (grab) { waiting = true; return; } if (rootEl && document.body.dataset.mod === "habits") draw(rootEl); };
 const pageId = (): string => decodeURIComponent(location.hash.replace(/^#\/?habits\/?/, "").split("/")[0] ?? "");
 
 const pct = (n: number | null): string => (n == null ? "–" : `${n}%`);
@@ -77,7 +81,7 @@ function rowFor(h: Habit, L: Logs, d: Day, t: Day): string {
     const till = offTill(L, h, d);
     return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, h.kind === "avoid" || !st ? "Not asked for" : html`${raw(fire(st, h.kind === "weekly" ? `${h.per ?? "week"}s` : "days"))}, kept`, html`<span class="hbchip">Day off · ${l?.off ?? ""}${till > d ? ` till ${dayLabel(till, t)}` : ""}</span>${raw(say)}`))}<button type="button" class="hbtick free" data-more="${h.id}" aria-label="Day off: ${h.name}. Change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></button></div>`;
   }
-  const late = lateFrom(L, h, d), due = late ? html`<span class="hbchip">Was due ${dayLabel(late, t)}</span>` : "";
+  const late = lateFrom(L, h, d), due = (h.imp ? html`<span class="hbchip">Important</span> ` : "") + (late ? html`<span class="hbchip">Was due ${dayLabel(late, t)}</span>` : "");
   if (h.goal) {
     const g = goalState(L, h, t), on = doneOn(L, h, d);
     const sub = g.complete ? html`<b>${String(h.goal)} days done</b> 🎉` : html`Day ${String(g.day)} of ${String(h.goal)} · ends ${dayLabel(g.ends, t)}`;
@@ -92,16 +96,26 @@ function rowFor(h: Habit, L: Logs, d: Day, t: Day): string {
     return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, html`${String(v)} of ${String(tg)} ${h.unit ?? ""} · ${raw(fire(st, ""))}`, html`<div class="hbbar"><i style="width:${String(Math.min(100, Math.round((v / tg) * 100)))}%"></i></div>${raw(due)}${raw(say)}`))}
       <div class="hbstep"><button type="button" data-minus="${h.id}" aria-label="One less: ${h.name}" ${v ? "" : "disabled"}>−</button><button type="button" data-plus="${h.id}" aria-label="One more: ${h.name}">+</button></div></div>`;
   }
+  if (h.kind === "steps") {   // a checklist (approved screens 7 and 11, 24 Dec 2026)
+    const n = h.steps?.length ?? 0, on = stepsOn(reader(), h, d).length, done = doneOn(L, h, d);
+    return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, html`${String(on)} of ${String(n)} steps · ${raw(fire(st, ""))}`, html`<div class="hbbar"><i style="width:${String(n ? Math.round((on / n) * 100) : 0)}%"></i></div>${raw(due)}${raw(say)}`))}<button type="button" class="btn hbopen" data-steps="${h.id}" aria-label="Open ${h.name}, ${done ? "done" : "not done yet"}">${done ? "✓ Done" : "Open"}</button></div>`;
+  }
   if (h.kind === "weekly") {
     const tg = periodAsk(L, h, d), n = weekCount(L, h, d, t), per = h.per ?? "week";
     const dots = Array.from({ length: tg }, (_, i) => `<i class="${i < n ? "f" : ""}"></i>`).join("");
-    return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, html`${String(Math.min(n, tg))} of ${String(tg)} this ${per}${n > tg ? ` (+${n - tg})` : ""}`, `${tg <= 12 ? `<div class="hbwk">${dots}</div>` : ""}${say}`))}${raw(tick(v >= 1))}</div>`;
+    return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, html`${String(Math.min(n, tg))} of ${String(tg)} this ${per}${n > tg ? ` (+${n - tg})` : ""}`, `${tg <= 12 ? `<div class="hbwk">${dots}</div>` : ""}${due}${say}`))}${raw(tick(v >= 1))}</div>`;
   }
   if (h.kind === "avoid") {
     const slipped = v >= 1;
-    return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, slipped ? "Slipped on this day" : html`${raw(fire(st))} without`, say))}<button type="button" class="hbslip ${slipped ? "on" : ""}" data-slip="${h.id}" aria-pressed="${String(slipped)}">${slipped ? "Undo" : "Slipped"}</button></div>`;
+    return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, slipped ? "Slipped on this day" : html`${raw(fire(st))} without`, due + say))}<button type="button" class="hbslip ${slipped ? "on" : ""}" data-slip="${h.id}" aria-pressed="${String(slipped)}">${slipped ? "Undo" : "Slipped"}</button></div>`;
   }
   return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, html`${raw(fire(st))} · ${daysLabel(h)}${st ? "" : (() => { const b = best(L, h, t); return b ? ` · best ${b}` : ""; })()}`, due + say))}${raw(tick(v >= 1))}</div>`;
+}
+
+/** A to-do: a square box, no streak (approved screen 7). */
+function todoRow(i: Todo, d: Day, t: Day): string {
+  const on = doneOnDay(i, d), icon = sunOn() ? ownTile(i, guess(i.text, "📝")) : html`<span class="hbico" aria-hidden="true">${i.icon || "📝"}</span>`;
+  return html`<div class="hbrow" data-row="${i.id}">${raw(icon)}<div class="main" data-todoedit="${i.id}"><div class="t ${on ? "hbdone" : ""}" role="button" tabindex="0">${i.text}</div><div class="s">${todoSub(i, d, t)}</div>${raw(i.imp ? '<span class="hbchip">Important</span>' : "")}</div><button type="button" class="hbtick hbsq ${on ? "on" : ""}" data-todotick="${i.id}" aria-pressed="${String(on)}" aria-label="${on ? "Done" : "Not done"}: ${i.text}">${on ? "✓" : ""}</button></div>`;
 }
 
 function todayPage(r: Reader): string {
@@ -109,8 +123,11 @@ function todayPage(r: Reader): string {
   if (viewDay > t || viewDay < addDays(weekStart(t), -7)) viewDay = t;
   const d = viewDay, ws = weekStart(d);
   const going = all.filter((h) => h.start <= t && !(h.stopped && h.stopped <= t) && !h.completed);
+  const tds = todosOf(r), groups = groupsOf([...going, ...tds.filter((i) => !i.doneOn || doneOnDay(i, d))]);
+  if (group && !groups.includes(group)) group = "";
+  const inG = (x: { group?: string }): boolean => !group || x.group === group;
   const here = all.filter((h) => active(h, d) && (going.includes(h) || d < t));
-  const shown = here.filter((h) => onList(L, h, d) || isOff(L, h, d)), free = shown.filter((h) => isOff(L, h, d));
+  const shownAll = here.filter((h) => onList(L, h, d) || isOff(L, h, d)), shown = shownAll.filter(inG), todos = todosOn(tds, d, t).filter(inG), ahead = d === t ? comingUp(tds, t).filter(inG) : [], free = shown.filter((h) => isOff(L, h, d));
   const notNow = all.filter((h) => !going.includes(h));
   const strip = Array.from({ length: 7 }, (_, i) => {
     const x = addDays(ws, i), share = dayShare(all, L, x, t), fut = x > t;
@@ -124,12 +141,15 @@ function todayPage(r: Reader): string {
   const finished = going.filter((h) => h.goal && !h.completed && goalState(L, h, t).complete);
   return html`<div class="hbhead"><button type="button" class="hbnav" id="hbPrev" ${isThisWeek ? "" : "disabled"} aria-label="Last week">‹</button><span>${isThisWeek ? "This week" : "Last week"}</span><button type="button" class="hbnav" id="hbNext" ${isThisWeek ? "disabled" : ""} aria-label="This week">›</button></div>
     <div class="hbdays">${raw(strip)}</div>
-    ${raw(all.length ? html`<div class="card hbscore">${raw(sunOn() ? petals(tc.done, tc.due, shown.filter((h) => !free.includes(h)).map((h) => ({ on: doneOn(L, h, d), c: tintOf((h as Habit & OwnLook).tint) }))) : html`<div class="hbring" style="--p:${String(ring)}"><b>${pct(sc)}</b></div>`)}<div><div class="t">${dayName} ${String(tc.done)} of ${String(tc.due)} done</div>${raw(free.length ? html`<div class="s">${String(free.length)} on a day off, not counted against you</div>` : "")}<div class="s">${isThisWeek ? "This week" : "Last week"} ${pct(sc)}${isThisWeek ? ` · last week ${pct(last)}` : ""}</div></div></div>` : "")}
+    ${raw(groups.length ? html`<div class="hbpick hbgroups s-keep" role="group" aria-label="Group">${raw(["", ...groups].map((g) => html`<button type="button" class="btn ${g === group ? "on" : ""}" data-group="${g}" aria-pressed="${String(g === group)}">${g || "All"}</button>`).join(""))}</div>` : "")}
+    ${raw(all.length ? html`<div class="card hbscore">${raw(sunOn() ? petals(tc.done, tc.due, shownAll.filter((h) => !isOff(L, h, d)).map((h) => ({ on: doneOn(L, h, d), c: tintOf((h as Habit & OwnLook).tint) }))) : html`<div class="hbring" style="--p:${String(ring)}"><b>${pct(sc)}</b></div>`)}<div><div class="t">${dayName} ${String(tc.done)} of ${String(tc.due)} done</div>${raw(shownAll.some((h) => isOff(L, h, d)) ? html`<div class="s">${String(shownAll.filter((h) => isOff(L, h, d)).length)} on a day off, not counted against you</div>` : "")}<div class="s">${isThisWeek ? "This week" : "Last week"} ${pct(sc)}${isThisWeek ? ` · last week ${pct(last)}` : ""}</div></div></div>` : "")}
     ${raw(finished.map((h) => html`<div class="card hbgoal"><b>🎉 ${h.name}: ${String(h.goal)} days done.</b><div class="btns"><button class="btn pri sm" type="button" data-goaldone="${h.id}">What next?</button></div></div>`).join(""))}
-    ${raw(shown.length ? html`<div class="card hblist">${raw(shown.map((h) => rowFor(h, L, d, t)).join(""))}</div>` : all.length ? html`<div class="empty">Nothing asked for ${d === t ? "today" : "on this day"}.</div>` : html`<div class="card hbstart"><b>Start with a few habits</b><p class="note">Walking, water, yoga, reading, sleep, or something to give up. Pick from the usual ones or add your own.</p><div class="btns"><button class="btn pri" type="button" id="hbStarters">Pick from the usual ones</button></div></div>`)}
-    <button class="hbadd" type="button" id="addHabit" aria-label="Add habit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    ${raw(shown.length ? html`<div class="card hblist" data-list="habits">${raw(todos.length ? '<h3 class="hbh" aria-level="2">Habits</h3>' : "")}${raw(shown.map((h) => rowFor(h, L, d, t)).join(""))}</div>` : group ? "" : all.length ? html`<div class="empty">Nothing asked for ${d === t ? "today" : "on this day"}.</div>` : html`<div class="card hbstart"><b>Start with a few habits</b><p class="note">Walking, water, yoga, reading, sleep, or something to give up. Pick from the usual ones or add your own.</p><div class="btns"><button class="btn pri" type="button" id="hbStarters">Pick from the usual ones</button></div></div>`)}
+    ${raw(todos.length || (group && !shown.length) ? html`<div class="card hblist" data-list="todos"><h3 class="hbh" aria-level="2">To do</h3>${raw(todos.map((i) => todoRow(i, d, t)).join("") || html`<p class="note">Nothing in ${group} ${d === t ? "today" : "on this day"}.</p>`)}</div>` : "")}
+    ${raw(ahead.length ? html`<div class="card hblist hbahead"><button type="button" class="hbmoreb" id="hbSoon" aria-expanded="${String(soon)}">Coming up, ${String(ahead.length)}<span aria-hidden="true">${soon ? "−" : "+"}</span></button>${raw(soon ? ahead.map((i) => todoRow(i, d, t)).join("") : "")}</div>` : "")}
+    <button class="hbadd" type="button" id="addHabit" aria-label="Add a habit or to-do"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     ${raw(notNow.length ? html`<div class="sh"><h3 aria-level="2">Stopped or finished</h3></div><div class="list">${raw(notNow.map((h) => html`<div class="row tap" data-habit="${h.id}" role="button" tabindex="0"><div class="main"><div class="t">${h.icon ?? ""} ${h.name}</div><div class="s">${h.completed ? `${h.goal} days, finished ${dayLabel(h.completed, t)}` : h.stopped ? `stopped ${dayLabel(h.stopped, t)}` : `starts ${dayLabel(h.start, t)}`}</div></div></div>`).join(""))}</div>` : "")}
-    ${raw(shown.length ? '<p class="hbhint">Hold a habit for a day off or a note.</p>' : "")}
+    ${raw(shown.length || todos.length ? html`<p class="hbhint">${shown.length ? "Hold a habit for a day off or a note. " : ""}Hold and drag to change the order.</p>` : "")}
     <p class="hbnudge" id="hbNudge" role="button" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg> ${nudgeTime(r) ? html`${timeLabel(nudgeTime(r))} nudge if anything's left for today` : "Evening nudge is off"}${isNative() ? "" : " (on the phone)"} · <b>Change</b></p>`;
 }
 export const timeLabel = (hm: string): string => { const h = +hm.slice(0, 2), m = hm.slice(3, 5); return `${h % 12 || 12}${m === "00" ? "" : `:${m}`} ${h < 12 ? "AM" : "PM"}`; };
@@ -168,7 +188,7 @@ function habitPage(r: Reader, h: Habit): string {
     <div class="hblegend">Day off <i class="free"></i> ${h.kind === "avoid" ? "Slipped" : "Missed"} <i class="missed"></i><i class="done"></i> ${h.kind === "avoid" ? "Clean" : "Done"}</div></div>`;
   const weeks = Array.from({ length: 6 }, (_, i) => addDays(weekStart(t), -7 * i)).filter((w) => addDays(w, 6) >= h.start).map((w) => [w === weekStart(t) ? "This week" : dayLabel(w, t), weekScore([h], L, w, t)] as const).filter(([, v]) => v != null);
   const goingOn = !h.stopped && !h.completed;
-  return html`<div class="hbtitle">${raw(sunOn() ? ownButton(HABITS, h as Habit & OwnLook, h.name, guess(h.name, "🪷")) : html`<span class="hbico big" aria-hidden="true">${h.icon || "•"}</span>`)}<div><h2>${h.name}</h2><div class="s">${h.kind === "amount" ? `${h.target} ${h.unit ?? ""} a day · ` : h.kind === "avoid" ? "to avoid · " : ""}${daysLabel(h)} · since ${dayLabel(h.start, t)}</div></div></div>
+  return html`<div class="hbtitle">${raw(sunOn() ? ownButton(HABITS, h as Habit & OwnLook, h.name, guess(h.name, "🪷")) : html`<span class="hbico big" aria-hidden="true">${h.icon || "•"}</span>`)}<div><h2>${h.name}</h2><div class="s">${h.kind === "amount" ? `${h.target} ${h.unit ?? ""} a day · ` : h.kind === "avoid" ? "to avoid · " : h.kind === "steps" ? `${String(h.target ?? 1)} of ${String(h.steps?.length ?? 0)} steps · ` : ""}${daysLabel(h)} · since ${dayLabel(h.start, t)}</div></div></div>
     <div class="hbstats">${raw(stats.map(([v, l]) => html`<div class="card"><b>${v!}</b><span>${l!}</span></div>`).join(""))}</div>
     ${raw(goingOn && !h.slots?.length ? html`<div class="card hbcard hbmore"><div><b>${isOff(L, h, t) ? "Day off today" : "Day off or a note"}</b><span class="note">${isOff(L, h, t) ? `${logOn(r, h, t)?.off ?? ""}${offTill(L, h, t) > t ? ` till ${dayLabel(offTill(L, h, t), t)}` : ""}` : "For travel, a rest day, or a few words about today"}</span></div><button class="btn" type="button" data-more="${h.id}">${isOff(L, h, t) ? "Change" : "Add"}</button></div>` : "")}
     ${raw(grid)}${raw(heatHtml)}
@@ -188,7 +208,7 @@ function draw(root: HTMLElement): void {
 }
 
 function onTap(e: Event): void {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day],[data-slot],[data-tick],[data-plus],[data-minus],[data-slip],[data-habit],[data-cell],[data-calm],[data-more],#hbAllNotes,[data-goaldone],#addHabit,#hbStarters,#hbNudge,#hbPrev,#hbNext,#hbBack,#hbEdit,#hbStop,#hbRestart");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day],[data-slot],[data-tick],[data-plus],[data-minus],[data-slip],[data-habit],[data-cell],[data-calm],[data-more],[data-steps],[data-todotick],[data-todoedit],[data-group],#hbSoon,#hbAllNotes,[data-goaldone],#addHabit,#hbStarters,#hbNudge,#hbPrev,#hbNext,#hbBack,#hbEdit,#hbStop,#hbRestart");
   if (performance.now() < heldUntil) return;   // the finger lifting after a hold isn't a tap
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "habits" || (el as HTMLButtonElement).disabled) return;
   const d = el.dataset, r = reader(), t = today();
@@ -200,6 +220,11 @@ function onTap(e: Event): void {
   if (d.habit) { calMonth = ""; notesAll = false; location.hash = `#/habits/${encodeURIComponent(d.habit)}`; return; }
   if (d.goaldone) { const h = hOf(d.goaldone); if (h) goalDoneSheet(h); return; }
   if (d.more) { const h = hOf(d.more); if (h) dayMenu(h, pageId() ? t : viewDay); return; }
+  if (d.steps) { const h = hOf(d.steps); if (h) stepsSheet(h, viewDay); return; }
+  if (d.group !== undefined) { group = d.group; return redraw(); }
+  if (el.id === "hbSoon") { soon = !soon; return redraw(); }
+  if (d.todotick) { const i = todoOf(r, d.todotick); if (i) hbWrite([{ c: TODOS, r: tickTodo(i, doneOnDay(i, viewDay) ? viewDay : t) }]); return; }
+  if (d.todoedit) return todoForm(d.todoedit);
   if (el.id === "hbAllNotes") { notesAll = true; return redraw(); }
   const L = logsOf(r);
   if (d.tick) { const h = hOf(d.tick); if (h && !hookTap(h, viewDay)) setValue(h, viewDay, valueOn(L, h, viewDay) >= 1 ? 0 : 1); return; }
@@ -207,7 +232,7 @@ function onTap(e: Event): void {
   if (d.slot) { const h = hOf(d.slot); if (h && d.name) toggleSlot(h, viewDay, d.name); return; }
   if (d.plus) { const h = hOf(d.plus); if (h) setValue(h, viewDay, valueOn(L, h, viewDay) + 1); return; }
   if (d.minus) { const h = hOf(d.minus); if (h) setValue(h, viewDay, Math.max(0, valueOn(L, h, viewDay) - 1)); return; }
-  if (el.id === "addHabit") return habitForm();
+  if (el.id === "addHabit") return habitForm(undefined, "", group);
   if (el.id === "hbStarters") return starterSheet();
   if (el.id === "hbNudge") return nudgeSheet();
   const h = hOf(pageId());
@@ -217,7 +242,8 @@ function onTap(e: Event): void {
     if (h.slots?.length) return amountSheet(h, d.cell);
     // the squares are small on a phone: ask which, with big buttons, instead of flipping the one under the finger; the
     // same sheet for an amount, a day off, a note, and days still to come
-    if (h.kind === "amount" || d.cell > t || isOff(L, h, d.cell) || !!logOn(r, h, d.cell)?.note || !el.closest(".hbmonth") || matchMedia("(pointer: coarse)").matches) return dayMenu(h, d.cell);
+    if (h.kind === "steps" && d.cell <= t && !isOff(L, h, d.cell) && !logOn(r, h, d.cell)?.note) return stepsSheet(h, d.cell);
+    if (h.kind === "amount" || h.kind === "steps" || d.cell > t || isOff(L, h, d.cell) || !!logOn(r, h, d.cell)?.note || !el.closest(".hbmonth") || matchMedia("(pointer: coarse)").matches) return dayMenu(h, d.cell);
     setValue(h, d.cell, valueOn(L, h, d.cell) >= 1 ? 0 : 1); return;
   }
   if (el.id === "hbEdit") return habitForm(h.id);
@@ -227,30 +253,82 @@ function onTap(e: Event): void {
     hbWrite([{ c: HABITS, r: again }]); toast(h.goal ? `${h.goal} days, from today` : "Started again from today"); return;
   }
 }
-/** Holding a habit on the day's list (or a right-click) opens its day: done, a day off, a note (24 Dec 2026). */
+/** Holding a row on the day's list: let go and a habit's day opens (done, a day off, a note); move while holding and the row is
+ *  dragged to another place (approved screens 2 and 7, 24 Dec 2026). A right-click opens the day too. */
 let heldUntil = 0, holdT = 0, hx = 0, hy = 0;
-function openHeld(el: HTMLElement): boolean {
-  const id = el.closest(".hbrow")?.querySelector<HTMLElement>("[data-habit]")?.dataset.habit, h = id ? reader().get<Habit>(HABITS, id) : undefined;
+let grab: { el: HTMLElement; id: string; list: "habits" | "todos"; moving: boolean } | null = null;
+const rowId = (row: Element | null | undefined): string => row?.querySelector<HTMLElement>("[data-habit]")?.dataset.habit ?? (row as HTMLElement | null)?.dataset.row ?? "";
+function openHeld(id: string): boolean {
+  const h = id ? reader().get<Habit>(HABITS, id) : undefined;
   if (!h || pageId()) return false;
   if (h.slots?.length) return false;   // its times are ticked one by one, from Records
   dayMenu(h, viewDay); return true;
 }
+/** Puts a row at `to` among those shown, keeping the places of the ones not shown (another group, another day). */
+function place(list: "habits" | "todos", ids: string[], id: string, to: number): void {
+  const r = reader(), was = ids.filter((x) => x !== id), next = was[to], prev = was[to - 1];
+  const go = <T extends { id: string; order?: number }>(all: T[], c: string): void => {
+    const rest = all.filter((x) => x.id !== id), at = next ? rest.findIndex((x) => x.id === next) : prev ? rest.findIndex((x) => x.id === prev) + 1 : 0;
+    hbWrite(moved(all, id, at).map((x) => ({ c, r: x as unknown as Rec })));
+  };
+  if (list === "habits") go(habitsOf(r), HABITS); else go(todosOf(r).filter((i) => !i.doneOn || ids.includes(i.id)).sort(byOrder), TODOS);
+}
+function drop(): void {
+  clearTimeout(holdT);
+  const g = grab; grab = null; if (!g) return;
+  g.el.classList.remove("hblift"); g.el.style.transform = "";
+  if (!g.moving) { if (waiting) { waiting = false; redraw(); } return; }
+  waiting = false;
+  const rows = [...(g.el.parentElement?.querySelectorAll<HTMLElement>(":scope>.hbrow") ?? [])], ids = rows.map(rowId);
+  place(g.list, ids, g.id, ids.indexOf(g.id)); redraw();
+}
 function onDown(e: PointerEvent): void {
   clearTimeout(holdT);
-  const el = e.target as HTMLElement;
-  if (e.button || document.body.dataset.mod !== "habits" || !el.closest(".hbrow") || el.closest("button")) return;
+  const el = e.target as HTMLElement, row = el.closest<HTMLElement>(".hbrow"), list = row?.closest<HTMLElement>("[data-list]")?.dataset.list as "habits" | "todos" | undefined;
+  if (e.button || document.body.dataset.mod !== "habits" || !row || !list || el.closest("button")) return;
   hx = e.clientX; hy = e.clientY;
-  holdT = window.setTimeout(() => { if (openHeld(el)) heldUntil = performance.now() + 700; }, 500);
+  holdT = window.setTimeout(() => { grab = { el: row, id: rowId(row), list, moving: false }; row.classList.add("hblift"); heldUntil = performance.now() + 6e4; try { navigator.vibrate?.(12); } catch { /* */ } }, 450);
 }
-const onMove = (e: PointerEvent): void => { if (Math.hypot(e.clientX - hx, e.clientY - hy) > 10) clearTimeout(holdT); };
-const onUp = (): void => { clearTimeout(holdT); if (heldUntil > performance.now()) heldUntil = performance.now() + 350; };
+function onMove(e: PointerEvent): void {
+  if (!grab) { if (Math.hypot(e.clientX - hx, e.clientY - hy) > 10) clearTimeout(holdT); return; }
+  if (!grab.moving && Math.abs(e.clientY - hy) < 8) return;
+  const { el } = grab; grab.moving = true; el.style.transform = "";
+  // past the middle of the row before or after: trade places, then follow the finger from there
+  const rowsBy = (up: boolean): HTMLElement | null => { let x = (up ? el.previousElementSibling : el.nextElementSibling) as HTMLElement | null; if (x && !x.classList.contains("hbrow")) x = null; return x; };
+  for (let n = 0; n < 60; n++) {
+    const up = rowsBy(true), dn = rowsBy(false), a = up?.getBoundingClientRect(), b = dn?.getBoundingClientRect();
+    if (a && e.clientY < a.top + a.height / 2) up!.before(el); else if (b && e.clientY > b.top + b.height / 2) dn!.after(el); else break;
+  }
+  const me = el.getBoundingClientRect(); el.style.transform = `translateY(${String(Math.round(e.clientY - me.top - me.height / 2))}px)`;
+  const edge = e.clientY < 90 ? -10 : e.clientY > innerHeight - 110 ? 10 : 0; if (edge) window.scrollBy(0, edge);
+}
+function onUp(e: PointerEvent): void {
+  clearTimeout(holdT);
+  if (!grab) return;
+  const open = e.type === "pointerup" && !grab.moving && grab.list === "habits" ? grab.id : e.type === "pointerup" && !grab.moving ? `todo:${grab.id}` : "";
+  heldUntil = performance.now() + 350; drop();
+  if (open.startsWith("todo:")) todoForm(open.slice(5)); else if (open) openHeld(open);
+}
+/** While a row is held the page doesn't scroll under it. */
+const onTouch = (e: TouchEvent): void => { if (grab && e.cancelable) e.preventDefault(); };
 function onMenu(e: MouseEvent): void {
-  const el = e.target as HTMLElement;
-  if (document.body.dataset.mod !== "habits" || !el.closest(".hbrow")) return;
-  e.preventDefault();
-  if (performance.now() >= heldUntil && !document.querySelector("#mvLayer .sheet")) { clearTimeout(holdT); if (openHeld(el)) heldUntil = performance.now() + 350; }
+  const el = e.target as HTMLElement, row = el.closest(".hbrow");
+  if (document.body.dataset.mod !== "habits" || !row) return;
+  e.preventDefault();   // on a phone it comes with the hold itself, which waits for the finger to lift
+  if (grab || performance.now() < heldUntil || document.querySelector("#mvLayer .sheet") || (e as PointerEvent).pointerType === "touch") return;
+  clearTimeout(holdT); if (openHeld(rowId(row))) heldUntil = performance.now() + 350;
+}
+/** Alt with the up and down arrows moves a row, for a keyboard. */
+function onArrow(e: KeyboardEvent): boolean {
+  if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return false;
+  const row = (e.target as HTMLElement).closest<HTMLElement>(".hbrow"), box = row?.closest<HTMLElement>("[data-list]"); if (!row || !box) return false;
+  const ids = [...box.querySelectorAll<HTMLElement>(":scope>.hbrow")].map(rowId), id = rowId(row), to = ids.indexOf(id) + (e.key === "ArrowUp" ? -1 : 1);
+  e.preventDefault(); if (to < 0 || to >= ids.length) return true;
+  place(box.dataset.list as "habits" | "todos", ids, id, to);
+  rootEl?.querySelector<HTMLElement>(`[data-habit="${CSS.escape(id)}"] .t,[data-todoedit="${CSS.escape(id)}"] .t`)?.focus(); return true;
 }
 function onKey(e: KeyboardEvent): void {
+  if (onArrow(e)) return;
   const el = (e.target as HTMLElement).closest<HTMLElement>('[role="button"]');
   if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); el.click(); }
 }
@@ -286,7 +364,8 @@ export const habits: Module = {
       root.addEventListener("pointermove", onMove);
       for (const x of ["pointerup", "pointercancel"] as const) root.addEventListener(x, onUp);
       root.addEventListener("contextmenu", onMenu);
+      root.addEventListener("touchmove", onTouch, { passive: false });
     }
-    draw(root);
+    if (grab) waiting = true; else draw(root);
   },
 };

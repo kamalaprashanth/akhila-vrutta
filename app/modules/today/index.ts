@@ -22,7 +22,8 @@ import { checkupsOf, dueOn as medDue, medsOf, people, taken, timeLabel, type Med
 import { takeMed } from "../health/index.ts";
 import { upcoming as recUpcoming } from "../records/data.ts";
 import { ICON as HABIT_ICON } from "../habits/index.ts";
-import { dayLabel as habitDay, doneOn, HABITS, habitsOf, lateFrom, logsOf, onList, ruleOn, slotsOn, streak, valueOn, type Habit } from "../habits/data.ts";
+import { dayLabel as habitDay, doneOn, HABITS, habitsOf, lateFrom, logsOf, onList, ruleOn, slotsOn, stepsOn, streak, valueOn, type Habit } from "../habits/data.ts";
+import { later, tickTodo, todoOf, todosOf, type Todo } from "../habits/todos.ts";
 import { fixHabits, hookTap, setValue, slotChips, toggleSlot } from "../habits/index.ts";
 import { famItems } from "../calendar/index.ts";
 import { sunOn } from "../../core/look.ts";
@@ -87,6 +88,7 @@ export function items(r: Reader, t: Day, days = 7): Item[] {
     if (!onList(L, h, t) || h.kind === "weekly" || h.kind === "avoid") continue;
     const s = streak(L, h, t), on = doneOn(L, h, t);
     if (h.slots?.length) { const sl = slotsOn(r, h, t); out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${sl.length} of ${h.slots.length} today${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}`, slots: { habit: h, on: sl }, done: sl.length >= h.slots.length }); }
+    else if (h.kind === "steps") out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${stepsOn(r, h, t).length} of ${h.steps?.length ?? 0} steps`, href: "#/habits", done: on });
     else if (h.kind === "amount") out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${valueOn(L, h, t)} of ${ruleOn(h, t).target ?? 0} ${h.unit ?? ""}${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}` });
     else out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: lateFrom(L, h, t) ? `Was due ${habitDay(lateFrom(L, h, t)!, t)}` : s > 1 ? `${s} days in a row` : h.goal ? `${h.goal}-day practice` : "Habit", href: `#/habits/${encodeURIComponent(h.id)}`, tick: { kind: "habit", id: h.id, on } });
   }
@@ -129,7 +131,6 @@ const row = (x: Item): string => {
   return html`<div class="tdrow"><a class="tdmain" href="${x.href}"><span class="tdic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[x.area]}"/></svg></span><span class="tdt"><b>${x.title}</b><span class="${x.late ? "late" : ""}">${x.sub}</span></span></a>${raw(right)}</div>`;
 };
 
-interface ToDo extends Rec { list?: string; text?: string; due?: string; doneOn?: string; added?: string; deleted?: boolean }
 const DAYTILE = (d: Day, t: Day): string => html`<span class="dbday"><small>${d === t ? "Today" : WD[parse(d).getDay()]!}</small><b>${String(+d.slice(8, 10))}</b><small>${MN[+d.slice(5, 7) - 1]!}</small></span>`;
 const inDays = (d: Day, t: Day): string => { const n = Math.round((+parse(d) - +parse(t)) / 864e5); return n === 1 ? "tomorrow" : `in ${n} days`; };
 const nextRow = (x: Item, t: Day): string => html`<a class="dbnext" href="${x.href}">${raw(DAYTILE(x.date, t))}<span class="tdt"><b>${x.title}</b><span>${x.area === "Family" ? "Family" : x.area === "Papers" ? "Documents" : x.area === "Home" ? "Household" : x.area} · ${inDays(x.date, t)}</span></span>${raw(x.amount != null ? html`<span class="tdamt">${formatINR(x.amount)}</span>` : "")}</a>`;
@@ -164,9 +165,10 @@ function moneyCard(): { html: string; keys: Set<string> } {
   return { html: hero + payCard + park + conf, keys: new Set([...dm.pay, ...dm.confirm].filter((x) => x.key).map((x) => `m:${x.key}`)) };
 }
 /** What's open on the to-do list, soonest first. */
-function todoList(): ToDo[] {
-  return reader().all<ToDo>("hhItems").filter((i) => !i.deleted && i.list === "todo" && !i.doneOn)
-    .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || String(a.added ?? "").localeCompare(String(b.added ?? "")));
+function todoList(): Todo[] {
+  const t = dayOf(new Date());
+  return todosOf(reader()).filter((i) => !i.doneOn && !(i.rep && (later(i, t) || i.last === t)))   // a repeating one waits for its day
+    .sort((a, b) => Number(!!b.imp) - Number(!!a.imp) || (a.due ?? "9999").localeCompare(b.due ?? "9999") || String(a.added ?? "").localeCompare(String(b.added ?? "")));
 }
 function todoCard(t: Day): string {
   const list = todoList();
@@ -223,7 +225,7 @@ function onTap(e: Event): void {
   if (el.closest(".dbmc")) { try { appAct(el, moneyNow()); } catch { location.hash = "#/money/home"; } return; }
   if (el.id === "tdAll") { showAll = !showAll; draw(rootEl); return; }
   if (el.id === "tdAdd") { addTxn(); return; }
-  if (el.dataset.todo) { const i = reader().get<ToDo>("hhItems", el.dataset.todo); if (i) ctx.store?.writeMany([{ c: "hhItems", id: i.id, r: { ...i, doneOn: dayOf(new Date()), updatedAt: Date.now() } }]); return; }
+  if (el.dataset.todo) { const i = todoOf(reader(), el.dataset.todo); if (i) ctx.store?.writeMany([{ c: "hhItems", id: i.id, r: { ...tickTodo(i, dayOf(new Date())), updatedAt: Date.now() } }]); return; }
   const t = dayOf(new Date());
   if (__HEALTH__ && el.dataset.tk === "med") takeMed(el.dataset.id!, el.dataset.time!);
   if (el.dataset.slot) { const h = reader().get<Habit>(HABITS, el.dataset.slot); if (h && el.dataset.name) toggleSlot(h, t, el.dataset.name); return; }

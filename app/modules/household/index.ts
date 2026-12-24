@@ -7,6 +7,7 @@ import { sunOn } from "../../core/look.ts";
 import { guess, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
+import { tickTodo, todoOf, todosOf, todoSub, type Todo } from "../habits/todos.ts";
 import { ctx } from "../../core/app.ts";
 import type { Rec } from "../../core/store.ts";
 import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
@@ -118,11 +119,12 @@ function vehTab(r: Reader, t: string): string {
 
 function listsTab(r: Reader, t: string): string {
   // a shared item (family space) shows whatever home is picked: its home may be the other member's
-  const all = live<Item>(r, "hhItems").filter((i) => !view.home || !i.home || i.home === view.home || !!(i as { owner?: string }).owner);
+  const all = [...live<Item>(r, "hhItems").filter((i) => i.list !== "todo"), ...todosOf(r) as Item[]].filter((i) => !view.home || !i.home || i.home === view.home || !!(i as { owner?: string }).owner);
   const n = (k: string): number => all.filter((i) => i.list === k && !i.doneOn).length;
   const mine = all.filter((i) => i.list === view.list), open = mine.filter((i) => !i.doneOn).sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9") || b.added.localeCompare(a.added));
   const done = mine.filter((i) => i.doneOn).sort((a, b) => b.doneOn!.localeCompare(a.doneOn!)).slice(0, 15);
-  const line = (i: Item): string => html`<div class="row hhitem"><button type="button" class="hhbox ${i.doneOn ? "on" : ""}" data-tick="${i.id}" aria-label="${i.doneOn ? "Not done" : "Done"}: ${i.text}"></button><div class="main tap" data-item="${i.id}" role="button" tabindex="0"><div class="t ${i.doneOn ? "hhdone" : ""}">${i.text}</div><div class="s">${[view.home ? "" : homeName(r, i.home), i.doneOn ? `done ${dayLabel(i.doneOn, t)}` : i.due ? `by ${dayLabel(i.due, t)}` : ""].filter(Boolean).join(" · ")}</div></div></div>`;
+  const isOn = (i: Item): boolean => !!i.doneOn || (i as Todo).last === t;   // a repeating one done today can be taken back
+  const line = (i: Item): string => html`<div class="row hhitem"><button type="button" class="hhbox ${isOn(i) ? "on" : ""}" data-tick="${i.id}" aria-label="${isOn(i) ? "Not done" : "Done"}: ${i.text}"></button><div class="main tap" data-item="${i.id}" role="button" tabindex="0"><div class="t ${i.doneOn ? "hhdone" : ""}">${i.text}</div><div class="s">${[view.home ? "" : homeName(r, i.home), i.doneOn ? `done ${dayLabel(i.doneOn, t)}` : (i as Todo).rep ? todoSub(i as Todo, "", t) : i.due ? `by ${dayLabel(i.due, t)}` : ""].filter(Boolean).join(" · ")}</div></div></div>`;
   return html`${raw(seg([["todo", "To do", n("todo")], ["grocery", "Groceries", n("grocery")]], view.list, "list"))}
     <form class="hhadd" id="hhAdd"><input id="hhNew" placeholder="${view.list === "todo" ? "Add a to-do… (e.g. fix the bathroom tap)" : "Add groceries… (e.g. rice 5 kg)"}" aria-label="Add to the list" autocomplete="off"><button class="btn" type="submit">Add</button></form>
     ${raw(open.length ? html`<div class="list">${open.map((i) => raw(line(i)))}</div>` : html`<div class="empty">${view.list === "todo" ? "Nothing to do." : "The grocery list is empty."}</div>`)}
@@ -154,7 +156,8 @@ function onTap(e: Event): void {
   if (d.starter) return starterSheet(d.starter);
   if (d.tick) {
     const i = r.get<Item>("hhItems", d.tick);
-    if (i) hhWrite([{ c: "hhItems", r: { ...i, doneOn: i.doneOn ? undefined : today() } }]);
+    if (i?.list === "todo") hhWrite([{ c: "hhItems", r: tickTodo(todoOf(r, d.tick)!, i.doneOn ?? today()) }]);
+    else if (i) hhWrite([{ c: "hhItems", r: { ...i, doneOn: i.doneOn ? undefined : today() } }]);
     return;
   }
   if (el.id === "addJob") return jobForm(undefined, view.home);

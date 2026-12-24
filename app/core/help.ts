@@ -179,6 +179,9 @@ export const ARTICLES: Article[] = [
     "A habit can be something to do (every day, some days, or a few times a week), an amount towards a daily target (glasses of water), something to avoid, or a practice for a set number of days.",
     "Tick them on Home or in Habits. Each habit shows its streak and a 6-month calendar.",
     "<b>How often</b> can be every day, some days of the week or month (the last day too), a weekday in the month like the second Saturday, dates in the year, every few days, or days on and days off. With <b>Can be done late</b>, a missed one waits until the next is due.",
+    "A <b>checklist</b> has steps to tick, fresh each time. It counts as done when all, some or any one of them are.",
+    "<b>To-dos</b> are here too, with a square box and no streak: for a day, by a day, any day, or repeating. It's the same list as on Home and in Household › Lists. One not done is carried over.",
+    "Put habits and to-dos in <b>groups</b>, mark some <b>important</b> to have them first, and <b>hold and drag</b> to change the order.",
     "<b>Hold a habit</b> for a day off or a note. A day off, for one habit or all of them, keeps your days in a row and isn't counted in the score.",
     "When you change a habit's target or days, the app asks if it counts <b>from today</b>, so earlier days stay as they were, or <b>for all days</b>.",
   ] },
@@ -258,7 +261,7 @@ export const TIPS: Record<string, Tip> = {
   household: { text: "<b>Household</b> keeps home jobs that repeat, appliances and warranties, vehicles, and your lists.", more: "household" },
   documents: { text: "<b>Documents</b> keeps every paper with what it belongs to. Tap <b>+</b> and choose what it's for.", more: "documents" },
   ...(__HEALTH__ ? { health: { text: "<b>Health</b> keeps readings, lab reports, medicines and check-ups for each person. It's a record, not medical advice.", more: "health" } } : {}),
-  habits: { text: "<b>Habits</b> are the things you want to do every day or some days. Tick them here or on Home.", more: "habits" },
+  habits: { text: "<b>Habits</b> are the things you want to do every day or some days, with your to-dos below. Tick them here or on Home.", more: "habits" },
   family: { text: "<b>Family</b> lets you share chosen things with your spouse or family, end-to-end encrypted.", more: "family" },
 };
 /** The tip for a page: the most specific one that exists ("money:plan:regular", else "money:plan", else "money"). */

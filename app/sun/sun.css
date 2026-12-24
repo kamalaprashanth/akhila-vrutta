@@ -411,3 +411,4 @@ html.sun .s-pickf .btn.pri{width:100%;min-height:54px;margin:0;border:0;border-r
   html.sun #moneyView::after{height:80px}
 }
 @media (prefers-reduced-motion:reduce){#sky *{animation:none!important}html.sun .nav .tab .s-pic,#sky i,.s-petals path{transition:none}}
+.onsky .mv .hbtick.hbsq{border-radius:14px}.onsky .mv .hbh{padding:4px 0 2px;font-size:16px;font-weight:750}.onsky .mv .hbmoreb{padding:0}.onsky .mv .hblift{background:#FFF6F0!important;padding:10px 12px;margin:0 -12px}

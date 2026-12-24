@@ -11,7 +11,8 @@
 import type { Rec } from "../../core/store.ts";
 
 export type Day = string;
-export type Kind = "check" | "amount" | "weekly" | "avoid";
+export type Kind = "check" | "amount" | "weekly" | "avoid" | "steps";
+export interface Step { id: string; t: string }
 /** Beyond "every day" and "these weekdays" (approved screens 9, 24 Dec 2026). A day a month doesn't have is left out
  *  that month (`last` is the last day, whatever it is); 29 Feb falls on 28 Feb in other years. */
 export type Repeat =
@@ -39,8 +40,12 @@ export interface Habit extends Rec, Rule {
   stopped?: Day; order?: number; deleted?: boolean;
   /** times in the day, each ticked on its own (a Records routine item's, approved mockup 12 Dec 2026); target = how many */
   slots?: string[];
+  /** a checklist's steps (approved screen 11, 24 Dec 2026); target = how many make it done, `need` how that was chosen */
+  steps?: Step[]; need?: "all" | "some" | "any";
+  /** important ones come first; a group is just its name */
+  imp?: true; group?: string;
 }
-/** s: which of the habit's times were ticked that day (v is how many) */
+/** s: which of the habit's times, or of a checklist's steps (their ids), were ticked that day (v is how many) */
 export interface Log extends Rec { h: string; d: Day; v: number; s?: string[]; off?: string; note?: string; deleted?: boolean }
 export interface Prefs extends Rec { nudge: string }
 export const HABITS = "habits", LOG = "habitLog", PREFS = "habitPrefs";
@@ -65,7 +70,7 @@ export const dayLabel = (d: Day, today: Day): string => `${+d.slice(8, 10)} ${MN
 export const monthName = (d: Day): string => MN[+d.slice(5, 7) - 1]!;
 
 /* ---------- the store, read ---------- */
-export const habitsOf = (r: Reader): Habit[] => live<Habit>(r, HABITS).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.start.localeCompare(b.start) || a.name.localeCompare(b.name));
+export const habitsOf = (r: Reader): Habit[] => live<Habit>(r, HABITS).sort((a, b) => Number(!!b.imp) - Number(!!a.imp) || (a.order ?? 0) - (b.order ?? 0) || a.start.localeCompare(b.start) || a.name.localeCompare(b.name));
 /** Is it going on: started, not stopped, not a finished set of days. */
 export const active = (h: Habit, d: Day): boolean => d >= h.start && (!h.stopped || d < h.stopped) && (!h.completed || d <= h.completed);
 /** Each habit's days with something on them; `off`: its days off. */
@@ -88,6 +93,13 @@ export function slotsOn(r: Reader, h: Habit, d: Day): string[] {
   if (!l || l.deleted || !h.slots?.length) return [];
   return l.s ? l.s.filter((x) => h.slots!.includes(x)) : h.slots.slice(0, Math.max(0, Number(l.v) || 0));
 }
+/** A checklist: which of its steps are ticked that day. */
+export function stepsOn(r: Reader, h: Habit, d: Day): string[] {
+  const l = r.get<Log>(LOG, logId(h.id, d));
+  return l && !l.deleted && l.s ? l.s.filter((x) => h.steps?.some((y) => y.id === x)) : [];
+}
+/** How many steps make a checklist done. */
+export const stepTarget = (n: number, need: Habit["need"], some = 1): number => (need === "any" ? 1 : need === "some" ? Math.max(1, Math.min(n, some)) : Math.max(1, n));
 export const nudgeTime = (r: Reader): string => r.get<Prefs>(PREFS, "prefs")?.nudge ?? DEFAULT_NUDGE;
 
 /* ---------- when it's asked for ---------- */
@@ -134,7 +146,7 @@ export const asked = (L: Logs, h: Habit, d: Day): boolean => dueOn(h, d) && !isO
 export function doneOn(L: Logs, h: Habit, d: Day): boolean {
   const v = valueOn(L, h, d), k = kindOn(h, d);
   if (k === "avoid") return v < 1;
-  if (k === "amount") return v >= (ruleOn(h, d).target ?? 1);
+  if (k === "amount" || k === "steps") return v >= (ruleOn(h, d).target ?? 1);
   return v >= 1;
 }
 /** Can the one due on `d` be done late: only when it isn't asked for every day. */
@@ -327,16 +339,16 @@ export function last30(L: Logs, h: Habit, today: Day): number | null {
 export const WHY_OFF = ["Travel", "Unwell", "Rest day", "Festival"];
 /** One day in a day off can reach this far. */
 export const OFF_MAX = 90;
-export interface DayPick { as: "done" | "not" | "off"; v?: number; why?: string; until?: Day; all?: boolean; note?: string; endAfter?: boolean }
+export interface DayPick { as: "done" | "not" | "off"; v?: number; s?: string[]; why?: string; until?: Day; all?: boolean; note?: string; endAfter?: boolean }
 /** What a day's sheet saves. A day off covers the habit's own days up to `until`, for all habits when asked (never ones
  *  with times from Records: a tablet has no day off); days already done stay done. `endAfter`: back early, the days off
  *  right after this one go too. */
 export function dayOps(r: Reader, h: Habit, d: Day, p: DayPick): { c: string; id: string; r: Log | null }[] {
   const out: { c: string; id: string; r: Log | null }[] = [], note = (p.note ?? "").trim();
   const cur = (g: Habit, x: Day): Log | undefined => { const l = r.get<Log>(LOG, logId(g.id, x)); return l && !l.deleted ? l : undefined; };
-  const put = (g: Habit, x: Day, v: number, off: string, n: string): void => {
+  const put = (g: Habit, x: Day, v: number, off: string, n: string, s?: string[]): void => {
     const id = logId(g.id, x), was = cur(g, x);
-    if (v > 0 || off || n) out.push({ c: LOG, id, r: { id, h: g.id, d: x, v, ...(off ? { off } : {}), ...(n ? { note: n } : {}) } });
+    if (v > 0 || off || n) out.push({ c: LOG, id, r: { id, h: g.id, d: x, v, ...(s?.length ? { s } : {}), ...(off ? { off } : {}), ...(n ? { note: n } : {}) } });
     else if (was) out.push({ c: LOG, id, r: null });
   };
   const them = p.all ? [h, ...habitsOf(r).filter((g) => g.id !== h.id && !g.slots?.length)] : [h];
@@ -349,7 +361,8 @@ export function dayOps(r: Reader, h: Habit, d: Day, p: DayPick): { c: string; id
     }
     return out;
   }
-  put(h, d, p.as === "done" ? Math.max(1, Math.round(p.v ?? 1)) : 0, "", note);
+  if (p.as === "done" && p.s) put(h, d, p.s.length, "", note, p.s);
+  else put(h, d, p.as === "done" ? Math.max(1, Math.round(p.v ?? 1)) : 0, "", note);
   if (p.endAfter) for (const g of them) {
     if (g !== h && cur(g, d)?.off) put(g, d, 0, "", cur(g, d)?.note ?? "");
     for (let x = addDays(d, 1), i = 0; i < OFF_MAX; i++, x = addDays(x, 1)) { const was = cur(g, x); if (was?.off) put(g, x, 0, "", was.note ?? ""); else if (dueOn(g, x)) break; }
