@@ -83,12 +83,12 @@ const openPages = [];
 // Drive links (12 Dec 2026): a stand-in for linked Drive files that every test phone reaches; `linksBlocked` makes
 // reading by link fail (as when the app's key can't read Drive), to test that Firebase carries the file then
 const links = new Map(), linkLog = [];
-let linksBlocked = false;
+let linksBlocked = false, linkDelay = 0;   // linkDelay: a slow connection (ms before the upload is answered)
 async function linkRoute(route, who) {
   const rq = route.request(), u = new URL(rq.url()), id = u.pathname.split("/").pop();
   const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,PUT,DELETE,OPTIONS", "access-control-allow-headers": "*", "access-control-expose-headers": "content-range,content-length" };
   if (rq.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-  if (rq.method() === "PUT") { links.set(id, { b: rq.postDataBuffer() ?? Buffer.alloc(0), by: who }); linkLog.push({ op: "put", id, who }); return route.fulfill({ status: 200, headers: cors, body: "{}" }); }
+  if (rq.method() === "PUT") { if (linkDelay) await new Promise((r) => setTimeout(r, linkDelay)); links.set(id, { b: rq.postDataBuffer() ?? Buffer.alloc(0), by: who }); linkLog.push({ op: "put", id, who }); return route.fulfill({ status: 200, headers: cors, body: "{}" }); }
   if (rq.method() === "DELETE") { const had = links.get(id); links.delete(id); linkLog.push({ op: "del", id, who, owner: had?.by }); return route.fulfill({ status: 204, headers: cors }); }
   const f = links.get(id);
   if (linksBlocked) { linkLog.push({ op: "blocked", id, who }); return route.fulfill({ status: 403, headers: cors, body: "blocked" }); }
@@ -1452,6 +1452,28 @@ await part("private chat on a second device", () => ({ A, B, X, pinIn, png }), a
   await A.page.click(".pvm.me .pvpic").catch(() => {});
   await A.page.click('#pvFull [data-f="delmenu"]', { timeout: 10000 }).then(() => A.page.click('#pvFull [data-f="delall"]')).then(() => A.page.click("#mvLayer #cy")).catch(() => {});
   await A.page.waitForFunction(() => !document.querySelector(".pvm .pvpic"), null, { timeout: 20000 }).catch(() => bad("the test video didn't go"));
+  // an ordinary 4.5 MB video on a slow connection, and the sender leaves the chat meanwhile (owner's report, 24 Dec
+  // 2026): it still gets there, without the sender opening the private space again
+  linkDelay = 6000;
+  await A.page.setInputFiles("#pvChatFile", { name: "clip.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(Math.round(4.5 * 1048576), 9) });
+  await A.page.waitForSelector(".pvm.me .pvpic.pvup", { timeout: 15000 }).catch(() => bad("a 4.5 MB video: no bubble"));
+  await A.page.evaluate(() => { location.hash = "#/today"; });
+  const clip = (done) => [...document.querySelectorAll("#pvMsgs .pvm .pvpic")].some((b) => /4\.5 MB/.test(b.textContent) && (!done || !b.classList.contains("pvup")));
+  await X.page.waitForFunction(clip, false, { timeout: 20000 }).catch(() => bad("a 4.5 MB video: the other phone doesn't show it's coming"));
+  check(!(await X.page.evaluate(clip, true)) && !(await A.page.$("#pvMsgs")), "a 4.5 MB video on a slow connection: still on its way when the sender leaves the chat");
+  await X.page.waitForFunction(clip, true, { timeout: 45000 })
+    .then(() => ok("a 4.5 MB video arrives though the sender left the chat while it was going"), async () => bad(`a 4.5 MB video never arrived after the sender left the chat (${(await X.page.innerText("#pvMsgs").catch(() => "")).replace(/\s+/g, " ").slice(-120)})`));
+  linkDelay = 0;
+  await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
+  await A.page.fill("#srIn", "mango rain");
+  await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
+  await pinIn(A.page, "123456");
+  await A.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 30000 });
+  await A.page.click('.pvroomrow:has-text("Plans")');
+  await A.page.waitForSelector("#pvMsgs .pvm .pvpic", { timeout: 30000 }).catch(() => {});
+  await A.page.click(".pvm.me .pvpic").catch(() => {});
+  await A.page.click('#pvFull [data-f="delmenu"]', { timeout: 10000 }).then(() => A.page.click('#pvFull [data-f="delall"]')).then(() => A.page.click("#mvLayer #cy")).catch(() => {});
+  await A.page.waitForFunction(() => !document.querySelector(".pvm .pvpic"), null, { timeout: 20000 }).catch(() => bad("the 4.5 MB test video didn't go"));
   await X.page.fill("#pvText", "typing something");
   await A.page.waitForSelector(".pvwho.typing", { timeout: 15000 }).then(async () => ok(`chat: the other phone shows "${await A.page.innerText(".pvwho")}"`), () => bad("chat: no typing… on the other phone"));
   await X.page.fill("#pvText", "");
