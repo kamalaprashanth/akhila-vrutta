@@ -20,7 +20,7 @@ import { askConfirm, closeModal, field, openSheet, toast } from "../../core/ui.t
 import { moneyNow, moneyRefresh, moneyWrite, rawMoneyData, startMoney } from "../money/index.ts";
 import { moneyExtras } from "../money/views/extras.ts";
 import { money } from "../money/views/txlist.ts";
-import { incomeTxn, newPays, repayCategory, shareState, snapKey, snapOf, type EmiRow, type LoanSnap, type PlanRow } from "./data.ts";
+import { incomeTxn, newPays, owedOn, repayCategory, shareState, snapKey, snapOf, type EmiRow, type LoanSnap, type PlanRow } from "./data.ts";
 
 export const OWN = "lnShares", SEEN = "lnSeen";
 interface OwnRec extends Rec { loan: string; name: string; key: string; at: number; to?: string; v?: 2; deleted?: boolean }
@@ -212,7 +212,7 @@ function sharedLoans(): string {
     <div class="btns"><button class="btn pri" type="button" data-lnaccept="${q.id}">Accept</button><button class="btn" type="button" data-lndecline="${q.id}">Decline</button></div></div>`);
   const rows = seenRecs().filter((r) => r.v === 2).map((r) => {
     const t = theirs.get(r.id), s = t?.snap, who = s?.who ?? r.who ?? "Someone", name = s?.name ?? r.name ?? "Loan";
-    const sub = t?.gone ? "Stopped sharing" : s ? (s.owed > 50 ? `owes you ${money(s.owed)} · view only` : `${money(s.out)} left · view only`) : "Loading…";
+    const sub = t?.gone ? "Stopped sharing" : s ? (owedOn(s).mine ? `owes you ${money(owedOn(s).amount)} · view only` : `${money(owedOn(s).amount)} left · view only`) : "Loading…";
     return html`<div class="row tap" data-lnopen="${r.id}" role="button" tabindex="0"><span class="lnav" aria-hidden="true">${who.slice(0, 1).toUpperCase()}</span><div class="main"><div class="t">${who}'s loan · ${name}</div><div class="s">${sub}</div></div></div>`;
   });
   return html`${raw(reqs.join(""))}<h2>Shared with you</h2>
@@ -289,7 +289,7 @@ export function snapCard(s: LoanSnap): string {
   const dt = (d: string): string => new Date(`${d}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
   const dd = (d: string): string => new Date(`${d}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
   const mo = (ym: string): string => new Date(`${ym}-01T00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
-  const left = s.owed > 50 ? s.owed : s.out, total = s.borrowed;
+  const { amount: left, mine } = owedOn(s), total = s.borrowed;
   const plan = s.plan ?? [], next = plan.find((r) => r.st === "due" || r.st === "later");
   const tag = (r: PlanRow): string => r.st === "paid" ? html`<span class="lntag ok">Paid${r.on ? ` ${dd(r.on)}` : ""}</span>` : r.st === "missed" ? html`<span class="lntag miss">Missed</span>` : r.st === "due" ? html`<span class="lntag due">Due</span>` : "";
   const prow = (r: PlanRow): string => html`<div class="lnrow"><span>${mo(r.ym)}</span><span>${money(r.amount)} ${raw(tag(r))}</span></div>`;
@@ -297,10 +297,10 @@ export function snapCard(s: LoanSnap): string {
   // a loan taken on their behalf (approved mockup, 21 Dec 2026): the bank loan in their name is part of what's owed
   const bl = s.bankLoan, em = s.emis ?? [], toRepay = em.filter((e) => e.st === "lender").reduce((x, e) => x + e.amount, 0);
   const given = (s.given ?? []).reduce((x, g) => x + g.amount, 0), nextEmi = em.find((e) => e.st === "due");
-  const hero = bl ? html`<div class="lnhero"><div class="k">${s.who} owes you</div><div class="v">${money(bl.left + s.owed)}</div>
+  const hero = bl ? html`<div class="lnhero"><div class="k">${s.who} owes you</div><div class="v">${money(left)}</div>
       <div class="lnbreak"><div><span>${bl.lender} loan left</span><span>${money(bl.left)}</span></div>${raw(given ? html`<div><span>You gave</span><span>${money(given)}</span></div>` : "")}${raw(toRepay ? html`<div><span>EMIs you paid, not yet repaid</span><span>${money(toRepay)}</span></div>` : "")}</div>
       <div class="k2">${nextEmi ? `Next EMI ${money(nextEmi.amount)}${bl.day ? ` on ${String(bl.day)} ${mo(nextEmi.ym).split(" ")[0]!}` : ` in ${mo(nextEmi.ym)}`} · ` : ""}view only</div></div>`
-    : html`<div class="lnhero"><div class="k">${s.owed > 50 ? `${s.who} still owes you` : `${s.who}'s loan · still owed`}</div><div class="v">${money(left)}</div>
+    : html`<div class="lnhero"><div class="k">${mine ? `${s.who} still owes you` : `${s.who}'s loan · still owed`}</div><div class="v">${money(left)}</div>
       <div class="k2">${total && left <= total ? `of ${money(total)} · view only` : "view only"}</div>
       ${raw(next ? html`<div class="lnnext">Next: ${money(next.amount)} in ${mo(next.ym)}</div>` : "")}</div>`;
   const emiTag = (e: EmiRow): string => e.st === "lender" ? html`<span class="lntag due">To repay you</span>` : e.st === "repaid" ? html`<span class="lntag ok">Repaid${e.on ? ` ${dd(e.on)}` : ""}</span>` : e.st === "borrower" ? html`<span class="lntag ok">Paid by ${s.who.split(" ")[0]!}</span>` : html`<span class="lntag up">Due${bl?.day ? ` ${String(bl.day)} ${mo(e.ym).split(" ")[0]!}` : ""}</span>`;

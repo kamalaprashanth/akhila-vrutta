@@ -168,9 +168,10 @@ export function propCalc(d: MoneyData, p: Property) {
       grp[c.g] = (grp[c.g] ?? 0) + i.amt;
       if (how === "cost") cost += i.amt; else if (how === "int") intItems += i.amt; else if (how === "off") off += i.amt; else sep += i.amt;
       if (c.g === "price") price += i.amt;
-      const viaOwn = i.funds.some((f) => f.loan === p.loanId);
+      // the property's own loan may pay only part of it, and a refund (minus) comes off your money (both 24 Dec 2026)
+      const viaOwn = p.loanId ? i.funds.filter((f) => f.loan === p.loanId).reduce((a, f) => a + f.amt, 0) : 0;
       if (c.f === "bank" || (viaOwn && !ext.length && i.fundAmt >= i.amt - 50)) bankPaid += i.amt;
-      else { ext.forEach((f) => addF(f, false)); mine += i.amt - Math.min(i.amt, extAmt); }
+      else { ext.forEach((f) => addF(f, false)); bankPaid += viaOwn; mine += i.amt - Math.min(Math.max(0, i.amt), extAmt + viaOwn); }
     }
     // Other loans that paid part of it: the property carries their interest, and repayments count as your money,
     // in proportion to how much of the loan it used.
@@ -231,8 +232,8 @@ export function propFundNeed(d: MoneyData, p: Property): number {
   const ltv = (p.fund?.ltv ?? 75) / 100, c = propCalc(d, p), rows = (p.plan ?? []).filter((r) => !r.done);
   const inst = rows.filter((r) => r.who === "split"), instT = inst.reduce((s, r) => s + num(r.amt) + num(r.gst), 0);
   const ownLeft = Math.max(0, Math.min(instT, (1 - ltv) * num(p.value) - c.price));
-  return ownLeft + rows.filter((r) => r.who !== "split").reduce((s, r) => s + (r.who === "you" ? num(r.amt) + num(r.gst) : 0), 0)
-    + rows.filter((r) => r.tds).reduce((s, r) => s + (num(r.amt) + num(r.gst)) * 0.01, 0);
+  return Math.round(ownLeft + rows.filter((r) => r.who !== "split").reduce((s, r) => s + (r.who === "you" ? num(r.amt) + num(r.gst) : 0), 0)
+    + rows.filter((r) => r.tds).reduce((s, r) => s + (num(r.amt) + num(r.gst)) * 0.01, 0));
 }
 
 export interface PropDue { key: string; src: "pp"; tds?: true; prop: string; rowId: string; name: string; type: "expense"; amount: Paise; date: Day; ym: YM; anyDay: false; auto: false; big: boolean; acc: string }

@@ -2,7 +2,9 @@
 // Uses the real firebase.json (clean URLs, headers) and the real firestore.rules.
 // Run through:  npm run test:cloud   (starts the emulators, needs Java and a build with AV_EMULATORS=1)
 import { chromium } from "playwright";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 
 const PROJECT = "demo-akhila-vrutta";
@@ -1051,7 +1053,9 @@ await part("shared loans", () => ({ A, X }), async () => {
   { const v = await X.page.innerText(".lnview");   // what's owed, given, the plan, misses and payments (11 and 19 Dec 2026)
     // a bank loan and its rate show only for a loan taken on the borrower's behalf, in the lender's name (21 Dec 2026)
     check(/payments/i.test(v) && /owes you|still owed/i.test(v) && !/Bank part|Next planned/i.test(v) && (!/% a year|Interest/.test(v) || /loan in your name/.test(v)), `…what's owed and the payments; a bank loan and its rate only when it's in their name (${v.replace(/\s+/g, " ").slice(0, 200)})`); }
+  const heroFig = /₹[\d,.]+/.exec(await X.page.innerText(".lnview .lnhero .v"))?.[0] ?? "none";
   await moneyFrame(X.page, "accounts"); await X.page.click('#moneyView [data-acct="loans"]'); await X.page.waitForTimeout(800);
+  { const row = await X.page.innerText("#moneyView [data-lnopen]").catch(() => ""); check((/₹[\d,.]+/.exec(row)?.[0] ?? "") === heroFig, `…the list shows the same amount as the loan's page (24 Dec 2026): ${heroFig} (${row.replace(/\s+/g, " ")})`); }
   check(/Shared with you/i.test(await X.page.innerText("#moneyView")) && /Sample loan/.test(await X.page.innerText("#moneyView")) && !(await X.page.$("#moneyView [data-lnaccept]")), "…it's under Accounts › Loans › Shared with you, and the request is gone");
   check(((await api(`${FS}/requests?pageSize=50`)).body?.documents ?? []).every((d) => d.fields?.kind?.stringValue !== "loan"), "…and gone from the cloud");
   const xTok = await idToken("intruder");
@@ -1412,6 +1416,13 @@ await part("private chat on a second device", () => ({ A, B, X, pinIn, png }), a
   await A.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 30000 });
   await A.page.click('.pvroomrow:has-text("Plans")');
   await A.page.waitForSelector("#pvMsgs .pvm", { timeout: 20000 });
+  // over the limit (24 Dec 2026): it says why, and it stays on screen; "Added" used to cover it at once
+  { const big = join(tmpdir(), "long-trip.mp4"); writeFileSync(big, ""); truncateSync(big, 143 * 1048576);
+    await A.page.setInputFiles("#pvChatFile", big);
+    await A.page.waitForSelector("#mvLayer #pvWhyOk", { timeout: 15000 }).catch(() => {}); await A.page.waitForTimeout(3500);
+    const why = await A.page.innerText("#mvLayer").catch(() => "");
+    check(/long-trip\.mp4 is 143 MB/.test(why) && /100 MB/.test(why), `chat: a video over 100 MB says why it wasn't sent (${why.replace(/\s+/g, " ").slice(0, 160)})`);
+    await A.page.click("#mvLayer #pvWhyOk").catch(() => {}); rmSync(big, { force: true }); }
   // a send cut short (11 Dec 2026): 3 MB sent in the chat, the space closed at once; it finishes when it opens again
   await A.page.setInputFiles("#pvChatFile", { name: "cut.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(3 * 1048576, 7) });
   await A.page.waitForSelector(".pvm.me .pvpic.pvup", { timeout: 15000 }).then(() => ok("a send cut short: its bubble shows at once"), () => bad("a send cut short: no bubble"));

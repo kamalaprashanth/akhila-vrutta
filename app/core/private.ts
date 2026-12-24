@@ -496,11 +496,14 @@ async function preview(f: File): Promise<{ thumb?: string; dur?: number; w?: num
   return {};
 }
 
+/** Why a file can't go, and what to do about it (24 Dec 2026: a phone video passes 100 MB in a minute or less). */
+export const tooBig = (name: string, size: number): string => `Not sent: ${name} is ${String(Math.ceil(size / 1048576))} MB, and the most is 100 MB. Trim it or save it in a lower quality, then send it again.`;
 /** Adds a photo, video or file (sealed on this phone; at most 100 MB); returns its id. */
 export async function addItem(f: File, onStep?: (msg: string) => void, fromChat = false, opt: { once?: boolean; dur?: number } = {}): Promise<string> {
   const once = !!opt.once;
   if (!pv || !open_) throw new Error("Open a chat first.");
-  if (f.size > PV_MAX) throw new Error(`${f.name} is over 100 MB.`);
+  if (f.size > PV_MAX) throw new Error(tooBig(f.name, f.size));
+  if (!f.size) throw new Error(`${f.name} is empty here. If it's only in Google Photos, download it to this phone first.`);
   onStep?.("Sending…");
   return addItemV2(f, fromChat, { ...opt, once });   // view once too (12 Dec 2026): from your Drive, never kept on a phone
 }
@@ -515,6 +518,10 @@ export const onSending = (fn: (id: string, done: number, n: number) => void): ((
 const sendChanged = (id?: string): void => { const p = id ? sending.get(id) : undefined; if (id && p) for (const f of sendWatch) f(id, p.done, p.n); if (open_) poke(); };   // sending counts as a tap
 /** Sends that can't carry on (their pieces aren't kept on this phone): "Not sent", to delete and send again. */
 export const cantSend = new Set<string>();
+/** Why the last send stopped, for the person to read (the page shows it). */
+const failWatch = new Set<(msg: string) => void>();
+export const onSendFail = (fn: (msg: string) => void): (() => void) => { failWatch.add(fn); return () => failWatch.delete(fn); };
+const sendFailed = (id: string, name: string, why: string, final: boolean): void => { if (final) cantSend.add(id); for (const f of failWatch) f(`${name}: ${why}`); };
 /** Is this chat's store still open (the space closing empties it: nothing in it can be read as deleted then). */
 const isOpen = (st: Store): boolean => [...stores.values()].includes(st);
 /** Adds it now (a bubble with a preview at once, `up` until it's in your Drive); the sealed pieces are kept on
@@ -541,11 +548,20 @@ async function addItemV2(f: File, fromChat: boolean, opt: { dur?: number; once?:
         await cache.mark(id, { ivs });   // so a send cut short can carry on
         sealed++; step(id, Math.round((sealed / n) * SEAL_STEPS));
       });
+      // every piece must be kept here before the upload: a phone with little room keeps a photo but not a video
+      if (!(await cache.has(id))) { await cache.drop(id); if (isOpen(st) && ownIn<PvItem>(st, "pvItems").some((x) => x.id === id)) sendFailed(id, base.name, "not sent. This phone has too little free space for it. Free some, delete this message and send it again.", true); return; }
       await sendOut(st, id, ivs);
-    } catch (e) { console.warn("private send", e); } finally { sending.delete(id); changed(); }
+    } catch (e) {
+      console.warn("private send", e);
+      if (!isOpen(st)) { /* closed meanwhile: nothing is shown outside the private space */ }
+      else if (sealed < n) sendFailed(id, base.name, "not sent. This phone couldn't read the file. If it's in Google Photos or the cloud, download it first, then send it again.", true);
+      else sendFailed(id, base.name, "not sent yet. It carries on the next time you open this chat.", false);
+    } finally { sending.delete(id); changed(); finishLater(st); }
   })();
   return id;
 }
+/** The space closed during a send and was opened again meanwhile: what the closed one couldn't finish is finished now. */
+const finishLater = (st: Store): void => { if (!isOpen(st)) for (const o of stores.values()) if (o.home === st.home) void resumeSends(o).catch(() => {}); };
 /** The ring on a sending bubble: sealing is the first 20 of 100, the upload the rest. */
 const SEND_STEPS = 100, SEAL_STEPS = 20;
 const step = (id: string, done: number): void => { const p = sending.get(id); if (p && done !== p.done) { p.done = done; sendChanged(id); } };
@@ -560,7 +576,8 @@ async function sendOut(st: Store, id: string, ivs: string[]): Promise<void> {
   let src = m?.src ?? "";
   if (!src && linkDrive.ready()) {
     try {
-      src = await linkDrive.upload("Library", `${id}.avf`, await allSealed(st, it, true), (sent, total) => step(id, SEAL_STEPS + Math.round((sent / total) * (SEND_STEPS - SEAL_STEPS - 1))));
+      src = await linkDrive.upload("Library", `${id}.avf`, await allSealed(st, it, true), (sent, total) => step(id, SEAL_STEPS + Math.round((sent / total) * (SEND_STEPS - SEAL_STEPS - 1))),
+        { get: () => m?.at ?? "", set: (at) => cache.mark(id, { at }) });   // cut short, it carries on from there
       await cache.mark(id, { src });
       await linkDrive.share(src);
       await cache.mark(id, { shared: 1 });
@@ -569,7 +586,9 @@ async function sendOut(st: Store, id: string, ivs: string[]): Promise<void> {
   const linked = !!src && !!(await cache.meta(id))?.shared;
   let fam = 0;
   if (!linked || !(await linkDrive.keyWorks(src).catch(() => false))) {
-    await pool(ivs.length, async (i) => { await st.putBytes("famBlobs", `${id}-${i}`, ivs[i]!, (await cache.get(id, i))!); });
+    let up = 0;   // the ring moves here too (and keeps the chat open: a minute without a step used to close it)
+    if (sending.has(id)) step(id, SEAL_STEPS);
+    await pool(ivs.length, async (i) => { await st.putBytes("famBlobs", `${id}-${i}`, ivs[i]!, (await cache.get(id, i))!); step(id, SEAL_STEPS + Math.round((++up / ivs.length) * (SEND_STEPS - SEAL_STEPS - 1))); });
     fam = ivs.length;
   }
   await cache.mark(id, { sent: 1, fam, src: linked ? src : "" });

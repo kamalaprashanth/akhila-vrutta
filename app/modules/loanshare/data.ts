@@ -110,6 +110,13 @@ export function snapOf(d: MoneyData, loanId: string, who: string): LoanSnap | nu
   };
 }
 
+/** The one figure a loan shared with you shows, in the list and on its page alike (24 Dec 2026: the list left out the
+ *  bank loan taken in your name). mine: it's owed to you, rather than what's left of their own bank loan. */
+export function owedOn(s: LoanSnap): { amount: Paise; mine: boolean } {
+  if (s.bankLoan) return { amount: s.bankLoan.left + s.owed, mine: true };
+  return s.owed > 50 ? { amount: s.owed, mine: true } : { amount: s.out, mine: false };
+}
+
 /** The same snapshot without its date: what decides whether it needs sending again. */
 export const snapKey = (s: LoanSnap): string => JSON.stringify({ ...s, asOf: "" });
 

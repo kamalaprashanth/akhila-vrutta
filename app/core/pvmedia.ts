@@ -32,7 +32,7 @@ export async function pool(n: number, fn: (i: number) => Promise<void>, par = PA
 }
 
 /* ---------- this phone's copy: sealed pieces in IndexedDB ---------- */
-type Meta = { id: string; n: number; have: number; bytes: number; used: number; sent?: 1; ivs?: string[]; src?: string; shared?: 1; fam?: number };
+type Meta = { id: string; n: number; have: number; bytes: number; used: number; sent?: 1; ivs?: string[]; src?: string; shared?: 1; fam?: number; at?: string };
 let dbp: Promise<IDBDatabase> | null = null;
 const openDb = (): Promise<IDBDatabase> => (dbp ??= new Promise((res, rej) => {
   const r = indexedDB.open("akhila-vrutta-media", 1);

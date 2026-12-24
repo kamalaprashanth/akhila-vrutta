@@ -22,7 +22,7 @@ import { fileSize, pdfPages, shareCopy, type FileRec } from "../../core/files.ts
 import { closeFull, fullOpen, showFull } from "./viewer.ts";
 import {
   addItem, addPerson, canEdit, hideMsgs, tickOf, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShots, dropUrl, editMsg, enterRoom, itemUrl,
-  markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvRooms,
+  markSeen, MSG_MAX, onPrivate, onSendFail, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvRooms,
   pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, changeWord, shotsOn, shotsTold,
   isStarred, startChat, takeShot, unread, renameRoom, sending, fetchAhead, keptHere, onSending, itemUrlWhole, cantSend, driveReport, copyNow, type PvItem, type PvMsg,
 } from "../../core/private.ts";
@@ -392,6 +392,7 @@ function fetchMedia(items: PvItem[]): void {
     })();
   }
 }
+onSendFail((msg) => { if (pvOpen() && location.hash.startsWith("#/private")) sendFailSheet([msg]); });
 onSending((id, done, n) => {
   const pct = Math.round((done / n) * 100), el = root?.querySelector<HTMLElement>(`.pvpic[data-item="${id}"] .pvring`);
   if (el) { el.style.setProperty("--p", String(pct)); el.setAttribute("aria-label", `Sending, ${String(pct)}%`); el.firstElementChild!.textContent = `${String(pct)}%`; }
@@ -867,16 +868,22 @@ function delMediaPicked(): void {
   const rs = pvItems().filter((r) => mpicking?.has(r.id)); if (!rs.length) return;
   askConfirm(`Delete ${String(rs.length)} for everyone? They go from every phone and Drive.`, "Delete", () => { void (async () => { for (const r of rs) await deleteItem(r).catch(() => {}); mpicking = null; draw(); toast("Deleted"); })(); });
 }
+/** Why something wasn't sent, in words, until it's closed (24 Dec 2026). */
+function sendFailSheet(why: string[]): void {
+  openSheet("Not sent", html`${raw(why.map((w) => html`<p>${w}</p>`).join(""))}<div class="btns"><button class="btn pri" type="button" id="pvWhyOk">OK</button></div>`, (s) => s.querySelector("#pvWhyOk")!.addEventListener("click", closeModal));
+}
 async function onFiles(e: Event): Promise<void> {
   const inp = e.target as HTMLInputElement;
   if (!["pvFile", "pvChatFile", "pvOnceFile", "pvDocFile"].includes(inp.id) || !inp.files?.length) return;
   const files = [...inp.files], chat = inp.id !== "pvFile", once = inp.id === "pvOnceFile";
   inp.value = "";
+  const why: string[] = [];
   for (const f of files) {
     try { const id = await addItem(f, (m) => toast(`${f.name}: ${m}`), chat, { once }); if (chat) { sendMsg("", id, replyTo?.id); stopReply(); drawMsgs(true); } poke(); }
-    catch (x) { toast(x instanceof Error ? x.message : String(x)); }
+    catch (x) { why.push(x instanceof Error ? x.message : String(x)); }
   }
-  toast(files.length === 1 ? "Added" : `${files.length} added`);
+  // what didn't go is said on a sheet that stays (24 Dec 2026: "Added" used to cover the reason at once)
+  if (why.length) sendFailSheet(why); else toast(files.length === 1 ? "Added" : `${files.length} added`);
 }
 
 export const privateSpace: Module = {

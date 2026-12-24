@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
-import { incomeTxn, goodPay, newPays, repayCategory, shareState, snapKey, snapOf } from "../../app/modules/loanshare/data.ts";
+import { incomeTxn, goodPay, newPays, repayCategory, shareState, owedOn, snapKey, snapOf } from "../../app/modules/loanshare/data.ts";
 
 const data = (): MoneyData => new MoneyData({
   loans: [{ id: "L1", name: "Amma's loan", kind: "family", lender: "Amma" }],
@@ -113,4 +113,19 @@ test("what someone else's app sends is checked: only real repayments become inco
   for (const p of bad) assert.equal(goodPay(p, t), false, JSON.stringify(p));
   assert.deepEqual(newPays({ pays: [...bad, ok] } as never, [], t), [ok]);
   assert.deepEqual(newPays({} as never, [], t), []);
+});
+
+test("the list and the loan's page show one figure (24 Dec 2026): the bank loan taken in their name is part of it", () => {
+  const books = (loan: Record<string, unknown>, txns: Record<string, unknown>[] = []) => snapOf(new MoneyData({ loans: [{ id: "M", name: "TPL", ...loan }], txns: txns as never }, "2026-12-21"), "M", "KP")!;
+  const borrow = { id: "g1", type: "loan", loanId: "M", act: "borrow", part: "own", amount: 8000000, date: "2026-11-06" };
+  const hyb = books({ kind: "hybrid", bank: { principal: 60000000, rate: 10, tenure: 72, start: "2026-10", emi: 1120000, day: 10, lender: "HDFC" } }, [borrow]);
+  const bankOnly = books({ kind: "hybrid", bank: { principal: 60000000, rate: 10, tenure: 72, start: "2026-10", emi: 1120000, day: 10, lender: "HDFC" } });
+  const family = books({ kind: "family" }, [{ ...borrow, part: undefined }]);
+  const bank = books({ kind: "emi", principal: 60000000, rate: 10, tenure: 72, start: "2026-10", emi: 1120000 });
+  assert.deepEqual(owedOn(hyb), { amount: hyb.bankLoan!.left + 8000000, mine: true });
+  assert.ok(owedOn(hyb).amount > 60000000, "not just the money they gave");
+  assert.deepEqual(owedOn(bankOnly), { amount: bankOnly.bankLoan!.left, mine: true });
+  assert.deepEqual(owedOn(family), { amount: 8000000, mine: true });
+  assert.deepEqual(owedOn(bank), { amount: bank.out, mine: false });
+  for (const s of [hyb, bankOnly, family, bank]) assert.ok(Math.abs(owedOn(s).amount - s.out) <= 100, "the same as the borrower's own total");
 });

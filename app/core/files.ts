@@ -41,7 +41,7 @@ export interface Backend {
   download(id: string): Promise<Uint8Array<ArrayBuffer>>;
   remove(id: string): Promise<void>;
   /** A big upload in steps (resumable), with progress: chat photos and videos (12 Dec 2026). */
-  uploadBig?(name: string, bytes: Uint8Array<ArrayBuffer>, sub: "Family" | "Library", onStep?: (sent: number, total: number) => void): Promise<string>;
+  uploadBig?(name: string, bytes: Uint8Array<ArrayBuffer>, sub: "Family" | "Library", onStep?: (sent: number, total: number) => void, spot?: UploadSpot): Promise<string>;
   /** Anyone with the file's id can read it (the bytes are sealed): how the other phones fetch it. */
   share?(id: string): Promise<void>;
   unshare?(id: string): Promise<void>;
@@ -91,23 +91,44 @@ async function uploadTo(parent: string, name: string, bytes: Uint8Array<ArrayBuf
   const r = (await (await call(`${UP}?uploadType=multipart&fields=id`, { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${b}` }, body })).json()) as { id: string };
   return r.id;
 }
-/** Resumable upload in 8 MB steps (a phone's connection drops less often mid-step than mid-100 MB). */
-async function uploadSteps(parent: string, name: string, bytes: Uint8Array<ArrayBuffer>, onStep?: (sent: number, total: number) => void): Promise<string> {
+/** Where a big upload is kept while it's under way, so one cut short carries on instead of starting again (24 Dec 2026). */
+export interface UploadSpot { get(): string; set(at: string): Promise<void> | void }
+/** Resumable upload in 2 MB steps (it was 8: on a slow connection one step took over a minute, the chat closed, and a
+    big video never got through). A spot kept from before is asked how far it got; one Drive forgot starts afresh. */
+async function uploadSteps(parent: string, name: string, bytes: Uint8Array<ArrayBuffer>, onStep?: (sent: number, total: number) => void, spot?: UploadSpot): Promise<string> {
   const total = bytes.byteLength;
-  const init = await call(`${UP}?uploadType=resumable&fields=id`, { method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "application/octet-stream", "X-Upload-Content-Length": String(total) }, body: JSON.stringify({ name, parents: [parent], mimeType: "application/octet-stream" }) });
-  const at = init.headers.get("Location");
-  if (!at) return uploadTo(parent, name, bytes);   // the address wasn't shown to the page: in one go
-  const STEP = 8 * 1024 * 1024;
-  for (let o = 0; o < total;) {
-    const end = Math.min(total, o + STEP);
-    let r: Response | null = null;
-    for (let t = 0; t < 3 && !r; t++) r = await fetch(at, { method: "PUT", headers: { "Content-Range": `bytes ${o}-${end - 1}/${total}` }, body: new Blob([bytes.subarray(o, end)]) }).catch(() => null);
-    if (!r) throw new Error("Google Drive couldn't be reached. It carries on when the connection is back.");
-    if (r.status === 308) { const got = /bytes=0-(\d+)/.exec(r.headers.get("Range") ?? ""); o = got ? Number(got[1]) + 1 : end; onStep?.(o, total); continue; }
-    if (!r.ok) throw new Error(await driveError(r));
-    onStep?.(total, total);
-    return ((await r.json()) as { id: string }).id;
+  const start = async (): Promise<string> => (await call(`${UP}?uploadType=resumable&fields=id`, { method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "application/octet-stream", "X-Upload-Content-Length": String(total) }, body: JSON.stringify({ name, parents: [parent], mimeType: "application/octet-stream" }) })).headers.get("Location") ?? "";
+  const put = (url: string, range: string, body?: Blob): Promise<Response> => fetch(url, { method: "PUT", headers: { "Content-Range": range }, ...(body ? { body } : {}) });
+  return sendSteps(bytes, { start, put, fail: driveError, whole: () => uploadTo(parent, name, bytes) }, onStep, spot);
+}
+interface StepNet { start(): Promise<string>; put(url: string, range: string, body?: Blob): Promise<Response>; fail(r: Response): Promise<string>; whole(): Promise<string> }
+export const UP_STEP = 2 * 1024 * 1024;
+export async function sendSteps(bytes: Uint8Array<ArrayBuffer>, net: StepNet, onStep?: (sent: number, total: number) => void, spot?: UploadSpot): Promise<string> {
+  const total = bytes.byteLength, gotTo = (r: Response): number | null => { const m = /bytes=0-(\d+)/.exec(r.headers.get("Range") ?? ""); return m ? Number(m[1]) + 1 : null; };
+  const lost = "Google Drive couldn't be reached. It carries on when the connection is back.";
+  const doneId = async (r: Response): Promise<string> => { onStep?.(total, total); await spot?.set(""); return ((await r.json()) as { id: string }).id; };
+  let at = spot?.get() ?? "", o = 0;
+  if (at) {
+    const r = await net.put(at, `bytes */${total}`).catch(() => null);
+    if (!r) throw new Error(lost);
+    if (r.ok) return doneId(r);   // it had all arrived
+    if (r.status === 308) { o = gotTo(r) ?? 0; onStep?.(o, total); } else at = "";
   }
+  if (!at) {
+    at = await net.start();
+    if (!at) return net.whole();   // the address wasn't shown to the page: in one go
+    await spot?.set(at);
+  }
+  while (o < total) {
+    const end = Math.min(total, o + UP_STEP);
+    let r: Response | null = null;
+    for (let t = 0; t < 3 && !r; t++) r = await net.put(at, `bytes ${o}-${end - 1}/${total}`, new Blob([bytes.subarray(o, end)])).catch(() => null);
+    if (!r) throw new Error(lost);
+    if (r.status === 308) { o = gotTo(r) ?? end; onStep?.(o, total); continue; }
+    if (!r.ok) { if (r.status < 500) await spot?.set(""); throw new Error(await net.fail(r)); }
+    return doneId(r);
+  }
+  await spot?.set("");
   throw new Error("Google Drive didn't finish the upload");
 }
 const subs = new Map<string, Promise<string>>();
@@ -144,7 +165,7 @@ const drive: Backend = {
     return out;
   },
   async download(id) { return new Uint8Array(await (await call(`${API}/${encodeURIComponent(id)}?alt=media`)).arrayBuffer()); },
-  async uploadBig(name, bytes, sub, onStep) { return uploadSteps(await subFolder(sub), name, bytes, onStep); },
+  async uploadBig(name, bytes, sub, onStep, spot) { return uploadSteps(await subFolder(sub), name, bytes, onStep, spot); },
   async share(id) { await call(`${API}/${encodeURIComponent(id)}/permissions?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "reader", type: "anyone", allowFileDiscovery: false }) }); },
   async unshare(id) { await call(`${API}/${encodeURIComponent(id)}/permissions/anyoneWithLink`, { method: "DELETE" }).catch((e) => { if (!/404/.test(String(e))) throw e; }); },
   // to Drive's Trash, not deleted outright: Google keeps it 30 days (review #8)
@@ -207,7 +228,7 @@ export const linkDrive = {
   stats: (): LinkStats => ({ ...linkStats }),
   /** Your Drive can take the upload now (the phone app; the website once allowed). */
   ready: (): boolean => famDrive.ready(),
-  upload: (sub: "Family" | "Library", name: string, bytes: Uint8Array<ArrayBuffer>, onStep?: (sent: number, total: number) => void): Promise<string> => { const b = famBackend(); return b.uploadBig ? b.uploadBig(name, bytes, sub, onStep) : b.upload(name, bytes, sub); },
+  upload: (sub: "Family" | "Library", name: string, bytes: Uint8Array<ArrayBuffer>, onStep?: (sent: number, total: number) => void, spot?: UploadSpot): Promise<string> => { const b = famBackend(); return b.uploadBig ? b.uploadBig(name, bytes, sub, onStep, spot) : b.upload(name, bytes, sub); },
   share: (id: string): Promise<void> => famBackend().share?.(id) ?? Promise.reject(new Error("Links aren't possible here.")),
   unshare: (id: string): Promise<void> => famBackend().unshare?.(id) ?? Promise.resolve(),
   /** Someone's linked file (all of it, or bytes from..to): your own sign-in first, then the app's key. */
