@@ -91,7 +91,22 @@ function renameSheet(): void {
 }
 
 let shownRoom = "";
-function draw(): void {
+function draw(): void { drawView(); sidePane(); }
+/** The new look on a laptop: your chats stay at the left while one is open (approved mockup WebPrivate). */
+let paneShown = "";
+function sidePane(): void {
+  const old = root?.querySelector<HTMLElement>(".pvpane");
+  if (!root || !sunOn() || window.innerWidth < 900 || !pvOpen() || !pvActive()) { old?.remove(); return; }
+  const t = document.createElement("template"); t.innerHTML = listHtml();
+  t.content.querySelector("#pvClose")?.remove();   // the open chat has it
+  t.content.querySelectorAll<HTMLElement>(".pvroomrow").forEach((r) => { if (r.dataset.room === pvActive()) { r.classList.add("on"); r.setAttribute("aria-current", "true"); } });
+  const box = t.content.querySelector<HTMLElement>(".pvwrap")!, now = box.innerHTML;
+  if (old && now === paneShown) return;   // a rebuild under a finger loses the tap
+  paneShown = now;
+  const p = old ?? document.createElement("aside"); p.className = "pvpane"; p.setAttribute("aria-label", "Your chats"); p.innerHTML = now;
+  if (!old) root.append(p);
+}
+function drawView(): void {
   if (!pvOpen()) closeFull();   // the space closed (locked, timed out): the full-screen viewer goes too
   { const a = pvOpen() ? pvActive() : ""; if (a !== shownRoom) { dropFull(); shownRoom = a; } }
   if (!root) return;
@@ -163,14 +178,13 @@ function draw(): void {
 }
 
 /** Your chats, newest message first (approved 9 Dec 2026). */
-function drawList(): void {
-  if (!root) return;
+function listHtml(): string {
   const owner = pvSpace()?.role === "owner";
   const rooms = pvRooms().map((r) => ({ r, i: roomInfo(r.home) })).sort((a, b) => (b.i.last?.at ?? b.r.made) - (a.i.last?.at ?? a.r.made));
   const its = new Map(pvItems().map((x) => [x.id, x]));
   const prev = (m?: PvMsg): string => { if (!m) return "No messages yet"; const it = m.item ? its.get(m.item) : undefined;
     return `${m.by === pvMe() ? "You: " : ""}${m.gone ? "Deleted" : it ? (isMedia(it) ? (isVideo(it) ? "Video" : "Photo") : it.mime.startsWith("audio/") ? "Voice note" : it.once ? "View once" : it.name) : m.item ? "Photo or video" : (m.text ?? "").slice(0, 60)}`; };
-  const markup = html`<div class="pvwrap pvchatwrap" data-view="list">
+  return html`<div class="pvwrap pvchatwrap" data-view="list">
     <div class="pvhead"><span class="pvroom pvlisttitle" role="heading" aria-level="1"><b>Private</b></span><button type="button" class="pvhb" id="pvSet" aria-label="Settings">${raw(ic("gear"))}</button><button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button></div>
     <div class="pvlistbody">${raw(rooms.length ? html`<div class="list pvrooms">${raw(rooms.map(({ r, i }) => html`<button type="button" class="row pvroomrow" data-room="${r.home}">
         <span class="pvav">${(i.name || "?").slice(0, 1).toUpperCase()}</span>
@@ -179,6 +193,10 @@ function drawList(): void {
       : html`<p class="note pvempty">${owner ? "No chats yet. Start one with +." : "No chats yet. The owner adds you to one."}</p>`)}
     <p class="note pvlistnote">Each chat has its own lock. Leaving the app, or a minute without a tap, closes it.</p></div>
     ${raw(owner ? `<button type="button" class="fab pvadd" id="pvNewChat" aria-label="New chat">+</button>` : "")}</div>`;
+}
+function drawList(): void {
+  if (!root) return;
+  const markup = listHtml();
   // redrawn only when something on it changed: a rebuild under a finger loses the tap
   if (root.querySelector('.pvwrap[data-view="list"]') && markup === listShown) return;
   listShown = markup; root.innerHTML = markup;
@@ -741,9 +759,10 @@ function onTap(e: Event): void {
   if (t.closest("#pvMSelAll")) { mpicking = new Set(pvItems().filter((r) => isMedia(r) || isFile(r)).map((r) => r.id)); draw(); return; }
   if (t.closest("#pvSelDel")) { delPicked(); return; }
   if (t.closest("#pvMSelDel")) { delMediaPicked(); return; }
+  const side = t.closest<HTMLElement>(".pvpane .pvroomrow[data-room]"); if (side) { if (side.dataset.room !== pvActive()) { stopEditing(); stopReply(); picking = null; mpicking = null; tab = "chat"; finding = false; q = ""; enterRoom(side.dataset.room!); } return; }
   if (picking) { const pm = t.closest<HTMLElement>("[data-msg]"); if (pm) { const id = pm.dataset.msg!; if (picking.has(id)) picking.delete(id); else picking.add(id); draw(); } return; }
   if (mpicking) { const pi = t.closest<HTMLElement>("[data-item]"); if (pi) { const id = pi.dataset.item!; if (mpicking.has(id)) mpicking.delete(id); else mpicking.add(id); draw(); } return; }
-  if (t.closest("#pvSet")) { settings(); return; }
+  if (t.closest("#pvSet")) { settings(); if (pvActive()) { stopEditing(); stopReply(); enterRoom(""); } return; }
   if (t.closest("#pvSetBack")) { if (setView) setView = ""; else setOpen = false; draw(); return; }
   if (t.closest("#pvWordCh")) { setView = "word"; draw(); return; }
   if (t.closest("#pvNotif")) { setView = "notif"; draw(); return; }

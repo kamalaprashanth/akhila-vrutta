@@ -300,6 +300,7 @@ html.sun .onsky :is(.s-sec>.setpv,.mv .s-sec>.mshero){background:none!important;
 .onsky main :is(input:not([type="checkbox"],[type="radio"],[type="range"],[type="search"]),select,textarea){border-radius:22px;background:rgba(255,255,255,.85);border:1.5px solid rgba(110,40,95,.4);font-size:16px;min-height:48px;color:var(--ink)}
 .onsky .mv :is(.hlpex,.hlpflow>*){background:rgba(255,255,255,.55);border-color:rgba(110,40,95,.25)}
 .onsky .hlpflow{flex-wrap:wrap}.onsky .hlpflow>div{flex:1 1 7em;font-size:15px;overflow-wrap:anywhere}
+html.sun .boot{background:linear-gradient(160deg,#5A2AA0,#A02C93 60%,#B93A6A)}html.sun .boot img{content:url("/icons/logo-sun.svg");width:84px;height:84px}
 /* unlocking: its own sky, never see-through (the app is behind it) */
 html.sun .lock{background:#9A66D2}html.sun:has(#sky):has(.lock) .lock{background:none}html.sun:has(.lock) #sky{z-index:49}   /* the living sky comes up over the app and under the lock: it is solid, so nothing of the app shows */
 html.sun .lockhero{background:none}html.sun .lockrings{display:none}html.sun .lockt{color:#fff;font:700 38px/1.15 var(--sans);letter-spacing:-.045em;text-shadow:0 1px 3px rgba(50,10,80,.75),0 2px 14px rgba(50,10,80,.6)}html.sun .locktag{color:#fff;font-size:17px;font-weight:600;text-shadow:0 1px 3px rgba(50,10,80,.8)}
@@ -350,7 +351,25 @@ html.sun .s-pickf .btn.pri{width:100%;min-height:54px;margin:0;border:0;border-r
   html.sun .dgrp{color:var(--ink);letter-spacing:0;text-transform:none;font-size:14px}
   html.sun #moneyView{left:268px;right:14px}
   html.sun .fab,html.sun .mv :is(.hbadd,.hhfab){right:28px;bottom:24px}
-  html.sun #sunAdd{position:absolute;top:calc(8px + var(--sa-top));right:76px;bottom:auto;width:48px;height:48px;z-index:7}html.sun #sunAdd svg{width:24px;height:24px}   /* beside Search: at the bottom it would lie over the cards */
+  /* Search and Add at the top right of every page. They go up with the page, so they never lie over a card (Money scrolls inside itself) */
+  html.sun .topb#searchBtn{position:fixed;top:14px;right:128px;z-index:8;width:210px;border-radius:26px;display:flex;justify-content:flex-start;gap:10px;padding:0 16px;text-decoration:none}html.sun #searchBtn::after{content:"Search everything";font:600 15px var(--sans);white-space:nowrap}html.sun .top{padding-right:360px}
+  html.sun :is(.fab:not(.pvadd),.mv .hbadd,.mv .hhfab){position:fixed;top:14px;right:24px;bottom:auto;left:auto;width:92px;height:48px;border-radius:26px;background:var(--dark);color:#fff;display:flex;align-items:center;justify-content:center;gap:6px;z-index:8;box-shadow:0 6px 16px var(--glass-sh)}
+  html.sun :is(.fab:not(.pvadd),.mv .hbadd,.mv .hhfab)::after{content:"Add";font:700 16px var(--sans)}html.sun :is(.fab:not(.pvadd),.mv .hbadd,.mv .hhfab) svg{width:20px;height:20px}html.sun body.fabaway .fab{transform:none;opacity:1;pointer-events:auto}
+  html.sun body:not([data-mod="money"],[data-mod="private"]) :is(.topb#searchBtn,.fab,.mv .hbadd,.mv .hhfab){position:absolute}html.sun body:not([data-mod="money"],[data-mod="private"]) :is(.top,main,main .mv){position:static}
+  html.sun body.msheet .fab,html.sun body.kb .fab,html.sun :is(.fab,.hbadd,.hhfab)[hidden]{display:none}
+  html.sun .dit{min-height:46px;padding:4px 10px;gap:10px}html.sun .dhead .lotus{width:40px;height:40px}
+  html.sun .subnav{position:relative;top:0;display:flex;padding:4px;margin:0 14px 10px;border-radius:30px}html.sun body[data-mod="money"] .subnav{margin:0 14px 0 0;padding:4px}html.sun .stab{flex:1;justify-content:center;min-height:42px;margin:0;font-size:15px}html.sun body[data-mod="money"] .stab svg{display:none}
+  .s-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;align-items:start}
+  html.sun body.onsky:not([data-mod="private"],[data-mod="help"],[data-mod="search"]) main,html.sun .onsky .mv .wrap,html.sun .onsky .more{max-width:1100px;margin-left:0;margin-right:auto;width:100%;box-sizing:border-box}
+  /* unlocking: the name at the left, the card at the right */
+  html.sun .lock{flex-direction:row;align-items:center;justify-content:center;gap:min(9vw,130px);padding:40px}html.sun .lockhero{flex:0 1 420px;padding:0}html.sun .lockc{margin:0;flex:0 0 440px;width:440px;max-height:calc(100dvh - 60px);overflow:auto}html.sun .lockt{font-size:56px}html.sun .lockhero .lotus{width:210px;height:210px}
+  /* the private space: your chats at the left, the open one beside them; the side list steps aside */
+  html.sun body[data-mod="private"].pvchat:has(.pvwrap) .drawer{display:none}
+  html.sun body[data-mod="private"].pvchat .pvchatwrap{inset:14px 14px 14px 388px;border-radius:32px;border:1.5px solid var(--glass-edge);background:linear-gradient(150deg,var(--glass-hi),transparent 42%),color-mix(in srgb,var(--glass),transparent 45%);overflow:hidden}
+  html.sun body[data-mod="private"].pvchat :is(.pvpane,.pvchatwrap[data-view="list"]){position:fixed;z-index:12;inset:14px auto 14px 14px;width:360px;box-sizing:border-box;display:flex;flex-direction:column;border-radius:32px;border:1.5px solid var(--glass-edge);background:linear-gradient(150deg,var(--glass-hi),transparent 42%),var(--glass);overflow:hidden}
+  html.sun .pvpane .pvroomrow.on{background:rgba(255,255,255,.6)}html.sun .pvpane .pvadd{position:absolute;right:16px;bottom:16px}
+  html.sun #pvBack{display:none}html.sun .pvchatwrap .pvm{max-width:min(520px,45vw)}
+  html.sun body[data-mod="private"].pvchat .pvchatwrap.pvsetpage{inset:14px auto 14px 14px;width:min(620px,60vw)}html.sun .pvhero .s-petals{width:150px}
   
 }
 /* a phone on its side: the bar at the left */

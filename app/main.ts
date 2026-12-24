@@ -64,19 +64,20 @@ const placeOf = (mod: Module): string => mod.place?.() ?? (bar().includes(mod.id
 /** Where the header's back arrow goes ("" = no arrow): sections under More go back to More. */
 const backOf = (mod: Module): string => mod.back?.() || (placeOf(mod) === "more" && mod.id !== "more" ? "#/more" : "");
 
+const SIDE_PIC: Record<string, string> = { settings: "gear", help: "chat" };
 /** The side list on a laptop: the bar's places, More's sections, then Settings, Help and Lock now. */
 function renderDrawer(mod: Module): string {
   const item = (m: Module | undefined, label?: string): string => {
     if (!m) return "";
     const on = m.id === mod.id && mod.place?.() !== "more" || m.id === "settings" && mod.back?.() === "#/settings", n = m.id === "today" ? todayCount() : 0;
-    return html`<a href="#/${m.id}" class="dit${on ? " on" : ""}" ${raw(on ? 'aria-current="page"' : "")}>${raw(svg(m.icon))}<span>${label ?? m.label}</span>${raw(n ? html`<i>${String(n)}</i>` : "")}</a>`;
+    return html`<a href="#/${m.id}" class="dit${on ? " on" : ""}" ${raw(on ? 'aria-current="page"' : "")}>${raw(sunOn() ? pic(SIDE_PIC[m.id] ?? BAR_PIC[m.id] ?? "grid", 30) : svg(m.icon))}<span>${label ?? m.label}</span>${raw(n ? html`<i>${String(n)}</i>` : "")}</a>`;
   };
   const by = (id: string): Module | undefined => MODULES.find((m) => m.id === id);
   const locks = ctx.session && ctx.session.mode !== "remember";
   return html`<div class="dhead">${raw(lotus(36))}<b>Akhila Vrutta</b></div>
     <nav class="dlist" aria-label="Sections">${raw(["today", "money", "habits", "docs"].map((id) => item(by(id), BAR_LABEL[id])).join(""))}
       <div class="dgrp">More</div>${raw(MORE_SECTIONS.map((x) => item(by(x.id), x.label)).join(""))}</nav>
-    <div class="dfoot">${raw(MORE_APP.map((x) => item(by(x.id), x.label)).join(""))}${raw(locks ? html`<button type="button" class="dit" id="lockNow">${raw(svg(LOCK))}<span>Lock now</span></button>` : "")}</div>`;
+    <div class="dfoot">${raw(MORE_APP.map((x) => item(by(x.id), x.label)).join(""))}${raw(locks ? html`<button type="button" class="dit" id="lockNow">${raw(sunOn() ? pic("lock", 30) : svg(LOCK))}<span>Lock now</span></button>` : "")}</div>`;
 }
 
 /** The new look's bar: three places and All, with the glass pictures. Any other section belongs to All. */

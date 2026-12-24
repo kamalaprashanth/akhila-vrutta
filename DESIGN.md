@@ -207,6 +207,12 @@ the owner until it's finished. Everything above still holds with the switch off.
 - **Unlocking and the private space (Part 5):** the living sky comes up between the app and the lock, solid, so nothing of the app shows; one glass card.
   Private: each PIN digit lights a petal; messages are light glass (theirs) and the app's colour (yours, 4.5 to 1 or more).
 - **Habits:** a flower with a petal for each habit, lit in the habit's own colour.
+- **On a laptop (Part 6):** the side list has the glass pictures; Search and Add sit at the top right of every page; Money's tabs have
+  Pay by Tuesday; cards stand in two columns, left, right, left (`columns()` in `sun/group.ts`), and never change sides when one opens;
+  the lock has the name at the left and its card at the right; the private space keeps your chats beside the open one.
+- **Logo (C4, "Clear-cut glass", approved 24 Dec 2026):** `glassArt()` in `core/logo.ts`, its tile `static/icons/logo-sun.svg` (made by
+  `scripts/logo-sun.mjs`). In the new look only: inside the app, the browser tab and the start-up screen. The phone's own icon is one
+  for everyone, so it changes on the day the new look is everyone's.
 - **Pages not redesigned yet** lie on a light sheet over the sky, in the new colours, so every word stays readable at night.
 - **Tested** by `tests/e2e/sunflow.mjs` (same amounts, actions, links and explanations as today's Home; 15 sizes) and the
   "new look" rows of `tests/e2e/layout.mjs` (every page); `tests/e2e/skyflow.mjs` (each page against today's: amounts, words, things to

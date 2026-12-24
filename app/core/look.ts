@@ -128,15 +128,18 @@ function systemBars(icons: "light" | "auto"): void {
   bars = icons;
   nativeCall("SystemBars", "setStyle", { style: icons === "light" ? "DARK" : "DEFAULT", bar: "StatusBar" }).catch(() => { /* not on this phone */ });   // "DARK" is Capacitor's word for light icons
 }
+/** The browser tab's picture: the new look's logo while it's on. (The phone's icon is one for everyone: it changes when the new
+ *  look is everyone's.) */
+function tabIcon(on: boolean): void { document.querySelector('link[rel="icon"]')?.setAttribute("href", on ? "/icons/logo-sun.svg" : "/icons/logo.svg"); }
 /** Puts the look on the page, or takes it off, right away (nothing reloads, nothing locks). */
 export function applyLook(): Promise<void> {
   const h = document.documentElement, on = look().on, css = document.getElementById("sunCss") as HTMLLinkElement | null;
   if (!on) {
     h.classList.remove("sun", "calm"); delete h.dataset.sky; css?.remove(); sky?.remove(); sky = null; window.clearInterval(timer); timer = 0;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#163A30"); systemBars("auto");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#163A30"); systemBars("auto"); tabIcon(false);
     return Promise.resolve();
   }
-  const go = (): void => { h.classList.add("sun"); paint(); if (!timer) timer = window.setInterval(paint, 60_000); };
+  const go = (): void => { h.classList.add("sun"); tabIcon(true); paint(); if (!timer) timer = window.setInterval(paint, 60_000); };
   if (css) { go(); return Promise.resolve(); }
   return new Promise((res, rej) => {
     const s = document.createElement("link"); s.rel = "stylesheet"; s.href = "/sun.css"; s.id = "sunCss";

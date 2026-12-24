@@ -169,6 +169,19 @@ console.log("Readable on every sky");
     return out; });
   ok(!low.length, `every word on a card has enough contrast, on all four skies${low.length ? `:\n    ${low.join("\n    ")}` : ""}`); await close(p); }
 
+console.log("On a laptop");
+{ const p = await open({ w: 1280, h: 800, mouse: true });
+  const go = async (h) => { await p.evaluate((x) => { location.hash = x; }, h); await settle(p, 500); };
+  await go("#/docs"); const at = () => p.evaluate(() => [...document.querySelectorAll(".s-cols > div")].map((c) => [...c.children].map((e) => e.querySelector("h2,h3,.sh")?.textContent.trim())));
+  const a = await at(); ok(a.length === 2 && a.every((c) => c.length), "cards stand in two columns");
+  await p.setViewportSize({ width: 700, height: 800 }); await settle(p); const one = await p.evaluate(() => [...document.querySelectorAll("#main .s-sec")].map((e) => e.querySelector("h2,h3,.sh")?.textContent.trim()));
+  const want = []; for (let i = 0; i < Math.max(a[0].length, a[1].length); i++) want.push(...[a[0][i], a[1][i]].filter((x) => x !== undefined));
+  ok(!(await p.$(".s-cols")) && one.length === want.length && one.join() === want.join(), "narrower: one column again, in the same order");
+  await p.setViewportSize({ width: 1280, height: 800 }); await settle(p); ok(JSON.stringify(await at()) === JSON.stringify(a), "…and each card back on its side");
+  await go("#/money/home"); await p.click('#subnav [data-sub="money:tue"]'); await settle(p, 500); ok(await p.evaluate(() => document.querySelector("#subnav .on")?.dataset.sub === "money:tue" && location.hash === "#/money/tue"), "Money's tabs have Pay by Tuesday, lit when open");
+  const bad = []; for (const h of ["#/today", "#/money/home", "#/money/plan", "#/habits", "#/docs", "#/household/due", "#/calendar", "#/settings"]) { await go(h); const v = await p.evaluate(() => { const vis = (e) => e && e.getClientRects().length > 0, s = document.querySelector("#searchBtn"), f = [...document.querySelectorAll(".fab,.hbadd,.hhfab")].filter(vis); if (!vis(s) || f.length !== 1) return `search ${vis(s)}, ${f.length} Add`; const A = s.getBoundingClientRect(), B = f[0].getBoundingClientRect(); return A.right <= B.left && Math.abs(A.top - B.top) < 2 && B.right <= innerWidth ? "" : `${A.right} ${B.left} ${A.top} ${B.top}`; }); if (v) bad.push(`${h}: ${v}`); }
+  ok(!bad.length, `Search and one Add at the top right of every page${bad.length ? `: ${bad.join("; ")}` : ""}`); await close(p); }
+
 console.log("Unlocking");
 { const p = await open();
   const v = await p.evaluate(() => { const l = document.createElement("div"); l.id = l.className = "lock"; document.body.append(l); const s = document.querySelector("#sky"), r = s.getBoundingClientRect(), k = getComputedStyle(s.querySelector(".k.night"));

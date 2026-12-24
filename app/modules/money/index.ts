@@ -293,8 +293,9 @@ export const money: Module = {
   id: "money",
   label: "Money",
   icon: ICON,
-  subs: () => SUBTABS.map(sub),
-  sub: () => tabOf(S.view),
+  // the new look's laptop tabs have Pay by Tuesday too (on a phone it opens from Money's first page)
+  subs: () => { const t = SUBTABS.map(sub); return sunOn() ? [t[0]!, { ...sub(["tue", "Pay by Tuesday"]), icon: "" }, { ...t[1]!, label: "Entries" }, ...t.slice(2)] : t; },
+  sub: () => (S.view === "tue" ? "tue" : tabOf(S.view)),
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
   place: () => (S.view === "more" ? "more" : "money"),
   // a loan, card or other page opened from Accounts has its own name and the header's back arrow (23 Dec 2026)
