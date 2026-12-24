@@ -61,3 +61,7 @@ test("a checklist: done at all, some or any of its steps; its ticks kept by step
   assert.deepEqual(H.habitsOf(store([{ ...h, id: "z", order: 5, imp: true }, { ...h, id: "y", order: 1 }], "habits")).map((x) => x.id), ["z", "y"]);
 });
 test("icons by name: parents aren't rent, plants aren't ants", () => { assert.deepEqual(["Call parents", "Water the plants", "Buy milk", "Ant powder", "Pay rent", "Call the electrician"].map((x) => guess(x)), ["📞", "🌱", "🛒", "🐜", "🏠", "📞"]); });
+test("small print: by today, two coming up on one day, one that never comes again", () => {
+  assert.equal(D.todoSub(td("a", { due: T, by: true }), T, T), "By today"); assert.deepEqual(D.comingUp([td("b", { due: at(2) }), td("a", { due: at(2) }), td("c", { due: at(1) })], T).map((i) => i.id), ["c", "a", "b"]);
+  assert.equal(D.todoSub(td("n", { rep: true, last: T }), T, T), "Every day", "no next day known: nothing said of it"); assert.equal(D.todoSub(td("n", { rep: true, last: T, due: T }), T, T), "Every day");
+});
