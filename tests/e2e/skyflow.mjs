@@ -52,13 +52,14 @@ const PAGES = [
   ["Habits", "#/habits", [], { said: ["today"] }], ["A habit", "#/habits", ["[data-habit] .t"]], ["Documents", "#/docs", []], ["A property's papers", "#/docs", ["[data-owner]"]], ...["due", "appl", "veh", "lists"].map((k) => [`Household, ${k}`, `#/household/${k}`, []]),
   ["Records", "#/records", []], ["Places", "#/records/places", []], ["Calendar", "#/calendar", []], ["Family", "#/family", []], ["Profile", "#/profile", []], ["Search", "#/search", []], ["Health", "#/health", []],
   ["Settings", "#/settings", [], { said: ["try"] }], ["Settings, backup", "#/settings/bk", []], ["Settings, your data", "#/settings/data", []], ["Settings, About", "#/settings/about", []], ["Help", "#/help", []], ["A help page", "#/help/plan", [], { said: ["help"] }], ["Everything", "#/more", [], { said: ["more"] }],
+  ["Admin", "#/settings/admin", []], ...["acct", "claude", "free", "drive", "err", "health", "key"].map((k) => [`Admin, ${k}`, `#/settings/admin/${k}`, []]),
 ];
 async function open(o = {}) {
   textScale = o.text ?? 1;
   const ctx = await browser.newContext({ viewport: { width: o.w ?? 393, height: o.h ?? 852 }, hasTouch: (o.w ?? 393) < 900, reducedMotion: "reduce" });
   if (o.look) await ctx.addInitScript((l) => localStorage.setItem("av.look", JSON.stringify(l)), { on: true, sky: "dawn", color: "rose", city: "blr", calm: false, ...o.look });
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(e.message));
-  await p.goto(`${base}#/today`); await p.waitForSelector("#main *", { timeout: 20000 }); await p.evaluate(MORE_DATA); await p.waitForTimeout(400);
+  await p.goto(`${base}#/today`); await p.waitForSelector("#main *", { timeout: 20000 }); await p.evaluate(MORE_DATA); await p.evaluate(() => { localStorage.setItem("av.own.u1", "1"); CTX.session = { uid: "u1", home: "u1" }; CTX.store.own ??= () => []; }); await p.waitForTimeout(400);
   return p;
 }
 async function show(p, hash, taps) {
@@ -91,11 +92,23 @@ const faults = (W) => {
     if (q.right > W + 1 || q.left < -1) out.push(`off the side: ${name(e)}`);
     if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth && /hidden|clip/.test(c.overflowX) && (e.innerText ?? "").trim()) out.push(`cut off: ${name(e)}`);
     if (e.matches(".btn,button,.chip,.pill,.tile,.s-sec,.s-card") && [...e.querySelectorAll("*")].some((k) => shown(k) && !k.closest("svg,.s-pic,.fab,.hhfab,.hbadd") && !slides(k) && (k.getBoundingClientRect().right > q.right + 2 || k.getBoundingClientRect().left < q.left - 2))) out.push(`sticks out of ${name(e)}`); }
+  // words closer than 6 px to the edge of a rounded card or bar that clips (Admin's rows, a card's "Unbilled": 24 Dec 2026)
+  for (const b of r.querySelectorAll("*")) { const c = getComputedStyle(b); if (!shown(b) || !/hidden|clip|auto/.test(c.overflowX) || parseFloat(c.borderTopLeftRadius) < 14 || b.closest(".cmgrid,.heat") || b.scrollWidth > b.clientWidth + 2 && /auto/.test(c.overflowX)) continue; const q = b.getBoundingClientRect();
+    for (const e of b.querySelectorAll("*")) if (shown(e) && !e.closest("svg,.s-pic,select,details:not([open]) > :not(summary)") && !slides(e) && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim())) { const g = document.createRange(); g.selectNodeContents(e); const k = g.getBoundingClientRect(); if (k.width && (k.left < q.left + 6 || k.right > q.right - 6)) { out.push(`at the edge of its card: ${name(e)}`); break; } } }
   return [...new Set(out)]; };
 const SIZES = [["small phone", { w: 320, h: 640 }], ["phone", {}], ["phone, large text", { text: 1.3 }], ["Dad's text", { text: 1.5 }], ["small phone, largest text", { w: 320, h: 640, text: 2 }], ["foldable, open", { w: 673, h: 841 }], ["tablet", { w: 800, h: 1280 }], ["sideways", { w: 844, h: 390 }], ["laptop", { w: 1280, h: 800 }]];
 for (const [sz, o] of SIZES.filter(([n]) => !process.env.SIZE || n === process.env.SIZE)) { const p = await open({ ...o, look: {} }), bad = [];
   for (const [name, hash, taps, x = {}] of LIST) for (const h of [hash, ...(x.also ? [x.also] : [])]) { await show(p, h, h === hash ? taps : []); const f = await p.evaluate(faults, o.w ?? 393); if (f.length) bad.push(`${name}: ${f.slice(0, 3).join(" | ")}`); }
   ok(!bad.length, `${sz}: ${LIST.length} pages${bad.length ? `\n    ${bad.join("\n    ")}` : ""}`); await p.context().close(); }
+if (!only) { console.log("Money's details (owner, 24 Dec 2026)");
+  for (const [sz, o] of [["phone", { w: 360, h: 800 }], ["Dad's text", { text: 1.5 }], ["laptop", { w: 1280, h: 800 }]]) { const p = await open({ ...o, look: {} }), px = (q) => p.evaluate((x) => { const e = document.querySelector(x); return e ? parseFloat(getComputedStyle(e).fontSize) : 0; }, q);
+    await show(p, "#/money/plan", []); const top = await px("#subnav .stab span"), sub = await px("#view .seg button");
+    ok(top > 0 && Math.abs(top - sub) < 0.3 && await p.evaluate(() => [...document.querySelectorAll("#subnav .stab")].filter((e) => e.getClientRects().length).every((e) => e.querySelector("svg").getBoundingClientRect().width >= 18)), `${sz}: the tabs have icons, and the same size of name as the pages inside (${top.toFixed(1)}, ${sub.toFixed(1)})`);
+    await show(p, "#/money/activity", []); await p.click(".txdots summary"); await p.waitForTimeout(150);
+    ok(await p.evaluate(() => [..."Sel Clean".split(" ")].every((k) => { const q = document.querySelector(`#tx${k}`).getBoundingClientRect(), e = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return e?.closest(`#tx${k}`); })), `${sz}: Entries' ⋯ opens, with Select and Clean up in reach`);
+    ok(await p.evaluate(() => /svg/.test(getComputedStyle(document.querySelector("#txq")).backgroundImage)), `${sz}: its search box has the glass`);
+    await show(p, "#/money/accounts", ['[data-acct="banks"]']); const off = await p.evaluate(() => { const at = (r) => [...r.querySelectorAll(".cv")].map((e) => Math.round(e.getBoundingClientRect()[document.documentElement.classList.contains("big") ? "left" : "right"])).join(); const l = [...document.querySelectorAll(".cct .cchd,.cct .ccr")].map(at); return l.length > 1 && l.every((x) => x === l[0]) ? "" : l.join(" | "); });
+    ok(!off, `${sz}: a card's bill due and unbilled stand under their headings ${off}`); await p.context().close(); } }
 ok(!errors.length, `no errors${errors.length ? ": " + [...new Set(errors)].join(" | ") : ""}`);
 await browser.close(); server.close();
 if (failed) { console.error(`${failed} failed`); process.exit(1); }

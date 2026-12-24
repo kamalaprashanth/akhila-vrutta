@@ -9,6 +9,8 @@ import { createSpace, pvAvailable, pvSpace } from "../core/private.ts";
 import { findPerson, NOT_FOUND } from "../core/requests.ts";
 import { lastStarts } from "../core/startup.ts";
 import { html, raw } from "../core/dom.ts";
+import { sunOn } from "../core/look.ts";
+import { pic } from "../sun/parts.ts";
 import { ctx } from "../core/app.ts";
 import { appCheckError, callable, config, currentUser, signOutNow, userName } from "../core/firebase.ts";
 import { isNative } from "../core/native.ts";
@@ -115,8 +117,10 @@ const ADMIN_PARTS: [string, string, string, string][] = [
   ["use", "Firebase usage", "Cost so far and this month's forecast", "M4 20V10M10 20V4M16 20v-7M22 20H2"],
   ["key", "Secret key", "Hides Admin and the loans you mark hidden", "M15 7a4 4 0 1 1-3.9 5H4v3H2v-5h9.1A4 4 0 0 1 15 7z"],
 ];
-/** Private space and Activity log stay out of Admin's list until the version in About is tapped 7 times (owner,
-    11 Dec 2026); their pages still open by their address. */
+/** The glass picture for each part (the new look). */
+const AD_PIC: Record<string, string> = { acct: "people", claude: "bulb", free: "star", pv: "lock", act: "records", drive: "cloud", err: "hammer", health: "shield", use: "bars", key: "key" };
+/** Private space stays out of Admin's list until the version in About is tapped 7 times (owner, 11 Dec 2026); its page still
+    opens by its address. The Activity log is always in the list on the phone (24 Dec 2026: he couldn't find it). */
 const MORE_KEY = "av.admin.more";
 export const adminMore = (): boolean => { try { return localStorage.getItem(MORE_KEY) === "1"; } catch { return false; } };
 export function toggleAdminMore(): boolean { const on = !adminMore(); try { if (on) localStorage.setItem(MORE_KEY, "1"); else localStorage.removeItem(MORE_KEY); } catch { /* private window */ } return on; }
@@ -125,10 +129,11 @@ export const adminTitle = (): string => ADMIN_PARTS.find(([k]) => k === adminPar
 export function adminCard(): string {
   if (!ctx.session || !isOwner()) return "";
   const part = adminPart(), sec = (k: string, body: string): string => html`<div class="adsec" data-sec="${k}" ${part === k ? "" : "hidden"}>${raw(body)}</div>`;
-  const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d, ic] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}><span class="setic adic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ic}"/></svg></span><span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
+  const prv = [...(adminMore() ? ["pv"] : []), ...(actAvailable() ? ["act"] : [])];
+  const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d, ic] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}>${raw(sunOn() ? pic(AD_PIC[k] ?? "gear", 44) : html`<span class="setic adic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ic}"/></svg></span>`)}<span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
   return html`<section class="adpage" id="adCard">
     <div class="adstats" id="adStats" ${part ? "hidden" : ""}><span><span class="note">Accounts</span><b>…</b></span><span><span class="note">Active this week</span><b>…</b></span><span><span class="note">Claude today</span><b>…</b></span></div>
-    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3 aria-level="2">People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(adminMore() ? html`<div class="sh setsh"><h3 aria-level="2">Private</h3></div>${raw(rows(["pv", ...(actAvailable() ? ["act"] : [])]))}` : "")}<div class="sh setsh"><h3 aria-level="2">Health of the app</h3></div>${raw(rows(["drive", "use", "err", "health"]))}<div class="sh setsh"><h3 aria-level="2">Privacy</h3></div>${raw(rows(["key"]))}</div>
+    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3 aria-level="2">People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(prv.length ? html`<div class="sh setsh"><h3 aria-level="2">Private</h3></div>${raw(rows(prv))}` : "")}<div class="sh setsh"><h3 aria-level="2">Health of the app</h3></div>${raw(rows(["drive", "use", "err", "health"]))}<div class="sh setsh"><h3 aria-level="2">Privacy</h3></div>${raw(rows(["key"]))}</div>
     ${raw(sec("acct", html`<section class="card"><div class="list" id="auList"><p class="note">Loading…</p></div>
       <p class="note">The name and email each person signed up with. Tap someone to switch Claude on or give a free plan.</p></section>`))}
     ${raw(sec("claude", html`<section class="card"><div id="adList"><p class="note">Loading…</p></div>

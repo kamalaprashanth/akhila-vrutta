@@ -1539,15 +1539,15 @@ await part("private chat on a second device", () => ({ A, B, X, pinIn, png }), a
 await part("activity log", () => ({ A, X }), async () => {
   await A.page.evaluate(() => { location.hash = "#/settings"; });   // the same open (a reload would be a new one)
   await A.page.waitForTimeout(600);
-  // hidden until the version in About is tapped 7 times (11 Dec 2026)
+  // Private space: hidden until the version in About is tapped 7 times (11 Dec 2026); the Activity log is always listed (24 Dec 2026)
   await A.page.evaluate(() => { localStorage.removeItem("av.admin.more"); location.hash = "#/settings/admin"; });
   await A.page.waitForSelector("#adCard", { timeout: 30000 }); await A.page.waitForTimeout(400);
-  check(!(await A.page.$("#acOpen")) && !(await A.page.$('#adCard a[href="#/settings/admin/pv"]')), "Admin hides Private space and Activity log at first");
+  check(!!(await A.page.$("#acOpen")) && !(await A.page.$('#adCard a[href="#/settings/admin/pv"]')), "Admin lists the Activity log, and hides Private space at first");
   await A.page.evaluate(() => { location.hash = "#/settings/about"; });
   await A.page.waitForSelector("#abVer", { timeout: 10000 });
   for (let i = 0; i < 7; i++) await A.page.click("#abVer");
   await A.page.evaluate(() => { location.hash = "#/settings/admin"; });
-  await A.page.waitForSelector("#acOpen", { timeout: 30000 }).then(() => ok("activity log: Admin links to it (the owner)"), () => bad("activity log: no link in Admin"));
+  await A.page.waitForSelector('#adCard a[href="#/settings/admin/pv"]', { timeout: 30000 }).then(() => ok("…7 taps on the version show Private space"), () => bad("7 taps didn't show Private space in Admin"));
   await A.page.click("#acOpen");
   await A.page.waitForSelector(".acrow", { timeout: 30000 }).then(async () => ok(`activity log: the opens are listed (${(await A.page.$$(".acrow")).length})`), async () => bad(`activity log: nothing listed (${(await A.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)})`));
   await A.page.click('.acrow:has-text("going on now")');

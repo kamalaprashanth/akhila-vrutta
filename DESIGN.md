@@ -59,7 +59,7 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - **Empty state**: one sentence on what goes here, and the FAB.
 
 - **FAB with choices**: when a page adds several kinds of thing (Health), the one + opens a small menu above it.
-- **Select mode**: long-press to pick; the picked row gets a light accent band across it; the top bar shows ✕, the count, then icons (reply when one is picked, copy, delete), like WhatsApp. Swipe left deletes one row.
+- **Select mode**: a visible Select button (24 Dec 2026: press and hold alone wasn't found) or long-press to pick; the picked row gets a light accent band across it; the top bar shows ✕, the count, then icons (reply when one is picked, copy, delete), like WhatsApp. Swipe left deletes one row.
 - **Security code**: 12 digits in groups of 4 on a pine card, compared once between two people.
 
 ## Patterns
@@ -201,6 +201,8 @@ the owner until it's finished. Everything above still holds with the switch off.
 - **Sizes** (owner, 24 Dec 2026: "too big", the first drawings were larger): as in today's look. Main amount 34, card heading 16, row
   name 15, second line 13, buttons 14, small print 12 or more; pictures 36 in rows, 26 in the bar; the + 56. Bigger text comes from the
   phone's own setting (`--ts`, `--cap`, `html.big`), never from the design.
+- **One size in one line** (owner, 24 Dec 2026): an amount's rupee sign and paise are as big as its digits; Money's tabs have a line icon each and
+  names of the same size as the pages inside a tab; a card's bill due and unbilled keep to their columns; words stay 6 px or more inside a rounded card.
 - **Money:** its five tabs (Overview, Entries, Plan, Accounts, Insights) are at the top of each of its pages on a phone and a laptop
   (owner, 24 Dec 2026); Pay by Tuesday is a page of its own with a back arrow (a tab on a laptop): money to move first, then what to
   pay. Main buttons in cards are dark; the coloured one is for saving a form.

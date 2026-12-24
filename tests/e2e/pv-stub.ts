@@ -23,7 +23,7 @@ export const pvSpace = () => ({ id: "space", role: "owner", word: "x", pinHash: 
 export const pvRooms = () => [{ id: "room:r1", home: "r1", key: "k", name: "Ravi", role: S().owner ? "owner" : "member", made: now }] as never[];
 export const roomInfo = (_h: string) => ({ name: "Ravi", last: S().msgs.at(-1), unread: 1, people: ["Ravi"], owner: S().owner });
 const THUMB = (() => { const c = document.createElement("canvas"); c.width = 320; c.height = 240; const g = c.getContext("2d")!; const gr = g.createLinearGradient(0, 0, 320, 240); gr.addColorStop(0, "#d9a46b"); gr.addColorStop(1, "#3d2a1e"); g.fillStyle = gr; g.fillRect(0, 0, 320, 240); return c.toDataURL("image/jpeg", 0.7); })();
-const ITEMS: PvItem[] = [
+let ITEMS: PvItem[] = [
   { id: "i1", name: "VID_1.mp4", mime: "video/mp4", size: 52 * 1048576, by: "me", added: now, iv: "", fam: 58, thumb: THUMB, dur: 42 },
   { id: "i2", name: "IMG_2.jpg", mime: "image/jpeg", size: 2 * 1048576, by: "u2", added: now, iv: "", fam: 3, thumb: THUMB },
   { id: "i3", name: "VID_3.mp4", mime: "video/mp4", size: 74 * 1048576, by: "u2", added: now, iv: "", fam: 80, thumb: THUMB, dur: 72 },
@@ -34,6 +34,7 @@ export const fetchAhead = async (): Promise<void> => {};
 export const keptHere = async (): Promise<boolean> => false;
 export const onSending = (_f: unknown) => () => {};
 export const itemUrlWhole = async (): Promise<string> => "";
+export const deleteItem = async (r: PvItem): Promise<void> => { ITEMS = ITEMS.filter((x) => x.id !== r.id); };
 export const pvItems = (): PvItem[] => (W.PV as S & { media?: boolean }).media ? ITEMS : [];
 export const isMedia = (r: PvItem): boolean => /^(image|video)\//.test(r.mime);
 export const pvMembers = () => [{ id: "me", name: "You" }, { id: "u2", name: "Ravi" }];
@@ -65,7 +66,7 @@ export const hideMsgs = (ids: string[]): void => { hidden = new Set([...hidden, 
 export const checkPin = async (): Promise<boolean> => { S().open = true; return true; };
 export const setPin = async (): Promise<void> => { S().pin = true; };
 export { noop as poke, noop as closeSpace, noop as markSeen, noop as typing, noop as react, noop as sendMsg, noop as editMsg, noop as setShots, noop as dropUrl, noop as renameRoom };
-export { anoop as addItem, anoop as addPerson, anoop as deleteItem, anoop as deleteMsg, anoop as deleteRoom, anoop as doneOnce, anoop as openSpace, anoop as takeShot, anoop as removeMember, anoop as changeWord, anoop as createSpace, anoop as freshStart, anoop as markDelivered, anoop as acceptChat };
+export { anoop as addItem, anoop as addPerson, anoop as deleteMsg, anoop as deleteRoom, anoop as doneOnce, anoop as openSpace, anoop as takeShot, anoop as removeMember, anoop as changeWord, anoop as createSpace, anoop as freshStart, anoop as markDelivered, anoop as acceptChat };
 export const itemUrl = async (r: PvItem): Promise<string> => (r.mime.startsWith("image/") ? (r.thumb ?? "") : "");
 export const startChat = async (): Promise<string> => "r1";
 export const fromSearch = async (): Promise<null> => null;

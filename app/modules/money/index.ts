@@ -294,7 +294,7 @@ export const money: Module = {
   label: "Money",
   icon: ICON,
   // the new look's laptop tabs have Pay by Tuesday too (on a phone it opens from Money's first page)
-  subs: () => { const t = SUBTABS.map(sub); return sunOn() ? [t[0]!, { ...sub(["tue", "Pay by Tuesday"]), icon: "" }, { ...t[1]!, label: "Entries" }, ...t.slice(2)] : t; },
+  subs: () => { const t = SUBTABS.map(sub); return sunOn() ? [t[0]!, { ...sub(["tue", "Pay by Tuesday"]), icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2" }, { ...t[1]!, label: "Entries" }, ...t.slice(2)] : t; },
   sub: () => (S.view === "tue" && window.matchMedia("(min-width:900px)").matches ? "tue" : tabOf(S.view)),
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
   place: () => (S.view === "more" ? "more" : "money"),

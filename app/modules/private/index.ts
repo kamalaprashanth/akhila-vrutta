@@ -65,15 +65,18 @@ function pinPad(title: string, sub: string): string {
 /** Files sent in a chat: documents (not photos, videos, voice notes or view-once). */
 const isFile = (r: PvItem): boolean => !isMedia(r) && !r.once && !r.mime.startsWith("audio/");
 let mq = "";   // the search on Media & files
+/** What the search on Media & files leaves: Select all takes these, never one that isn't on the page. */
+const mediaShown = (): PvItem[] => { const words = mq.toLowerCase().split(/\s+/).filter(Boolean); return pvItems().filter((r) => (isMedia(r) || isFile(r)) && (!words.length || words.every((w) => `${r.name} ${pvName(r.by)}`.toLowerCase().includes(w)))); };
 /** Media & files: photos and videos, then files, both narrowed by the search (approved mockup PvMedia, 10 Dec 2026). */
 function mediaBody(): string {
-  const words = mq.toLowerCase().split(/\s+/).filter(Boolean), hit = (r: PvItem): boolean => !words.length || words.every((w) => `${r.name} ${pvName(r.by)}`.toLowerCase().includes(w));
-  const items = pvItems().filter(isMedia).filter(hit), files = pvItems().filter(isFile).filter(hit);
-  const grid = items.length ? html`<div class="pvgrid">${raw(items.map((r) => html`<button type="button" class="pvtile${mpicking?.has(r.id) ? " picked" : ""}" data-item="${r.id}" aria-label="${isVideo(r) ? "Video" : "Photo"} from ${pvName(r.by)}, ${when(r.added)}">${raw(r.thumb ? html`<img src="${r.thumb}" alt="">` : html`<span class="pvfile">${r.name}</span>`)}${raw(isVideo(r) ? html`<span class="pvdur">▶ ${dur(r.dur)}</span>` : "")}${raw(r.chat ? `<span class="pvfrom">from chat</span>` : "")}</button>`).join(""))}</div>`
+  const words = mq.trim(), all = mediaShown(), items = all.filter(isMedia), files = all.filter(isFile);
+  const grid = items.length ? html`<div class="pvgrid${mpicking ? " picking" : ""}">${raw(items.map((r) => html`<button type="button" class="pvtile${mpicking?.has(r.id) ? " picked" : ""}" data-item="${r.id}" aria-label="${isVideo(r) ? "Video" : "Photo"} from ${pvName(r.by)}, ${when(r.added)}">${raw(r.thumb ? html`<img src="${r.thumb}" alt="">` : html`<span class="pvfile">${r.name}</span>`)}${raw(isVideo(r) ? html`<span class="pvdur">▶ ${dur(r.dur)}</span>` : "")}${raw(r.chat ? `<span class="pvfrom">from chat</span>` : "")}</button>`).join(""))}</div>`
     : html`<p class="note">${words.length ? "No photo or video matches." : "No photos or videos yet. Tap + to add some."}</p>`;
-  const list = files.length ? html`<div class="list pvfiles">${raw(files.map((r) => html`<button type="button" class="row pvfilerow${mpicking?.has(r.id) ? " picked" : ""}" data-item="${r.id}"><span class="pvfic" aria-hidden="true">${raw(FILE_IC)}</span><span class="main"><span class="t">${r.name}</span><span class="s">${r.mime === "application/pdf" ? "PDF · " : ""}${fileSize(r.size)} · ${r.by === pvMe() ? "You" : pvName(r.by)} · ${when(r.added)}</span></span></button>`).join(""))}</div>`
+  const list = files.length ? html`<div class="list pvfiles${mpicking ? " picking" : ""}">${raw(files.map((r) => html`<button type="button" class="row pvfilerow${mpicking?.has(r.id) ? " picked" : ""}" data-item="${r.id}"><span class="pvfic" aria-hidden="true">${raw(FILE_IC)}</span><span class="main"><span class="t">${r.name}</span><span class="s">${r.mime === "application/pdf" ? "PDF · " : ""}${fileSize(r.size)} · ${r.by === pvMe() ? "You" : pvName(r.by)} · ${when(r.added)}</span></span></button>`).join(""))}</div>`
     : html`<p class="note">${words.length ? "No file matches." : "No files yet. Send one in the chat with the paperclip."}</p>`;
-  return html`<h3 class="pvsec">Photos and videos · ${String(items.length)}</h3>${raw(grid)}<h3 class="pvsec">Files · ${String(files.length)}</h3>${raw(list)}
+  // Select, in sight (24 Dec 2026: only press and hold did it, and he couldn't find it)
+  const pick = !mpicking && items.length + files.length ? `<span><button type="button" class="lnk" id="pvMSelOn">Select</button><button type="button" class="lnk" id="pvMSelAll">Select all</button></span>` : "";
+  return html`<div class="pvsech"><h3 class="pvsec">Photos and videos · ${String(items.length)}</h3>${raw(pick)}</div>${raw(grid)}<h3 class="pvsec">Files · ${String(files.length)}</h3>${raw(list)}
     <p class="note">Only the people in this chat see these. Leaving this page or the app, or a minute without a tap, closes it.</p>`;
 }
 const FILE_IC = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5"/></svg>`;
@@ -277,7 +280,7 @@ function shotsSheet(): void {
       <div class="btns"><button type="button" class="btn" id="shBack">${sure ? "Cancel" : "Back"}</button><button type="button" class="btn danger" id="shDel">Delete</button></div>`;
     if (!all.length) return `<p class="note">None yet.</p><div class="btns"><button type="button" class="btn" id="cx">Close</button></div>`;
     const n = sel?.size ?? 0, some = `${String(n)} photo${n === 1 ? "" : "s"}`;
-    return html`<div class="pvshbar"><span aria-live="polite">${sel ? `${String(n)} selected` : `${String(all.length)} photo${all.length === 1 ? "" : "s"}`}</span><button type="button" class="lnk" id="${sel ? "shAll" : "shSel"}">${sel ? (n === all.length ? "Select none" : "Select all") : "Select"}</button></div>
+    return html`<div class="pvshbar"><span aria-live="polite">${sel ? `${String(n)} selected` : `${String(all.length)} photo${all.length === 1 ? "" : "s"}`}</span><button type="button" class="lnk" id="${sel ? "shAll" : "shSel"}">${sel ? (n === all.length ? "Select none" : "Select all") : "Select"}</button>${raw(sel ? "" : `<button type="button" class="lnk" id="shAll">Select all</button>`)}</div>
       <div class="pvshots">${raw(all.map((x) => { const on = !!sel?.has(x.id);
         return html`<button type="button" class="pvshot ${x.ok ? "" : "bad"}${on ? " on" : ""}" data-shot="${x.id}" ${raw(sel ? `aria-pressed="${String(on)}"` : "")} aria-label="${cap(x)}"><img src="${x.img}" alt="" draggable="false">${raw(sel ? `<i class="pvshtk" aria-hidden="true">${on ? "✓" : ""}</i>` : "")}<small>${when(x.at)}<b>${x.ok ? "right PIN" : "wrong PIN"}</b></small></button>`; }).join(""))}</div>
       <div class="pvshft">${raw(sure ? html`<p class="pvshask" role="alert">Delete ${some}? They can't be brought back.</p>` : "")}
@@ -791,9 +794,10 @@ function onTap(e: Event): void {
   if (t.closest("#pvDelChat")) { const nm = roomInfo(pvActive()).name; askConfirm(`Delete ${nm} for everyone? Its messages, photos and videos go from every phone and Drive.`, "Delete chat", () => { void deleteRoom().then(() => { toast("Chat deleted"); draw(); }); }); return; }
   if (t.closest("#pvSelRe")) { const m = pvMsgs().find((x) => picking?.has(x.id)); picking = null; draw(); if (m) startReply(m); return; }
   if (t.closest("#pvSelCopy")) { const txt = pvMsgs().filter((x) => picking?.has(x.id) && x.text).map((x) => x.text).join("\n"); picking = null; draw(); if (txt) void navigator.clipboard?.writeText(txt).then(() => toast("Copied"), () => toast("Couldn't copy")); return; }
+  if (t.closest("#pvMSelOn")) { mpicking = new Set(); draw(); return; }
   if (t.closest("#pvMSelX")) { mpicking = null; draw(); return; }
   if (t.closest("#pvSelAll")) { picking = new Set(pvMsgs().map((m) => m.id)); draw(); return; }
-  if (t.closest("#pvMSelAll")) { mpicking = new Set(pvItems().filter((r) => isMedia(r) || isFile(r)).map((r) => r.id)); draw(); return; }
+  if (t.closest("#pvMSelAll")) { mpicking = new Set(mediaShown().map((r) => r.id)); draw(); return; }
   if (t.closest("#pvSelDel")) { delPicked(); return; }
   if (t.closest("#pvMSelDel")) { delMediaPicked(); return; }
   const side = t.closest<HTMLElement>(".pvpane .pvroomrow[data-room]"); if (side) { if (side.dataset.room !== pvActive()) { stopEditing(); stopReply(); picking = null; mpicking = null; tab = "chat"; finding = false; q = ""; enterRoom(side.dataset.room!); } return; }

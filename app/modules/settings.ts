@@ -409,6 +409,6 @@ export const settings: Module = {
     wireAdmin(root);
     // tapping the version 7 times shows (or hides again) Private space and Activity log in Admin (owner, 11 Dec 2026)
     const ver = root.querySelector<HTMLElement>("#abVer");
-    if (ver && isOwner()) { let n = 0, last = 0; ver.addEventListener("click", () => { const now = Date.now(); n = now - last < 1500 ? n + 1 : 1; last = now; if (n >= 7) { n = 0; toast(toggleAdminMore() ? "Admin now shows Private space and Activity log" : "Admin hides Private space and Activity log again"); } }); }
+    if (ver && isOwner()) { let n = 0, last = 0; ver.addEventListener("click", () => { const now = Date.now(); n = now - last < 1500 ? n + 1 : 1; last = now; if (n >= 7) { n = 0; toast(toggleAdminMore() ? "Admin now shows Private space" : "Admin hides Private space again"); } }); }
   },
 };

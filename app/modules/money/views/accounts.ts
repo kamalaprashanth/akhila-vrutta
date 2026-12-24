@@ -23,6 +23,7 @@ import { AX, chartCard, donutChart, fmtMoney, legendHtml, lineChart, barChart, m
 import { field } from "../ui/kit.ts";
 import { importTradebooks } from "../ui/trades.ts";
 import type { Page } from "./pages.ts";
+import { sunOn } from "../../../core/look.ts";
 import { INV_TYPES } from "../ui/txform.ts";
 
 /** The planner's page state this page uses (shared with the planner until it is gone). */
@@ -74,7 +75,7 @@ export function cardTable(d: MoneyData, bal: Map<string, Paise>, fold: boolean, 
   const rows = showAll ? all : all.filter((r) => !quiet.includes(r)), cnt = all.filter((r) => countsAcc(r.a));
   const tp = cnt.reduce((x, r) => x + r.pay, 0), tu = cnt.reduce((x, r) => x + (r.c ? r.c.unbilled : r.out), 0), to = cnt.reduce((x, r) => x + r.out, 0);
   return `<div class="cct">
-    <div class="cchd"><div class="cn">Credit cards</div><div class="cv"><div class="cl">Bill due</div><div class="${tp > 50 ? "neg" : ""}">${money(tp)}</div></div><div class="cv"><div class="cl">Unbilled</div><div>${money(tu)}</div></div></div>
+    <div class="cchd"><div class="cn">${sunOn() ? "All cards" : "Credit cards"}</div><div class="cv"><div class="cl">Bill due</div><div class="${tp > 50 ? "neg" : ""}">${money(tp)}</div></div><div class="cv"><div class="cl">Unbilled</div><div>${money(tu)}</div></div></div>
     ${rows.map(({ a, c, pay, out }) => `<div class="ccr tap" data-card="${esc(a.id)}" role="button" tabindex="0"><div class="cn"><div class="t">${esc(a.name)}</div>${!c ? '<div class="s">Add statement and due day</div>' : pay > 50 ? `<div class="s">${dueText(d, c)}</div>` : ""}</div><div class="cv amt ${pay > 50 ? "neg" : ""}">${money(pay)}</div><div class="cv amt mut">${money(c ? c.unbilled : out)}</div></div>`).join("")}
     <div class="ccfoot">Total owed on cards <b class="${to > 50 ? "neg" : ""}">${money(to)}</b> <span class="mut">· bill due + unbilled</span></div>
     ${fold && quiet.length >= 2 ? `<button class="ccmore" type="button" id="moreCards">${st.allCards ? "Hide cards with nothing due" : `${quiet.length} more cards with nothing due ›`}</button>` : ""}

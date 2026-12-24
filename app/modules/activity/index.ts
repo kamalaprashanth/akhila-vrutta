@@ -1,7 +1,7 @@
 /**
  * Settings › Admin › Activity log (approved 9 Dec 2026; the owner only): each open of the app on the phone, with its
  * photo and what was done, read from Google Drive and unsealed here. Delete one (swipe it left, or inside it), several
- * (long-press to select; owner, 10 Dec 2026), or all but the open going on now.
+ * (Select, or press and hold; owner, 10 Dec 2026), or all but the open going on now.
  * The log itself: core/activity.ts.
  */
 import type { Module } from "../types.ts";
@@ -31,16 +31,16 @@ function draw(): void {
   const on = actOn(), cur = currentLog();
   const rows = files === null ? html`<p class="note">Loading from Google Drive…</p>`
     : err ? html`<p class="note err">Couldn't read Google Drive: ${err}</p>`
-    : files.length ? html`<div class="list aclist">${raw(files.map((f) => html`<button type="button" class="row acrow${picking?.has(f.id) ? " picked" : ""}" data-log="${f.id}">${raw(picking ? `<span class="acck${picking.has(f.id) ? " on" : ""}" aria-hidden="true">${picking.has(f.id) ? "✓" : ""}</span>` : "")}<span class="main"><span class="t">${day(f.made)} · ${hm(f.made)}</span><span class="s">${fileSize(f.size)}${f.id === cur ? " · this open, going on now" : ""}</span></span><span aria-hidden="true">›</span></button>`).join(""))}</div>`
+    : files.length ? html`<div class="list aclist">${raw(files.map((f) => html`<button type="button" class="row acrow${picking?.has(f.id) ? " picked" : ""}" data-log="${f.id}">${raw(picking ? `<span class="acck${picking.has(f.id) ? " on" : ""}" aria-hidden="true">${picking.has(f.id) ? "✓" : ""}</span>` : "")}<span class="main"><span class="t">${day(f.made)} · ${hm(f.made)}</span><span class="s">${fileSize(f.size)}${f.id === cur ? " · this open, going on now" : ""}</span></span><span class="chev" aria-hidden="true">›</span></button>`).join(""))}</div>`
     : html`<p class="note">None yet.</p>`;
-  const selBar = picking ? html`<div class="acsel"><button type="button" class="lnk" id="acSelX" aria-label="Stop selecting">✕</button><b>${String(picking.size)} selected</b><button type="button" class="lnk" id="acSelAll">Select all</button><button type="button" class="btn sm danger" id="acSelDel" ${picking.size ? "" : "disabled"}>Delete ${String(picking.size)}</button></div>` : "";
+  const selBar = picking ? html`<div class="acsel"><button type="button" class="lnk" id="acSelX" aria-label="Stop selecting">✕</button><b>${String(picking.size)} selected</b><button type="button" class="lnk" id="acSelAll">Select all</button><button type="button" class="btn sm danger" id="acSelDel" ${picking.size ? "" : "disabled"}>Delete${picking.size ? ` ${String(picking.size)}` : ""}</button></div>` : "";
   root.innerHTML = html`<section class="card" id="acCard">
-    <h2>Activity log <span class="chip">Only you</span>${raw(files && files.length > 1 && !picking ? `<span class="sp"></span><button type="button" class="lnk acdelall" id="acAll">Delete all</button>` : "")}</h2>
-    ${raw(selBar)}
+    <h2>Activity log <span class="chip">Only you</span></h2>
     <p class="note">Each time the app is opened on this phone: a front-camera photo, and what was done until it's left, closed or locked (amounts included; in the private space, only what was done, never what was said or shown). Each open is one file, sealed with your account's key, in your Google Drive (Akhila Vrutta › Activity). Only this account can read them.</p>
     <div class="row pvsetrow"><div class="main"><div class="t">On this phone</div><div class="s">${on ? "Logging every open" : "Not logging"}</div></div><button type="button" class="btn sm" id="acOn" aria-pressed="${String(on)}">${on ? "On" : "Off"}</button></div>
+    ${raw(selBar || (files && files.some((f) => f.id !== cur) ? `<div class="acbar"><b>${String(files.length)} opens</b><button type="button" class="lnk" id="acSelOn">Select</button><button type="button" class="lnk" id="acSelAll">Select all</button><button type="button" class="lnk acdelall" id="acAll">Delete all</button></div>` : ""))}
     ${raw(rows)}
-    ${raw(files && files.length ? html`<p class="note acnote">Swipe left to delete one · long-press to select several</p>` : "")}
+    ${raw(files && files.length ? html`<p class="note acnote">Swipe left to delete one · Select, or press and hold, for several</p>` : "")}
   </section>`;
 }
 async function openLog(id: string): Promise<void> {
@@ -82,6 +82,7 @@ export const activity: Module = {
         if (document.body.dataset.mod !== "activity") return;
         const t = e.target as HTMLElement;
         if (pressed) { pressed = false; return; }   // the end of a long-press or swipe isn't a tap
+        if (t.closest("#acSelOn")) { picking = new Set(); draw(); return; }
         if (t.closest("#acSelX")) { picking = null; draw(); return; }
         if (t.closest("#acSelAll")) { picking = new Set((files ?? []).filter((f) => f.id !== currentLog()).map((f) => f.id)); draw(); return; }
         if (t.closest("#acSelDel")) { const ids = [...(picking ?? [])]; askConfirm(`Delete ${String(ids.length)} log${ids.length === 1 ? "" : "s"}? They go to your Drive's trash (kept 30 days).`, "Delete", () => { void gone(ids).then(() => { picking = null; draw(); toast(`${String(ids.length)} deleted`); }); }); return; }
