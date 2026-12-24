@@ -38,7 +38,7 @@ export function habitForm(id?: string): void {
       <div id="oftCycle" hidden><div class="grid2">${raw(field(["cyon", "Days on", "number", { value: rp?.k === "cycle" ? rp.on : 5 }]))}${raw(field(["cyoff", "Days off", "number", { value: rp?.k === "cycle" ? rp.off : 2 }]))}</div>${raw(field(["cyfrom", "Counted from", "date", { value: rp?.k === "cycle" ? rp.from : t }]))}</div>
       <div class="hbdows" id="oftWeek">${raw(DN.map((n, i) => html`<button type="button" data-dow="${String(i)}" aria-label="${n}">${n.slice(0, 1)}</button>`).join(""))}</div>
       <label class="opt hbopt" id="lateBox"><input type="checkbox" id="hbLate" ${h?.late ? "checked" : ""}><div><b>Can be done late</b><span>A missed one waits, until the next is due</span></div></label>
-      <p class="note" id="hbNext" aria-live="polite"></p></div>
+      <p class="note" id="hbWhen" aria-live="polite"></p></div>
     <div class="f"><label>Icon</label><div class="hbicons">${raw(ICONS.map((e) => html`<button type="button" data-icon="${e}" aria-label="${ICON_NAME[e] ?? "Icon"}">${e}</button>`).join(""))}</div></div>
     ${raw(h ? "" : field(["hbstart", "Starts", "date", { value: t }]))}
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button>${raw(h ? '<button class="btn danger" id="dl" type="button">Delete</button>' : "")}</div>`, (s) => {
@@ -53,7 +53,7 @@ export function habitForm(id?: string): void {
       return undefined;
     };
     const soon = (): void => {
-      const rep = repeatNow(), start = h?.start ?? (val("hbstart") || t), box = $(s, "hbNext");
+      const rep = repeatNow(), start = h?.start ?? (val("hbstart") || t), box = $(s, "hbWhen");
       if (typeof rep === "string") { box.textContent = rep; return; }
       const x = { id: "", name: "", kind, start: start > t ? start : t, ...(rep ? { repeat: rep } : often === "week" && days.size < 7 ? { days: [...days] } : {}) } as Habit;
       box.textContent = often === "day" ? "" : `Next: ${nextDays(x, x.start, 3).map((d) => `${DN[dow(d)]!} ${dayLabel(d, t)}`).join(", ")}`;

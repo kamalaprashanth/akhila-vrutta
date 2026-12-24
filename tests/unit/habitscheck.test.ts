@@ -195,3 +195,10 @@ test("times from Records, the order of the list, the day strip and the nudge's m
   const at = (h: number, m: number, sec = 0): number => D.habitNotes(store([read], []), new Date(2026, 11, 24, h, m, sec))[0]!.at.getDate(); assert.equal(at(20, 59, 59), 24); assert.equal(at(21, 0), 25, "exactly at the time: tomorrow's");
   const l = (days: number[]): string => D.daysLabel(k("x", { days })); assert.equal(l([0, 1, 2, 3, 4]), "weekdays"); assert.equal(l([5, 6]), "weekends"); assert.equal(l([4, 5]), "Fri, Sat"); assert.equal(l([6, 0]), "Mon, Sun"); assert.equal(l([0, 1, 2, 3, 5]), "Mon, Tue, Wed, Thu, Sat"); assert.equal(l([0, 1]), "Mon, Tue"); assert.equal(l([0, 5, 6]), "Mon, Sat, Sun"); assert.equal(l([]), "every day"); assert.equal(l([0, 1, 2, 3, 4, 5, 6]), "every day");
 });
+test("small print: day names, deleted records, a period starting today", () => {
+  assert.equal(D.dayLabel("2026-01-05", T), "5 Jan"); assert.equal(D.dayLabel("2027-12-31", T), "31 Dec 2027");
+  const p: Habit = { id: "p", name: "P", kind: "amount", target: 2, slots: ["a", "b"], start: back(9) }, gone = store([p], [{ h: "p", d: T, v: 1, s: ["a"], deleted: true } as Partial<Log>, { h: "p", d: back(1), v: 2, note: "x" }]);
+  assert.deepEqual(D.slotsOn(gone, p, T), []); assert.deepEqual(D.valueOp(gone, p, back(1), 1, ["a"]).r, { id: `p_${back(1)}`, h: "p", d: back(1), v: 1, s: ["a"], note: "x" }); assert.equal(D.valueOp(gone, p, back(1), -1).r!.v, 0);
+  const w: Habit = { id: "w", name: "W", kind: "weekly", target: 1, start: "2026-12-14" }, L = D.logsOf(store([w], [{ h: "w", d: "2026-12-15", v: 1 }, { h: "w", d: "2026-12-21", v: 1 }])); assert.equal(D.best(L, w, "2026-12-21"), 2, "done on a Monday, this week counts at once");
+  assert.equal(D.doneOn(D.logsOf(store([], [{ h: "k", d: back(2), v: 1 }])), { id: "k", name: "k", kind: "amount", target: 8, start: back(5), past: [{ until: T, kind: "check" }] }, back(2)), true, "a day judged as the kind it was");
+});

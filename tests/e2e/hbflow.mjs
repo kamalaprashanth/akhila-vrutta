@@ -215,12 +215,12 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
 
   // how often, and a changed rule (24 Dec 2026)
   await p.click(`${V} #hbEdit`); await settle();
-  const next = () => p.innerText(`${L} #hbNext`);
+  const next = () => p.innerText(`${L} #hbWhen`);
   const oft = async (k) => { await p.click(`${L} [data-oft="${k}"]`); };
   await oft("month"); ok(/Next: Tue 1 Dec, Fri 1 Jan 2027/.test(await next()), `some days of the month (${await next()})`);
   await p.click(`${L} [data-md="1"]`); await p.click(`${L} [data-md="last"]`); ok(/Mon 30 Nov, Thu 31 Dec, Sun 31 Jan 2027/.test(await next()), `the last day of the month (${await next()})`);
   await p.click(`${L} [data-md="last"]`); ok(/at least one day/.test(await next()), "no day picked: it says so");
-  await p.click(`${L} #sv`); await settle(); ok(!!(await p.$(`${L} #hbNext`)), "…and doesn't save");
+  await p.click(`${L} #sv`); await settle(); ok(!!(await p.$(`${L} #hbWhen`)), "…and doesn't save");
   await oft("nth"); ok(/Sat 28 Nov|Sat 12 Dec/.test(await next()), `the second Saturday (${await next()})`);
   await oft("year"); await p.fill(`${L} #f_ydate`, "2020-01-26"); await p.click(`${L} #yAdd`); ok(/Tue 26 Jan 2027, Wed 26 Jan 2028/.test(await next()), `a day of the year (${await next()})`);
   await oft("cycle"); ok(/Wed 25 Nov/.test(await next()), `days on, days off (${await next()})`);
