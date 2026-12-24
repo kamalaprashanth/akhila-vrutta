@@ -5,7 +5,7 @@
 import { chromium } from "playwright";
 import { build } from "esbuild";
 const js = (await build({ stdin: { resolveDir: ".", loader: "ts", contents: `
-  import { installLook } from "./app/core/look.ts"; import { gather, installGroups, onSky } from "./app/sun/group.ts";
+  import { installLook } from "./app/core/look.ts"; import { gather, installGroups, onSky } from "./app/sun/group.ts"; import { ownTile } from "./app/sun/own.ts"; void ownTile;
   if (!localStorage.getItem("av.look")) localStorage.setItem("av.look", JSON.stringify({ on: true, sky: "dawn", color: "rose", city: "blr", calm: false }));
   if (location.protocol.startsWith("http")) {
     const w = setInterval(() => { if (document.documentElement) { clearInterval(w); document.documentElement.classList.add("sun"); } }, 0); document.documentElement?.classList.add("sun");

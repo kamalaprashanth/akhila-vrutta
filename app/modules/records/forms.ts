@@ -1,4 +1,5 @@
 /** Records' sheets: names, headings, fields and values, Routine items, Events, Files, List items, places. */
+import { guess, ownLine } from "../../sun/own.ts";
 import { html, raw } from "../../core/dom.ts";
 import type { Rec } from "../../core/store.ts";
 import { filesOf, readFile, removeFile } from "../../core/files.ts";
@@ -238,7 +239,7 @@ export function itemForm(head: string, id?: string): void {
   // times (approved mockup, 12 Dec 2026): quick picks, and your own labels added with + and taken off with ×
   let slots = (x?.slots ?? ["Morning"]).slice(), icon = x?.icon ?? "";
   const used = [...new Set(r.all<Item>("rcItems").filter((i) => !i.deleted).flatMap((i) => i.slots))].filter((z) => !SLOTS.includes(z));
-  openSheet(x ? x.label : "Add an item", html`${raw(field(["il", "Name", "text", { value: x?.label, ph: "Your own words" }]))}
+  openSheet(x ? x.label : "Add an item", html`${raw(ownLine("rcItems", x, x?.label ?? "", guess(x?.label ?? "", "💊")))}${raw(field(["il", "Name", "text", { value: x?.label, ph: "Your own words" }]))}
     <div class="f"><label>Times in the day</label><div class="rcchips" id="iquick"></div><div class="rcchips rcown" id="iown"></div>
       <div class="rcaddt" id="iaddrow" hidden><input id="inew" list="iused" maxlength="30" placeholder="After breakfast" aria-label="Your own time"><datalist id="iused">${raw(used.map((z) => html`<option value="${z}">`).join(""))}</datalist><button type="button" class="btn sm pri" id="inewok">Add</button></div></div>
     <div class="f"><label>Icon in Habits</label><div class="hbicons rcicons">${raw(ICONS.map((e) => html`<button type="button" data-icon="${e}" aria-label="${ICON_NAME[e] ?? "Icon"}" class="${e === icon ? "on" : ""}" aria-pressed="${String(e === icon)}">${e}</button>`).join(""))}</div></div>

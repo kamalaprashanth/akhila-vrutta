@@ -3,6 +3,8 @@
  * Pages: the names; a name (Coming up, its headings, the timeline and the Summary); a heading; a value's history;
  * places and people. Forms are sheets (forms.ts). Only this account sees them.
  */
+import { sunOn } from "../../core/look.ts";
+import { guess, ownButton, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
@@ -49,10 +51,13 @@ const spark = (vals: number[]): string => {
   return html`<svg class="rcspark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
 };
 
+/** What fits a heading of each kind, when its words don't say (the new look). */
+const RC_EMO: Record<string, string> = { details: "🪪", values: "📈", routine: "💊", events: "🗓️", files: "📁", list: "📋", due: "⏰" };
+
 /* ---------- pages ---------- */
 function namesPage(r: Reader, t: string): string {
   const ns = names(r), up = upcoming(r, t);
-  return html`${raw(ns.length ? html`<div class="list">${raw(ns.map((n) => { const hs = headsOf(r, n.id), next = up.find((u) => u.who === n.id); return html`<a class="row morow" href="#/records/${n.id}"><span class="moic rcav">${n.name.slice(0, 1).toUpperCase()}</span><span class="main"><span class="t">${n.name}</span><span class="s">${hs.length} heading${hs.length === 1 ? "" : "s"}${next ? ` · next: ${next.title} · ${dayLabel(next.date, t)}` : ""}</span></span>${raw(chev)}</a>`; }).join(""))}</div>`
+  return html`${raw(ns.length ? html`<div class="list">${raw(ns.map((n) => { const hs = headsOf(r, n.id), next = up.find((u) => u.who === n.id); return html`<a class="row morow" href="#/records/${n.id}">${raw(sunOn() && ((n as OwnLook).icon || (n as OwnLook).pic) ? ownTile(n as OwnLook, "🧑") : html`<span class="moic rcav">${n.name.slice(0, 1).toUpperCase()}</span>`)}<span class="main"><span class="t">${n.name}</span><span class="s">${hs.length} heading${hs.length === 1 ? "" : "s"}${next ? ` · next: ${next.title} · ${dayLabel(next.date, t)}` : ""}</span></span>${raw(chev)}</a>`; }).join(""))}</div>`
       : html`<div class="card rcstart"><b>Keep a journal for anyone</b><p class="note">Add a name (Me, Dad…), then your own headings under it: details you fill in once, values that change over time, a daily routine, dated entries with files, and lists. You choose every word.</p></div>`)}
     <button type="button" class="btn addw" id="rcAddName">+ Add a name</button>
     <div class="list rcplaces"><a class="row morow" href="#/records/places"><span class="moic">${raw(svg("M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"))}</span><span class="main"><span class="t">Places and people</span><span class="s">${String(places(r).length)} saved · phone and address, linked from entries</span></span>${raw(chev)}</a></div>`;
@@ -65,11 +70,11 @@ function namePage(r: Reader, n: RName, t: string): string {
     const count = h.kind === "details" || h.kind === "values" ? fieldsOf(r, h.id).length : h.kind === "routine" ? itemsOf(r, h.id).filter((x) => running(x, t)).length : h.kind === "events" ? eventsOf(r, h.id).length : h.kind === "files" ? docsOf(r, h.id).length : h.kind === "due" ? dueOf(r, h.id).length : listOf(r, h.id).length;
     const what = h.kind === "routine" ? `${count} running` : h.kind === "details" ? `${count} field${count === 1 ? "" : "s"}` : String(count);
     const off = h.kind === "values" ? fieldsOf(r, h.id).filter((f) => { const vs = shownVals(r, f); return !!offOf(f, vs[vs.length - 1]); }).length : 0;
-    return html`<a class="row morow" href="#/records/${n.id}/h/${h.id}"><span class="moic">${raw(svg(k.icon))}</span><span class="main"><span class="t">${h.title}</span><span class="s">${k.label} · ${what}${raw(off ? html` · <b class="rcoff">${String(off)} outside your range</b>` : "")}</span></span>${raw(chev)}</a>`;
+    return html`<a class="row morow" href="#/records/${n.id}/h/${h.id}">${raw(sunOn() ? ownTile(h as OwnLook, guess(h.title, RC_EMO[h.kind] ?? "📋")) : html`<span class="moic">${raw(svg(k.icon))}</span>`)}<span class="main"><span class="t">${h.title}</span><span class="s">${k.label} · ${what}${raw(off ? html` · <b class="rcoff">${String(off)} outside your range</b>` : "")}</span></span>${raw(chev)}</a>`;
   };
   // pinned Details headings as cards (17 Dec 2026)
   const pins = hs.filter((h) => h.kind === "details" && h.pin).map((h) => { const ls = pinLines(r, h, t); return html`<div class="card rcpin"><div class="rcpinh"><b>${h.title}</b><button type="button" class="lnk" data-showcard="${h.id}">Show</button></div>${raw(ls.length ? html`<div class="rcpinl">${raw(ls.slice(0, 6).map(([k, v]) => html`<span>${k}: <b>${v}</b></span>`).join(""))}</div>` : html`<a class="note" href="#/records/${n.id}/h/${h.id}">Fill in its fields</a>`)}</div>`; }).join("");
-  return html`${raw(back("#/records", n.name, html`<button type="button" class="lnk" id="rcEditName">Edit</button>`))}
+  return html`${raw(back("#/records", n.name, html`${raw(sunOn() ? ownButton("rcNames", n as RName & OwnLook, n.name, "🧑", 52) : "")}<button type="button" class="lnk" id="rcEditName">Edit</button>`))}
     ${raw(pins)}
     ${raw(up.length ? html`<div class="card rcup"><b>Coming up</b>${raw(up.slice(0, 4).map((u) => html`<a class="rcupr${u.late ? " late" : ""}" href="${u.href}"><span>${u.title}</span><span>${u.late ? "was " : ""}${dayLabel(u.date, t)}</span></a>`).join(""))}</div>` : "")}
     <div class="rcquick">${raw((() => { const p = dayParts(r, n.id); return p.items.length || p.fields.length ? html`<a class="btn" href="#/records/${n.id}/day">Day · Week · Month</a>` : ""; })())}<a class="btn" href="#/records/${n.id}/timeline">Timeline</a><a class="btn" href="#/records/${n.id}/summary">Summary</a></div>
@@ -78,7 +83,7 @@ function namePage(r: Reader, n: RName, t: string): string {
 }
 
 function headPage(r: Reader, n: RName, h: Head, t: string): string {
-  const top = html`<div class="rcact"><span class="note">${kindOf(h.kind).label} · ${n.name}</span><button type="button" class="lnk" id="rcEditHead" data-head="${h.id}">Edit</button></div>`;
+  const top = html`<div class="rcact">${raw(sunOn() ? ownButton("rcHeads", h as Head & OwnLook, h.title, guess(h.title, RC_EMO[h.kind] ?? "📋"), 52) : "")}<span class="note">${kindOf(h.kind).label} · ${n.name}</span><button type="button" class="lnk" id="rcEditHead" data-head="${h.id}">Edit</button></div>`;
   const sub = "";
   if (h.kind === "details") {
     const fs = fieldsOf(r, h.id);
@@ -97,7 +102,7 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
   }
   if (h.kind === "routine") {
     const xs = itemsOf(r, h.id), on = xs.filter((x) => running(x, t)), off = xs.filter((x) => !running(x, t));
-    const item = (x: Item): string => { const sl = stockLine(r, x, t); return html`<div class="row tap" data-item="${x.id}" role="button" tabindex="0"><div class="main"><div class="t">${x.label}${raw(x.habit && running(x, t) ? ' <span class="rctag">In Habits</span>' : "")}</div><div class="s">${x.slots.join(", ")} · from ${dayLabel(x.from, t)}${x.until ? ` until ${dayLabel(x.until, t)}` : ""}${x.stopped ? ` · stopped ${dayLabel(x.stopped, t)}` : ""}${sl ? ` · ${sl}` : ""}</div>${raw(noteable(x) && running(x, t) ? html`<div class="hbslots rcnotes">${raw(x.slots.map((z) => { const k = takeOn(r, x.id, z, t); const nt = !k ? "" : k.skip ? "skipped" : k.amt != null ? `${String(k.amt)}${x.amt ? ` ${x.amt}` : ""}` : k.at ? hm(mins(k.at)!) : ""; return html`<button type="button" class="hbslot sm${k && !k.skip ? " on" : ""}" data-note="${x.id}|${z}" aria-label="Note ${x.label} · ${z}${nt ? `: ${nt}` : ""}">${z}${nt ? ` · ${nt}` : ""}</button>`; }).join(""))}</div>` : "")}</div>${raw(chev)}</div>`; };
+    const item = (x: Item): string => { const sl = stockLine(r, x, t); return html`<div class="row tap" data-item="${x.id}" role="button" tabindex="0">${raw(sunOn() ? ownTile(x as OwnLook, guess(x.label, "💊")) : "")}<div class="main"><div class="t">${x.label}${raw(x.habit && running(x, t) ? ' <span class="rctag">In Habits</span>' : "")}</div><div class="s">${x.slots.join(", ")} · from ${dayLabel(x.from, t)}${x.until ? ` until ${dayLabel(x.until, t)}` : ""}${x.stopped ? ` · stopped ${dayLabel(x.stopped, t)}` : ""}${sl ? ` · ${sl}` : ""}</div>${raw(noteable(x) && running(x, t) ? html`<div class="hbslots rcnotes">${raw(x.slots.map((z) => { const k = takeOn(r, x.id, z, t); const nt = !k ? "" : k.skip ? "skipped" : k.amt != null ? `${String(k.amt)}${x.amt ? ` ${x.amt}` : ""}` : k.at ? hm(mins(k.at)!) : ""; return html`<button type="button" class="hbslot sm${k && !k.skip ? " on" : ""}" data-note="${x.id}|${z}" aria-label="Note ${x.label} · ${z}${nt ? `: ${nt}` : ""}">${z}${nt ? ` · ${nt}` : ""}</button>`; }).join(""))}</div>` : "")}</div>${raw(chev)}</div>`; };
     const noteable = (x: Item): boolean => x.amt != null || !!Object.keys(x.with ?? {}).length || dayParts(r, h.who).items.some((y) => y.id === x.id);
     // history (approved mockup, 12 Dec 2026): a waterfall per item, newest first, saying what changed; stopped ones folded
     const ev = (l: Log): string => {
@@ -121,7 +126,7 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
     const fall = (x: Item): string => {
       const ls = logOf(r, x.id); if (!ls.length) return "";
       const run = running(x, t), sl = stockLine(r, x, t);
-      const head = html`<div class="rcfhead"><span class="rcfic" aria-hidden="true">${x.icon || "•"}</span><div class="main"><div class="t">${x.label}<span class="rcbadge${run ? "" : " off"}">${run ? "Running" : "Stopped"}</span></div><div class="s">${run ? `${x.slots.join(", ")}${sl ? ` · ${sl}` : ""}` : `${dayLabel(x.from, t)} to ${dayLabel(x.stopped ?? x.until ?? t, t)}`}</div></div></div>`;
+      const head = html`<div class="rcfhead">${raw(sunOn() ? ownTile(x as OwnLook, guess(x.label, "💊"), 40) : html`<span class="rcfic" aria-hidden="true">${x.icon || "•"}</span>`)}<div class="main"><div class="t">${x.label}<span class="rcbadge${run ? "" : " off"}">${run ? "Running" : "Stopped"}</span></div><div class="s">${run ? `${x.slots.join(", ")}${sl ? ` · ${sl}` : ""}` : `${dayLabel(x.from, t)} to ${dayLabel(x.stopped ?? x.until ?? t, t)}`}</div></div></div>`;
       // folded (approved, 16 Dec 2026): the latest change in one line; open, the last 3, then Show older
       const l0 = ls[0]!, what0 = l0.what === "change" && l0.ch?.length ? l0.ch.map((c) => c.k).join(", ") : l0.what === "start" ? "started" : l0.what === "stop" ? "stopped" : "changed";
       const last = html`<div class="s rclast">Last: ${dayLabel(l0.date, t)} · ${what0} · ${String(ls.length)} ${ls.length === 1 ? "entry" : "entries"}</div>`;

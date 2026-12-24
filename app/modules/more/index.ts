@@ -1,3 +1,4 @@
+import { BAR_PIC, pic } from "../../sun/parts.ts";
 /**
  * More (revamp Phase 4 · shell, approved 10 Dec 2026): the fifth place in the bottom bar. Every section that isn't
  * in the bar (Household, Calendar, Health on the website, Profile and Family), then Settings, Help and Lock now.
@@ -33,7 +34,7 @@ const MAIN: { id: string; sub: string; icon: string }[] = [
 ];
 const moved = (): string => (sunOn() ? MAIN.filter((x) => !dockTabs().includes(x.id)).map((x) => row({ ...x, label: barLabel(x.id) })).join("") : "");
 const row = (x: { id: string; label: string; sub: string; icon: string }): string =>
-  html`<a class="row morow" href="#/${x.id}" data-more="${x.id}"><span class="moic">${raw(svg(x.icon))}</span><span class="main"><span class="t">${x.label}</span><span class="s">${x.sub}</span></span><span class="chev" aria-hidden="true">›</span></a>`;
+  html`<a class="row morow" href="#/${x.id}" data-more="${x.id}">${raw(sunOn() && BAR_PIC[x.id] ? pic(BAR_PIC[x.id]!, 46) : html`<span class="moic">${raw(svg(x.icon))}</span>`)}<span class="main"><span class="t">${x.label}</span><span class="s">${x.sub}</span></span><span class="chev" aria-hidden="true">›</span></a>`;
 
 export const more: Module = {
   id: "more",

@@ -1,4 +1,5 @@
 /** Habits' sheets (Money's sheet kit, so they look and work the same). */
+import { guess, ownLine } from "../../sun/own.ts";
 import { html, raw } from "../../core/dom.ts";
 import { isNative } from "../../core/native.ts";
 import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
@@ -16,7 +17,7 @@ export function habitForm(id?: string): void {
   const hasLog = !!h && r.all<{ h: string; deleted?: boolean } & { id: string }>(LOG).some((l) => l.h === h.id && !l.deleted);
   let kind: Kind = h?.kind ?? "check", icon = h?.icon ?? ICONS[0]!;
   const days = new Set<number>(h?.days?.length ? h.days : [0, 1, 2, 3, 4, 5, 6]);
-  openSheet(h ? h.name : "New habit", html`${raw(field(["hbname", "Name", "text", { value: h?.name, ph: "e.g. Walk 30 min, Surya namaskara, No sugar" }]))}
+  openSheet(h ? h.name : "New habit", html`${raw(ownLine(HABITS, h, h?.name ?? "", guess(h?.name ?? "", "🪷")))}${raw(field(["hbname", "Name", "text", { value: h?.name, ph: "e.g. Walk 30 min, Surya namaskara, No sugar" }]))}
     <div class="f"><label>Kind${hasLog ? " (can't change once ticked)" : ""}</label><div class="hbkinds" id="hbKinds">${raw(KINDS.map(([k, l]) => html`<button type="button" data-kind="${k}" ${hasLog && k !== kind ? "disabled" : ""}>${l}</button>`).join(""))}</div><div class="hint" id="hbKindHint"></div></div>
     <div class="grid2" id="hbAmt">${raw(field(["hbtarget", "Target a day", "number", { value: h?.kind === "amount" ? h.target : 8 }]))}${raw(field(["hbunit", "Unit", "text", { value: h?.unit ?? "glasses", ph: "glasses, steps, minutes" }]))}</div>
     <div id="hbWk">${raw(field(["hbtimes", "Times a week", "select", { value: String(h?.kind === "weekly" ? h.target : 3), options: [1, 2, 3, 4, 5, 6].map((n) => [String(n), `${n}× a week`]) }]))}</div>

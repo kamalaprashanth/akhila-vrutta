@@ -185,8 +185,8 @@ the owner until it's finished. Everything above still holds with the switch off.
 - **Glass:** `--glass` over the sky, 1.5 px white edge, blur 18 px; 30 px corners on cards. "Lighter effects" (on by itself on
   phones with little memory): no blur, no movement.
 - **Pictures:** the glass objects in `/sun/icons-a.webp`, `icons-b.webp` (`pic(name, size)`), always beside words, never alone.
-  Home has a drawn lotus pond
-  (`lotusPond`), solid, not glass: half open at sunrise and evening, open by day, closed at night with fireflies. No movement with the phone's "remove animations".
+  Home has open sky under
+  the greeting (the lotus is gone: owner, 24 Dec 2026). No movement with the phone's "remove animations".
 - **The bar:** Home, Money, Habits (the first three of the bar setting) and All; the round + sits beside it and never hides. A page
   with a + of its own keeps it, in the same place; elsewhere + is "Add something".
 - **Large text** (`html.big`): amounts and buttons go below the words, as in today's look.
@@ -197,6 +197,11 @@ the owner until it's finished. Everything above still holds with the switch off.
 - **Money:** on a phone its first page is the way in (balance and its days to the month's end, Pay by Tuesday, Entries, Accounts,
   Plan, Insights) and other pages have the back arrow; a laptop keeps the tabs. Pay by Tuesday is a page: money to move first, then
   what to pay. Main buttons in cards are dark; the coloured one is for saving a form.
+- **Your own icons and colours (Part 3, `sun/own.ts`):** habits, documents and their owners, records' names, headings and items, home
+  jobs, appliances and vehicles. On its page or in its form a tap on the picture opens the picker: 1,595 3D icons (Microsoft Fluent,
+  `/sun/f`), 1,512 two-tone (Phosphor, `/sun/p`), ten colours, search. Kept on the thing: `icon` (emoji), `pic`, `tint`; today's look
+  shows the emoji. Without a pick, `guess(name)` finds one that fits. A picture loads only when it's shown.
+- **Habits:** a flower with a petal for each habit, lit in the habit's own colour.
 - **Pages not redesigned yet** lie on a light sheet over the sky, in the new colours, so every word stays readable at night.
 - **Tested** by `tests/e2e/sunflow.mjs` (same amounts, actions, links and explanations as today's Home; 15 sizes) and the
   "new look" rows of `tests/e2e/layout.mjs` (every page); `tests/e2e/skyflow.mjs` (each page against today's: amounts, words, things to

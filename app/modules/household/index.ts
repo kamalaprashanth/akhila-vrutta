@@ -3,6 +3,8 @@
  * appliances with their warranties and files, vehicles (renewals, service, fuel), and the To do and Groceries
  * lists. Same look as Money.
  */
+import { sunOn } from "../../core/look.ts";
+import { guess, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
@@ -61,8 +63,11 @@ const HIC: Record<string, string> = {
 /** Which icon a job gets, from its name. */
 const jobIcon = (name: string): string => /\b(ac|a\.c\.|air ?con|cooler|chimney)/i.test(name) ? "snow" : /pest|termite|mosquito/i.test(name) ? "bug" : /tank|water|purifier|ro\b|filter/i.test(name) ? "water" : /clean|paint|wash/i.test(name) ? "clean" : "tool";
 const hic = (k: string): string => html`<span class="hhic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${HIC[k] ?? HIC.tool!}"/></svg></span>`;
+const HCOL: Record<string, string> = { job: "hhJobs", veh: "hhVehicles", appl: "hhAppliances", item: "hhItems" }, HEMO: Record<string, string> = { car: "🚗", snow: "❄️", bug: "🐜", water: "💧", clean: "🧹", appl: "🔌", todo: "✅", tool: "🔧" };
+/** In the new look: the thing's own icon and colour, or one that fits its name. */
+const tileOf = (attrs: string, name: string, ic: string): string => { const m = /data-(job|veh|appl|item)="([^"]*)"/.exec(attrs); return ownTile((m && ctx.store?.get<Rec & OwnLook>(HCOL[m[1]!]!, m[2]!)) || {}, guess(name, HEMO[ic] ?? "🔧")); };
 const row = (attrs: string, t: string, s: string, side: string, cls = "tap", ic = ""): string =>
-  html`<div class="row ${cls}" ${raw(attrs)} role="button" tabindex="0">${raw(ic ? hic(ic) : "")}<div class="main"><div class="t">${t}</div>${raw(s ? html`<div class="s">${s}</div>` : "")}</div>${raw(side)}</div>`;
+  html`<div class="row ${cls}" ${raw(attrs)} role="button" tabindex="0">${raw(ic ? (sunOn() ? tileOf(attrs, t, ic) : hic(ic)) : "")}<div class="main"><div class="t">${t}</div>${raw(s ? html`<div class="s">${s}</div>` : "")}</div>${raw(side)}</div>`;
 const chip = ([t, c]: [string, string]): string => html`<span class="due ${c}">${t}</span>`;
 
 function dueTab(r: Reader, t: string): string {

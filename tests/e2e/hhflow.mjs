@@ -78,7 +78,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
 
   // mark a job done, its cost added to Money
   const ac = jobs.find((j) => j.name === "AC service");
-  ok(await p.locator(`${V} [data-job="${ac.id}"] .hhic svg`).count() === 1, "Due rows carry a line icon (approved mockup RvHousehold)");
+  ok(await p.locator(`${V} [data-job="${ac.id}"] :is(.hhic svg, .s-own img)`).count() === 1, "Due rows carry a line icon (approved mockup RvHousehold)");
   ok(await p.locator(`${V} #addJob.hhfab`).count() === 1, "…and adding is the round + button");
   await p.click(`${V} [data-job="${ac.id}"]`); await settle();
   ok(await sheet() && /Mark done/.test(await p.innerText(L)), "tapping a job offers Mark done");

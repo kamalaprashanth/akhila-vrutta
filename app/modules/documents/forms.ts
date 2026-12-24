@@ -1,4 +1,5 @@
 /** Documents' sheets: add or change a document (with its files), and people, policies and other owners. */
+import { guess, ownLine } from "../../sun/own.ts";
 import { html, raw } from "../../core/dom.ts";
 import type { Rec } from "../../core/store.ts";
 import { addFile, connectDrive, fileSize, filesOf, isPopupBlocked, needsDriveTap, removeFile, type FileRec } from "../../core/files.ts";
@@ -33,7 +34,7 @@ export function docForm(id?: string, preset?: Partial<Doc>, again?: DocDraft): v
   const doc: Doc = d0 ?? ({ id: uid(), owner: preset?.owner ?? first!.owner, type: preset?.type ?? "other", ...(preset?.year ? { year: preset.year } : {}), added: t } as Doc);
   const fileOwner = { c: "docs", id: doc.id };
   const info = ownerInfo(r, doc.owner);
-  openSheet(isNew ? "Add document" : `${typeOf(ownerKind(r, doc.owner), doc.type).label}${info ? ` · ${info.name}` : ""}`, html`
+  openSheet(isNew ? "Add document" : `${typeOf(ownerKind(r, doc.owner), doc.type).label}${info ? ` · ${info.name}` : ""}`, html`${raw(ownLine("docs", isNew ? undefined : doc, typeOf(ownerKind(r, doc.owner), doc.type).label, guess(typeOf(ownerKind(r, doc.owner), doc.type).label)))}
     <div class="f"><label for="f_downer">Belongs to</label><select id="f_downer">${raw(ownerOptions(oKey(doc.owner)))}</select></div>
     <div class="f"><label for="f_dtype">Type</label><select id="f_dtype"></select></div>
     <div class="grid2"><div class="f" id="w_dyear"><label for="f_dyear">Year</label><select id="f_dyear">${raw(recentFys(t, 8).map((fy) => html`<option value="${fy}" ${fy === (doc.year ?? fyOf(t)) ? "selected" : ""}>${fyLabel(fy)}</option>`).join(""))}</select></div>

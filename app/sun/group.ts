@@ -5,9 +5,9 @@
  */
 import { sunOn } from "../core/look.ts";
 
-const HEAD = ".sh,h2,h3,.dayhd,.sect";
+const HEAD = ".sh,h2,h3,.dayhd,.sect,.molbl";
 /** Rows of tabs and month arrows: a glass bar of their own. */
-const BAR = ".seg,.accseg,.monthbar,.txsearch,.hhtop,.hbhead,.hbdays,.dsearch,.srbox,.calbar,.pills:not(.advpills),.fychips";
+const BAR = ".seg,.accseg,.monthbar,.txsearch,.hhtop,.hbhead,.hbmnav,.hbdays,.dsearch,.srbox,.calbar,.pills:not(.advpills),.fychips";
 /** What stands as a card already. */
 const CARD = ".hero,.card,.list,.sumcard,.chart,.chartbox,.ptcard,.sacard,.rdyal,.advbtn,.insfold,.pcard,.kp3,.kp4,.sumbar,.nw,.snap,.gs,.setpv,.mshero,.cct,.rnsoon,.epft,.accts,.icards,.cff,.ywrap,.hltiles,.hbstats,details,table,form";
 /** Boxes that only hold others: looked into. */
@@ -31,7 +31,7 @@ function group(box: Element): void {
 }
 
 /** The sections whose pages are drawn on the sky so far (redesign, Part by Part). */
-const ON_SKY = new Set(["money"]);
+const ON_SKY = new Set(["money", "habits", "records", "docs", "household", "calendar", "health", "family", "profile", "more", "search", "activity", "plans"]);
 export const onSky = (mod: string): boolean => sunOn() && ON_SKY.has(mod);
 
 const roots = (): Element[] => {

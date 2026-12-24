@@ -6,7 +6,7 @@ import { html, raw } from "../../core/dom.ts";
 import { formatINR } from "../../core/money.ts";
 import type { dashMoney, moneySummary } from "../money/views/home.ts";
 import type { Rec } from "../../core/store.ts";
-import { lotusPond, petals, pic } from "../../sun/parts.ts";
+import { petals, pic } from "../../sun/parts.ts";
 import type { Area, Item } from "./index.ts";
 
 type Day = string;
@@ -79,7 +79,7 @@ function todos(v: HomeView): string {
 export function sunHome(v: HomeView): string {
   const left = v.today.filter((x) => !x.tick?.on).length, nx = v.showAll ? v.next : v.next.slice(0, 3), mon = money(v);
   return html`<div class="s-home">
-    <div class="s-lotus">${raw(lotusPond())}</div>
+    <div class="s-open-sky" aria-hidden="true"></div>
     <div class="s-cards">${raw(mon)}
     ${raw(v.today.length || !mon ? card(`${mon ? "Also today" : "Today"}${left ? ` · ${String(left)} to do` : ""}`, v.today.length ? v.today.map((x) => item(x, v)).join("") : html`<p class="s-none">Nothing due today.</p>`) : "")}
     ${raw(habits(v))}${raw(todos(v))}

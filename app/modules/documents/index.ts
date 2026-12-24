@@ -3,6 +3,8 @@
  * loans and accounts), with each property's checklist, what needs attention, search, and expiry reminders.
  * Files are kept encrypted in the vault (Google Drive). Designed with the owner on 26 Nov 2026.
  */
+import { sunOn } from "../../core/look.ts";
+import { guess, ownButton, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
@@ -23,6 +25,13 @@ function kindIcon(info: { kind: string; owner: { c: string } }): string {
   const k = info.kind === "account" ? (info.owner.c === "loans" ? "loan" : "card") : info.kind;
   const d = ICONS[k] ?? ICONS.other!;
   return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+}
+
+/** The owner's picture: today's line icon, or in the new look its own icon and colour (a tap on its page changes them). */
+function dico(o: OwnerInfo, page = false): string {
+  if (!sunOn()) return html`<span class="dico${page ? " big" : ""}" aria-hidden="true">${raw(kindIcon(o))}</span>`;
+  const x = ctx.store?.get<Rec & OwnLook>(o.owner.c, o.owner.id) ?? { id: o.owner.id };
+  return page ? ownButton(o.owner.c, x, o.name, o.icon) : ownTile(x, o.icon);
 }
 
 export const ICON = "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6";
@@ -72,7 +81,7 @@ function mainPage(r: Reader, t: string): string {
   const ownerRow = (o: OwnerInfo, eduOnly = false): string => {
     let [s, side] = summary(o);
     if (eduOnly) { const e = docsOf(r, o.owner).filter((d) => typeOf("person", d.type).edu && !d.na); s = [...new Set(e.map((d) => typeOf("person", d.type).label))].join(", "); side = html`<span class="dpill">${String(e.length)}</span>`; }
-    return html`<div class="row tap" data-owner="${o.owner.c}/${o.owner.id}" role="button" tabindex="0"><span class="dico" aria-hidden="true">${raw(kindIcon(o))}</span><div class="main"><div class="t">${o.name}${raw(o.sub ? html` <span class="downsub">· ${o.sub}</span>` : "")}</div><div class="s">${s}</div>${raw(o.kind === "property" ? (() => { const k = keyScore(checklist(r, o.owner, t)); return html`<div class="dbar"><i style="width:${String(k.of ? Math.round((k.have / k.of) * 100) : 0)}%"></i></div>`; })() : "")}</div>${raw(side)}</div>`;
+    return html`<div class="row tap" data-owner="${o.owner.c}/${o.owner.id}" role="button" tabindex="0">${raw(dico(o))}<div class="main"><div class="t">${o.name}${raw(o.sub ? html` <span class="downsub">· ${o.sub}</span>` : "")}</div><div class="s">${s}</div>${raw(o.kind === "property" ? (() => { const k = keyScore(checklist(r, o.owner, t)); return html`<div class="dbar"><i style="width:${String(k.of ? Math.round((k.have / k.of) * 100) : 0)}%"></i></div>`; })() : "")}</div>${raw(side)}</div>`;
   };
   const adds: Record<string, string> = { People: "people", Insurance: "insurance", Other: "other" };
   const groupHtml = groups(r).map(([g, l]) => {
@@ -84,7 +93,7 @@ function mainPage(r: Reader, t: string): string {
   const lim = docLimit(), used = lim === null ? 0 : docCount(r);
   const quota = lim === null ? "" : html`<a class="dquota" href="#/plans"><span class="r"><b>${String(Math.min(used, lim))} of ${String(lim)} free documents</b><span>Unlimited with Web ›</span></span><span class="dbar"><i style="width:${String(Math.min(100, Math.round((used / lim) * 100)))}%"></i></span></a>`;
   return html`${raw(quota)}<div class="dsearch"><input id="dq" type="search" placeholder="Search: khata, passport, RC, 2025…" value="${query}" aria-label="Search documents" autocomplete="off"></div>
-    ${raw(query ? html`<div class="sh"><h3 aria-level="2">${hits.length ? `${hits.length} found` : "Nothing found"}</h3></div>${raw(hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}" role="button" tabindex="0"><span class="dico">${raw(kindIcon(h.info))}</span><div class="main"><div class="t">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div></div>`).join(""))}</div>` : "")}` : html`
+    ${raw(query ? html`<div class="sh"><h3 aria-level="2">${hits.length ? `${hits.length} found` : "Nothing found"}</h3></div>${raw(hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}" role="button" tabindex="0">${raw(dico(h.info))}<div class="main"><div class="t">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div></div>`).join(""))}</div>` : "")}` : html`
     ${raw(att.length ? html`<div class="sh"><h3 aria-level="2">Needs attention</h3></div><div class="datt">${raw(att.map((a) => html`<button type="button" class="card" ${raw(a.docId ? `data-doc="${a.docId}"` : `data-owner="${a.owner.c}/${a.owner.id}"`)}><b>${a.title}</b><span class="${a.level}">${a.sub}</span></button>`).join(""))}</div>` : "")}
     ${raw(groupHtml)}
     ${raw(myTypesHtml(r))}`)}`;
@@ -122,7 +131,7 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
   const nNa = rows.filter((x) => x.na).length;
   const keyTypes = new Set(rows.map((x) => x.type.k));
   const rest = ds.filter((d) => !keyTypes.has(d.type)).sort((a, b) => (b.year ?? b.validTo ?? b.added).localeCompare(a.year ?? a.validTo ?? a.added));
-  const list = (l: Doc[]): string => html`<div class="list">${raw(l.map((d) => html`<div class="row tap" data-doc="${d.id}" role="button" tabindex="0"><div class="main"><div class="t">${typeOf(info.kind, d.type).label}</div><div class="s">${docLine(d, info.kind)}</div></div>${raw(numBtns(d))}</div>`).join(""))}</div>`;
+  const list = (l: Doc[]): string => html`<div class="list">${raw(l.map((d) => html`<div class="row tap" data-doc="${d.id}" role="button" tabindex="0">${raw(sunOn() ? ownTile(d as Doc & OwnLook, guess(typeOf(info.kind, d.type).label), 44) : "")}<div class="main"><div class="t">${typeOf(info.kind, d.type).label}</div><div class="s">${docLine(d, info.kind)}</div></div>${raw(numBtns(d))}</div>`).join(""))}</div>`;
   const pt = (d: Doc) => (info.kind === "person" ? typeOf("person", d.type) : null);
   const edu = rest.filter((d) => pt(d)?.edu), tax = rest.filter((d) => pt(d)?.tax), med = rest.filter((d) => pt(d)?.med);
   const id = rest.filter((d) => !pt(d)?.edu && !pt(d)?.tax && !pt(d)?.med && !(info.kind === "property" && d.type === "tax"));
@@ -137,7 +146,7 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
   const by = familyOpen() ? sharerOf(o) : undefined;
   const share = !familyOpen() ? "" : by && by !== myUid() ? html`<div class="list"><div class="row"><div class="main"><div class="t">Shared by ${memberName(by)}</div><div class="s">You can see it and add papers; only they can stop sharing it.</div></div></div></div>`
     : html`<div class="list"><label class="row dchk"><div class="main"><div class="t">Share with family</div><div class="s" id="dShareSt">${by ? "Shared: your family sees it and its papers and files, and can add to them. Turn off to take it back." : "Your family will see it, its papers and their files, and can add to them."}</div></div><input type="checkbox" id="dShare" ${by ? "checked" : ""} aria-label="Share with family"></label></div>`;
-  return html`<div class="card dsum"><div class="dhead"><span class="dico big">${raw(kindIcon(info))}</span><div><h2>${info.name}</h2><div class="s">${[info.sub, info.kind === "property" ? "" : `${ds.length} document${ds.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</div></div></div>
+  return html`<div class="card dsum"><div class="dhead">${raw(dico(info, true))}<div><h2>${info.name}</h2><div class="s">${[info.sub, info.kind === "property" ? "" : `${ds.length} document${ds.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</div></div></div>
     ${raw(info.kind === "property" ? html`<div class="dsumr"><span>${String(k.have)} of ${String(k.of)} key documents</span>${raw(nNa ? html`<span class="mut">${String(nNa)} not needed</span>` : "")}</div><span class="dbar"><i style="width:${String(k.of ? Math.round((k.have / k.of) * 100) : 0)}%"></i></span>` : "")}</div>
     ${raw(share)}
     ${raw(check ? html`<div class="sh"><h3 aria-level="2">${info.kind === "property" ? "Key documents" : "Main documents"}</h3></div>${raw(check)}` : "")}

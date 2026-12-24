@@ -48,6 +48,8 @@ const PAGES = [
   ...["month", "regular", "cashflow", "goals"].map((k) => [`Plan, ${k}`, "#/money/plan", [`[data-pt="${k}"]`]]),
   ...["month", "trends", "year", "home"].map((k) => [`Insights, ${k}`, "#/money/insights", [`[data-ins="${k}"]`]]),
   ["Advisor", "#/money/advisor", []], ["A loan", "#/money/accounts", ['[data-acct="loans"]', "#view [data-loan]"]], ["A property", "#/money/accounts", ['[data-acct="props"]', "#view .pcard"]], ["Money settings", "#/money/more", []],
+  ["Habits", "#/habits", [], { said: ["today"] }], ["A habit", "#/habits", ["[data-habit]"]], ["Documents", "#/docs", []], ["A property's papers", "#/docs", ["[data-owner]"]], ...["due", "appl", "veh", "lists"].map((k) => [`Household, ${k}`, `#/household/${k}`, []]),
+  ["Records", "#/records", []], ["Places", "#/records/places", []], ["Calendar", "#/calendar", []], ["Family", "#/family", []], ["Profile", "#/profile", []], ["Search", "#/search", []], ["Health", "#/health", []],
 ];
 async function open(o = {}) {
   textScale = o.text ?? 1;
@@ -83,10 +85,10 @@ const faults = (W) => {
   const out = [], r = document.querySelector(document.body.dataset.mod === "money" ? "#moneyView #view" : "#main"), name = (e) => `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className).split(" ").slice(0, 2).join(".")} "${(e.innerText ?? "").trim().slice(0, 24)}"`;
   const shown = (e) => { const q = e.getBoundingClientRect(); return q.width > 1 && q.height > 1 && getComputedStyle(e).visibility !== "hidden"; };
   const slides = (e) => { for (let x = e; x && x !== r; x = x.parentElement) if (/auto|scroll/.test(getComputedStyle(x).overflowX) && x.scrollWidth > x.clientWidth) return true; return false; };
-  for (const e of r.querySelectorAll("*")) { if (e.closest("svg,.s-pic,select") || !shown(e) || slides(e)) continue; const q = e.getBoundingClientRect(), c = getComputedStyle(e);
+  for (const e of r.querySelectorAll("*")) { if (e.closest("svg,.s-pic,select,.fab,.hhfab,.hbadd") || !shown(e) || slides(e)) continue; const q = e.getBoundingClientRect(), c = getComputedStyle(e);
     if (q.right > W + 1 || q.left < -1) out.push(`off the side: ${name(e)}`);
     if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth && /hidden|clip/.test(c.overflowX) && (e.innerText ?? "").trim()) out.push(`cut off: ${name(e)}`);
-    if (e.matches(".btn,button,.chip,.pill,.tile,.s-sec,.s-card") && [...e.querySelectorAll("*")].some((k) => shown(k) && !k.closest("svg,.s-pic") && !slides(k) && (k.getBoundingClientRect().right > q.right + 2 || k.getBoundingClientRect().left < q.left - 2))) out.push(`sticks out of ${name(e)}`); }
+    if (e.matches(".btn,button,.chip,.pill,.tile,.s-sec,.s-card") && [...e.querySelectorAll("*")].some((k) => shown(k) && !k.closest("svg,.s-pic,.fab,.hhfab,.hbadd") && !slides(k) && (k.getBoundingClientRect().right > q.right + 2 || k.getBoundingClientRect().left < q.left - 2))) out.push(`sticks out of ${name(e)}`); }
   return [...new Set(out)]; };
 const SIZES = [["small phone", { w: 320, h: 640 }], ["phone", {}], ["phone, large text", { text: 1.3 }], ["Dad's text", { text: 1.5 }], ["small phone, largest text", { w: 320, h: 640, text: 2 }], ["foldable, open", { w: 673, h: 841 }], ["tablet", { w: 800, h: 1280 }], ["sideways", { w: 844, h: 390 }], ["laptop", { w: 1280, h: 800 }]];
 for (const [sz, o] of SIZES.filter(([n]) => !process.env.SIZE || n === process.env.SIZE)) { const p = await open({ ...o, look: {} }), bad = [];

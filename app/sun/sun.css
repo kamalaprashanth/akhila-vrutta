@@ -41,7 +41,8 @@ html.sun body{background:transparent;font-size:16px}
 
 /* ---------- glass, pictures ---------- */
 html.sun :is(.s-card,.nav,.topb,.drawer,.subnav:not([hidden])){background:linear-gradient(150deg,var(--glass-hi),transparent 42%),var(--glass);border:1.5px solid var(--glass-edge);
-  box-shadow:0 12px 28px var(--glass-sh),inset 0 2px 3px var(--glass-hi);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6)}
+  box-shadow:0 12px 28px var(--glass-sh),inset 0 2px 3px var(--glass-hi)}
+html.sun :is(.nav,.topb,.drawer,.subnav:not([hidden])){-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6)}   /* only what lies over the page as it scrolls: cards on a moving sky would be blurred again at every step */
 html.sun.calm :is(.s-card,.nav,.topb,.drawer,.subnav){-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 4px 12px var(--glass-sh)}
 .s-pic{display:block;flex:none;background-image:url("/sun/icons-a.webp");background-size:400% 400%;filter:hue-rotate(var(--s-turn,0deg))}.s-pic.b{background-image:url("/sun/icons-b.webp")}
 
@@ -92,15 +93,7 @@ body.msheet #sunAdd,body.kb #sunAdd,.lock~#sunAdd,body:has(.lock) #sunAdd{displa
 /* ---------- Home ---------- */
 html.sun body[data-mod="today"] main{padding:0 14px calc(116px + var(--sa-bottom));max-width:1100px}
 .s-home{display:grid;gap:12px;min-width:0}
-.s-lotus{height:176px;display:grid;place-items:center;pointer-events:none}.s-lotus svg{display:block;height:100%;width:auto;max-width:100%}
-/* the pond follows the sky: --open is how far the petals are spread */
-.s-lotus .pe{--open:.74;transform-box:view-box;transform-origin:150px 128px;transform:rotate(calc(var(--r)*var(--open)*1deg));stroke:#FFE6EE;stroke-width:1.6;stroke-linejoin:round;transition:transform 2.5s ease}
-[data-sky="day"] .s-lotus .pe{--open:1}[data-sky="eve"] .s-lotus .pe{--open:.56}[data-sky="night"] .s-lotus .pe{--open:.15}
-.s-lotus .wa{fill:#B85FB4;fill-opacity:.8;transition:fill 2.5s}[data-sky="day"] .s-lotus .wa{fill:#2F86CF}[data-sky="eve"] .s-lotus .wa{fill:#7A347F}[data-sky="night"] .s-lotus .wa{fill:#2A2C78}
-.s-lotus .wv{stroke:#fff;stroke-opacity:.55;stroke-width:3;stroke-linecap:round;animation:s-wave 4s ease-in-out infinite alternate}.s-lotus .bob{animation:s-bob 4.5s ease-in-out infinite alternate}
-.s-lotus .ff{fill:#FFE27A;opacity:0;transition:opacity 2.5s}[data-sky="night"] .s-lotus .ff{opacity:1}[data-sky="night"] .s-lotus .ff circle{animation:s-glow 1.9s ease-in-out infinite alternate}
-@keyframes s-bob{to{transform:translateY(4px)}}@keyframes s-wave{to{transform:translateX(10px)}}@keyframes s-glow{to{opacity:.2}}
-html.sun.calm .s-lotus *{animation:none!important}
+.s-open-sky{height:56px}   /* a little open sky under the greeting */
 .s-cards{display:grid;gap:12px;min-width:0}
 .s-card{border-radius:30px;padding:14px 16px;min-width:0;color:var(--ink);container-type:inline-size}
 .s-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 12px;min-height:32px}.s-h h2{margin:0;font:750 19px/1.3 var(--sans);letter-spacing:-.01em}
@@ -255,6 +248,53 @@ html.sun .onsky .mv .s-wide{display:flex;align-items:center;justify-content:cent
 html.sun #backBtn[hidden]{display:none}
 @media (max-width:899px){html.sun body[data-mod="money"] .subnav{display:none}}
 
+/* sections beside Money */
+html.sun body.onsky:not([data-mod="money"]) main:not(:has(.mv)){padding-left:12px;padding-right:12px}
+.onsky main .s-sec>:is(.card,.list){background:none;box-shadow:none;border:0;border-radius:0;margin:0;padding:0}.onsky .molbl{margin:0 0 4px;font:750 19px/1.3 var(--sans);letter-spacing:-.01em;text-transform:none;color:var(--ink)}
+.onsky .morow{padding:10px 0!important;border-top:1.5px solid var(--rule)}.onsky .morow:first-child{border-top:0}.onsky .morow .t{font-size:17px;font-weight:700}.onsky .morow .s{font-size:15px;color:var(--muted)}
+.onsky .moic,.onsky .mv .hhic{background:rgba(255,255,255,.7);border-radius:34%}.onsky .moic svg{stroke:var(--accent)}
+/* habits: the flower large in the middle, each habit a row */
+.onsky .mv .s-sec>.hbscore{display:grid;justify-items:center;text-align:center;gap:4px;padding:0}.onsky .mv .hbscore .s-petals{width:min(230px,70%);margin:0}.onsky .mv .hbscore .t{font-size:19px;font-weight:750}.onsky .mv .hbscore .s{font-size:15px;color:var(--muted)}
+.onsky .mv .hbrow{padding:10px 0;gap:12px;border-top:1.5px solid var(--rule)}.onsky .mv .hbrow:first-child{border-top:0}.onsky .mv .hbrow+.hbrow{border-top:1.5px solid var(--rule)}.onsky .mv .hbrow .t{font-size:17px;font-weight:700}.onsky .mv .hbrow .s{font-size:15px;color:var(--muted)}.onsky .mv .hbfire{color:var(--warn)}
+.onsky .mv .hbtick{width:46px;height:46px;border:2.5px solid var(--dark);background:rgba(255,255,255,.5);color:#fff}.onsky .mv .hbtick.on{background:var(--go);border-color:transparent}
+.onsky .mv .hbstep button{width:44px;height:44px;border:1.5px solid rgba(110,40,95,.45);background:rgba(255,255,255,.75);color:var(--ink)}.onsky .mv .hbslip{min-height:44px;border-radius:22px;padding:0 14px;font-size:15px;border:1.5px solid rgba(110,40,95,.45);background:rgba(255,255,255,.75);color:var(--neg)}
+.onsky .mv .hbdays{gap:2px}.onsky .mv .hbday{background:none;border:0;border-radius:20px;font-size:calc(13px*var(--cap,1));color:var(--ink);padding:8px 0}.onsky .mv .hbday b{font-size:calc(18px*var(--cap,1))}.onsky .mv .hbday.on{background:var(--dark);color:#fff}.onsky .mv .hbday:disabled{opacity:1;color:var(--muted)}.onsky .mv .hbday:disabled b{color:var(--muted)}
+.onsky .mv .hbhead{padding:4px 8px;justify-content:space-between;font-size:16px;color:var(--ink);font-weight:700}.onsky .mv .hbnav{width:44px;height:44px;border:0;background:rgba(255,255,255,.72);color:var(--ink)}
+.onsky .mv .hbnudge{display:block;margin:0;font-size:15px;color:var(--ink)}.onsky .mv .hbnudge b{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.onsky .mv .hbbar{height:8px;border-radius:4px;background:rgba(110,40,95,.2)}.onsky .mv .hbbar i{background:linear-gradient(90deg,var(--s-a),#E8792B)}
+.onsky .mv .hbtitle{margin:0;gap:18px}.onsky .mv .hbtitle h2{font-size:22px}.onsky .mv .hbtitle .s{font-size:15px;color:var(--muted)}.onsky .mv .hbstats{margin:0;gap:8px}.onsky .mv .hbstats .card{background:rgba(255,255,255,.55);box-shadow:none;border-radius:20px}.onsky .mv .hbstats b{font-size:24px}.onsky .mv .hbstats span{font-size:14px;color:var(--muted)}
+.onsky .mv .hbct{font-size:19px;font-weight:750}.onsky .mv .hbmonth button{border-radius:12px}.onsky .mv .hbws{font-size:15px}.onsky .mv .hbws span{width:auto;min-width:86px}
+/* documents, household, records, calendar */
+.onsky .mv .dico{margin-right:0}.onsky .mv .dhead{margin:0;gap:18px}.onsky .mv .dhead h2{font-size:22px;color:var(--ink)}.onsky .mv .dhead .s,.onsky .mv .downsub{font-size:15px}.onsky .mv .dsumr{font-size:16px;margin-top:12px}.onsky .mv .dbar{max-width:none;height:8px;border-radius:4px;background:rgba(110,40,95,.2)}.onsky .mv .dbar i{background:linear-gradient(90deg,var(--s-a),#E8792B)}
+.onsky .mv .datt .card{border-radius:20px;font-size:15px;border-color:transparent;background:rgba(255,255,255,.6);width:auto;min-width:170px}.onsky .mv .datt b{font-size:16px}.onsky .mv .datt span{font-size:15px}.onsky .mv .dyears button{min-height:44px;border-radius:22px;font-size:15px;padding:0 14px;color:var(--ink);background:rgba(255,255,255,.75)}.onsky .mv .dyears button.no{background:rgba(255,255,255,.35)}
+.onsky .mv .dsearch{padding:5px}.onsky .mv .dsearch input{border:0;min-height:48px;border-radius:24px;font-size:16px}
+.onsky .mv .hhtop{gap:6px}.onsky .mv :is(.hhsuggest,.rcpin,.rcup){background:rgba(255,255,255,.5)!important;box-shadow:none;border-radius:22px;padding:12px 14px;margin-top:10px;color:var(--ink)}
+.onsky .mv .rcact{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.onsky .mv .rcact .lnk{margin-left:auto}.onsky .mv .rcquick{display:flex;flex-wrap:wrap;gap:8px}
+.onsky :is(.srbox,.srbox input){border-radius:25px;font-size:16px}.onsky .srchips button,.onsky .srtry button{min-height:44px;border-radius:22px;font-size:15px;color:var(--ink)}
+.onsky .mv .caltop{color:var(--ink)}
+/* seven days side by side never grow past the screen, however large the text */
+.onsky .mv :is(.hbmonth,.cmgrid){gap:clamp(2px,1vw,6px);grid-template-columns:repeat(7,minmax(0,1fr))}.onsky .mv .hbmonth button{font-size:calc(15px*var(--cap,1));min-width:0}.onsky .mv .hbmonth button.done{background:var(--go);color:#fff}
+.onsky .mv .cmd{min-width:0;font-size:calc(16px*var(--cap,1))}.onsky .mv .cmkey{flex-wrap:wrap}html.big .onsky .mv .cmhead{flex-wrap:nowrap;font-size:calc(17px*var(--cap,1))}html.big .onsky .mv .hbmonths{font-size:calc(12px*var(--cap,1));overflow:hidden}html.big .onsky .mv .hbct{flex-wrap:wrap}
+/* small print is never under 14 px on these pages either */
+.onsky .mv :is(.tagmini,.rctag,.rcbadge,.hhgo,.hhenc,.rcd,.rcchg,.rcsrow,.rcsrow *,.calwhen,.calday,.hblegend,.hbmonths,.dquota *,.fmtags *,.lbl,.s *){font-size:max(14px,1em)}
+
+/* ---------- your own icons and colours (Part 3, sun/own.ts) ---------- */
+.s-own{--z:46px;flex:none;display:grid;place-items:center;width:var(--z);height:var(--z);border-radius:34%;border:1.5px solid rgba(255,255,255,.9);background:linear-gradient(160deg,rgba(255,255,255,.75),transparent 70%),color-mix(in srgb,var(--t) 36%,#fff);box-shadow:0 4px 10px rgba(60,15,80,.16)}
+.s-own.plain{background:linear-gradient(160deg,#fff,rgba(255,255,255,.4)),#FFE9E4}.s-own img{display:block;width:78%;height:78%}
+.s-own.two{background:linear-gradient(160deg,rgba(255,255,255,.38),transparent 60%),var(--t)}.s-own.two i{display:block;width:62%;height:62%;background:#fff;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}
+.s-ownb{position:relative;flex:none;padding:0;border:0;background:none;cursor:pointer;border-radius:24px}.s-ownb .s-pen{position:absolute;right:0;bottom:0;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:var(--dark);border:2px solid #fff}.s-pen svg{width:13px;height:13px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linejoin:round}
+.s-ownl{display:flex;align-items:center;gap:18px;margin:2px 0 14px;font-size:15px;color:var(--muted)}
+.s-pick{position:fixed;inset:0;z-index:90;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:linear-gradient(#B9A0E8,#F3B5CC 55%,#FFD2B8);padding-top:var(--sa-top)}
+.s-pickh{display:flex;align-items:center;gap:12px;padding:8px 14px}.s-pickh h2{margin:0;font:700 24px/1.2 var(--sans);color:var(--ink);letter-spacing:-.02em}.s-pickh svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.s-pickb{overflow-y:auto;overscroll-behavior:contain;padding:4px 14px 14px;display:grid;gap:12px;align-content:start;width:100%;max-width:760px;margin:0 auto;box-sizing:border-box}
+.s-pickp{display:flex;align-items:center;gap:16px;margin-bottom:14px}.s-pickp b{font-size:20px;min-width:0;overflow-wrap:break-word}
+.s-tints{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 10px}.s-tints button{height:44px;border:0;border-radius:22px;cursor:pointer}.s-tints [aria-pressed="true"]{outline:3px solid var(--dark);outline-offset:2px}
+.s-pickt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:5px;border-radius:30px}.s-pickt button{min-height:46px;border:0;border-radius:25px;background:none;color:var(--ink);font:700 16px/1.2 var(--sans);cursor:pointer}.s-pickt [aria-pressed="true"]{background:var(--dark);color:#fff}
+#pkQ{width:100%;box-sizing:border-box;min-height:50px;border-radius:25px;border:1.5px solid rgba(110,40,95,.5);background:rgba(255,255,255,.85);color:var(--ink);font:500 17px var(--sans);padding:0 18px;margin-bottom:12px}
+.s-icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px}.s-icons button{height:58px;display:grid;place-items:center;border:0;border-radius:19px;background:rgba(255,255,255,.6);padding:0;cursor:pointer;content-visibility:auto}.s-icons img{width:42px;height:42px}.s-icons i{width:34px;height:34px;background:var(--t);-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}
+.s-icons [aria-pressed="true"]{outline:3px solid var(--dark);background:#fff}.s-pickf{padding:8px 14px calc(12px + var(--sa-bottom));width:100%;max-width:760px;margin:0 auto;box-sizing:border-box}
+html.sun .s-pickf .btn.pri{width:100%;min-height:54px;margin:0;border:0;border-radius:27px;background:var(--go);color:#fff;font:750 17px var(--sans)}
+
 /* ---------- wider screens ---------- */
 @media (min-width:900px){html.sun body[data-mod="money"].hastabs #moneyView{top:calc(140px + var(--sa-top))}html.sun #backBtn[data-to="#/money/home"],.s-hub{display:none}html.sun .mv :is(.bulkbar,.toast){bottom:24px}}
 @media (min-width:640px){.s-cards{display:block;columns:2;column-gap:14px}.s-cards>*{break-inside:avoid;margin:0 0 14px}}
@@ -267,14 +307,14 @@ html.sun #backBtn[hidden]{display:none}
   html.sun #moneyView{left:268px;right:14px}
   html.sun .fab,html.sun .mv :is(.hbadd,.hhfab){right:28px;bottom:24px}
   html.sun #sunAdd{position:absolute;top:calc(8px + var(--sa-top));right:76px;bottom:auto;width:48px;height:48px;z-index:7}html.sun #sunAdd svg{width:24px;height:24px}   /* beside Search: at the bottom it would lie over the cards */
-  html.sun .s-lotus{height:160px}
+  
 }
 /* a phone on its side: the bar at the left */
 @media (orientation:landscape) and (max-height:500px) and (max-width:899px){
   html.sun body.hassubs{padding-left:calc(96px + var(--sa-left))}
   html.sun body.hassubs .nav{left:calc(8px + var(--sa-left));right:auto;top:calc(8px + var(--sa-top));bottom:calc(8px + var(--sa-bottom));width:80px;min-height:0;padding:4px;border:1.5px solid var(--glass-edge);grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(4,minmax(0,1fr))}
   html.sun .nav .tab{min-height:0;justify-content:center;padding:0;font-size:calc(12px*var(--cap,1))}html.sun .nav .tab.on .s-pic{transform:none}
-  html.sun .s-lotus{display:none}
+  .s-open-sky{height:0}
   html.sun body[data-mod="today"] main{padding-right:calc(84px + var(--sa-right));padding-bottom:16px}
   html.sun body.onsky.hastabs:not(.hasback) .top{display:flex}
   html.sun .top{min-height:calc(56px + var(--sa-top))}
@@ -283,4 +323,4 @@ html.sun #backBtn[hidden]{display:none}
   html.sun body[data-mod="money"].hastabs #moneyView{top:calc(58px + var(--sa-top))}
   html.sun #moneyView::after{height:80px}
 }
-@media (prefers-reduced-motion:reduce){.s-lotus *{animation:none!important}html.sun .nav .tab .s-pic,#sky i,.s-petals path{transition:none}}
+@media (prefers-reduced-motion:reduce){#sky i{transition:none}html.sun .nav .tab .s-pic,#sky i,.s-petals path{transition:none}}

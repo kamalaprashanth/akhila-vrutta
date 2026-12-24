@@ -1,4 +1,5 @@
 /** Vehicles' sheets: a vehicle's page, adding or changing one, a fill, a service, a renewal. */
+import { ownLine } from "../../sun/own.ts";
 import { html, raw } from "../../core/dom.ts";
 import type { Rec } from "../../core/store.ts";
 import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
@@ -60,7 +61,7 @@ export function vehicleSheet(id: string): void {
 export function vehicleForm(id?: string): void {
   const r = reader(), v0 = id ? r.get<Vehicle>("hhVehicles", id) : undefined, isNew = !v0;
   const v: Vehicle = v0 ?? ({ id: uid(), name: "", kind: "car", fuel: "petrol" } as Vehicle);
-  openSheet(isNew ? "Add vehicle" : v.name, html`<div class="grid2">${raw(field(["vname", "Name", "text", { value: v.name, ph: "e.g. Car, Activa" }]))}${raw(field(["vkind", "Kind", "select", { value: v.kind ?? "car", options: KINDS.map(([k, l]) => [k, l] as [string, string]) }]))}</div>
+  openSheet(isNew ? "Add vehicle" : v.name, html`${raw(ownLine("hhVehicles", isNew ? undefined : v, v.name, icon(v)))}<div class="grid2">${raw(field(["vname", "Name", "text", { value: v.name, ph: "e.g. Car, Activa" }]))}${raw(field(["vkind", "Kind", "select", { value: v.kind ?? "car", options: KINDS.map(([k, l]) => [k, l] as [string, string]) }]))}</div>
     <div class="grid2">${raw(field(["vreg", "Registration number", "text", { value: v.reg, ph: "e.g. KA 01 AB 1234" }]))}${raw(field(["vmodel", "Make & model", "text", { value: v.model, ph: "e.g. Maruti Swift VXi" }]))}</div>
     <div class="grid2">${raw(field(["vfuel", "Fuel", "select", { value: v.fuel ?? "petrol", options: FUELS }]))}${raw(field(["vodo", "Odometer now (km)", "number", { value: v.odo ?? "" }]))}</div>
     <div class="grid2">${raw(field(["vbought", "Bought on (optional)", "date", { value: v.bought ?? "" }]))}${raw(field(["vprice", "Price (₹, optional)", "number", { value: v.price ? v.price / 100 : "" }]))}</div>

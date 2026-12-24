@@ -31,7 +31,7 @@ const p = await ctx.newPage();
 const errors = []; p.on("pageerror", (e) => errors.push(e.message));
 await p.clock.setFixedTime(new Date(2026, 10, 26, 10, 0));
 await p.goto(`http://127.0.0.1:${server.address().port}/shell.html#/today`);
-await p.waitForSelector(".tdy", { timeout: 20000 });
+await p.waitForSelector(".tdy, .s-home", { timeout: 20000 });
 await p.click("#searchBtn"); await p.waitForSelector("#srIn");
 await p.waitForTimeout(200); const dbg = await p.evaluate(() => [location.hash, document.activeElement?.id, document.activeElement?.tagName]); ok(dbg[0] === "#/search" && dbg[1] === "srIn", `the 🔍 opens Search with the cursor in the box (${dbg})`);
 ok(/never leave/.test(await p.innerText("#main")), "…saying it searches on this device");

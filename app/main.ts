@@ -7,6 +7,7 @@ import { installTextSize } from "./core/textsize.ts";
 import { installLook, sunOn } from "./core/look.ts";
 import { BAR_PIC, pic } from "./sun/parts.ts";
 import { installGroups, onSky } from "./sun/group.ts";
+import { installOwn } from "./sun/own.ts";
 import { addMenu } from "./sun/addmenu.ts";
 import { clearDot, registerDot } from "./core/dot.ts";
 import { freshStart, markDelivered, pvRooms, pvSpace } from "./core/private.ts";
@@ -170,6 +171,7 @@ async function boot(): Promise<void> {
   installTextSize();
   installLook();
   installGroups();
+  installOwn();
   ctx.rerender = render;
   installShell();
   installHelp();

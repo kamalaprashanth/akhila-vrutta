@@ -1,4 +1,5 @@
 /** Household's forms and sheets (Money's sheet kit, so they look and work the same). */
+import { guess, ownLine } from "../../sun/own.ts";
 import { html, raw } from "../../core/dom.ts";
 import type { Rec } from "../../core/store.ts";
 import { addFile, canShareFile, connectDrive, fileSize, filesOf, isPopupBlocked, needsDriveTap, readFile, removeFile, saveCopy, shareCopy, type FileRec } from "../../core/files.ts";
@@ -58,7 +59,7 @@ export function jobForm(id?: string, home0?: string): void {
   const r = reader(), j = id ? r.get<Job>("hhJobs", id) : undefined, t = today();
   const home = j?.home ?? home0 ?? homes(r)[0]!.id;
   const appl = (h: string): [string, string][] => [["", "None"], ...live<Appliance>(r, "hhAppliances").filter((a) => a.home === h).map((a) => [a.id, a.name] as [string, string])];
-  openSheet(j ? j.name : "Add a job", html`${raw(field(["jname", "What", "text", { value: j?.name, ph: "e.g. AC service, pest control" }]))}
+  openSheet(j ? j.name : "Add a job", html`${raw(ownLine("hhJobs", j, j?.name ?? "", guess(j?.name ?? "", "🔧")))}${raw(field(["jname", "What", "text", { value: j?.name, ph: "e.g. AC service, pest control" }]))}
     <div class="grid2">${raw(field(["jhome", "Home", "select", { value: home, options: homeOpts() }]))}${raw(field(["jevery", "Repeats", "select", { value: String(j?.every ?? 6), options: EVERY }]))}</div>
     <div class="grid2">${raw(field(["jdue", "Next due", "date", { value: j?.due ?? addMonths(t, 1) }]))}${raw(field(["jappl", "For an appliance (optional)", "select", { value: j?.applianceId ?? "", options: appl(home) }]))}</div>
     ${raw(field(["jnote", "Note (optional)", "text", { value: j?.note, ph: "e.g. 2 units; tenant arranges" }]))}${raw(btns(!j))}`, (s) => {
@@ -128,7 +129,7 @@ export function applianceForm(id?: string, home0?: string, again?: { draft: Appl
   const r = reader(), a0 = again?.draft ?? (id ? r.get<Appliance>("hhAppliances", id) : undefined), isNew = again ? again.isNew : !a0, t = today();
   const a: Appliance = a0 ?? ({ id: uid(), home: home0 || homes(r)[0]!.id, name: "" } as Appliance);
   const owner = { c: "hhAppliances", id: a.id }, hist = live<Done>(r, "hhDone").filter((x) => x.applianceId === a.id).sort((p, q) => q.date.localeCompare(p.date));
-  openSheet(isNew ? "Add appliance" : a.name, html`<div class="grid2">${raw(field(["aname", "What", "text", { value: a.name, ph: "e.g. Washing machine" }]))}${raw(field(["ahome", "Home", "select", { value: a.home, options: homeOpts() }]))}</div>
+  openSheet(isNew ? "Add appliance" : a.name, html`${raw(ownLine("hhAppliances", isNew ? undefined : a, a.name, guess(a.name, "🔌")))}<div class="grid2">${raw(field(["aname", "What", "text", { value: a.name, ph: "e.g. Washing machine" }]))}${raw(field(["ahome", "Home", "select", { value: a.home, options: homeOpts() }]))}</div>
     <div class="grid2">${raw(field(["amodel", "Brand & model", "text", { value: a.model, ph: "e.g. LG FHM1408" }]))}${raw(field(["abought", "Bought on", "date", { value: a.bought ?? "" }]))}</div>
     <div class="grid2">${raw(field(["aprice", "Price (₹)", "number", { value: rupees(a.price), step: "0.01" }]))}${raw(field(["awarr", "Warranty until", "date", { value: a.warrantyTo ?? "" }]))}</div>
     <div class="grid2">${raw(field(["aamc", "AMC until (optional)", "date", { value: a.amcTo ?? "" }]))}${raw(field(["asvc", "Service centre", "text", { value: a.service, ph: "e.g. LG 1800-315-9999" }]))}</div>
