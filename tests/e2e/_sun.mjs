@@ -12,6 +12,7 @@ const js = (await build({ stdin: { resolveDir: ".", loader: "ts", contents: `
     document.addEventListener("DOMContentLoaded", () => {
       if (document.getElementById("nav")) return;   // the real shell does it itself
       const mod = () => { document.body.dataset.mod = location.hash.split("/")[1] || document.body.dataset.mod || "money"; document.body.classList.toggle("onsky", onSky(document.body.dataset.mod)); };
+      if (innerWidth >= 900 && !document.querySelector(".top")) { const t = document.createElement("div"); t.style.height = "72px"; document.body.prepend(t); }   // the header's place: on a laptop Search and Add sit in it
       mod(); addEventListener("hashchange", mod); installLook(); installGroups();
       const box = setInterval(() => { if (document.querySelector("#moneyView, #main > *")) { clearInterval(box); gather(); } }, 20);
     });

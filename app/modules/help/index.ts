@@ -6,6 +6,7 @@
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
+import { sunOn } from "../../core/look.ts";
 import { articleById } from "../../core/help.ts";
 import { articleHtml, faqPage, helpHome, wordsPage } from "../../core/helpview.ts";
 import { helpLink, setTips, tipsOn } from "../../core/helptips.ts";
@@ -46,5 +47,6 @@ export const help: Module = {
   id: "help",
   label: "Help",
   icon: ICON,
+  back: () => (sunOn() && location.hash.split("/")[2] ? "#/help" : ""),   // the new look: the header's arrow, in place of the link
   render: draw,
 };

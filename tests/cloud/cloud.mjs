@@ -1400,6 +1400,7 @@ await part("private chat on a second device", () => ({ A, B, X, pinIn, png }), a
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
   await A.page.keyboard.press("Escape");
   await A.page.waitForFunction(() => !document.querySelector(".pvkeys"), null, { timeout: 5000 }).then(() => ok("…Esc closes the PIN screen"), () => bad("Esc didn't close the PIN screen"));
+  await A.page.waitForSelector(".tdy,.s-home"); await A.page.waitForTimeout(500);   // Esc goes to Home: once that page is in, it can't redraw over what's typed next
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
@@ -1416,6 +1417,7 @@ await part("private chat on a second device", () => ({ A, B, X, pinIn, png }), a
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
   await A.page.keyboard.press("Escape");
   await A.page.waitForFunction(() => !document.querySelector(".pvkeys"), null, { timeout: 5000 }).then(() => ok("…Esc closes the PIN screen"), () => bad("Esc didn't close the PIN screen"));
+  await A.page.waitForSelector(".tdy,.s-home"); await A.page.waitForTimeout(500);   // Esc goes to Home: once that page is in, it can't redraw over what's typed next
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });

@@ -61,12 +61,12 @@ html.sun.calm :is(.s-card,.nav,.topb,.drawer,.subnav){-webkit-backdrop-filter:no
 
 /* ---------- the top ---------- */
 html.sun .top{position:relative;height:auto;min-height:calc(64px + var(--sa-top));padding:calc(8px + var(--sa-top)) 14px 6px;background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none}
-html.sun .top h1{color:#fff;font:700 28px/1.2 var(--sans);letter-spacing:-.03em;text-shadow:0 1px 3px rgba(50,10,80,.75),0 2px 14px rgba(50,10,80,.6);white-space:normal;overflow:visible;overflow-wrap:break-word}
+html.sun .top h1{color:#fff;font:700 calc(28px*var(--cap,1))/1.2 var(--sans);letter-spacing:-.03em;text-shadow:0 1px 3px rgba(50,10,80,.75),0 2px 14px rgba(50,10,80,.6);white-space:normal;overflow:visible;overflow-wrap:break-word}
 html.sun .top h1[data-note]::after{content:attr(data-note);display:block;font-size:16px;line-height:1.3;font-weight:600;letter-spacing:0}
 html.sun .topb,html.sun .topb#searchBtn{width:48px;height:48px;margin:0;border-radius:50%;color:var(--ink)}
 html.sun .syncline{margin:0 14px 8px;border-radius:18px}
 html.sun .subnav{top:calc(6px + var(--sa-top));margin:0 10px;border-radius:24px;padding:0 6px}
-html.sun .stab{color:var(--ink);font-family:var(--sans);border-bottom:0;margin:4px 0;border-radius:20px}
+html.sun .stab{font-size:calc(15px*var(--cap,1));color:var(--ink);font-family:var(--sans);border-bottom:0;margin:4px 0;border-radius:20px}
 html.sun body[data-mod="money"] .subnav{grid-template-columns:1fr 1.3fr .78fr 1fr .95fr;margin:0 6px;padding:0 3px}
 html.sun body[data-mod="money"] .stab.on{color:#fff}
 html.sun .stab.on{background:var(--dark);color:#fff}
@@ -243,6 +243,9 @@ html.sun body.onsky:not([data-mod="money"]) main{padding:4px 0 calc(116px + var(
 html.big .onsky .mv :is(.satot,.gtop,.phead,.pth,.chd,.sh,.irr,.pkl,.cfh,.hgh,.hrow,.di,.need,.ptrow,.row){flex-wrap:wrap}
 html.big .onsky .mv :is(.satot,.need,.di) .btns,html.big .onsky .mv .btns{flex-wrap:wrap!important}
 html.big .onsky .mv :is(.row,.need,.ptrow)>.main{flex:1 1 calc(100% - 60px)}
+html.big .onsky main :is(.row,.ptnext):has(>:is(.chev,.rcchev):last-child):not(:has(>.amt,>.btns,>.btn,>.chip,>.pill)),html.big .onsky .mv .ptnext{flex-wrap:nowrap}html.big .onsky main .row:has(>:is(.chev,.rcchev):last-child)>.main{flex:1 1 0;min-width:0}
+html.big .onsky .mv .row>:not(.main):first-child+.main+:is(.chip,.due,.pill,.dpill,.btn,.amt,.hhside){margin-left:56px}html.big.sun .top h1{font-size:calc(25px*var(--cap,1));line-height:1.15}html.big.sun #tseg{flex-wrap:wrap;height:auto;border-radius:26px}html.big.sun #tseg button{flex:1 1 40%}
+.onsky .mv .cfc{color:var(--ink);font-weight:700}@media (max-width:899px){.onsky .s-sec:has(>.hlpback:only-child){display:none}}
 html.big .onsky .mv :is(.kv,.simout,.nwg,.kp4,.kp3,.gnum,.accts,.p3c,.tiles,.grid2,.hltiles,.hbstats){grid-template-columns:minmax(0,1fr)}html.big .onsky .mv .kv>:nth-child(even){text-align:left;margin-bottom:8px}
 html.big .onsky .mv :is(.gk,.ptr,.nwchip,.irv,.amt,.dv,.lnk,.k,.t,.s){white-space:normal}
 .onsky .mv .s-sec *{min-width:0}

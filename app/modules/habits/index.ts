@@ -145,6 +145,7 @@ function habitPage(r: Reader, h: Habit): string {
   }
   const cells = heat(L, h, t, 26), months: string[] = [];
   for (let w = 0; w < 26; w++) { const d = cells[w * 7]!.d; const m = monthName(d); months.push(w === 0 || monthName(cells[(w - 1) * 7]!.d) !== m ? m : ""); }
+  if (months[0] && (months[1] || months[2])) months[0] = "";   // a week or two of the oldest month: its name would run into the next
   // a month big enough to tap (approved design Q-HabitA, 3 Dec 2026); the 6 months only to look at
   const ym = calMonth && calMonth <= t.slice(0, 7) ? calMonth : t.slice(0, 7), first = `${ym}-01` as Day;
   const lastDay = addDays(addDays(`${ym}-28` as Day, 4).slice(0, 8) + "01" as Day, -1);

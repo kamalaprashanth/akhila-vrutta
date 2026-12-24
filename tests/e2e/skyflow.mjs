@@ -14,7 +14,8 @@ let textScale = 1;   // Android multiplies every font size by the phone's text s
 const enlarge = (t) => { const x = (n) => (n * textScale).toFixed(2); return textScale === 1 ? t : t
   .replace(/(font-size:\s*)([\d.]+)px/g, (_, a, n) => `${a}${x(n)}px`)
   .replace(/(font:[^;}"'`]*?\s|font:)([\d.]+)px(\/([\d.]+)px)?/g, (_, a, n, l, h) => `${a}${x(n)}px${l ? `/${x(h)}px` : ""}`)
-  .replace(/font-size:\s*((?:calc|min|max|clamp)\([^;}]*\))(?=\s*[;}])/g, (_, v) => `font-size:calc((${v})*${textScale})`)
+  .replace(/font:[^;}"'`]*?(?:calc|min|max|clamp)\([^;}"'`]*/g, (m) => m.replace(/([\d.]+)(px|vw|cqw)\b/g, (_m, n, u) => x(n) + u))
+  .replace(/font-size:\s*((?:calc|min|max|clamp)\([^;}]*\))(?=\s*[;}])/g, (_, v) => `font-size:${v.replace(/([\d.]+)(px|vw|cqw)\b/g, (_m, n, u) => x(n) + u)}`)
   .replace(/(line-height:\s*)([\d.]+)px/g, (_, a, n) => `${a}${x(n)}px`); };
 import { readdir } from "node:fs/promises";
 const seed = {}; for (const f of await readdir("test-results/seed").catch(() => [])) for (const [c, l] of Object.entries(JSON.parse(await readFile(`test-results/seed/${f}`, "utf8")))) if (!["txns", "accounts", "categories", "recurring", "goals", "loans", "holdings", "settings", "payers", "snaps", "trades", "views", "propItems"].includes(c)) (seed[c] ??= []).push(...l);
@@ -50,7 +51,7 @@ const PAGES = [
   ["Advisor", "#/money/advisor", []], ["A loan", "#/money/accounts", ['[data-acct="loans"]', "#view [data-loan]"]], ["A property", "#/money/accounts", ['[data-acct="props"]', "#view .pcard"]], ["Money settings", "#/money/more", []],
   ["Habits", "#/habits", [], { said: ["today"] }], ["A habit", "#/habits", ["[data-habit]"]], ["Documents", "#/docs", []], ["A property's papers", "#/docs", ["[data-owner]"]], ...["due", "appl", "veh", "lists"].map((k) => [`Household, ${k}`, `#/household/${k}`, []]),
   ["Records", "#/records", []], ["Places", "#/records/places", []], ["Calendar", "#/calendar", []], ["Family", "#/family", []], ["Profile", "#/profile", []], ["Search", "#/search", []], ["Health", "#/health", []],
-  ["Settings", "#/settings", [], { said: ["try"] }], ["Settings, backup", "#/settings/bk", []], ["Settings, your data", "#/settings/data", []], ["Settings, About", "#/settings/about", []], ["Help", "#/help", []], ["A help page", "#/help/plan", []], ["Everything", "#/more", [], { said: ["more"] }],
+  ["Settings", "#/settings", [], { said: ["try"] }], ["Settings, backup", "#/settings/bk", []], ["Settings, your data", "#/settings/data", []], ["Settings, About", "#/settings/about", []], ["Help", "#/help", []], ["A help page", "#/help/plan", [], { said: ["help"] }], ["Everything", "#/more", [], { said: ["more"] }],
 ];
 async function open(o = {}) {
   textScale = o.text ?? 1;
