@@ -69,6 +69,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run typecheck
       - run: npm run test:unit
+      - name: No Health in the Play Store app (found before merging, not at release)
+        run: AV_MOBILE=1 node scripts/build.mjs && node tests/android/nohealth.mjs
       - name: Production build (carrying its own Firebase SDK)
         run: AV_SELF_SDK=1 npm run build && node scripts/firebase-sdk.mjs dist
         env:

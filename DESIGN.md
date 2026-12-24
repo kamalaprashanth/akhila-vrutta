@@ -179,6 +179,9 @@ the owner until it's finished. Everything above still holds with the switch off.
   for it only draws: data, figures and what a tap does stay shared with today's page (Home: `today/sun.ts` beside `today/index.ts`).
 - **One theme**, no dark mode: the sky changes, cards stay light glass with dark words. Sunrise, day, evening, night follow the
   city's sunrise and sunset (worked out on the device), or one sky is fixed.
+- **The living sky** (owner, 24 Dec 2026: "the animated one", on every page): painted hills (`/sun/hills-*.webp`), the sun and moon
+  where they are at that hour, drifting clouds, birds by day, stars by night. `core/look.ts` places them, `sun.css` moves them. Still
+  with "Lighter effects" or the phone's "remove animations". Never over a page: the lock is the one place it comes up over the app.
 - **Colours** (tokens in `sun.css`): ink `#3B0F3A`, muted `#6B3560`, good `#06492E`, problem `#94102A`; six app colours in
   `core/look.ts` change the main buttons, charts and pictures. Words on glass have 4.5 to 1 or more on every sky (tested).
 - **Font:** Bricolage Grotesque (its own copy in `/fonts`), Inter behind it.
@@ -201,7 +204,7 @@ the owner until it's finished. Everything above still holds with the switch off.
   jobs, appliances and vehicles. On its page or in its form a tap on the picture opens the picker: 1,595 3D icons (Microsoft Fluent,
   `/sun/f`), 1,512 two-tone (Phosphor, `/sun/p`), ten colours, search. Kept on the thing: `icon` (emoji), `pic`, `tint`; today's look
   shows the emoji. Without a pick, `guess(name)` finds one that fits. A picture loads only when it's shown.
-- **Unlocking and the private space (Part 5):** the lock has a sky of its own, never see-through (the app is behind it), and one glass card.
+- **Unlocking and the private space (Part 5):** the living sky comes up between the app and the lock, solid, so nothing of the app shows; one glass card.
   Private: each PIN digit lights a petal; messages are light glass (theirs) and the app's colour (yours, 4.5 to 1 or more).
 - **Habits:** a flower with a petal for each habit, lit in the habit's own colour.
 - **Pages not redesigned yet** lie on a light sheet over the sky, in the new colours, so every word stays readable at night.

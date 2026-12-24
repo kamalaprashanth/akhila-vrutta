@@ -17,7 +17,7 @@ const check = (cond, m) => { if (cond) console.log(`✓ ${m}`); else { failed++;
 const FILES = [
   ["/", "text/html", 500], ["/app.js", "javascript", 5000], ["/app.css", "text/css", 1000], ["/config.js", "javascript", 50],
   ["/manifest.webmanifest", "", 100], ["/icons/logo.svg", "image/svg", 100], ["/icons/icon-192.png", "image/png", 500],
-  ["/money/mv.css", "text/css", 10000], ["/look.js", "javascript", 200], ["/sun.css", "text/css", 8000], ["/sun/icons-a.webp", "image/webp", 20000], ["/sun/night.jpg", "image/jpeg", 20000], ["/sun/icons.json", "json", 100000], ["/sun/f/1f45f.webp", "image/webp", 500], ["/sun/p/drop.svg", "svg", 200], ["/fonts/bricolage.woff2", "", 50000], ["/privacy", "text/html", 2000],
+  ["/money/mv.css", "text/css", 10000], ["/look.js", "javascript", 200], ["/sun.css", "text/css", 8000], ["/sun/icons-a.webp", "image/webp", 20000], ["/sun/hills-night.webp", "image/webp", 5000], ["/sun/clouds.webp", "image/webp", 5000], ["/sun/icons.json", "json", 100000], ["/sun/f/1f45f.webp", "image/webp", 500], ["/sun/p/drop.svg", "svg", 200], ["/fonts/bricolage.woff2", "", 50000], ["/privacy", "text/html", 2000],
   ["/money/vendor/pdfjs/pdf.min.mjs", "javascript", 10000], ["/money/vendor/pdfjs/pdf.worker.min.mjs", "javascript", 10000],
 ];
 for (const [path, type, min] of FILES) {

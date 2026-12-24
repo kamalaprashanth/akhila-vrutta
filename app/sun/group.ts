@@ -45,9 +45,13 @@ const roots = (): Element[] => {
 let obs: MutationObserver | null = null;
 /** Gathers what's on the page now. */
 export function gather(): void {
-  const r = roots();
+  const r = roots(), at = document.activeElement as HTMLInputElement | null, typing = !!at && r.some((x) => x.contains(at));
+  let from: number | null = null, to: number | null = null;
+  if (typing) try { from = at.selectionStart; to = at.selectionEnd; } catch { /* a box without a cursor */ }
   obs?.disconnect();
   r.forEach(group);
+  // a box being typed in loses the cursor when it's moved: put it back where it was
+  if (typing && document.activeElement !== at && at.isConnected) { at.focus({ preventScroll: true }); if (from != null) try { at.setSelectionRange(from, to); } catch { /* same */ } }
   watch();
 }
 function watch(): void {

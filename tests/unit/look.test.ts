@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CITIES, COLORS, readLook, skyMix, sunTimes } from "../../app/core/look.ts";
+import { CITIES, COLORS, readLook, skyBodies, skyMix, sunTimes } from "../../app/core/look.ts";
 
 const ist = (ms: number): string => new Date(ms + 5.5 * 36e5).toISOString().slice(0, 16).replace("T", " ");
 const mins = (t: string): number => +t.slice(11, 13) * 60 + +t.slice(14, 16);
@@ -27,6 +27,11 @@ test("the skies follow each other through the day, and never leave a gap", () =>
   let was = at(0);
   for (let m = 1; m < 24 * 60; m++) { const x = at(m / 60); for (const k of ["dawn", "day", "eve", "night"] as const) { assert.ok(x[k] >= 0 && x[k] <= 1); assert.ok(Math.abs(x[k] - was[k]) < 0.05, `${k} jumps at ${m}`); assert.ok(x[k] >= was[k] - 1e-9, `${k} fades only at midnight`); } was = x; }
   assert.deepEqual({ ...at(23.9) }, { dawn: 1, day: 1, eve: 1, night: 1, name: "night" });
+});
+test("the sun crosses by day, the moon by night, and neither is up in the other's time", () => {
+  const b = city("blr"), s = sunTimes(Date.UTC(2026, 11, 24, 6), b.lat, b.lon), at = (h: number) => skyBodies(Date.UTC(2026, 11, 24, 0) + (h - 5.5) * 36e5, s.rise, s.set), up = (p: number): boolean => p >= 0 && p <= 1;
+  assert.ok(Math.abs(at(12.3).sun - 0.5) < 0.02); assert.ok(up(at(23).moon) && up(at(3).moon) && at(3).moon > 0.5 && at(23).moon < 0.5);
+  for (const h of [8, 12, 16]) assert.ok(up(at(h).sun) && !up(at(h).moon), `${h}h`); for (const h of [1, 4, 20, 23]) assert.ok(!up(at(h).sun) && up(at(h).moon), `${h}h`);
 });
 test("white words on every colour's buttons are readable", () => {
   const lum = (h: string): number => { const f = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * f[0]! + 0.7152 * f[1]! + 0.0722 * f[2]!; };

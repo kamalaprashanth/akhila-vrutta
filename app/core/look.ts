@@ -73,7 +73,24 @@ export function skyMix(now: number, rise: number, set: number): { dawn: number; 
 
 /* ---------- on the page ---------- */
 let sky: HTMLElement | null = null, timer = 0, bars = "";
-const LAYERS = ["dawn", "day", "eve", "night"] as const;
+/** The living sky (owner, 24 Dec 2026, instead of the lotus): the sun and moon where they are now, clouds, birds, stars, hills.
+ *  The pieces are built once; `paint` moves them each minute. What drifts is in sun.css and stops with "Lighter effects". */
+function buildSky(): HTMLElement {
+  const e = document.createElement("div"), star = (i: number): string => { const r = (k: number): number => { const x = Math.sin((i + 1) * k) * 43758.5; return x - Math.floor(x); };
+    return `<i style="left:${(r(12.9) * 100).toFixed(1)}%;top:${(r(78.2) ** 1.3 * 27).toFixed(1)}%;--s:${(1 + r(37.7) ** 3 * 2.4).toFixed(1)}px;animation-delay:-${(r(9.1) * 5).toFixed(1)}s"></i>`; };
+  const bird = '<path d="M0 0q6-8 12 0q6-8 12 0"/>';
+  e.id = "sky"; e.setAttribute("aria-hidden", "true");
+  e.innerHTML = `<b class="k night"></b><b class="k dawn"></b><b class="k day"></b><b class="k eve"></b><div class="st">${Array.from({ length: 40 }, (_, i) => star(i)).join("")}<u></u></div><div class="gl"></div><div class="mo"></div><div class="su"></div>
+    <div class="cw"><i></i><i></i></div><svg class="bd" width="80" height="40"><g transform="translate(0 14)">${bird}</g><g transform="translate(30 26) scale(.8)">${bird}</g><g transform="translate(34 6) scale(.7)">${bird}</g></svg>
+    <b class="h night"></b><b class="h dawn"></b><b class="h day"></b><b class="h eve"></b>`;
+  document.body.prepend(e); return e;
+}
+/** Where the sun and moon are at `now`: 0 at rising, 1 at setting (outside 0 to 1: below the hills). */
+export function skyBodies(now: number, rise: number, set: number): { sun: number; moon: number } {
+  const DAY = 864e5, dusk = set + 18e5, night = now < rise ? now + DAY : now;
+  return { sun: (now - rise) / (set - rise), moon: (night - dusk) / (rise + DAY - 18e5 - dusk) };
+}
+const blend = (a: number[], b: number[], k: number): string => a.map((v, i) => Math.round(v + (b[i]! - v) * k)).join(",");
 /** Phones with little to spare draw the cards without the blur (Settings › Look has a switch for it too). */
 export function calmDevice(): boolean {
   const n = navigator as Navigator & { deviceMemory?: number };
@@ -87,12 +104,21 @@ function paint(): void {
   const now = Date.now(), t = sunTimes(now, p.lat, p.lon), mix = skyMix(now, t.rise, t.set);
   const show = l.sky === "auto" ? mix : { dawn: l.sky === "dawn" ? 1 : 0, day: l.sky === "day" ? 1 : 0, eve: l.sky === "eve" ? 1 : 0, night: l.sky === "night" ? 1 : 0, name: l.sky };
   h.dataset.sky = show.name;
-  if (!sky) { sky = document.createElement("div"); sky.id = "sky"; sky.setAttribute("aria-hidden", "true"); document.body.prepend(sky); }
-  for (const k of LAYERS) {
-    let e = sky.querySelector<HTMLElement>(`.${k}`);
-    if (!e && show[k] > 0) { e = document.createElement("i"); e.className = k; const after = LAYERS.slice(LAYERS.indexOf(k) + 1).map((x) => sky!.querySelector(`.${x}`)).find(Boolean) ?? null; sky.insertBefore(e, after); }   // a sky's picture loads only when it's needed
-    if (e) e.style.opacity = String(show[k]);
-  }
+  sky ??= buildSky();
+  const q = <T extends HTMLElement>(c: string): T => sky!.querySelector<T>(c)!, on = (c: string, v: number): void => { q(c).style.opacity = String(+v.toFixed(3)); };
+  // night lies under the others: they fade out over it after dusk
+  const up = 1 - show.night;
+  for (const k of ["dawn", "day", "eve"] as const) { on(`.k.${k}`, show[k] * up); on(`.h.${k}`, show[k] * up); }
+  const dark = l.sky === "auto" ? Math.max(show.night, 1 - show.dawn) : show.night;
+  on(".st", dark); on(".cw", 0.92 - 0.72 * dark); q(".bd").style.display = dark > 0.5 ? "none" : "";
+  // a fixed sky holds its best moment
+  const at = l.sky === "auto" ? skyBodies(now, t.rise, t.set) : { sun: { dawn: 0.06, day: 0.56, eve: 0.93, night: 2 }[l.sky], moon: l.sky === "night" ? 0.36 : 2 };
+  const W = window.innerWidth, H = window.innerHeight, wide = W >= H, z = wide ? Math.max(W / 1600, H / 1000) : Math.max(W / 786, H / 1704), hill = (wide ? 312 : 392) * z, top = Math.min(hill - 40, 96);
+  const x0 = W >= 900 ? 268 : 0, put = (c: string, p: number, size: number): void => { const e = q(c), show1 = p > -0.12 && p < 1.12; e.style.opacity = show1 ? "1" : "0"; if (show1) e.style.transform = `translate(${Math.round(x0 + (W - x0) * (0.1 + 0.8 * p))}px,${Math.round(hill - (hill - top) * Math.sin(Math.PI * p))}px) scale(${size.toFixed(2)})`; };
+  const low = Math.max(0, Math.min(1, (1 - Math.sin(Math.PI * Math.max(0, Math.min(1, at.sun)))) * 1.25)), am = at.sun < 0.5;
+  put(".su", at.sun, 1 + 0.35 * low); put(".gl", at.sun, 1); put(".mo", at.moon, 1);
+  q(".su").style.background = `rgb(${blend([255, 253, 238], am ? [255, 232, 170] : [255, 205, 120], low)})`;
+  sky.style.setProperty("--gl", blend([255, 246, 216], am ? [255, 190, 120] : [255, 150, 70], low));
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", { dawn: "#7B5BD6", day: "#4C8BE8", eve: "#3B2C86", night: "#0B0D2E" }[show.name]);
   systemBars("light");
 }
@@ -127,4 +153,5 @@ export function installLook(): void {
   if (!look().on) return;
   void applyLook().catch(() => document.documentElement.classList.remove("sun"));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && sunOn()) paint(); });
+  let wait = 0; window.addEventListener("resize", () => { window.clearTimeout(wait); wait = window.setTimeout(() => { if (sunOn()) paint(); }, 150); });
 }

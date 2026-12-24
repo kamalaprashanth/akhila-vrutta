@@ -77,7 +77,7 @@ console.log("Off by default");
   await p.click('a[href="#/settings/look"]'); await settle(p);
   ok(!(await p.isChecked("#lkOn")) && !(await p.$("#lookSky")), "Settings › Look has the switch, off, and nothing else");
   await p.evaluate(() => { window.SAME = 1; }); await p.click("#lkOn"); await p.waitForSelector("#lookSky"); await settle(p, 600);
-  ok(await p.evaluate(() => window.SAME === 1 && document.documentElement.classList.contains("sun") && !!document.querySelector("#sky i") && document.querySelectorAll("#nav .tab").length === 4), "turned on: the new look comes at once, without reloading (or locking)");
+  ok(await p.evaluate(() => window.SAME === 1 && document.documentElement.classList.contains("sun") && !!document.querySelector("#sky .su") && document.querySelectorAll("#nav .tab").length === 4), "turned on: the new look comes at once, without reloading (or locking)");
   await p.goto(`${base}#/today`); await settle(p); ok(!!(await p.$(".s-home")), "…and Home is the new one");
   await p.reload(); await p.waitForSelector(".s-home"); ok(true, "…still on after opening the app again");
   await p.goto(`${base}#/settings/look`); await settle(p); await p.click("#lkOn"); await settle(p, 500);
@@ -149,7 +149,7 @@ console.log("The bar, All and Add something");
 
 console.log("Sky, colour and effects");
 { const p = await open({ hash: "#/settings/look" });
-  for (const s of ["day", "eve", "night", "dawn"]) { await p.click(`[data-sky="${s}"]:is(button)`); await settle(p, 250); const v = await p.evaluate(() => ({ s: document.documentElement.dataset.sky, on: [...document.querySelectorAll("#sky i")].filter((e) => e.style.opacity === "1").map((e) => e.className) })); ok(v.s === s && v.on.join() === s, `${s}: that sky alone shows`); }
+  for (const s of ["day", "eve", "night", "dawn"]) { await p.click(`[data-sky="${s}"]:is(button)`); await settle(p, 250); const v = await p.evaluate(() => ({ s: document.documentElement.dataset.sky, on: [...document.querySelectorAll("#sky .h:not(.night)")].filter((e) => e.style.opacity === "1").map((e) => e.className.slice(2)), sun: document.querySelector("#sky .su").style.opacity, moon: document.querySelector("#sky .mo").style.opacity })); ok(v.s === s && v.on.join() === (s === "night" ? "" : s) && v.sun === (s === "night" ? "0" : "1") && v.moon === (s === "night" ? "1" : "0"), `${s}: that sky alone shows, with its ${s === "night" ? "moon" : "sun"}`); }
   await p.click('[data-color="ocean"]'); await settle(p); ok(await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--s-a").trim() === "#0B66B0") && await p.getAttribute('[data-color="ocean"]', "aria-pressed") === "true", "Ocean changes the app's colour");
   await p.click('button[data-sky="auto"]'); await p.selectOption("#lkCity", "del"); await settle(p); ok(await p.evaluate(() => { const l = JSON.parse(localStorage.getItem("av.look")); return l.sky === "auto" && l.city === "del" && l.color === "ocean"; }), "Follow the sun, and the city, are kept");
   await p.click("#lkCalm"); await settle(p); ok(await p.evaluate(() => document.documentElement.classList.contains("calm") && getComputedStyle(document.querySelector(".nav")).backdropFilter === "none"), "Lighter effects takes the blur away");
@@ -164,10 +164,25 @@ console.log("Readable on every sky");
     for (const calm of [false, true]) for (const s of ["dawn", "day", "eve", "night"]) {
       h.dataset.sky = s; h.classList.toggle("calm", calm);
       const [r, g, b, a] = v("--glass").match(/[\d.]+/g).map(Number);
-      for (const wide of ["", "-wide"]) { const im = new Image(); im.src = `/sun/${s}${wide}.jpg`; await im.decode(); const k = document.createElement("canvas"); k.width = 24; k.height = 48; const c = k.getContext("2d"); c.drawImage(im, 0, 0, 24, 48); const d = c.getImageData(0, 0, 24, 48).data;
+      for (const wide of ["", "-wide"]) { const im = new Image(); im.src = `/sun/hills-${s}${wide}.webp`; await im.decode(); const k = document.createElement("canvas"); k.width = 24; k.height = 48; const c = k.getContext("2d"), gr = c.createLinearGradient(0, 0, 0, 48); for (const [, col, at] of [...getComputedStyle(document.querySelector(`#sky .k.${s}`)).backgroundImage.matchAll(/(rgb\([^)]*\))(?: ([\d.]+)%)?/g)]) gr.addColorStop((+(at ?? 0)) / 100, col); c.fillStyle = gr; c.fillRect(0, 0, 24, 48); c.drawImage(im, 0, 0, 24, 48); const d = c.getImageData(0, 0, 24, 48).data;
         for (const t of ["--ink", "--muted", "--neg", "--pos", "--warn"]) { const l = lum(rgb(v(t))); let min = 99; for (let i = 0; i < d.length; i += 4) { const x = lum([r * a + d[i] * (1 - a), g * a + d[i + 1] * (1 - a), b * a + d[i + 2] * (1 - a)]); min = Math.min(min, (Math.max(x, l) + 0.05) / (Math.min(x, l) + 0.05)); } if (min < 4.5) out.push(`${t} on ${s}${wide}${calm ? ", lighter effects" : ""}: ${min.toFixed(2)}`); } } }
     return out; });
   ok(!low.length, `every word on a card has enough contrast, on all four skies${low.length ? `:\n    ${low.join("\n    ")}` : ""}`); await close(p); }
+
+console.log("Unlocking");
+{ const p = await open();
+  const v = await p.evaluate(() => { const l = document.createElement("div"); l.id = l.className = "lock"; document.body.append(l); const s = document.querySelector("#sky"), r = s.getBoundingClientRect(), k = getComputedStyle(s.querySelector(".k.night"));
+    const o = { above: getComputedStyle(s).zIndex, lock: getComputedStyle(l).zIndex, full: r.left <= 0 && r.top <= 0 && r.right >= innerWidth && r.bottom >= innerHeight, solid: k.opacity === "1" && !/rgba|transparent/.test(k.backgroundImage) && getComputedStyle(s).opacity === "1", top: document.elementsFromPoint(innerWidth / 2, innerHeight / 2)[0] === l };
+    s.remove(); o.bare = getComputedStyle(l).backgroundColor; l.remove(); return o; });
+  ok(v.above === "49" && v.lock === "50" && v.full && v.solid && v.top && v.bare === "rgb(154, 102, 210)", `nothing of the app shows behind the lock, with or without the sky`); await close(p); }
+
+console.log("The living sky");
+{ const p = await open({ look: { sky: "day" } });
+  const state = () => p.evaluate(() => { const a = document.getAnimations().filter((x) => x instanceof CSSAnimation && x.effect?.target?.closest?.("#sky") && x.playState === "running").length; return { a, cloud: document.querySelector("#sky .cw i").getBoundingClientRect().left, under: getComputedStyle(document.querySelector("#sky")).pointerEvents, z: getComputedStyle(document.querySelector("#sky")).zIndex }; });
+  await p.emulateMedia({ reducedMotion: "no-preference" }); await settle(p, 200); const a = await state(); await p.waitForTimeout(700); const b = await state();
+  ok(a.a > 0 && b.cloud < a.cloud && b.under === "none" && b.z === "-1", "the clouds drift, behind the page, and taps go through");
+  await p.emulateMedia({ reducedMotion: "reduce" }); await settle(p, 200); ok((await state()).a === 0, "nothing moves when the phone has animations off");
+  await p.emulateMedia({ reducedMotion: "no-preference" }); await p.evaluate(() => document.documentElement.classList.add("calm")); await settle(p, 200); ok((await state()).a === 0, "nor with Lighter effects"); await close(p); }
 
 console.log("Every screen size, text size and sky");
 /** What's cut off, too wide, behind the bar at the end of the page, too small to tap, or hard to read against what's behind it. */

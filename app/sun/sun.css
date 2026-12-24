@@ -34,10 +34,23 @@ html.sun.calm{--glass:rgba(255,244,238,.90)}html.sun.calm[data-sky="night"]{--gl
 /* ---------- the sky ---------- */
 html.sun{background:#9A66D2}html.sun[data-sky="day"]{background:#6E93E0}html.sun[data-sky="eve"]{background:#4A2A86}html.sun[data-sky="night"]{background:#12123C}
 html.sun body{background:transparent;font-size:16px}
-#sky{position:fixed;inset:0;z-index:-1;pointer-events:none}
-#sky i{position:absolute;inset:0;background-size:cover;background-position:center top;transition:opacity 2.5s linear}
-#sky .dawn{background-image:url("/sun/dawn.jpg")}#sky .day{background-image:url("/sun/day.jpg")}#sky .eve{background-image:url("/sun/eve.jpg")}#sky .night{background-image:url("/sun/night.jpg")}
-@media (min-aspect-ratio:1/1){#sky .dawn{background-image:url("/sun/dawn-wide.jpg")}#sky .day{background-image:url("/sun/day-wide.jpg")}#sky .eve{background-image:url("/sun/eve-wide.jpg")}#sky .night{background-image:url("/sun/night-wide.jpg")}}
+/* the living sky: core/look.ts says how much of each sky shows and where the sun and moon are; clouds, birds and stars move here */
+#sky{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;contain:strict}
+#sky :is(.k,.h,.st,.cw){position:absolute;inset:0;transition:opacity 2.5s linear}
+#sky .k.night{background:linear-gradient(#0B0D2E,#1B1B57 20%,#3B3386 40%)}#sky .k.dawn{background:linear-gradient(#7B5BD6,#C47BD8 15%,#FFA3B4 30%,#FFD2A8 42%)}#sky .k.day{background:linear-gradient(#4C8BE8,#7DB6F5 16%,#BFDDFB 33%,#F3E9F4 45%)}#sky .k.eve{background:linear-gradient(#3B2C86,#8E3C9C 14%,#E2566F 25%,#FF8A4C 34%,#FFC266 44%)}
+#sky .h{background-size:cover;background-position:top}#sky .h.dawn{background-image:url("/sun/hills-dawn.webp")}#sky .h.day{background-image:url("/sun/hills-day.webp")}#sky .h.eve{background-image:url("/sun/hills-eve.webp")}#sky .h.night{background-image:url("/sun/hills-night.webp")}
+@media (min-aspect-ratio:1/1){#sky .h.dawn{background-image:url("/sun/hills-dawn-wide.webp")}#sky .h.day{background-image:url("/sun/hills-day-wide.webp")}#sky .h.eve{background-image:url("/sun/hills-eve-wide.webp")}#sky .h.night{background-image:url("/sun/hills-night-wide.webp")}}
+#sky :is(.su,.mo,.gl){position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px;border-radius:50%;opacity:0;transition:transform 2.5s linear,opacity 2.5s}
+#sky .gl{width:560px;height:560px;margin:-280px;background:radial-gradient(rgba(var(--gl),.75),rgba(var(--gl),.28) 32%,transparent 66%)}
+#sky .mo{background:radial-gradient(circle at 34% 40%,#D9D3F2 0 9px,transparent 10px),radial-gradient(circle at 64% 66%,#DDD7F4 0 12px,transparent 13px),radial-gradient(circle at 68% 30%,#E0DBF6 0 6px,transparent 7px),#F6F3FF;box-shadow:0 0 60px 18px rgba(200,190,255,.35)}
+/* clouds take small steps, 12 a second: they go slowly, and the phone rests in between */
+#sky .cw i{position:absolute;left:0;right:-1200px;top:34px;height:190px;background:url("/sun/clouds.webp") repeat-x 0 0/814px 190px;animation:s-cl 120s steps(1440) infinite}#sky .cw i+i{top:-18px;height:120px;background-size:514px 120px;opacity:.6;animation:s-cl2 190s steps(1900) infinite}
+@keyframes s-cl{to{transform:translateX(-814px)}}@keyframes s-cl2{to{transform:translateX(-514px)}}
+#sky .st i{position:absolute;width:var(--s);height:var(--s);border-radius:50%;background:#fff;animation:s-tw 2.8s steps(8) infinite alternate}@keyframes s-tw{to{opacity:.25}}
+#sky .st u{position:absolute;top:60px;left:70%;width:90px;height:2px;border-radius:2px;background:linear-gradient(90deg,#fff,transparent);opacity:0;animation:s-sh 24s linear 5s infinite}@keyframes s-sh{0%,94%{opacity:0;transform:rotate(-28deg)}95%{opacity:1}97.5%,100%{opacity:0;transform:rotate(-28deg) translateX(-210px)}}
+#sky .bd{position:absolute;top:96px;left:-90px;overflow:visible;fill:none;stroke:#3B0F3A;stroke-width:2.2;stroke-linecap:round;animation:s-bf 60s linear infinite}#sky .bd path{animation:s-fl .7s ease-in-out infinite alternate}#sky .bd g+g path{animation-delay:.25s}
+@keyframes s-bf{0%{transform:none}30%,100%{transform:translate(calc(100vw + 200px),-46px)}}@keyframes s-fl{to{transform:scaleY(-.35)}}
+html.calm #sky *{animation:none!important}html.calm #sky .bd{display:none}
 
 /* ---------- glass, pictures ---------- */
 html.sun :is(.s-card,.nav,.topb,.drawer,.subnav:not([hidden])){background:linear-gradient(150deg,var(--glass-hi),transparent 42%),var(--glass);border:1.5px solid var(--glass-edge);
@@ -93,7 +106,7 @@ body.msheet #sunAdd,body.kb #sunAdd,.lock~#sunAdd,body:has(.lock) #sunAdd{displa
 /* ---------- Home ---------- */
 html.sun body[data-mod="today"] main{padding:0 14px calc(116px + var(--sa-bottom));max-width:1100px}
 .s-home{display:grid;gap:12px;min-width:0}
-.s-open-sky{height:56px}   /* a little open sky under the greeting */
+.s-open-sky{height:92px}   /* room for the sun, the moon and the tops of the hills */
 .s-cards{display:grid;gap:12px;min-width:0}
 .s-card{border-radius:30px;padding:14px 16px;min-width:0;color:var(--ink);container-type:inline-size}
 .s-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 12px;min-height:32px}.s-h h2{margin:0;font:750 19px/1.3 var(--sans);letter-spacing:-.01em}
@@ -141,7 +154,7 @@ html.big .s-row{flex-wrap:wrap}html.big .s-main{flex-basis:100%}html.big .s-righ
 .lksky{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 10px;margin-top:8px}.lksky .lk-auto{grid-column:1/-1}
 :is(.lksky,.lkcol) button{border:0;background:none;padding:0;color:var(--ink);font:650 14px/1.3 var(--sans);cursor:pointer;min-width:0;overflow-wrap:break-word}
 .lksky i{display:block;height:92px;border-radius:20px;margin-bottom:6px;background-size:170% auto;background-position:60% 12%}.lksky .lk-auto i{height:56px;background:linear-gradient(100deg,#C673D8,#FFB98A 30%,#7DB6F5 52%,#E2566F 74%,#1B1B57)}
-.lk-dawn i{background-image:url("/sun/dawn.jpg")}.lk-day i{background-image:url("/sun/day.jpg")}.lk-eve i{background-image:url("/sun/eve.jpg")}.lk-night i{background-image:url("/sun/night.jpg")}
+.lk-dawn i{background-image:url("/sun/hills-dawn.webp"),linear-gradient(#7B5BD6,#FFA3B4 30%,#FFD2A8 45%)}.lk-day i{background-image:url("/sun/hills-day.webp"),linear-gradient(#4C8BE8,#BFDDFB 40%)}.lk-eve i{background-image:url("/sun/hills-eve.webp"),linear-gradient(#3B2C86,#E2566F 28%,#FFC266 44%)}.lk-night i{background-image:url("/sun/hills-night.webp"),linear-gradient(#0B0D2E,#3B3386 40%)}
 .lkcol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;margin-top:8px}.lkcol i{display:block;height:44px;border-radius:22px;margin-bottom:4px}
 :is(.lksky,.lkcol) [aria-pressed="true"] i{outline:3px solid var(--dark);outline-offset:2px}:is(.lksky,.lkcol) [aria-pressed="true"] span{font-weight:800}
 
@@ -288,7 +301,7 @@ html.sun .onsky :is(.s-sec>.setpv,.mv .s-sec>.mshero){background:none!important;
 .onsky .mv :is(.hlpex,.hlpflow>*){background:rgba(255,255,255,.55);border-color:rgba(110,40,95,.25)}
 .onsky .hlpflow{flex-wrap:wrap}.onsky .hlpflow>div{flex:1 1 7em;font-size:15px;overflow-wrap:anywhere}
 /* unlocking: its own sky, never see-through (the app is behind it) */
-html.sun .lock{background:#9A66D2 url("/sun/dawn.jpg") center top/cover}html.sun[data-sky="day"] .lock{background-image:url("/sun/day.jpg")}html.sun[data-sky="eve"] .lock{background-image:url("/sun/eve.jpg")}html.sun[data-sky="night"] .lock{background-image:url("/sun/night.jpg")}
+html.sun .lock{background:#9A66D2}html.sun:has(#sky):has(.lock) .lock{background:none}html.sun:has(.lock) #sky{z-index:49}   /* the living sky comes up over the app and under the lock: it is solid, so nothing of the app shows */
 html.sun .lockhero{background:none}html.sun .lockrings{display:none}html.sun .lockt{color:#fff;font:700 38px/1.15 var(--sans);letter-spacing:-.045em;text-shadow:0 1px 3px rgba(50,10,80,.75),0 2px 14px rgba(50,10,80,.6)}html.sun .locktag{color:#fff;font-size:17px;font-weight:600;text-shadow:0 1px 3px rgba(50,10,80,.8)}
 html.sun .lockc{flex:0 0 auto;width:auto;margin:auto max(14px,var(--sa-right)) calc(18px + var(--sa-bottom)) max(14px,var(--sa-left));border-radius:32px;border:1.5px solid var(--glass-edge);background:linear-gradient(150deg,var(--glass-hi),transparent 42%),color-mix(in srgb,var(--glass),#FFF6F0 45%);box-shadow:0 14px 34px var(--glass-sh)}
 @media (min-width:560px){html.sun .lockc{width:min(480px,92vw);margin-left:auto;margin-right:auto}}
@@ -354,4 +367,4 @@ html.sun .s-pickf .btn.pri{width:100%;min-height:54px;margin:0;border:0;border-r
   html.sun body[data-mod="money"].hastabs #moneyView{top:calc(58px + var(--sa-top))}
   html.sun #moneyView::after{height:80px}
 }
-@media (prefers-reduced-motion:reduce){#sky i{transition:none}html.sun .nav .tab .s-pic,#sky i,.s-petals path{transition:none}}
+@media (prefers-reduced-motion:reduce){#sky *{animation:none!important}html.sun .nav .tab .s-pic,#sky i,.s-petals path{transition:none}}
