@@ -110,8 +110,8 @@ test("the figures add up in every household: no impossible numbers, and parts al
     const d = book(n), f = figures(d) as any, h = `household ${n}, ${d.today}`;
     walk(f, h);
     near(f.netWorth.total, f.netWorth.banks + f.netWorth.inv + f.netWorth.prop - f.netWorth.cards - f.netWorth.loans, 2, `${h}: net worth`);
-    // left out: p1, whose made-up bank statement doesn't belong to its made-up loan, and a flat whose loan this household lacks
-    props.propList(d).forEach((p, i) => { const c = f.property[i][0]; if (p.id !== "p1" && (!p.loanId || d.byId("loans", p.loanId))) near(c.own + c.owed, c.cost + c.interest, 200, `${h}: ${p.id}, yours + owed = cost + interest`); });
+    // left out: p1, whose made-up bank statement doesn't belong to its made-up loan, and a flat whose loan, or what the loan paid for, this household lacks
+    props.propList(d).forEach((p, i) => { const c = f.property[i][0]; if (p.id !== "p1" && (!p.loanId || (d.byId("loans", p.loanId) && c.bankPaid > 0))) near(c.own + c.owed, c.cost + c.interest, 200, `${h}: ${p.id}, yours + owed = cost + interest`); });
     for (const l of f.loans) for (const r of l[10] ?? []) near(r.open + r.int - r.emi, r.bal, 1, `${h}: ${l[0]} ${r.ym}, opening + interest - EMI = closing`);
     for (const l of d.live("loans") as any[]) { const s = snapOf(d, l.id, "Me")!; near(owedOn(s).amount, s.out, 100, `${h}: ${l.id} as shared and as yours`); }
     const r = f.reserve[0]; if (r.a) near(r.free + r.held + r.funds.reduce((a: number, x: any) => a + x.have, 0) + r.parked + r.inAtoms, r.bal, 2, `${h}: savings' parts and its balance`);
