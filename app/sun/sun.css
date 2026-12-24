@@ -9,8 +9,10 @@ html.sun,html.sun .mv{
   --ink:#3B0F3A;--muted:#6B3560;--bg:#FFF3ED;--surface:#FFFBF8;--raised:#FFFBF8;--line:#EBCFD3;--line2:#D3A9B4;
   --accent:var(--s-a,#C21F63);--accent-soft:color-mix(in srgb,var(--s-a,#C21F63) 11%,#FFF6F1);--on-accent:#FFFFFF;
   --hero:var(--s-dark,#3B0F3A);--hero-muted:#EBCFE4;
-  --pos:#06492E;--neg:#94102A;--warn:#7A4700;--pos-soft:#DFF1E6;--neg-soft:#FBE0E2;--warn-soft:#FBE9CF;
+  --pos:#06492E;--neg:#94102A;--warn:#6E3F00;--pos-soft:#DFF1E6;--neg-soft:#FBE0E2;--warn-soft:#FBE9CF;
   --sans:"Bricolage Grotesque","Inter",system-ui,sans-serif;--serif:var(--sans);color-scheme:light;
+}
+html.sun{
   /* the glass */
   --glass:rgba(255,246,240,.70);--glass-hi:rgba(255,255,255,.80);--glass-edge:rgba(255,255,255,.95);--glass-sh:rgba(90,20,90,.20);--rule:rgba(110,40,95,.20);
   --dark:var(--s-dark,#3B0F3A);--go:linear-gradient(180deg,rgba(255,255,255,.26),transparent 55%),linear-gradient(120deg,var(--s-a,#C21F63),var(--s-b,#C93A24));
@@ -21,6 +23,7 @@ html.sun .mv{
   --t-green:#e2efe6;--t-green-i:#2f7a55;--t-amber:#f6ead2;--t-amber-i:#8a5c10;--t-blue:#e3e9f6;--t-blue-i:#4561a8;--t-rose:#f6e3e6;--t-rose-i:#a8475c;
   --t-violet:#ebe5f5;--t-violet-i:#6a50a3;--t-teal:#ddefee;--t-teal-i:#1f7472;--t-sand:#efe9de;--t-sand-i:#6f5f42;--t-coral:#f8e4dc;--t-coral-i:#a34f30;
   --body:var(--sans);--hero:linear-gradient(140deg,var(--dark),color-mix(in srgb,var(--dark) 70%,var(--s-a,#C21F63)));
+  --v1:var(--s-a,#C21F63);--v2:#EE7A2B;--v3:#7A4FC7;--v4:#D49A00;--v5:#C2342B;--v6:#2F7FA8;--vO:#A77A9C;--vLast:#A77A9C;--h1:#FBE3E6;--h2:#F6BFCB;--h3:#EC8FA8;--h4:#C21F63;--h5:#7D1144;
   --sh1:0 1px 2px rgba(90,20,90,.05);--sh2:0 2px 8px rgba(90,20,90,.07);--sh3:0 12px 32px rgba(90,20,90,.14);
 }
 html.sun[data-sky="day"]{--glass:rgba(255,255,255,.64)}
@@ -55,11 +58,10 @@ html.sun body[data-mod="money"] .stab.on{color:#fff}
 html.sun .stab.on{background:var(--dark);color:#fff}
 
 /* ---------- pages still in the old layout: new colours, on a light sheet, so every word stays readable at night ---------- */
-html.sun body:not([data-mod="today"]) main{background:var(--bg);border-radius:28px 28px 0 0;margin-top:8px;min-height:calc(100dvh - 72px);align-content:start;padding-bottom:calc(120px + var(--sa-bottom))}
+html.sun body:not([data-mod="today"],.onsky) main{background:var(--bg);border-radius:28px 28px 0 0;margin-top:8px;min-height:calc(100dvh - 72px);align-content:start;padding-bottom:calc(120px + var(--sa-bottom))}
 html.sun body.hassubs{padding-bottom:0}
 html.sun body[data-mod="money"] main{background:none;padding:0;min-height:0;margin:0}
-html.sun #moneyView{top:calc(72px + var(--sa-top));bottom:0;border-radius:28px 28px 0 0}
-html.sun body.hastabs #moneyView{top:calc(140px + var(--sa-top))}
+html.sun #moneyView,html.sun body[data-mod="money"].hastabs #moneyView{top:calc(72px + var(--sa-top));bottom:0;background:none}
 html.sun #moneyView::after{content:"";display:block;height:calc(112px + var(--sa-bottom))}
 html.sun body.kb #moneyView::after{height:0}
 html.sun :is(.btn,.mv .btn){border-radius:24px;font-family:var(--sans)}
@@ -90,10 +92,15 @@ body.msheet #sunAdd,body.kb #sunAdd,.lock~#sunAdd,body:has(.lock) #sunAdd{displa
 /* ---------- Home ---------- */
 html.sun body[data-mod="today"] main{padding:0 14px calc(116px + var(--sa-bottom));max-width:1100px}
 .s-home{display:grid;gap:12px;min-width:0}
-.s-lotus{height:176px;display:grid;place-items:center;overflow:visible;pointer-events:none}
-.s-lotus i{width:220px;height:220px;background:url("/sun/lotus.webp") 0 0/600% 600%;filter:drop-shadow(0 18px 16px rgba(90,20,90,.28));animation:sx .6s steps(6) 6,sy 3.6s steps(6) 1}   /* turns once, then rests */
-@keyframes sx{from{background-position-x:0}to{background-position-x:120%}}@keyframes sy{from{background-position-y:0}to{background-position-y:120%}}
-html.sun.calm .s-lotus i{animation:none;filter:none}
+.s-lotus{height:176px;display:grid;place-items:center;pointer-events:none}.s-lotus svg{display:block;height:100%;width:auto;max-width:100%}
+/* the pond follows the sky: --open is how far the petals are spread */
+.s-lotus .pe{--open:.74;transform-box:view-box;transform-origin:150px 128px;transform:rotate(calc(var(--r)*var(--open)*1deg));stroke:#FFE6EE;stroke-width:1.6;stroke-linejoin:round;transition:transform 2.5s ease}
+[data-sky="day"] .s-lotus .pe{--open:1}[data-sky="eve"] .s-lotus .pe{--open:.56}[data-sky="night"] .s-lotus .pe{--open:.15}
+.s-lotus .wa{fill:#B85FB4;fill-opacity:.8;transition:fill 2.5s}[data-sky="day"] .s-lotus .wa{fill:#2F86CF}[data-sky="eve"] .s-lotus .wa{fill:#7A347F}[data-sky="night"] .s-lotus .wa{fill:#2A2C78}
+.s-lotus .wv{stroke:#fff;stroke-opacity:.55;stroke-width:3;stroke-linecap:round;animation:s-wave 4s ease-in-out infinite alternate}.s-lotus .bob{animation:s-bob 4.5s ease-in-out infinite alternate}
+.s-lotus .ff{fill:#FFE27A;opacity:0;transition:opacity 2.5s}[data-sky="night"] .s-lotus .ff{opacity:1}[data-sky="night"] .s-lotus .ff circle{animation:s-glow 1.9s ease-in-out infinite alternate}
+@keyframes s-bob{to{transform:translateY(4px)}}@keyframes s-wave{to{transform:translateX(10px)}}@keyframes s-glow{to{opacity:.2}}
+html.sun.calm .s-lotus *{animation:none!important}
 .s-cards{display:grid;gap:12px;min-width:0}
 .s-card{border-radius:30px;padding:14px 16px;min-width:0;color:var(--ink);container-type:inline-size}
 .s-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 12px;min-height:32px}.s-h h2{margin:0;font:750 19px/1.3 var(--sans);letter-spacing:-.01em}
@@ -145,7 +152,111 @@ html.big .s-row{flex-wrap:wrap}html.big .s-main{flex-basis:100%}html.big .s-righ
 .lkcol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;margin-top:8px}.lkcol i{display:block;height:44px;border-radius:22px;margin-bottom:4px}
 :is(.lksky,.lkcol) [aria-pressed="true"] i{outline:3px solid var(--dark);outline-offset:2px}:is(.lksky,.lkcol) [aria-pressed="true"] span{font-weight:800}
 
+/* ---------- pages on the sky (Part 2): what a section draws, gathered into glass cards by sun/group.ts ---------- */
+.onsky .mv{background:none!important;color:var(--ink);font-size:16px;line-height:1.4}
+html.sun .onsky .mv .wrap{padding:4px 12px 24px;max-width:1100px}
+html.sun body.onsky:not([data-mod="money"]) main{padding:4px 0 calc(116px + var(--sa-bottom));background:none}
+.onsky :is(.s-sec,.s-bar){border:1.5px solid var(--glass-edge);background:linear-gradient(150deg,var(--glass-hi),transparent 42%),var(--glass)!important;box-shadow:0 8px 20px var(--glass-sh)}
+.onsky .mv .s-card{margin:0 0 12px}
+.onsky .s-sec{display:block;border-radius:30px;padding:12px 16px;margin:0 0 12px;min-width:0;color:var(--ink);overflow:hidden}
+.onsky .s-sec:not(:has(>:not(:empty,[hidden]))){display:none}
+.onsky .mv :is(.hg,.hgh,.hgb,.hgl){background:none!important;box-shadow:none;border-radius:0;border-color:var(--rule)}.onsky .mv .hgh{padding-left:0;padding-right:0}.onsky .mv :is(h2,h3) .term{font:inherit!important;color:inherit}
+.onsky .mv .s-bar{border-radius:30px;margin:0 0 12px;padding:5px;overflow-x:auto;scrollbar-width:none}
+.onsky .mv .cols{gap:0 14px;margin:0}
+/* inside a card, what was a card of its own lies flat */
+.onsky .mv .s-sec>:is(.hero,.card,.list,.sumcard,.chart,.chartbox,.ptcard,.sacard,.rdyal,.insfold,.pcard,.kp4,.kp3,.sumbar,.nw,.snap,.cct,.rnsoon,details,.accts){background:none;box-shadow:none;border:0;border-radius:0;margin:0;padding:0;overflow:visible;color:var(--ink)}
+.onsky .mv .s-sec>.advbtn{background:none;box-shadow:none;color:var(--ink);margin:0;padding:2px 26px 2px 0;border-radius:0}.onsky .mv .advbtn .advt span{opacity:1;color:var(--muted);font-size:15px}.onsky .mv .advbtn .advt b{font-size:17px}.onsky .mv .advbtn .advic{background:var(--go);color:#fff;border-radius:50%}.onsky .mv .advbtn .raa{right:0;font-size:22px}
+.onsky .mv .list{background:none;box-shadow:none;border:0;border-radius:0;overflow:visible}
+.onsky .mv :is(.row,.need,.ptrow){background:none;padding:10px 0;min-height:60px;gap:10px;border-top:1.5px solid var(--rule)}
+.onsky .mv :is(.list>.row:first-child,.list>.need:first-child,.ptsec+.ptrow,.s-h+.ptrow){border-top:0}
+.onsky .mv .row.tap:is(:hover,:active){background:none}
+.onsky .mv :is(.row,.need,.ptrow) .t{font-size:17px;font-weight:700;line-height:1.3;white-space:normal;overflow:visible;overflow-wrap:break-word}
+.onsky .mv :is(.row,.need,.ptrow) .s{font-size:15px;line-height:1.35;color:var(--muted);white-space:normal;overflow:visible;overflow-wrap:break-word}
+.onsky .mv :is(.row,.need,.ptrow) .amt{font-size:17px;font-weight:700}
+.onsky .mv :is(.sh,.s-sec>h2,.s-sec>h3,.dayhd){margin:0 0 2px;padding:0;min-height:32px;align-items:center;flex-wrap:wrap;color:var(--ink)}
+.onsky .mv :is(.sh h3,.s-sec>h2,.s-sec>h3,.dayhd,.card>h2,.chd b,.ptt){font:750 19px/1.3 var(--sans);letter-spacing:-.01em;text-transform:none;color:var(--ink)}
+.onsky .mv .dayhd{position:static;background:none;font-size:17px}
+.onsky .mv :is(.sect,.ptsec,.gk,.advtag,.pfsec){font-size:15px;letter-spacing:0;text-transform:none;color:var(--muted)}
+.onsky .mv :is(.note,.mut,.cnote,.ptauto,.ptnl,.ptnext,.pts,.ptr span,.k,.gl,.chd span,.legend){color:var(--muted);font-size:15px;line-height:1.4;letter-spacing:0}
+.onsky .mv .note{margin:6px 0}.onsky .mv .ptauto{white-space:normal;padding:0}
+.onsky .mv .lnk{color:var(--ink);font-size:16px;font-weight:700;text-decoration:underline;text-underline-offset:4px;min-height:44px}
+.onsky .mv .empty{padding:16px 0;font-size:16px;color:var(--muted)}.onsky .mv .empty::before{display:none}
+/* the balance at the top of a page */
+.onsky .mv .hero{background:none;color:var(--ink);box-shadow:none;padding:0;margin:0}.onsky .mv .hero::after{display:none}
+.onsky .mv .hero :is(.lbl,.k,.flow,.hif,.cur,.p,.chg,.epfsub,.heroend span){opacity:1}.onsky .mv .hero :is(.lbl,.k,.flow,.hif){color:var(--muted);font-size:15px}
+.onsky .mv .hero :is(.big,.nwv){font:680 min(44px,calc(12.5cqw/var(--ts,1)))/1.15 var(--sans);letter-spacing:-.045em}.onsky .mv .hero .hv{font:700 19px/1.3 var(--sans);letter-spacing:-.02em}
+.onsky .mv .hero :is(.hrow,.nwg,.heroend){border-color:var(--rule)}.onsky .mv .hero .heroend.bad{color:var(--neg)}
+.onsky .mv .hero :is(.nwchip,.tagx){background:var(--dark);color:#fff;font-size:14px}.onsky .mv .hero .ppbar{background:rgba(110,40,95,.2)}.onsky .mv .hero .ppbar i{background:var(--go)}
+/* tabs, month arrows, search */
+.onsky .mv .seg{display:flex;gap:2px;border-radius:30px;padding:4px;background:rgba(110,40,95,.12);box-shadow:none;border:0}
+.onsky .mv .s-bar.seg{gap:0}
+.onsky .mv .seg button{flex:1 1 auto;min-width:0;white-space:normal;min-height:46px;padding:4px 7px;border:0;border-radius:26px;background:none;box-shadow:none;color:var(--ink);font:650 calc(15px*var(--cap,1))/1.2 var(--sans)}
+.onsky .mv .seg button:is(.on,[aria-pressed="true"],[aria-selected="true"]){background:var(--dark);color:#fff;font-weight:750}
+.onsky .mv .monthbar{padding:6px;display:flex;align-items:center;justify-content:space-between}.onsky .mv .monthbar .btn.sm{width:46px;min-width:46px;height:46px;border-radius:50%;padding:0;font-size:22px}
+.onsky .mv .monthbar .m{font:750 19px/1.25 var(--sans);text-align:center}
+.onsky .mv .txsearch{padding:6px;display:flex;gap:6px}.onsky .mv .txsearch input{border:0;background:rgba(255,255,255,.72);border-radius:24px;min-height:48px;font-size:16px}
+/* buttons, chips, boxes to fill in */
+.onsky .mv .btns{margin:8px 0 2px;gap:8px}
+.onsky .mv .btn{border-radius:26px;border:1.5px solid rgba(110,40,95,.45);background:rgba(255,255,255,.72);color:var(--ink);box-shadow:none;font-size:16px;font-weight:700;min-height:48px}
+.onsky .mv .btn.sm{min-height:44px;padding:0 14px;font-size:15px}html.sun .onsky .mv .btn.pri{background:var(--dark);border-color:transparent;color:#fff}
+.onsky .mv .btn.danger{color:var(--neg)}
+.onsky .mv :is(.chip,.pill,.tagmini,.due,.dpill){font-size:14px;line-height:1.3;border-radius:14px;padding:3px 10px;background:rgba(255,255,255,.72);color:var(--ink);white-space:normal}
+.onsky .mv :is(.chip,.pill,.due).bad{background:var(--neg);color:#fff}.onsky .mv :is(.chip,.pill).good{background:var(--pos);color:#fff}
+.onsky .mv :is(.chipbtn,.tagchip,.pills button,.hchip,.fchip){min-height:44px;border-radius:22px;border:1.5px solid rgba(110,40,95,.38);background:rgba(255,255,255,.72);color:var(--ink);font-size:15px;font-weight:650;padding:0 14px}
+.onsky .mv :is(.chipbtn,.tagchip,.pills button,.hchip,.fchip):is(.on,[aria-pressed="true"]){background:var(--dark);border-color:transparent;color:#fff}
+.onsky .mv :is(input:not([type="checkbox"],[type="radio"],[type="range"]),select,textarea){background:rgba(255,255,255,.8);border-color:rgba(110,40,95,.4);border-radius:22px;font-size:16px;color:var(--ink)}
+.onsky .mv .bar{background:rgba(110,40,95,.2);height:10px;border-radius:5px}.onsky .mv .bar i{background:linear-gradient(90deg,var(--s-a),#E8792B);border-radius:5px}
+/* figures in pairs */
+.onsky .mv :is(.kp4,.kp3) .tile,.onsky .mv :is(.kp4,.kp3)>*{background:none;box-shadow:none;border-color:var(--rule)}
+.onsky .mv .sumcard .sr{font-size:16px;border-color:var(--rule);padding:8px 0}
+.onsky .mv .chart svg text{fill:var(--muted);font-size:13px}
+.onsky .mv .rdyal{padding-right:26px}.onsky .mv .rdyal .raa{right:0}.onsky .mv .rdyal .ra1{font-size:16px;color:var(--neg)}.onsky .mv .rdyal .ra2{font-size:15px}
+.onsky .mv .insfold{padding:6px 0;font-size:16px}
+.onsky .mv .ptcard :is(.pth,.ptone,.ptnone,.ptbot,.ptnext){padding-left:0;padding-right:0}
+.onsky .mv .ptnext{min-height:48px;align-items:center;color:var(--ink);font-weight:700}
+.onsky .mv table{font-size:15px}
+.onsky .mv .s-sec>:first-child,.onsky .mv .s-sec>:first-child>:first-child{margin-top:0!important}
+.onsky .mv .s-sec>.card+*,.onsky .mv .s-sec>.list+.btns{margin-top:10px}
+.onsky .mv .chip:empty{display:none}.onsky .mv .hero .lnr span{color:var(--muted)}
+.onsky .mv .s-sec>.mshero{background:none!important;color:var(--ink);padding:4px 0;border-radius:0}.onsky .mv .mshero :is(span,em){color:var(--muted);font-size:15px;white-space:normal}.onsky .mv .mshero b{font-size:17px}
+.onsky .mv .s-h h2{margin:0;font:750 19px/1.3 var(--sans);letter-spacing:-.01em;text-transform:none;color:var(--ink);display:block}
+.onsky .mv .s-sec>:is(.cff,.ywrap){background:none;box-shadow:none;border:0;border-radius:0;margin:0;padding:0}.onsky .mv .cgrid{gap:0 14px;margin:0}
+.onsky .mv :is(.cfb>.card,.simout,.simout>div,.tiles .tile,.accts .acct,.cchd){background:rgba(255,255,255,.55);box-shadow:none;border-color:transparent;border-radius:20px}
+.onsky .mv :is(.simout,.cchd){background:none;padding:6px 0;gap:10px}.onsky .mv .ccr,.onsky .mv .ccfoot,.onsky .mv .ccmore{padding-left:0;padding-right:0;border-color:var(--rule)}
+.onsky .mv :is(.sawarn,.intl,.gst){border-radius:18px;padding:10px 14px;font-size:15px;line-height:1.4}
+.onsky .mv :is(.pbar,.pmini,.stack){background:rgba(110,40,95,.2);height:10px;border-radius:5px}
+/* small print is never smaller than 14 px here */
+.onsky .mv :is(.acct-k,.acct-s,.acct-s span,.k2,.ts,.dp,.cclbl,.ap,.an,.av,.epfsub,.hgl span,.hgt span,.hgv span,.irn,.irv,.irn em,.i1,.i2,.atint,.rga small,.cfc,.cft span,.pxline span,.rgn,.ccfoot,.ccfoot b,.cchd .cn,.ccmore,.sub,.dn2,.dv,.kv,.kv>*,.hkey,.cl,.m .note,.term,.ccbad,.ccsoon,.okc,summary,label,.cv>div,.v,.pcard .s,.pcard .s b,.row .amt .s,.p3c .k){font-size:14px;line-height:1.4}
+.onsky .mv :is(.accts .acct b,.tile .v,.p3c .v,.kp4 .v,.kp3 .v){font-size:17px}.onsky .mv :is(.kv,.kv>*){font-size:15px}.onsky .mv :is(.pcard .t,.hgt b,.ccr .t){font-size:17px;font-weight:700}
+.onsky .mv .dayhd>span{font-size:16px}.onsky .mv .ywrap :is(th,td){font-size:14px}
+.onsky .mv .heat .hw,.onsky .mv .heat .hc{font-size:calc(12px*var(--cap,1))}.onsky .mv .heat .hc b{font-size:calc(14px*var(--cap,1))}.onsky .mv .heat .hc.l3{color:var(--ink)}
+.onsky .mv .cfwhat .term,.onsky .mv .cfh .lnk,.onsky .mv .ccmore{color:var(--ink);text-decoration:underline;text-underline-offset:4px;font-weight:700}
+.onsky .mv .insfold{display:block}.onsky .mv .insfold span{white-space:normal;overflow:visible;display:inline}.onsky .mv .insfold span+span{display:block}
+.onsky .mv :is(.dn2,.mshero span,.mshero b){white-space:normal!important;overflow:visible!important;overflow-wrap:break-word;text-overflow:clip}html.big .onsky .mv .di .dn2{flex:1 1 70%}html.big .onsky .mv .kv :is(b,span){white-space:normal;overflow-wrap:anywhere}
+/* large text: pairs go under each other, and nothing keeps to one line */
+html.big .onsky .mv :is(.satot,.gtop,.phead,.pth,.chd,.sh,.irr,.pkl,.cfh,.hgh,.hrow,.di,.need,.ptrow,.row){flex-wrap:wrap}
+html.big .onsky .mv :is(.satot,.need,.di) .btns,html.big .onsky .mv .btns{flex-wrap:wrap!important}
+html.big .onsky .mv :is(.row,.need,.ptrow)>.main{flex:1 1 calc(100% - 60px)}
+html.big .onsky .mv :is(.kv,.simout,.nwg,.kp4,.kp3,.gnum,.accts,.p3c,.tiles,.grid2,.hltiles,.hbstats){grid-template-columns:minmax(0,1fr)}html.big .onsky .mv .kv>:nth-child(even){text-align:left;margin-bottom:8px}
+html.big .onsky .mv :is(.gk,.ptr,.nwchip,.irv,.amt,.dv,.lnk,.k,.t,.s){white-space:normal}
+.onsky .mv .s-sec *{min-width:0}
+/* Money's first page and Pay by Tuesday */
+.s-lbl{font-size:16px;color:var(--ink)}.s-mid{display:block;font:700 30px/1.2 var(--sans);letter-spacing:-.035em}
+.s-mini{min-height:44px;margin:-6px 0;border:0;background:none;color:var(--ink);font:700 16px var(--sans);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.s-tag{background:var(--neg);color:#fff;border-radius:16px;padding:4px 12px;font-size:15px;font-weight:700}
+html.sun .onsky .mv .s-wide{display:flex;align-items:center;justify-content:center;width:100%;margin-top:10px;min-height:50px;text-decoration:none}
+.s-chev{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;margin-left:auto}
+.s-hub{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(74px*var(--ts,1))),1fr));gap:2px;padding:8px 6px}
+.s-hub a{display:grid;justify-items:center;gap:2px;padding:6px 2px;border-radius:22px;color:var(--ink);text-decoration:none;font-weight:700;font-size:15px;min-width:0}
+.s-line{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:0;border:0;background:none;color:var(--ink);font:500 16px var(--sans);text-align:left;cursor:pointer}
+.s-tot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.s-tot>div{flex:1 1 180px;min-width:0;display:grid;container-type:inline-size}
+.s-day{margin-top:6px}.s-day svg{display:block;width:100%;height:auto}.s-day .z{stroke:var(--s-a);stroke-width:1.5;stroke-dasharray:4 4;opacity:.7;fill:none}.s-day .l{stroke:var(--dark);stroke-width:3.4;stroke-dasharray:.1 7;stroke-linecap:round;stroke-linejoin:round;fill:none}.s-day circle{fill:#fff;stroke:var(--s-a);stroke-width:4}
+.s-dayx{display:flex;justify-content:space-between;font-size:14px;color:var(--muted)}
+html.sun #backBtn[hidden]{display:none}
+@media (max-width:899px){html.sun body[data-mod="money"] .subnav{display:none}}
+
 /* ---------- wider screens ---------- */
+@media (min-width:900px){html.sun body[data-mod="money"].hastabs #moneyView{top:calc(140px + var(--sa-top))}html.sun #backBtn[data-to="#/money/home"],.s-hub{display:none}html.sun .mv :is(.bulkbar,.toast){bottom:24px}}
 @media (min-width:640px){.s-cards{display:block;columns:2;column-gap:14px}.s-cards>*{break-inside:avoid;margin:0 0 14px}}
 @media (min-width:640px) and (max-width:899px){html.sun .nav{left:max(12px,calc(50% - 240px));right:auto;width:390px}html.sun .fab,html.sun .mv :is(.hbadd,.hhfab){right:auto;left:min(calc(100% - 84px),calc(50% + 164px))}}
 @media (min-width:900px){
@@ -156,7 +267,7 @@ html.big .s-row{flex-wrap:wrap}html.big .s-main{flex-basis:100%}html.big .s-righ
   html.sun #moneyView{left:268px;right:14px}
   html.sun .fab,html.sun .mv :is(.hbadd,.hhfab){right:28px;bottom:24px}
   html.sun #sunAdd{position:absolute;top:calc(8px + var(--sa-top));right:76px;bottom:auto;width:48px;height:48px;z-index:7}html.sun #sunAdd svg{width:24px;height:24px}   /* beside Search: at the bottom it would lie over the cards */
-  html.sun .s-lotus{height:150px}html.sun .s-lotus i{width:190px;height:190px}
+  html.sun .s-lotus{height:160px}
 }
 /* a phone on its side: the bar at the left */
 @media (orientation:landscape) and (max-height:500px) and (max-width:899px){
@@ -165,10 +276,11 @@ html.big .s-row{flex-wrap:wrap}html.big .s-main{flex-basis:100%}html.big .s-righ
   html.sun .nav .tab{min-height:0;justify-content:center;padding:0;font-size:calc(12px*var(--cap,1))}html.sun .nav .tab.on .s-pic{transform:none}
   html.sun .s-lotus{display:none}
   html.sun body[data-mod="today"] main{padding-right:calc(84px + var(--sa-right));padding-bottom:16px}
+  html.sun body.onsky.hastabs:not(.hasback) .top{display:flex}
   html.sun .top{min-height:calc(56px + var(--sa-top))}
   html.sun .fab,html.sun .mv :is(.hbadd,.hhfab){left:auto;right:12px;bottom:calc(12px + var(--sa-bottom));width:60px;height:60px}
   html.sun #moneyView,html.sun body[data-mod="money"].hastabs #moneyView{left:calc(96px + var(--sa-left))}
   html.sun body[data-mod="money"].hastabs #moneyView{top:calc(58px + var(--sa-top))}
   html.sun #moneyView::after{height:80px}
 }
-@media (prefers-reduced-motion:reduce){.s-lotus i{animation:none}html.sun .nav .tab .s-pic,#sky i,.s-petals path{transition:none}}
+@media (prefers-reduced-motion:reduce){.s-lotus *{animation:none!important}html.sun .nav .tab .s-pic,#sky i,.s-petals path{transition:none}}

@@ -151,7 +151,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok((await p.textContent(`${V} .bulkbar b`)) === "2 selected", "selecting picks rows instead of opening them");
   ok(!(await sheetUp()), "…without opening the form");
   const bar = await p.$eval(`${V} .bulkbar`, (e) => { const r = e.getBoundingClientRect(); return { bottom: r.bottom, top: r.top }; });
-  ok(Math.round(vp.height - bar.bottom) === (vp.width < 900 ? 146 : 24), `the selection bar sits where it did, above the app's tabs (${Math.round(vp.height - bar.bottom)}px up)`);
+  ok(Math.round(vp.height - bar.bottom) === (vp.width < 900 ? (await p.evaluate(() => document.documentElement.classList.contains("sun")) ? 108 : 146) : 24), `the selection bar sits where it did, above the app's tabs (${Math.round(vp.height - bar.bottom)}px up)`);
   await p.click(`${V} [data-bulk="tag"]`); await settle();
   ok(await sheetUp(), "Add tag opens its sheet");
   await p.fill(`${L} #f_tag`, "Trip");

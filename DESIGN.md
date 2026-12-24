@@ -185,11 +185,20 @@ the owner until it's finished. Everything above still holds with the switch off.
 - **Glass:** `--glass` over the sky, 1.5 px white edge, blur 18 px; 30 px corners on cards. "Lighter effects" (on by itself on
   phones with little memory): no blur, no movement.
 - **Pictures:** the glass objects in `/sun/icons-a.webp`, `icons-b.webp` (`pic(name, size)`), always beside words, never alone.
-  The lotus turns once, then rests. No movement with the phone's "remove animations".
+  Home has a drawn lotus pond
+  (`lotusPond`), solid, not glass: half open at sunrise and evening, open by day, closed at night with fireflies. No movement with the phone's "remove animations".
 - **The bar:** Home, Money, Habits (the first three of the bar setting) and All; the round + sits beside it and never hides. A page
   with a + of its own keeps it, in the same place; elsewhere + is "Add something".
 - **Large text** (`html.big`): amounts and buttons go below the words, as in today's look.
+- **Pages on the sky (Part 2 on):** a section draws its page as always, and `sun/group.ts` gathers what it drew into glass cards
+  (`.s-sec`): the heading inside the card it names, a note or button with the card above it; tabs and month arrows are glass bars
+  (`.s-bar`). Elements are moved, never made again, so each button keeps what it does. A box inside a card lies flat. `ON_SKY` lists
+  the sections done. Small print is 14 px or more. Charts use the six colours `--v1`…`--v6` (checked for colour blindness).
+- **Money:** on a phone its first page is the way in (balance and its days to the month's end, Pay by Tuesday, Entries, Accounts,
+  Plan, Insights) and other pages have the back arrow; a laptop keeps the tabs. Pay by Tuesday is a page: money to move first, then
+  what to pay. Main buttons in cards are dark; the coloured one is for saving a form.
 - **Pages not redesigned yet** lie on a light sheet over the sky, in the new colours, so every word stays readable at night.
 - **Tested** by `tests/e2e/sunflow.mjs` (same amounts, actions, links and explanations as today's Home; 15 sizes) and the
-  "new look" rows of `tests/e2e/layout.mjs` (every page).
+  "new look" rows of `tests/e2e/layout.mjs` (every page); `tests/e2e/skyflow.mjs` (each page against today's: amounts, words, things to
+  tap; nine sizes) and `npm run test:sun` (what the buttons do, with the new look on).
 

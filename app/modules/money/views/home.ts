@@ -4,6 +4,8 @@
  * Planner, built from the stored data (paise).
  */
 import { isDailyInt } from "../calc/interest.ts";
+import { sunOn } from "../../../core/look.ts";
+import { sunOverview } from "./sunhome.ts";
 import { aiOn } from "../../../core/ai.ts";
 import { esc } from "../../../core/dom.ts";
 import { addDays, addM, dayDiff, dayIn, dLabel, lastDay, mLabel, MN, mShort, ymOf, type Day, type YM, newerFirst } from "../calc/dates.ts";
@@ -165,7 +167,8 @@ export function dashMoney(d: MoneyData): DashMoney | null {
   return { name: f.name, cb: f.cb, end: f.end, endWhy, tue: T, isTue: T === td, pay, moves, park, confirm };
 }
 
-function payTueCard(d: MoneyData, st: HomeState): string {
+/** What Pay by Tuesday holds, for today's card and the new look's page. */
+export function payTueParts(d: MoneyData, st: HomeState) {
   const td = d.today, T = payTue(d), isTue = T === td, end = addDays(T, 6), O = obligations(d, 21), rst = reserveState(d), dd = dayDiff(td, T);
   // looks as far ahead as the short-balance alert (to the month's end, or this card's week when that's later), so both
   // pick the same account to move from: parked money first (fix, 16 Dec 2026: 45 days ahead chose another bank)
@@ -178,11 +181,9 @@ function payTueCard(d: MoneyData, st: HomeState): string {
   const asides: { k: string; name: string; amt: Paise; wrap?: boolean; sub: string }[] = [];
   if (!rst.spareFrom && rst.a && rst.B.length && !rst.doneThis && rst.setAside > 50) asides.push({ k: "reserve", name: "Big-bills reserve", amt: rst.setAside, wrap: rst.capped, sub: rst.capped ? `${money(rst.setAsideFull)} due · ${rst.spareFrom!.name} can spare ${money(rst.setAside)} · the rest is spread over the next months` : `${rst.B.length} big bill${rst.B.length === 1 ? "" : "s"} · into ${(rst.a as Account).name}` });
   if (!rst.spareFrom) for (const f of rst.funds) if (!f.done && f.monthly > 50) asides.push({ k: "prop:" + f.p.id, name: `${f.p.name} fund`, amt: f.monthly, sub: `${short(f.need)} by ${mShort(f.by)}` });
-  if (!pay.length && !moves.length && !backs.length && !asides.length && !auto.length && !next.length) return "";
+  if (!pay.length && !moves.length && !backs.length && !asides.length && !auto.length && !next.length) return null;
   const nextLine = next.length ? `<button type="button" class="ptnext" data-ptnext="1" aria-expanded="${!!st.ptNext}"><span>Next Tue ${dLabel(nextT)} · ${next.length} to pay · ${rs0(nextSum)}</span><span aria-hidden="true">${st.ptNext ? "▴" : "›"}</span></button>
     ${st.ptNext ? `<div class="ptnl">${next.map((o) => `<div><span>${esc(o.name)}</span><b>${rs0(o.amount)}</b></div>`).join("")}</div>` : ""}` : "";
-  if (!pay.length && !moves.length && !backs.length && !asides.length)
-    return `<div class="ptcard done slim"><div class="ptone">✓ Nothing to pay till Tue ${dLabel(isTue ? nextT : T)}</div>${nextLine}</div>`;
   const tot = pay.reduce((x, o) => x + o.amount, 0), n = pay.length;
   const split = (o: typeof O[number]): [string, string] => { const i = o.name.indexOf(" · "); return (o.src as string) === "pp" && i > 0 ? [o.name.slice(i + 3), o.name.slice(0, i)] : [o.name, ""]; };
   const when = (o: typeof O[number]): string => { if (o.date < td) return `<span class="ccbad">was due ${dShort(o.date)}</span>`; if (o.anyDay) return `any day in ${MN[+o.ym.slice(5) - 1]}`; if (!isTue && o.date < T) return `<span class="ccbad">due ${dShort(o.date)} · before Tue</span>`; return `due ${dLabel(o.date)}`; };
@@ -204,12 +205,20 @@ function payTueCard(d: MoneyData, st: HomeState): string {
     return row(`${esc(b.from.name)} → ${esc(b.to.name)}<button type="button" class="ii" data-rback="${esc(b.to.id)}" aria-label="Which bills, and why">${INFO_ICON}</button>`, `${n} reserve bill${n === 1 ? "" : "s"} · ${esc(on)}`, rs0(b.amt), `<button class="btn sm pri" type="button" data-ptback="${esc(b.to.id)}|${esc(b.from.id)}|${b.amt / 100}">Move</button>`); }).join("");
   const asideRows = asides.map((x) => row(esc(x.name), x.wrap ? `<span class="swrap">${esc(x.sub)}</span>` : esc(x.sub), rs0(x.amt), `<button class="btn sm pri" type="button" data-ptaside="${esc(x.k)}|${Math.round(x.amt / 100)}">Done</button>`)).join("");
   const autoLine = auto.length ? `<div class="ptauto">Auto · ${auto.map((o) => { const sh = Rd.find((x) => x.item.key === o.key); return `${esc(o.name)} ${rs0(o.amount)} ${wd(o.date)} ${+o.date.slice(8)} ${sh ? '<span class="ccbad">short</span>' : "✓"}`; }).join(" · ")}</div>` : "";
+  return { T, nextT, isTue, when: isTue ? "today" : dd === 1 ? "tomorrow" : `in ${dd} days`, n, tot, payRows, moveRows, backRows, asideRows, autoLine, nextLine };
+}
+export function payTueCard(d: MoneyData, st: HomeState): string {
+  const p = payTueParts(d, st);
+  if (!p) return "";
+  const { T, nextT, isTue, when, n, tot, payRows, moveRows, backRows, asideRows, autoLine, nextLine } = p;
+  if (!n && !moveRows && !backRows && !asideRows)
+    return `<div class="ptcard done slim"><div class="ptone">✓ Nothing to pay till Tue ${dLabel(isTue ? nextT : T)}</div>${nextLine}</div>`;
   return `<div class="ptcard">
-    <div class="pth"><div><button type="button" class="ptt" data-ptgo="cashflow">${isTue ? "Pay today" : "Pay by Tuesday"} <span aria-hidden="true">›</span></button><div class="pts">${dLabel(T)} · ${isTue ? "today" : dd === 1 ? "tomorrow" : `in ${dd} days`}</div></div>
+    <div class="pth"><div><button type="button" class="ptt" data-ptgo="cashflow">${isTue ? "Pay today" : "Pay by Tuesday"} <span aria-hidden="true">›</span></button><div class="pts">${dLabel(T)} · ${when}</div></div>
       ${n ? `<div class="ptr"><b>${rs0(tot)}</b><span>${n} to pay</span></div>` : ""}</div>
     ${n ? `<div class="ptsec">Pay</div>${payRows}` : `<div class="ptnone">✓ No bills to pay till Tue ${dLabel(nextT)}</div>`}
-    ${moves.length || backs.length ? `<div class="ptsec">Move money</div>${moveRows}${backRows}` : ""}
-    ${asides.length ? `<div class="ptsec">Set aside</div>${asideRows}` : ""}
+    ${moveRows || backRows ? `<div class="ptsec">Move money</div>${moveRows}${backRows}` : ""}
+    ${asideRows ? `<div class="ptsec">Set aside</div>${asideRows}` : ""}
     ${autoLine || nextLine ? `<div class="ptbot">${autoLine}${nextLine}</div>` : ""}</div>`;
 }
 /** What goes out that day (1 Dec 2026): "6 payments, biggest Loan Repayment ₹1,00,000", or the one payment. */
@@ -439,7 +448,7 @@ export function moneySummary(d: MoneyData): { name: string; cb: Paise; end: Pais
 }
 
 /** The whole page. */
-export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"first" | "adv" | "pay" | "short" | "invest" | "renew" | "hero" | "needs" | "ins" | "recent", string> {
+export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"first" | "adv" | "pay" | "setAside" | "short" | "invest" | "renew" | "hero" | "needs" | "ins" | "recent", string> {
   const now = ymOf(d.today), cur = forecast(d, 1).months[0]!, m = mainAcc(d), bal = balances(d);
   const first = !d.live("txns").length && !d.live("recurring").length && !d.live("loans").length;
   let hero = "";
@@ -460,12 +469,13 @@ export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"fir
   void expenseTree; void CC; void short;
   return {
     first: startShown() ? startList(d) : first ? `<div class="banner" style="margin-top:6px"><b>Start here.</b> Add your bank accounts and cards in Accounts › Banks &amp; cards, your salary, SIPs and bills in Plan › Regular, loans in Accounts › Loans, then record spending with Add.</div>` : "",
-    adv: aiOn() ? advButton(d) : "", pay: setAsideCard(d) + payTueCard(d, st), short: shortAlert(d), invest: investCard(d), renew: renewalsSoon(d), hero, needs, ins: insightCards(d, st, h), recent: recentH,
+    adv: aiOn() ? advButton(d) : "", pay: setAsideCard(d) + payTueCard(d, st), setAside: setAsideCard(d), short: shortAlert(d), invest: investCard(d), renew: renewalsSoon(d), hero, needs, ins: insightCards(d, st, h), recent: recentH,
   };
 }
 /** The Overview (Calm): the balance first, then what to pay, move and put aside this week, what needs you, this
  *  month's investments and renewals, insights and recent; the advisor last. Same parts as the planner's. */
 export function homeHtml(d: MoneyData, st: HomeState, h: PageHost): string {
+  if (sunOn()) return sunOverview(d, st, h);
   const p = homeParts(d, st, h);
   return `${p.first}<div class="cols"><div>${p.hero}${p.pay}${p.short}${p.needs}${p.invest}${p.renew}</div><div>${p.ins}${p.recent}${p.adv}</div></div>`;
 }

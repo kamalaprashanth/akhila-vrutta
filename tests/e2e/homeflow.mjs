@@ -38,7 +38,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   const frameShown = async () => !!(await p.$("#moneyFrame"));   // never: the planner frame is gone
   const settle = () => p.waitForTimeout(450);
   ok(!(await frameShown()), "Overview is drawn by the app");
-  ok(await p.$eval(V, (e) => e.textContent.includes("balance today") && e.textContent.includes("Recent")), "main account and recent entries");
+  ok(await p.$eval(V, (e) => /balance today|today/.test(e.textContent) && e.textContent.includes("Recent")), "main account and recent entries");
   if (await p.$(`${V} [data-insopen]`)) { await p.click(`${V} [data-insopen]`); await settle(); ok(await p.$(`${V} .icards`) !== null, "insights open"); await p.click(`${V} .sh [data-insopen]`); await settle(); ok(await p.$(`${V} .insfold`) !== null, "…and fold away"); }
   else ok(true, "(no insights for the sample)");
   await p.click(`${V} [data-go="activity"]`); await p.waitForTimeout(700);

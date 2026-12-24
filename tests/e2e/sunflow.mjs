@@ -165,7 +165,7 @@ console.log("Readable on every sky");
       h.dataset.sky = s; h.classList.toggle("calm", calm);
       const [r, g, b, a] = v("--glass").match(/[\d.]+/g).map(Number);
       for (const wide of ["", "-wide"]) { const im = new Image(); im.src = `/sun/${s}${wide}.jpg`; await im.decode(); const k = document.createElement("canvas"); k.width = 24; k.height = 48; const c = k.getContext("2d"); c.drawImage(im, 0, 0, 24, 48); const d = c.getImageData(0, 0, 24, 48).data;
-        for (const t of ["--ink", "--muted", "--neg", "--pos"]) { const l = lum(rgb(v(t))); let min = 99; for (let i = 0; i < d.length; i += 4) { const x = lum([r * a + d[i] * (1 - a), g * a + d[i + 1] * (1 - a), b * a + d[i + 2] * (1 - a)]); min = Math.min(min, (Math.max(x, l) + 0.05) / (Math.min(x, l) + 0.05)); } if (min < 4.5) out.push(`${t} on ${s}${wide}${calm ? ", lighter effects" : ""}: ${min.toFixed(2)}`); } } }
+        for (const t of ["--ink", "--muted", "--neg", "--pos", "--warn"]) { const l = lum(rgb(v(t))); let min = 99; for (let i = 0; i < d.length; i += 4) { const x = lum([r * a + d[i] * (1 - a), g * a + d[i + 1] * (1 - a), b * a + d[i + 2] * (1 - a)]); min = Math.min(min, (Math.max(x, l) + 0.05) / (Math.min(x, l) + 0.05)); } if (min < 4.5) out.push(`${t} on ${s}${wide}${calm ? ", lighter effects" : ""}: ${min.toFixed(2)}`); } } }
     return out; });
   ok(!low.length, `every word on a card has enough contrast, on all four skies${low.length ? `:\n    ${low.join("\n    ")}` : ""}`); await close(p); }
 

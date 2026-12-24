@@ -20,6 +20,8 @@ import { moneyData, txPage, type PlannerState } from "./views/transactions.ts";
 import { accountsPage } from "./views/accounts.ts";
 import { planPage } from "./views/plan.ts";
 import { homePage } from "./views/home.ts";
+import { tuePage } from "./views/sunhome.ts";
+import { sunOn } from "../../core/look.ts";
 import { insightsPage } from "./views/insights.ts";
 import { advisorPage, setAsk } from "./views/advisor.ts";
 import { morePage, phoneItems } from "./views/more.ts";
@@ -52,9 +54,9 @@ import { recForm } from "./ui/planforms.ts";
 import { starterRec } from "./views/plan.ts";
 
 /** Every money page. */
-const PAGES = { home: homePage, activity: txPage, accounts: accountsPage, plan: planPage, insights: insightsPage, advisor: advisorPage, more: morePage, card: cardPage, loan: loanPage, epf: epfPage, ppf: ppfPage, nps: npsPage, prop: propPage };
+const PAGES = { home: homePage, tue: tuePage, activity: txPage, accounts: accountsPage, plan: planPage, insights: insightsPage, advisor: advisorPage, more: morePage, card: cardPage, loan: loanPage, epf: epfPage, ppf: ppfPage, nps: npsPage, prop: propPage };
 type View = keyof typeof PAGES;
-const isView = (v: string): v is View => v in PAGES;
+const isView = (v: string): v is View => v in PAGES && (v !== "tue" || sunOn());   // Pay by Tuesday's own page: the new look
 
 const ICON = "M3 7h18v12H3zM3 11h18M7 15h3";
 
@@ -62,9 +64,11 @@ const ICON = "M3 7h18v12H3zM3 11h18M7 15h3";
 export const SUBTABS: [string, string][] = [
   ["home", "Overview"], ["activity", "Transactions"], ["plan", "Plan"], ["accounts", "Accounts"], ["insights", "Insights"],
 ];   // revamp (approved 9 Dec 2026): Activity is Transactions, Insights its own tab; Money settings is under Settings
+/** In the new look each page has its own name at the top (approved mockups, 24 Dec 2026). */
+const SUN_TITLE: Record<string, string> = { tue: "Pay by Tuesday", activity: "Entries", plan: "Plan", accounts: "Accounts", insights: "Insights", advisor: "Your advisor" };
 /** Pages that belong under a tab. */
 const PARENT: Record<string, string> = {
-  forecast: "plan", loan: "accounts", card: "accounts", epf: "accounts", ppf: "accounts",
+  tue: "home", forecast: "plan", loan: "accounts", card: "accounts", epf: "accounts", ppf: "accounts",
   nps: "accounts", props: "accounts", prop: "accounts", more: "more", advisor: "insights",
 };
 const tabOf = (v: string) => PARENT[v] ?? v;
@@ -294,8 +298,8 @@ export const money: Module = {
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
   place: () => (S.view === "more" ? "more" : "money"),
   // a loan, card or other page opened from Accounts has its own name and the header's back arrow (23 Dec 2026)
-  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : inner() ? "#/money/accounts" : ""),
-  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || "Money"),
+  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : inner() ? "#/money/accounts" : sunOn() && S.view !== "home" ? "#/money/home" : ""),
+  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || (sunOn() ? SUN_TITLE[S.view] : "") || "Money"),
   render(root) {
     const s = ctx.store;
     if (!s) {

@@ -111,6 +111,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   // within a week of its move-by date it's on the Pay by Tuesday card instead of the alert (late in a month, always);
   // both say Bring back from the parked money's account (16 Dec 2026: the card used to pick another bank)
   const bb = await p.$eval(`${V} .rdyal`, (e) => `${e.className} ${e.textContent}`).catch(() => "");
+  const sun = await p.evaluate(() => document.documentElement.classList.contains("sun")); if (sun && !bb) { await p.evaluate(() => { location.hash = "#/money/tue"; go("tue"); }); await p.waitForTimeout(300); }   // the new look: a page of its own
   const pt = bb ? "" : await p.$$eval(`${V} .ptrow`, (rs) => rs.map((r) => r.textContent).find((t) => /Bring back from/.test(t)) ?? "").catch(() => "");
   ok(bb ? /\bbb\b/.test(bb) && /Bring back/.test(bb) && /Parked for Loan Repayment/.test(bb) && !/short by/.test(bb) : /Bring back from Saver/.test(pt) && /parked for Loan Repayment/i.test(pt),
     `parked money coming back says Bring back (${(bb || pt).replace(/\s+/g, " ").slice(0, 120)})`);

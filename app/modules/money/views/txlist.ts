@@ -14,6 +14,8 @@ import { invChg, invNet, offBook } from "../calc/insights.ts";
 import { epfCalc, fyOf, ppfCalc, type Holding } from "../calc/invest.ts";
 import { esc } from "../../../core/dom.ts";
 import { isDailyInt } from "../calc/interest.ts";
+import { sunOn } from "../../../core/look.ts";
+import { pic } from "../../../sun/parts.ts";
 import { catCard, type CatView } from "./catchart.ts";
 
 /** The planner's filter (amounts typed in rupees, as text). */
@@ -206,6 +208,8 @@ const ICO: Record<string, string> = {
   tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.3 6.3a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.3"/>',
   carry: '<path d="M4 12h13M13 7l5 5-5 5"/><path d="M20 5v14"/>',
 };
+/** The glass picture for each kind of entry (the new look). */
+const SUN_ICO: Record<string, string> = { wallet: "wallet", spark: "coins", bank: "bank", trend: "bars", cart: "bag", food: "bag", car: "car", plane: "car", heart: "pill", bag: "bag", bolt: "bulb", wifi: "cloud", repeat: "bell", play: "star", book: "book", gift: "star", lamp: "flame", receipt: "receipt", shield: "umbrella", home: "house", people: "people", cash: "coins", swap: "bank", carry: "wallet", tag: "receipt" };
 const ICO_RULES: [RegExp, string, string][] = [
   [/salary|freelance|income|reimburse|splitwise|refund/i, "wallet", "green"], [/cashback|reward|dividend|interest &|^interest/i, "spark", "green"],
   [/emi|loan/i, "bank", "violet"], [/invest|sip|mutual|stock|ppf|nps|gold/i, "trend", "teal"],
@@ -230,6 +234,7 @@ function txIcon(d: MoneyData, t: { type?: string; categoryId?: string }): string
     const r = ICO_RULES.find(([re]) => re.test(hay));
     if (r) { k = r[1]; h = r[2]; } else if (t.type === "income") { k = "wallet"; h = "green"; }
   }
+  if (sunOn()) return pic(SUN_ICO[k] ?? "receipt", 40);
   return `<span class="ico ${h}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICO[k]}</svg></span>`;
 }
 
