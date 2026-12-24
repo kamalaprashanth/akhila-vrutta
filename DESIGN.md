@@ -201,6 +201,8 @@ the owner until it's finished. Everything above still holds with the switch off.
   jobs, appliances and vehicles. On its page or in its form a tap on the picture opens the picker: 1,595 3D icons (Microsoft Fluent,
   `/sun/f`), 1,512 two-tone (Phosphor, `/sun/p`), ten colours, search. Kept on the thing: `icon` (emoji), `pic`, `tint`; today's look
   shows the emoji. Without a pick, `guess(name)` finds one that fits. A picture loads only when it's shown.
+- **Unlocking and the private space (Part 5):** the lock has a sky of its own, never see-through (the app is behind it), and one glass card.
+  Private: each PIN digit lights a petal; messages are light glass (theirs) and the app's colour (yours, 4.5 to 1 or more).
 - **Habits:** a flower with a petal for each habit, lit in the habit's own colour.
 - **Pages not redesigned yet** lie on a light sheet over the sky, in the new colours, so every word stays readable at night.
 - **Tested** by `tests/e2e/sunflow.mjs` (same amounts, actions, links and explanations as today's Home; 15 sizes) and the

@@ -2,6 +2,8 @@
  * Money settings, as in KP Money Planner (inside Akhila Vrutta): the setup checklist, the profile for the
  * advisor, people who pay without a balance, reminders, tags, categories, security and backups.
  */
+import { sunOn } from "../../../core/look.ts";
+import { pic } from "../../../sun/parts.ts";
 import { isNative } from "../../../core/native.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dayIn, dLabel, lastDay, mShort, ymOf, type Day } from "../calc/dates.ts";
@@ -133,7 +135,8 @@ export function moreHtml(d: MoneyData, nOn: boolean): string {
     safety: () => hostedCard(),
   };
   if (part && P[part]) return `<div class="mspart">${P[part]!()}</div>`;   // the page title already names it (11 Dec 2026)
-  const row = (k: string, ic: string, t: string, sub: string, side = ""): string => `<a class="row msrow" href="${k.startsWith("#") ? k : `#/money/more/${k}`}"><span class="msic" aria-hidden="true">${ic}</span><div class="main"><div class="t">${t}</div><div class="s">${esc(sub)}</div></div>${side || '<span class="mschev" aria-hidden="true">›</span>'}</a>`;
+  const MPIC: Record<string, string> = { "About you": "people", "People and other payers": "people", Reminders: "bell", "Expense categories": "bag", "Income categories": "coins", Tags: "receipt", "Security and saving": "shield" };
+  const row = (k: string, ic: string, t: string, sub: string, side = ""): string => `<a class="row msrow" href="${k.startsWith("#") ? k : `#/money/more/${k}`}">${sunOn() ? pic(MPIC[t] ?? "wallet", 44) : `<span class="msic" aria-hidden="true">${ic}</span>`}<div class="main"><div class="t">${t}</div><div class="s">${esc(sub)}</div></div>${side || '<span class="mschev" aria-hidden="true">›</span>'}</a>`;
   const pys = payers(d), exps = catTree(d, "expense"), incs = catTree(d, "income"), subs = exps.filter((x) => x.subs.length).length;
   return `
   <a class="mshero" href="#/money/more/setup"><div><b>Setup checklist</b><span>${CK.length ? esc(CK[0]!.t) : "Everything is set up"}</span></div><em>${CK.length ? `${CK.length} to do ›` : "All set ✓"}</em></a>

@@ -8,6 +8,8 @@
  * ＋ sends a photo or video, one to view once (never copied to a Drive; gone once everyone opened it), or a document
  * (read inside the app); 🎤 records a voice note; "typing…" while someone types. Screenshots are blocked app-wide.
  */
+import { sunOn } from "../../core/look.ts";
+import { petals } from "../../sun/parts.ts";
 import type { Module } from "../types.ts";
 import { config } from "../../core/firebase.ts";
 import { onBackClose } from "../../core/native.ts";
@@ -52,6 +54,9 @@ function pinPad(title: string, sub: string): string {
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"].map((k) =>
     k === "" ? "<span></span>" : html`<button type="button" class="pvk" data-k="${k}" ${busy ? "disabled" : ""} aria-label="${k === "del" ? "Delete" : k}">${k === "del" ? "Delete" : k}</button>`).join("");
   // approved mockup RvPin (10 Dec 2026): a dark top with a lock tile, big round keys, full screen
+  // the new look (redesign, Part 5): each digit lights a petal
+  if (sunOn()) return html`<div class="pvlock"><div class="pvhero s-card"><a class="pvx topb" href="#/" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>${raw(petals(pin.length, 6, [], `${String(pin.length)} of 6`))}<h2 aria-level="1">${title}</h2><p>${sub}</p></div><div class="pvkeys">${raw(keys)}</div>
+    <p class="note pvc">${pvWait() ? `Too many wrong tries. Wait ${pvWait()} minute${pvWait() === 1 ? "" : "s"}.` : "5 wrong tries: it closes, and Search stops answering the word for 30 minutes."}</p></div>`;
   return html`<div class="pvlock"><div class="pvhero"><a class="pvx" href="#/" aria-label="Close">✕</a><div class="pvic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><h2 aria-level="1">${title}</h2><p>${sub}</p></div>
     <div class="pvdots" aria-label="${String(pin.length)} of 6">${raw(dots)}</div><div class="pvkeys">${raw(keys)}</div>
     <p class="note pvc">${pvWait() ? `Too many wrong tries. Wait ${pvWait()} minute${pvWait() === 1 ? "" : "s"}.` : "5 wrong tries: it closes, and Search stops answering the word for 30 minutes."}</p></div>`;

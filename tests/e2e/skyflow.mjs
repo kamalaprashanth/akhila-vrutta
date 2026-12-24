@@ -50,6 +50,7 @@ const PAGES = [
   ["Advisor", "#/money/advisor", []], ["A loan", "#/money/accounts", ['[data-acct="loans"]', "#view [data-loan]"]], ["A property", "#/money/accounts", ['[data-acct="props"]', "#view .pcard"]], ["Money settings", "#/money/more", []],
   ["Habits", "#/habits", [], { said: ["today"] }], ["A habit", "#/habits", ["[data-habit]"]], ["Documents", "#/docs", []], ["A property's papers", "#/docs", ["[data-owner]"]], ...["due", "appl", "veh", "lists"].map((k) => [`Household, ${k}`, `#/household/${k}`, []]),
   ["Records", "#/records", []], ["Places", "#/records/places", []], ["Calendar", "#/calendar", []], ["Family", "#/family", []], ["Profile", "#/profile", []], ["Search", "#/search", []], ["Health", "#/health", []],
+  ["Settings", "#/settings", [], { said: ["try"] }], ["Settings, backup", "#/settings/bk", []], ["Settings, your data", "#/settings/data", []], ["Settings, About", "#/settings/about", []], ["Help", "#/help", []], ["A help page", "#/help/plan", []], ["Everything", "#/more", [], { said: ["more"] }],
 ];
 async function open(o = {}) {
   textScale = o.text ?? 1;

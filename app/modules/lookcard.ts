@@ -14,7 +14,7 @@ export function lookCard(): string {
   const l = look();
   if (!lookShown()) return "";
   return html`<section class="card" id="lookCard">
-    <label class="bksw setsw"><span><b>New look</b><span class="note">Being built, one part at a time. Home and the bottom bar are ready; other pages have the new colours only. Turn it off any time to go back. Only this device changes.</span></span><input type="checkbox" id="lkOn" role="switch" ${raw(l.on ? "checked" : "")}></label></section>
+    <label class="bksw setsw"><span><b>New look</b><span class="note">The phone screens are ready; the wide website layout and the new logo are still to come. Turn it off any time to go back. Only this device changes.</span></span><input type="checkbox" id="lkOn" role="switch" ${raw(l.on ? "checked" : "")}></label></section>
     ${raw(l.on ? html`<section class="card" id="lookSky"><h2>Sky</h2><div class="lksky" role="group" aria-label="Sky">${raw(SKIES.map(([id, name]) => html`<button type="button" class="lk-${id}" data-sky="${id}" aria-pressed="${String(l.sky === id)}"><i aria-hidden="true"></i><span>${name}</span></button>`).join(""))}</div>
       <p class="note">Follow the sun uses your city's sunrise and sunset, worked out on this device. Your location isn't used.</p>
       <div class="f"><label for="lkCity">City</label><select id="lkCity">${raw(CITIES.map((c) => html`<option value="${c.id}" ${raw(c.id === l.city ? "selected" : "")}>${c.name}</option>`).join(""))}</select></div></section>

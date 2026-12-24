@@ -12,7 +12,7 @@ const BAR = ".seg,.accseg,.monthbar,.txsearch,.hhtop,.hbhead,.hbmnav,.hbdays,.ds
 const CARD = ".hero,.card,.list,.sumcard,.chart,.chartbox,.ptcard,.sacard,.rdyal,.advbtn,.insfold,.pcard,.kp3,.kp4,.sumbar,.nw,.snap,.gs,.setpv,.mshero,.cct,.rnsoon,.epft,.accts,.icards,.cff,.ywrap,.hltiles,.hbstats,details,table,form";
 /** Boxes that only hold others: looked into. */
 const HOLDS = ".cgrid,.cfl,.cols,.cols>div,.accb,.epfb,.swbox,.more,.tdgrid";
-const LEAVE = ".s-sec,.s-card,.s-bar,.s-keep,.fab,.hbadd,.hhfab,.bulkbar,.toast,.tip,script,style";
+const LEAVE = ".pvlock,.pvwrap,.s-sec,.s-card,.s-bar,.s-keep,.fab,.hbadd,.hhfab,.bulkbar,.toast,.tip,script,style";
 
 const holds = (e: Element): boolean => e.matches(HOLDS) || (e.tagName === "DIV" && !e.className && !!e.querySelector(`:scope > :is(${CARD},${HEAD})`));
 
@@ -31,7 +31,7 @@ function group(box: Element): void {
 }
 
 /** The sections whose pages are drawn on the sky so far (redesign, Part by Part). */
-const ON_SKY = new Set(["money", "habits", "records", "docs", "household", "calendar", "health", "family", "profile", "more", "search", "activity", "plans"]);
+const ON_SKY = new Set(["money", "habits", "records", "docs", "household", "calendar", "health", "family", "profile", "more", "search", "activity", "plans", "settings", "help", "private"]);
 export const onSky = (mod: string): boolean => sunOn() && ON_SKY.has(mod);
 
 const roots = (): Element[] => {

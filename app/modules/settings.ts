@@ -1,4 +1,5 @@
 import { accountCard, adminCard, adminPart, adminTitle, toggleAdminMore, wireAccount, wireAdmin } from "./account.ts";
+import { pic } from "../sun/parts.ts";
 import { agreed, POINTS } from "../core/consent.ts";
 import { claudeOn, setClaude } from "../core/claudeswitch.ts";
 import { turnOnClaude } from "../core/claudenotice.ts";
@@ -266,8 +267,10 @@ const SI: Record<string, string> = {
   bar: "M4 18h16M4 18V6h16v12M8 14h.01M12 14h.01M16 14h.01",
   star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z", info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5",
 };
+/** The glass picture for each row (the new look). */
+const SPIC: Record<string, string> = { bell: "bell", lock: "lock", cloud: "cloud", rupee: "wallet", down: "papers", key: "key", web: "grid", user: "people", sun: "star", bar: "house", star: "star", info: "chat" };
 const srow = (href: string, ic: string, t: string, s: string, id = ""): string =>
-  html`<a class="row morow setrow" href="${href}" ${raw(id ? `id="${id}"` : "")}><span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${SI[ic]!}"/></svg></span><span class="main"><span class="t">${t}</span>${raw(s ? html`<span class="s">${s}</span>` : "")}</span><span class="chev" aria-hidden="true">›</span></a>`;
+  html`<a class="row morow setrow" href="${href}" ${raw(id ? `id="${id}"` : "")}>${raw(sunOn() ? pic(SPIC[ic] ?? "gear", 44) : html`<span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${SI[ic]!}"/></svg></span>`)}<span class="main"><span class="t">${t}</span>${raw(s ? html`<span class="s">${s}</span>` : "")}</span><span class="chev" aria-hidden="true">›</span></a>`;
 const group = (h: string, rows: string[]): string => (rows.filter(Boolean).length ? html`<div class="sh setsh"><h3 aria-level="2">${h}</h3></div><section class="card setgrp">${raw(rows.filter(Boolean).join(""))}</section>` : "");
 
 function aboutCard(): string {
