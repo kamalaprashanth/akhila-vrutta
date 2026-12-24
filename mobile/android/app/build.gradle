@@ -31,8 +31,17 @@ android {
     buildTypes {
         release {
             if (System.getenv("AV_KEYSTORE")) signingConfig = signingConfigs.release
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // R8 (owner, 24 Dec 2026): unused code goes, and the .aab carries the file Google Play reads crash reports with
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            // the build that's tested on CI goes through R8 as well, so what R8 breaks shows there
+            if (System.getenv("CI")) {
+                minifyEnabled true
+                proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            }
         }
     }
 }
