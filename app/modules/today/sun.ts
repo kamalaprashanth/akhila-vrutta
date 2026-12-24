@@ -68,7 +68,8 @@ function habits(v: HomeView): string {
   const chips = v.habits.filter((x) => !x.slots).map((x) => (x.tick
     ? html`<div class="s-chip${x.tick.on ? " on" : ""}"><button type="button" data-tk="${x.tick.kind}" data-id="${x.tick.id}" data-time="${x.tick.time ?? ""}" aria-pressed="${String(x.tick.on)}" aria-label="${x.tick.on ? "Done" : "Mark done"}: ${x.title}">${raw(x.tick.on ? TICK : "")}<span>${x.title}${raw(small(x))}</span></button><a href="${x.href}" aria-label="Open ${x.title}">${raw(GO)}</a></div>`
     : html`<a class="s-chip" href="${x.href}"><span>${x.title}${raw(small(x))}</span></a>`)).join("");
-  return card(`Habits · ${String(done)} of ${String(v.habits.length)} today`, html`${raw(petals(done, v.habits.length))}<div class="s-chips">${raw(chips)}</div>${raw(v.habits.filter((x) => x.slots).map((x) => item(x, v)).join(""))}`, html`<a class="s-link" href="#/habits">All</a>`, "s-hab");
+  const names = v.habits.filter((x) => !(x.tick?.on || x.done)).map((x) => x.title), left = names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${String(names.length - 2)} more` : names.join(", ");
+  return card(`Habits · ${String(done)} of ${String(v.habits.length)} today`, html`<div class="s-habtop">${raw(petals(done, v.habits.length))}<p><b>${done === v.habits.length ? "All done today" : `${String(v.habits.length - done)} left today`}</b><span>${left}</span></p></div><div class="s-chips">${raw(chips)}</div>${raw(v.habits.filter((x) => x.slots).map((x) => item(x, v)).join(""))}`, html`<a class="s-link" href="#/habits">All</a>`, "s-hab");
 }
 
 function todos(v: HomeView): string {

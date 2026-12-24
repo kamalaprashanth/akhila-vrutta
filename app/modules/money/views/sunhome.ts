@@ -48,8 +48,6 @@ function dayChart(d: MoneyData): string {
     <div class="s-dayx" aria-hidden="true"><span>Today</span><span>${dLabel(p[p.length - 1]!.date)}</span></div><p class="note">${esc(label)}</p></div>`;
 }
 
-const HUB: [string, string, string][] = [["activity", "Entries", "receipt"], ["accounts", "Accounts", "bank"], ["plan", "Plan", "calendar"], ["insights", "Insights", "bulb"]];
-const hub = (): string => `<nav class="s-card s-hub" aria-label="Money's pages">${HUB.map(([v, t, i]) => `<a href="#/money/${v}">${pic(i, 48)}<span>${t}</span></a>`).join("")}</nav>`;
 
 export function sunOverview(d: MoneyData, st: HomeState, h: PageHost): string {
   const p = homeParts(d, st, h), f = mainFigures(d), t = payTueParts(d, st), low = !!f && f.end < -50;
@@ -60,7 +58,7 @@ export function sunOverview(d: MoneyData, st: HomeState, h: PageHost): string {
   const pay = !t ? "" : !busy ? payTueCard(d, st) : `<section class="s-card"><div class="s-h"><h2>${t.isTue ? "Pay today" : "Pay by Tuesday"}</h2>${t.n ? `<span class="s-tag">${t.n} to pay</span>` : ""}</div>
     <p class="s-spent">${dLabel(t.T)}, ${t.when}</p>${t.n ? `<b class="s-mid">${rs0(t.tot)}</b>` : ""}<a class="btn pri s-wide" href="#/money/tue">${t.n ? `See the ${t.n === 1 ? "bill" : `${t.n} bills`}` : "See what to move"}</a></section>`;
   const r = reserveState(d), res = r.a && r.B.length ? `<section class="s-card"><button type="button" class="s-line" data-ptgo="cashflow">${pic("shield", 42)}<span class="s-t"><b>Big-bills reserve</b><span>${money(r.held)} of ${money(r.target)}</span></span>${GO}</button></section>` : "";
-  return `${p.first}<div class="cols"><div>${hero}${p.short}${p.setAside}${pay}${p.needs}${p.invest}${p.renew}</div><div>${hub()}${res}${p.ins}${p.recent}${p.adv}</div></div>`;
+  return `${p.first}<div class="cols"><div>${hero}${p.short}${p.setAside}${pay}${p.needs}${p.invest}${p.renew}</div><div>${res}${p.ins}${p.recent}${p.adv}</div></div>`;
 }
 
 export const tuePage: Page = {

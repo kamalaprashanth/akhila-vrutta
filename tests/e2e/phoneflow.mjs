@@ -47,7 +47,8 @@ await p.keyboard.press("Escape"); await p.evaluate(() => { const m = document.qu
 await p.click(".fab"); await p.waitForTimeout(400);
 ok(await p.evaluate(() => document.activeElement?.id === "f_amount"), "Add transaction puts the cursor in the amount");
 await p.evaluate(() => { const m = document.querySelector("#mvLayer #modal, #modal"); if (m) m.innerHTML = ""; });
-// pull down at the top of the page
+// pull down at the top of the page (tapping a row further down has scrolled it)
+await p.evaluate(() => { const v = document.querySelector("#moneyView"); if (v) v.scrollTop = 0; }); await p.waitForTimeout(100);
 let refreshed = false;
 await p.exposeFunction("__refreshed", () => { refreshed = true; });
 await p.evaluate(() => window.addEventListener("av:refresh", () => window.__refreshed()));

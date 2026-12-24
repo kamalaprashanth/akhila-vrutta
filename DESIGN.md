@@ -196,10 +196,13 @@ the owner until it's finished. Everything above still holds with the switch off.
 - **Pages on the sky (Part 2 on):** a section draws its page as always, and `sun/group.ts` gathers what it drew into glass cards
   (`.s-sec`): the heading inside the card it names, a note or button with the card above it; tabs and month arrows are glass bars
   (`.s-bar`). Elements are moved, never made again, so each button keeps what it does. A box inside a card lies flat. `ON_SKY` lists
-  the sections done. Small print is 14 px or more. Charts use the six colours `--v1`…`--v6` (checked for colour blindness).
-- **Money:** on a phone its first page is the way in (balance and its days to the month's end, Pay by Tuesday, Entries, Accounts,
-  Plan, Insights) and other pages have the back arrow; a laptop keeps the tabs. Pay by Tuesday is a page: money to move first, then
-  what to pay. Main buttons in cards are dark; the coloured one is for saving a form.
+  the sections done. Charts use the six colours `--v1`…`--v6` (checked for colour blindness).
+- **Sizes** (owner, 24 Dec 2026: "too big", the first drawings were larger): as in today's look. Main amount 34, card heading 16, row
+  name 15, second line 13, buttons 14, small print 12 or more; pictures 36 in rows, 26 in the bar; the + 56. Bigger text comes from the
+  phone's own setting (`--ts`, `--cap`, `html.big`), never from the design.
+- **Money:** its five tabs (Overview, Entries, Plan, Accounts, Insights) are at the top of each of its pages on a phone and a laptop
+  (owner, 24 Dec 2026); Pay by Tuesday is a page of its own with a back arrow (a tab on a laptop): money to move first, then what to
+  pay. Main buttons in cards are dark; the coloured one is for saving a form.
 - **Your own icons and colours (Part 3, `sun/own.ts`):** habits, documents and their owners, records' names, headings and items, home
   jobs, appliances and vehicles. On its page or in its form a tap on the picture opens the picker: 1,595 3D icons (Microsoft Fluent,
   `/sun/f`), 1,512 two-tone (Phosphor, `/sun/p`), ten colours, search. Kept on the thing: `icon` (emoji), `pic`, `tint`; today's look

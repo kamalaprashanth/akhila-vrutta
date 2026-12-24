@@ -295,11 +295,11 @@ export const money: Module = {
   icon: ICON,
   // the new look's laptop tabs have Pay by Tuesday too (on a phone it opens from Money's first page)
   subs: () => { const t = SUBTABS.map(sub); return sunOn() ? [t[0]!, { ...sub(["tue", "Pay by Tuesday"]), icon: "" }, { ...t[1]!, label: "Entries" }, ...t.slice(2)] : t; },
-  sub: () => (S.view === "tue" ? "tue" : tabOf(S.view)),
+  sub: () => (S.view === "tue" && window.matchMedia("(min-width:900px)").matches ? "tue" : tabOf(S.view)),
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
   place: () => (S.view === "more" ? "more" : "money"),
   // a loan, card or other page opened from Accounts has its own name and the header's back arrow (23 Dec 2026)
-  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : inner() ? "#/money/accounts" : sunOn() && S.view !== "home" ? "#/money/home" : ""),
+  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : inner() ? "#/money/accounts" : sunOn() && !SUBTABS.some(([id]) => id === S.view) ? "#/money/home" : ""),
   title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || (sunOn() ? SUN_TITLE[S.view] : "") || "Money"),
   render(root) {
     const s = ctx.store;
