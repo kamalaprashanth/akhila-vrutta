@@ -24,7 +24,7 @@ await build({
   } }],
 });
 console.log(`health: ${health ? "on" : "off (the Play Store app)"}`);
-await build({ entryPoints: { app: "app/styles.css" }, bundle: true, external: ["/fonts/*"], minify: true, outdir: out, logLevel: "info" });
+await build({ entryPoints: { app: "app/styles.css", sun: "app/sun/sun.css" }, bundle: true, external: ["/fonts/*", "/sun/*"], minify: true, outdir: out, logLevel: "info" });
 
 // The old planner, kept only as the reference the parity tests compare against: built beside the site
 // (dist-planner/), never into it, so it is never deployed.

@@ -1,0 +1,130 @@
+/**
+ * The new look (redesign, Part 1, approved 24 Dec 2026): Sunrise. It sits beside today's look behind a switch, kept on this
+ * device and off until turned on (Settings › Look). Its styles are a file of their own (/sun.css), loaded only when it's on,
+ * so with the switch off nothing changes. The sky behind the pages follows the sun of the city chosen, worked out here.
+ */
+import { isNative, nativeCall } from "./native.ts";
+
+export type SkyName = "dawn" | "day" | "eve" | "night";
+export interface Look { on: boolean; sky: "auto" | SkyName; color: string; city: string; calm?: boolean }
+const KEY = "av.look";
+/** The app's colours: name, the pair for main buttons and charts, the dark one for buttons, and the turn for the pictures. */
+export const COLORS: { id: string; name: string; a: string; b: string; dark: string; turn: number }[] = [
+  { id: "rose", name: "Sunrise", a: "#C21F63", b: "#C93A24", dark: "#3B0F3A", turn: 0 },
+  { id: "amber", name: "Amber", a: "#9A5B00", b: "#B8430F", dark: "#3D2100", turn: 18 },
+  { id: "leaf", name: "Leaf", a: "#1F7A3E", b: "#5B7300", dark: "#0F3018", turn: 112 },
+  { id: "teal", name: "Teal", a: "#0A7470", b: "#0B66B0", dark: "#06302F", turn: 165 },
+  { id: "ocean", name: "Ocean", a: "#0B66B0", b: "#4A45C4", dark: "#0B2347", turn: 205 },
+  { id: "grape", name: "Grape", a: "#6D3BC4", b: "#A82C9A", dark: "#26104F", turn: 262 },
+];
+export const CITIES: { id: string; name: string; lat: number; lon: number }[] = [
+  ["ahm", "Ahmedabad", 23.02, 72.57], ["blr", "Bengaluru", 12.97, 77.59], ["bho", "Bhopal", 23.26, 77.41], ["bbs", "Bhubaneswar", 20.3, 85.82],
+  ["chd", "Chandigarh", 30.73, 76.78], ["che", "Chennai", 13.08, 80.27], ["cbe", "Coimbatore", 11.02, 76.96], ["del", "Delhi", 28.61, 77.21],
+  ["gau", "Guwahati", 26.14, 91.74], ["hyd", "Hyderabad", 17.39, 78.49], ["jai", "Jaipur", 26.91, 75.79], ["koc", "Kochi", 9.93, 76.27],
+  ["kol", "Kolkata", 22.57, 88.36], ["lko", "Lucknow", 26.85, 80.95], ["mum", "Mumbai", 19.08, 72.88], ["mys", "Mysuru", 12.3, 76.64],
+  ["nag", "Nagpur", 21.15, 79.09], ["pat", "Patna", 25.59, 85.14], ["pun", "Pune", 18.52, 73.86], ["tpt", "Tirupati", 13.63, 79.42],
+  ["tvm", "Thiruvananthapuram", 8.52, 76.94], ["vjw", "Vijayawada", 16.51, 80.65], ["vzg", "Visakhapatnam", 17.69, 83.22],
+].map(([id, name, lat, lon]) => ({ id: id as string, name: name as string, lat: lat as number, lon: lon as number }));
+
+const USUAL: Look = { on: false, sky: "auto", color: "rose", city: "blr" };
+/** The choice as kept, with anything unknown put back to the usual. */
+export function readLook(text: string | null): Look {
+  let v: Partial<Look> | null = null;
+  try { v = JSON.parse(text ?? "null") as Partial<Look> | null; } catch { /* */ }
+  if (!v || typeof v !== "object") return { ...USUAL };
+  return {
+    on: v.on === true,
+    sky: (["dawn", "day", "eve", "night"] as const).find((x) => x === v!.sky) ?? "auto",
+    color: COLORS.some((c) => c.id === v!.color) ? v.color! : USUAL.color,
+    city: CITIES.some((c) => c.id === v!.city) ? v.city! : USUAL.city,
+    ...(typeof v.calm === "boolean" ? { calm: v.calm } : {}),
+  };
+}
+export function look(): Look { try { return readLook(localStorage.getItem(KEY)); } catch { return { ...USUAL }; } }
+/** Is the new look showing? (The page's class says so: it can only be on with its styles.) */
+export const sunOn = (): boolean => document.documentElement.classList.contains("sun");
+
+/* ---------- the sun ---------- */
+/** Sunrise and sunset (ms since 1970) on the day `now` falls in at the place, by NOAA's method (within a minute or two). */
+export function sunTimes(now: number, lat: number, lon: number): { rise: number; set: number } {
+  const DAY = 864e5, shift = lon / 360 * DAY, day0 = Math.floor((now + shift) / DAY) * DAY - shift;   // midnight by the sun, there
+  const at = (rise: boolean): number => {
+    let ms = day0 + DAY / 2;
+    for (let i = 0; i < 3; i++) {
+      const T = (ms / DAY + 2440587.5 - 2451545) / 36525, rad = Math.PI / 180;
+      const L = (280.46646 + T * (36000.76983 + T * 0.0003032)) % 360, M = 357.52911 + T * (35999.05029 - 0.0001537 * T), e = 0.016708634 - T * 0.000042037;
+      const C = Math.sin(M * rad) * (1.914602 - T * 0.004817) + Math.sin(2 * M * rad) * 0.019993 + Math.sin(3 * M * rad) * 0.000289;
+      const om = 125.04 - 1934.136 * T, lam = L + C - 0.00569 - 0.00478 * Math.sin(om * rad), eps = 23.439291 - 0.0130042 * T + 0.00256 * Math.cos(om * rad);
+      const dec = Math.asin(Math.sin(eps * rad) * Math.sin(lam * rad)), y = Math.tan(eps / 2 * rad) ** 2;
+      const eot = 4 / rad * (y * Math.sin(2 * L * rad) - 2 * e * Math.sin(M * rad) + 4 * e * y * Math.sin(M * rad) * Math.cos(2 * L * rad) - 0.5 * y * y * Math.sin(4 * L * rad) - 1.25 * e * e * Math.sin(2 * M * rad));
+      const ha = Math.acos(Math.max(-1, Math.min(1, Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(dec)) - Math.tan(lat * rad) * Math.tan(dec)))) / rad;
+      ms = day0 + DAY / 2 + (rise ? -4 * ha : 4 * ha) * 6e4 - eot * 6e4;
+    }
+    return ms;
+  };
+  return { rise: at(true), set: at(false) };
+}
+/** How strongly each sky shows now (each lies over the one before; night is under them all, and over them after dusk). */
+export function skyMix(now: number, rise: number, set: number): { dawn: number; day: number; eve: number; night: number; name: SkyName } {
+  const m = (from: number, to: number): number => Math.max(0, Math.min(1, (now - from) / (to - from))), min = 6e4;
+  const dawn = m(rise - 60 * min, rise - 10 * min), day = m(rise + 75 * min, rise + 150 * min), eve = m(set - 80 * min, set - 20 * min), night = m(set + 15 * min, set + 60 * min);
+  return { dawn, day, eve, night, name: dawn < 0.5 || night > 0.5 ? "night" : eve > 0.5 ? "eve" : day > 0.5 ? "day" : "dawn" };
+}
+
+/* ---------- on the page ---------- */
+let sky: HTMLElement | null = null, timer = 0, bars = "";
+const LAYERS = ["dawn", "day", "eve", "night"] as const;
+/** Phones with little to spare draw the cards without the blur (Settings › Look has a switch for it too). */
+export function calmDevice(): boolean {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  return (n.deviceMemory ?? 8) <= 3 || (n.hardwareConcurrency ?? 8) <= 4;
+}
+export const isCalm = (l = look()): boolean => l.calm ?? calmDevice();
+function paint(): void {
+  const l = look(), c = COLORS.find((x) => x.id === l.color)!, h = document.documentElement, p = CITIES.find((x) => x.id === l.city)!;
+  h.classList.toggle("calm", isCalm(l));
+  h.style.setProperty("--s-a", c.a); h.style.setProperty("--s-b", c.b); h.style.setProperty("--s-dark", c.dark); h.style.setProperty("--s-turn", `${String(c.turn)}deg`);
+  const now = Date.now(), t = sunTimes(now, p.lat, p.lon), mix = skyMix(now, t.rise, t.set);
+  const show = l.sky === "auto" ? mix : { dawn: l.sky === "dawn" ? 1 : 0, day: l.sky === "day" ? 1 : 0, eve: l.sky === "eve" ? 1 : 0, night: l.sky === "night" ? 1 : 0, name: l.sky };
+  h.dataset.sky = show.name;
+  if (!sky) { sky = document.createElement("div"); sky.id = "sky"; sky.setAttribute("aria-hidden", "true"); document.body.prepend(sky); }
+  for (const k of LAYERS) {
+    let e = sky.querySelector<HTMLElement>(`.${k}`);
+    if (!e && show[k] > 0) { e = document.createElement("i"); e.className = k; const after = LAYERS.slice(LAYERS.indexOf(k) + 1).map((x) => sky!.querySelector(`.${x}`)).find(Boolean) ?? null; sky.insertBefore(e, after); }   // a sky's picture loads only when it's needed
+    if (e) e.style.opacity = String(show[k]);
+  }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", { dawn: "#7B5BD6", day: "#4C8BE8", eve: "#3B2C86", night: "#0B0D2E" }[show.name]);
+  systemBars("light");
+}
+/** The phone's own clock and battery: white over the sky; "auto" gives them back to the phone's light or dark setting. */
+function systemBars(icons: "light" | "auto"): void {
+  if (!isNative() || bars === icons) return;
+  bars = icons;
+  nativeCall("SystemBars", "setStyle", { style: icons === "light" ? "DARK" : "DEFAULT", bar: "StatusBar" }).catch(() => { /* not on this phone */ });   // "DARK" is Capacitor's word for light icons
+}
+/** Puts the look on the page, or takes it off, right away (nothing reloads, nothing locks). */
+export function applyLook(): Promise<void> {
+  const h = document.documentElement, on = look().on, css = document.getElementById("sunCss") as HTMLLinkElement | null;
+  if (!on) {
+    h.classList.remove("sun", "calm"); delete h.dataset.sky; css?.remove(); sky?.remove(); sky = null; window.clearInterval(timer); timer = 0;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#163A30"); systemBars("auto");
+    return Promise.resolve();
+  }
+  const go = (): void => { h.classList.add("sun"); paint(); if (!timer) timer = window.setInterval(paint, 60_000); };
+  if (css) { go(); return Promise.resolve(); }
+  return new Promise((res, rej) => {
+    const s = document.createElement("link"); s.rel = "stylesheet"; s.href = "/sun.css"; s.id = "sunCss";
+    s.onload = () => { go(); res(); }; s.onerror = () => { s.remove(); rej(new Error("The new look couldn't load. Check your connection.")); };
+    document.head.append(s);
+  });
+}
+export function setLook(change: Partial<Look>): Promise<void> {
+  try { localStorage.setItem(KEY, JSON.stringify({ ...look(), ...change })); } catch { /* */ }
+  return applyLook();
+}
+/** At start. If its styles can't load, today's look shows. */
+export function installLook(): void {
+  if (!look().on) return;
+  void applyLook().catch(() => document.documentElement.classList.remove("sun"));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && sunOn()) paint(); });
+}

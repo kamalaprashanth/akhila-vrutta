@@ -25,6 +25,8 @@ import { ICON as HABIT_ICON } from "../habits/index.ts";
 import { doneOn, dueOn as habitDue, HABITS, habitsOf, logsOf, slotsOn, streak, valueOn, type Habit } from "../habits/data.ts";
 import { fixHabits, hookTap, setValue, slotChips, toggleSlot } from "../habits/index.ts";
 import { famItems } from "../calendar/index.ts";
+import { sunOn } from "../../core/look.ts";
+import { sunHome } from "./sun.ts";
 import "../../core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
 type Day = string;
@@ -161,21 +163,42 @@ function moneyCard(): { html: string; keys: Set<string> } {
   // the bills these cards show, so Home doesn't list them again
   return { html: hero + payCard + park + conf, keys: new Set([...dm.pay, ...dm.confirm].filter((x) => x.key).map((x) => `m:${x.key}`)) };
 }
-function todoCard(t: Day): string {
-  const r = reader(), list = (r.all<ToDo>("hhItems")).filter((i) => !i.deleted && i.list === "todo" && !i.doneOn)
+/** What's open on the to-do list, soonest first. */
+function todoList(): ToDo[] {
+  return reader().all<ToDo>("hhItems").filter((i) => !i.deleted && i.list === "todo" && !i.doneOn)
     .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || String(a.added ?? "").localeCompare(String(b.added ?? "")));
+}
+function todoCard(t: Day): string {
+  const list = todoList();
   const rows = list.slice(0, 4).map((i) => html`<div class="dbtodo"><button type="button" class="dbbox" data-todo="${i.id}" aria-label="Done: ${i.text ?? ""}"></button><span>${i.text ?? ""}${raw(i.due ? html` <small class="${i.due < t ? "late" : ""}">${i.due < t ? "was due " : ""}${short(i.due)}</small>` : "")}</span></div>`).join("");
   return html`<section class="tdcard"><div class="dbh2"><h2>To do${list.length ? ` · ${list.length}` : ""}</h2><a href="#/household/lists">Lists ›</a></div>
     ${raw(rows || html`<p class="tdnone">Nothing on your to-do list. Add things in Household › Lists.</p>`)}${raw(list.length > 4 ? html`<a class="dbmore" href="#/household/lists">${String(list.length - 4)} more ›</a>` : "")}</section>`;
 }
 
 let showAll = false;
+/** Good morning, afternoon or evening. */
+const greeting = (hr = new Date().getHours()): string => (hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening");
+const longDate = (d = new Date()): string => d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+/** The new look's Home (redesign, Part 1): the same lists and figures, drawn by sun.ts. Anything wrong there, and today's
+    Home shows instead. */
+function drawSun(root: HTMLElement, t: Day, keys: Set<string>): boolean {
+  try {
+    const all = itemsNow(t).filter((x) => !keys.has(x.key));
+    let money: Parameters<typeof sunHome>[0]["money"] = null;
+    try { const d = moneyNow(), m = moneySummary(d), dm = dashMoney(d); if (m && dm) money = { m, dm, today: d.today }; } catch { /* money not set up yet */ }
+    root.innerHTML = sunHome({ t, money, today: all.filter((x) => x.date === t && x.area !== "Habit"), habits: all.filter((x) => x.date === t && x.area === "Habit"), next: all.filter((x) => x.date > t),
+      showAll, why: whyOpen, todos: todoList(), short, inDays, weekday: (d) => WD[parse(d).getDay()]!, slots: (x) => slotChips(x.slots!.habit, x.slots!.on, "hbslot sm", x.date) });
+    return true;
+  } catch (e) { console.error("new look: Home", e); return false; }
+}
 function draw(root: HTMLElement): void {
   const now = new Date(), t = dayOf(now), hr = now.getHours();
-  const greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
-  const date = now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+  const greet = greeting(hr);
+  const date = longDate(now);
   if (!ctx.store) { root.innerHTML = html`<div class="tdy"><p class="tddate">${date}</p><p class="tdh">${greet}</p></div>`; return; }
-  const mon = moneyCard(), all = itemsNow(t).filter((x) => !mon.keys.has(x.key)), today = all.filter((x) => x.date === t && x.area !== "Habit"), habits = all.filter((x) => x.date === t && x.area === "Habit");
+  const mon = moneyCard();
+  if (sunOn() && drawSun(root, t, mon.keys)) return;
+  const all = itemsNow(t).filter((x) => !mon.keys.has(x.key)), today = all.filter((x) => x.date === t && x.area !== "Habit"), habits = all.filter((x) => x.date === t && x.area === "Habit");
   const next = all.filter((x) => x.date > t), nx = showAll ? next : next.slice(0, 3);
   const left = today.filter((x) => !x.tick?.on).length, hDone = habits.filter((x) => x.tick?.on || x.done).length;
   root.innerHTML = html`<div class="tdy">
@@ -212,6 +235,8 @@ export const today: Module = {
   id: "today",
   label: "Home",
   icon: DASH,
+  title: () => (sunOn() ? greeting() : "Home"),
+  note: () => (sunOn() ? longDate() : ""),
   render(root) {
     if (ctx.store) { ensureLayer(); startMoney(); fixHabits(); }
     if (rootEl !== root) { rootEl = root; root.addEventListener("click", onTap); }

@@ -16,6 +16,8 @@ export function barTabs(allowed: (id: string) => boolean = () => true): string[]
   const ok = Array.isArray(v) && v.length === 4 && new Set(v).size === 4 && v.every((x) => typeof x === "string" && BAR_CHOICES.some((c) => c.id === x) && allowed(x));
   return ok ? (v as string[]) : [...BAR_DEFAULT];
 }
+/** The new look's bar (redesign, Part 1): the first three of your four, then All, with the round + beside them. */
+export const dockTabs = (allowed?: (id: string) => boolean): string[] => barTabs(allowed).slice(0, 3);
 export function setBarTabs(tabs: string[] | null): void {
   try { if (tabs) localStorage.setItem(KEY, JSON.stringify(tabs)); else localStorage.removeItem(KEY); } catch { /* */ }
 }

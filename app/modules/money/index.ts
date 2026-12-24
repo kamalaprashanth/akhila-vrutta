@@ -316,7 +316,7 @@ export const money: Module = {
     root.innerHTML = html`    <button class="fab" id="moneyAdd" type="button" aria-label="Add transaction">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
     // + : the add form, into the main account, from every money page.
-    root.querySelector("#moneyAdd")!.addEventListener("click", addTxn);
+    root.querySelector("#moneyAdd")!.addEventListener("click", () => addTxn());
     start();
     // the bottom bar's Money (#/money) never reopens Money settings: that's a Settings page (owner, 10 Dec 2026)
     go(want ? want : S.view === "more" ? "home" : S.view);
@@ -324,8 +324,8 @@ export const money: Module = {
 };
 
 /** The Add transaction form, into the main account (Money's + and Today's +). */
-export function addTxn(): void {
-  txnForm({}, { accountId: mainAcc(currentData())?.id || currentData().live("accounts")[0]?.id });
+export function addTxn(type?: "expense" | "income" | "transfer"): void {
+  txnForm({}, { ...(type ? { type } : {}), accountId: mainAcc(currentData())?.id || currentData().live("accounts")[0]?.id });
 }
 
 /** Called by the shell when another tab is shown. */

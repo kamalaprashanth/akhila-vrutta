@@ -170,3 +170,26 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - One main heading a page (the title bar's); a section heading is level 2 (`<h3 aria-level="2">` in a `.sh` row).
 - Every button has a name to read out, an emoji one through `aria-label`. No control inside another: a tappable row with its own button makes the row's name the button.
 - `tests/e2e/layout.mjs` checks these, and `scripts/looks.mjs` shows which screens a change makes look different (the `looks` download of a CI run).
+
+## The new look, Sunrise (redesign, Part 1, approved 24 Dec 2026)
+Being built in parts beside the look above, behind a switch (Settings › Look): off by default, kept on each device, shown only to
+the owner until it's finished. Everything above still holds with the switch off. Mockups: "Akhila Vrutta Sunrise, every screen".
+- **Kept apart:** `static/look.js` (before the first paint), `core/look.ts` (the choice, the sun, the sky), `app/sun/` (styles and
+  pieces). Every rule in `sun/sun.css` starts at `html.sun` or a class starting `s-`/`lk`; the file loads only when it's on. A page drawn
+  for it only draws: data, figures and what a tap does stay shared with today's page (Home: `today/sun.ts` beside `today/index.ts`).
+- **One theme**, no dark mode: the sky changes, cards stay light glass with dark words. Sunrise, day, evening, night follow the
+  city's sunrise and sunset (worked out on the device), or one sky is fixed.
+- **Colours** (tokens in `sun.css`): ink `#3B0F3A`, muted `#6B3560`, good `#06492E`, problem `#94102A`; six app colours in
+  `core/look.ts` change the main buttons, charts and pictures. Words on glass have 4.5 to 1 or more on every sky (tested).
+- **Font:** Bricolage Grotesque (its own copy in `/fonts`), Inter behind it.
+- **Glass:** `--glass` over the sky, 1.5 px white edge, blur 18 px; 30 px corners on cards. "Lighter effects" (on by itself on
+  phones with little memory): no blur, no movement.
+- **Pictures:** the glass objects in `/sun/icons-a.webp`, `icons-b.webp` (`pic(name, size)`), always beside words, never alone.
+  The lotus turns once, then rests. No movement with the phone's "remove animations".
+- **The bar:** Home, Money, Habits (the first three of the bar setting) and All; the round + sits beside it and never hides. A page
+  with a + of its own keeps it, in the same place; elsewhere + is "Add something".
+- **Large text** (`html.big`): amounts and buttons go below the words, as in today's look.
+- **Pages not redesigned yet** lie on a light sheet over the sky, in the new colours, so every word stays readable at night.
+- **Tested** by `tests/e2e/sunflow.mjs` (same amounts, actions, links and explanations as today's Home; 15 sizes) and the
+  "new look" rows of `tests/e2e/layout.mjs` (every page).
+

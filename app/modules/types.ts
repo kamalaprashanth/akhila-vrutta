@@ -20,6 +20,8 @@ export interface Module {
   back?(): string;
   /** The page title now, when it isn't the label */
   title?(): string;
+  /** A second line under the title (the new look's Home: the date) */
+  note?(): string;
   /** Not listed in the side menu (reached another way, like Search) */
   hidden?: boolean;
   /** Renders the module's page into the main area */

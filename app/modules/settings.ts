@@ -31,6 +31,8 @@ const MODULES_IDS = (): string[] => ["today", "money", "habits", "docs", ...MORE
 import { attachMeter, strength } from "../core/strength.ts";
 import { backupCard, wireBackup } from "./backupcard.ts";
 import { skCard, wireSk } from "./skcard.ts";
+import { lookCard, lookShown, wireLook } from "./lookcard.ts";
+import { look, sunOn } from "../core/look.ts";
 import { SecretKeyNeeded } from "../core/crypto.ts";
 import { isEncryptedBackup, openOldBackup, parseOldExport, type Parsed } from "./money/import.ts";
 
@@ -247,6 +249,7 @@ const SECTIONS: Record<string, [string, () => string]> = {
   about: ["About", () => aboutCard()],
   req: ["Requests", () => requestsCard()],
   agree: ["Privacy policy and terms", () => agreeCard()],
+  look: ["Look", () => lookCard()],
 };
 /** Settings › Privacy › Privacy policy and terms: what was agreed, and when. */
 function agreeCard(): string {
@@ -259,6 +262,7 @@ const SI: Record<string, string> = {
   bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", lock: "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3", cloud: "M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.5 3.5 0 0 0 7 18z",
   rupee: "M7 5h10M7 9h10M9 5c5 0 5 8 0 8H7l7 7", down: "M12 4v11M7 10l5 5 5-5M5 20h14", key: "M8 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 12h9M18 12v3M21 12v2",
   web: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
   bar: "M4 18h16M4 18V6h16v12M8 14h.01M12 14h.01M16 14h.01",
   star: "M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z", info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5",
 };
@@ -322,7 +326,7 @@ function indexPage(): string {
   const s = ctx.session;
   const pv = html`<button type="button" class="setpv" id="pvFold" aria-expanded="false" aria-controls="pvCard"><span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></svg></span><span class="main"><span class="t">Encrypted end to end</span><span class="s">How it works</span></span><span class="chev" aria-hidden="true">›</span></button><div id="pvFoldBody" hidden>${raw(privacyCard())}</div>`;
   return html`${raw(pv)}
-    ${raw(group("This phone", [isNative() ? html`<div id="notifRow"></div>` : "", html`<button type="button" class="row morow setrow" id="barRow"><span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${SI.bar!}"/></svg></span><span class="main"><span class="t">Bottom bar</span><span class="s">${barTabs((id) => MODULES_IDS().includes(id)).map(barLabel).join(", ")} and More</span></span><span class="chev" aria-hidden="true">›</span></button>`, s ? srow("#/settings/sec", "lock", "Unlock", "How this device opens, passphrase, lock, sign out") : ""]))}
+    ${raw(group("This phone", [lookShown() ? srow("#/settings/look", "sun", "Look", look().on ? "The new look is on" : "Try the new look") : "", isNative() ? html`<div id="notifRow"></div>` : "", html`<button type="button" class="row morow setrow" id="barRow"><span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${SI.bar!}"/></svg></span><span class="main"><span class="t">Bottom bar</span><span class="s">${barTabs((id) => MODULES_IDS().includes(id)).map(barLabel).join(", ")} and More</span></span><span class="chev" aria-hidden="true">›</span></button>`, s ? srow("#/settings/sec", "lock", "Unlock", "How this device opens, passphrase, lock, sign out") : ""]))}
     ${raw(group("Your data", [s ? srow("#/settings/bk", "cloud", "Backup", "A full encrypted copy, weekly or now") : "", ctx.store ? srow("#/money/more", "rupee", "Money", "About you, reminders, people, tags, categories, setup checklist", "moneySet") : "", s ? srow("#/settings/data", "down", "Download my data", isOwner() ? "JSON or Excel, and import" : "JSON or Excel") : ""]))}
     ${raw(s ? group("Privacy", [aiOn() ? html`<label class="bksw setsw" id="aiRow"><span><b>Ask Claude</b><span class="note">Off: no question goes to Claude. On: what a question needs is sent when you ask, and nothing else.</span></span><input type="checkbox" id="aiSw" role="switch" ${raw(claudeOn() ? "checked" : "")}></label>` : "", html`<label class="bksw setsw" id="findRow"><span><b>Let people find me by email</b><span class="note">Turn this on when someone wants to invite you to a chat, the family or a shared loan: they'll see your name and can send a request. While it's off, your email finds no one.</span></span><input type="checkbox" id="findSw" role="switch" disabled></label>`, srow("#/settings/agree", "info", "Privacy policy and terms", "What you agreed to")]) : "")}
     ${raw(group("Account", [incoming().length ? srow("#/settings/req", "bell", `Requests · ${String(incoming().length)}`, "Someone asked to share with you") : "", s ? srow("#/settings/sk", "key", "Passphrase and Secret Key", "Your Emergency Kit") : "", s ? srow("#/settings/plan", "web", "Web & family", "What this account has") : "", s ? srow("#/settings/acc", "user", "Your account", "Name, photo, delete account") : "", srow("#/settings/about", "info", "About", `Version ${version(config())}`)]))}
@@ -378,7 +382,7 @@ export const settings: Module = {
     root.querySelector("#barRow")?.addEventListener("click", () => {
       const ids = MODULES_IDS(), cur = barTabs((id) => ids.includes(id)), opts = BAR_CHOICES.filter((c) => ids.includes(c.id));
       openSheet("Bottom bar", html`${raw(cur.map((v, i) => html`<div class="f"><label for="bar${String(i)}">Tab ${String(i + 1)}</label><select id="bar${String(i)}">${raw(opts.map((o) => html`<option value="${o.id}" ${o.id === v ? "selected" : ""}>${o.label}</option>`).join(""))}</select></div>`).join(""))}
-        <p class="note">More is always the last tab. A section that isn't one of these gets its own tab next to More while you're in it.</p>
+        ${raw(sunOn() ? html`<p class="note">The new look has room for the first three, then All. The fourth is under All.</p>` : "")}<p class="note">More is always the last tab. A section that isn't one of these gets its own tab next to More while you're in it.</p>
         <div class="btns"><button type="button" class="btn pri" id="barSv">Save</button><button type="button" class="btn" id="barDef">Back to the usual</button></div>`, (sh) => {
         sh.querySelector("#barSv")!.addEventListener("click", () => {
           const v = [0, 1, 2, 3].map((i) => sh.querySelector<HTMLSelectElement>(`#bar${String(i)}`)!.value);
@@ -395,6 +399,7 @@ export const settings: Module = {
     root.querySelector("#dlMineX")?.addEventListener("click", () => { startMoney(); exportSheet(true); });
     void wireImport(root);
     wireBackup(root);
+    wireLook(root);
     wireSk(root);
     void wireSecurity(root);
     wireAccount(root);

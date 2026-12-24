@@ -4,6 +4,9 @@ import { startLoanShare } from "./modules/loanshare/index.ts";
 import { startRequests } from "./core/requests.ts";
 import { markDone, markStart } from "./core/startup.ts";
 import { installTextSize } from "./core/textsize.ts";
+import { installLook, sunOn } from "./core/look.ts";
+import { BAR_PIC, pic } from "./sun/parts.ts";
+import { addMenu } from "./sun/addmenu.ts";
 import { clearDot, registerDot } from "./core/dot.ts";
 import { freshStart, markDelivered, pvRooms, pvSpace } from "./core/private.ts";
 import { focusSoon, installPhone, setRefresh, takePendingRoute } from "./core/phone.ts";
@@ -12,7 +15,7 @@ import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
 import { installErrorReports } from "./core/errlog.ts";
 import { MODULES } from "./modules/pages.ts";
 import { MORE_APP, MORE_SECTIONS } from "./modules/more/index.ts";
-import { barTabs } from "./core/bar.ts";
+import { barLabel, barTabs, dockTabs } from "./core/bar.ts";
 import type { Module, Sub } from "./modules/types.ts";
 import { todayCount } from "./modules/today/index.ts";
 import { lotus } from "./core/logo.ts";
@@ -52,7 +55,8 @@ const LOCK = "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3";
    five places and More's sections make one fixed side list. */
 const BAR_LABEL: Record<string, string> = { today: "Home", money: "Money", habits: "Habits", docs: "Documents", more: "More" };
 /** Your four tabs (Settings › Bottom bar, 12 Dec 2026) and More. */
-const bar = (): string[] => [...barTabs((id) => MODULES.some((m) => m.id === id)), "more"];
+const inBuild = (id: string): boolean => MODULES.some((m) => m.id === id);
+const bar = (): string[] => [...(sunOn() ? dockTabs(inBuild) : barTabs(inBuild)), "more"];
 /** The place in the bar a page belongs to: its own, or More. */
 const placeOf = (mod: Module): string => mod.place?.() ?? (bar().includes(mod.id) ? mod.id : "more");
 /** Where the header's back arrow goes ("" = no arrow): sections under More go back to More. */
@@ -73,9 +77,28 @@ function renderDrawer(mod: Module): string {
     <div class="dfoot">${raw(MORE_APP.map((x) => item(by(x.id), x.label)).join(""))}${raw(locks ? html`<button type="button" class="dit" id="lockNow">${raw(svg(LOCK))}<span>Lock now</span></button>` : "")}</div>`;
 }
 
+/** The new look's bar: three places and All, with the glass pictures. Any other section belongs to All. */
+function renderDock(mod: Module): string {
+  const tabs = bar(), place = placeOf(mod), cur = tabs.includes(place) ? place : "more";
+  const nav = document.getElementById("nav"); if (nav) nav.dataset.n = "4";
+  return tabs.map((id) => html`<a href="#/${id}" data-sub="main:${id}" class="tab${id === cur ? " on" : ""}" ${raw(id === cur ? 'aria-current="page"' : "")}>${raw(pic(BAR_PIC[id] ?? "grid", 38))}<span>${id === "more" ? "All" : barLabel(id)}</span></a>`).join("");
+}
+/** The round + of the new look, on pages that have no + of their own. */
+const OWN_ADD = ["money", "habits", "household", "records", "docs", "calendar", "health", "private"];
+function placeAdd(mod: Module): void {
+  let b = document.getElementById("sunAdd");
+  if (!sunOn() || OWN_ADD.includes(mod.id) || !ctx.store) { b?.remove(); return; }
+  if (b) return;
+  b = document.createElement("button"); b.id = "sunAdd"; b.className = "fab"; b.setAttribute("type", "button"); b.setAttribute("aria-label", "Add something");
+  b.innerHTML = svg("M12 5v14M5 12h14");
+  b.addEventListener("click", () => addMenu(!!ctx.store?.all("accounts").length));
+  document.body.append(b);
+}
+
 /** The bottom bar on a phone: your four tabs and More; inside a section that isn't one of them, its own tab
     next to More while you're in it (approved mockups A and B, 12 Dec 2026). */
 function renderNav(mod: Module): string {
+  if (sunOn()) return renderDock(mod);
   const tabs = bar();
   let cur = placeOf(mod);
   if (!tabs.includes(cur)) tabs.splice(4, 0, cur);   // e.g. Money's pages when Money isn't one of your four
@@ -113,6 +136,7 @@ function chrome(mod: Module): void {
   const nav = $("#nav"), drawer = $("#drawer"), title = $("#title");
   document.body.classList.add("hassubs");
   if (nav) nav.innerHTML = renderNav(mod);
+  placeAdd(mod);
   const tabs = $("#subnav"), tabHtml = renderTabs(mod);
   if (tabs) { tabs.innerHTML = tabHtml; tabs.hidden = !tabHtml;
     // the open tab is always in view when the row is wider than the phone (Money's five)
@@ -123,7 +147,7 @@ function chrome(mod: Module): void {
   if (back) { back.hidden = !to; back.dataset.to = to; back.setAttribute("aria-label", ({ "#/settings": "Back to Settings", "#/more": "Back to More", "#/money/accounts": "Back to Accounts", "#/money/props": "Back to Properties" } as Record<string, string>)[to] ?? "Back"); }
   if (drawer) drawer.innerHTML = renderDrawer(mod);
   const name = mod.title?.() ?? mod.label;
-  if (title) title.textContent = name;
+  if (title) { title.textContent = name; const note = mod.note?.() ?? ""; if (note) title.dataset.note = note; else delete title.dataset.note; }
   document.title = mod.id === "today" ? "Akhila Vrutta" : `${name} · Akhila Vrutta`;
 }
 // a page that changes inside itself (Money's pages) asks for the chrome to follow
@@ -142,6 +166,7 @@ const hideBoot = (): void => { document.getElementById("boot")?.remove(); };
 async function boot(): Promise<void> {
   installErrorReports();
   installTextSize();
+  installLook();
   ctx.rerender = render;
   installShell();
   installHelp();

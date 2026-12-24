@@ -40,7 +40,9 @@ const base = `http://127.0.0.1:${server.address().port}/shell.html`;
 await mkdir("test-results/layout", { recursive: true });
 
 const WIDTHS = [["small phone", 320, 640, true], ["phone", 390, 844, true], ["big phone", 430, 932, true], ["phone landscape", 844, 390, true], ["tablet", 768, 1024, true], ["laptop", 1280, 800, false], ["desktop", 1920, 1080, false],
-  ["large text", 393, 851, true, 1.3], ["largest text", 393, 851, true, 2], ["small phone, large text", 320, 640, true, 1.3], ["phone dark", 390, 844, true]];
+  ["large text", 393, 851, true, 1.3], ["largest text", 393, 851, true, 2], ["small phone, large text", 320, 640, true, 1.3], ["phone dark", 390, 844, true],
+  // the new look (redesign, Part 1, 24 Dec 2026), switched on: every page with its bar, +, colours and top
+  ["new look", 360, 780, true, 1, true], ["new look, large text", 393, 851, true, 1.5, true], ["new look, foldable", 673, 841, true, 1, true], ["new look, sideways", 844, 390, true, 1, true], ["new look, laptop", 1280, 800, false, 1, true]];
 const PAGES = [["today", "#/today"], ["money home", "#/money/home"], ["money activity", "#/money/activity"], ["money accounts", "#/money/accounts"], ["money plan", "#/money/plan"], ["money insights", "#/money/insights"], ["money advisor", "#/money/advisor"], ["money more", "#/money/more"],
   ["household due", "#/household/due"], ["household appliances", "#/household/appl"], ["household vehicles", "#/household/veh"], ["household lists", "#/household/lists"],
   ["habits", "#/habits"], ["habit page", "#/habits", null, "[data-habit]"], ["health", "#/health"], ["health lab", `#/health/lab/${seed.hlLabs?.[0]?.id}`], ["documents", "#/docs"], ["documents owner", "#/docs", null, "[data-owner]"], ["settings", "#/settings"], ["search", "#/search"], ["calendar", "#/calendar"], ["profile", "#/profile"], ["family", "#/family"], ["help", "#/help"], ["help article", "#/help/plan"], ["help questions", "#/help/faq"], ["help words", "#/help/words"]];
@@ -80,10 +82,10 @@ const audit = ({ touch, W }) => {
   }
   // the last thing on the page, scrolled to the bottom, must sit above the tab bar
   const nav = document.querySelector("#nav");
-  if (!layer && nav && getComputedStyle(nav).position === "fixed" && nav.getBoundingClientRect().width > W * 0.9) {
+  if (!layer && nav && getComputedStyle(nav).position === "fixed" && nav.getBoundingClientRect().width > W * 0.5) {
     scrollTo(0, document.documentElement.scrollHeight);
     const top = nav.getBoundingClientRect().top;
-    if (top < H - 1) { const last = all.filter((e) => !e.children.length).sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0]; if (last && last.getBoundingClientRect().bottom > top + 1) out.under.push(name(last)); }
+    if (top < H - 1) { const last = all.filter((e) => !e.children.length && !e.closest(".fab,.hbadd,.hhfab")).sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0]; if (last && last.getBoundingClientRect().bottom > top + 1) out.under.push(name(last)); }
     scrollTo(0, 0);
   }
   // the floating + button must not cover anything once the page is scrolled to its end
@@ -118,10 +120,11 @@ const audit = ({ touch, W }) => {
 
 const browser = await chromium.launch();
 const report = [];
-for (const [wname, w, h, touch, scale = 1] of WIDTHS) {
+for (const [wname, w, h, touch, scale = 1, sun = false] of WIDTHS.filter(([n]) => !process.env.ONLY || n.includes(process.env.ONLY))) {
   textScale = scale;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch && w < 900, colorScheme: wname.endsWith("dark") ? "dark" : "light" });
   await ctx.route(/fonts\.g/, (r) => r.abort());
+  if (sun) await ctx.addInitScript(() => localStorage.setItem("av.look", '{"on":true,"sky":"night","color":"rose","city":"blr","calm":true}'));
   const p = await ctx.newPage();
   await p.clock.setFixedTime(new Date(2026, 10, 26, 10, 0));
   const errors = []; p.on("pageerror", (e) => errors.push(e.message));

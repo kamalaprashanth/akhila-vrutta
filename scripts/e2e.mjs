@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 /** Seconds each takes, roughly (only for sharing them out; others count as 20). */
-const SECONDS = { layout: 250, dcflow: 86, txflow: 85, detflow: 77, hhflow: 60, hbflow: 60, rcflow: 60, shellflow: 60, catflow: 62, accflow: 58, planflow: 36, insflow: 29 };
+const SECONDS = { layout: 330, sunflow: 110, dcflow: 86, txflow: 85, detflow: 77, hhflow: 60, hbflow: 60, rcflow: 60, shellflow: 60, catflow: 62, accflow: 58, planflow: 36, insflow: 29 };
 /** Tools and helpers, not checks. */
 const NOT = new Set(["_nh", "clock", "pvlook", "tour"]);
 /** These read the made-up data the four in SEEDS leave in test-results/seed: they run after them, in the same share. */
