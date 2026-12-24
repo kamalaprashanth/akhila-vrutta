@@ -76,6 +76,7 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Copy is plain and short: say what happens, not how. No owner email in the UI.
 - Chat headers keep two icons (lock, ⋮); everything else (People, Media & files, Search, Clear chat, Delete chat) is in the ⋮ menu.
 - Private Settings: plain rows with no icons or descriptions; a row with more than a switch opens its own page (Secret word, Notifications). Forms there sit on a full page, never a sheet over the phone's buttons.
+- Photos at the PIN (24 Dec 2026): three in a row; a tap opens one; Select or press and hold ticks several, Select all, "Delete 3", asked once.
 - The PIN screen fits one screen: nothing scrolls, nothing sits under the status bar.
 - Money's hero: today's balance large, and one line for the month's end ("On track · ₹X at month end ›"); the working sits behind the tap.
 - Summaries that grow (Transactions) show one line and fold the rest under "More ▾"; the choice is remembered on the phone.
@@ -107,7 +108,7 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Account form: "Count money coming in here as income" option card, ticked by default; when an account is set not to, Insights shows one quiet note under the month's figures ("Not counted as income: ₹… into …").
 - Phone edges: every inset uses `--sa-top/bottom/left/right` (Capacitor's `--safe-area-inset-*`, falling back to `env()`), never `env()` alone: Android 16 draws under the system bars.
 - Sheets close by pulling down from their top (when not scrolled), besides tapping outside.
-- Money: swipe left or right on a tab page for the next or previous tab (the page follows the finger and settles); each tab keeps its scroll; Money reopens on the last tab used.
+- Money: swipe left or right for the next or previous page (it follows the finger and settles): through the pages inside Plan, Accounts and Insights, then on to the next tab; a swipe on the row of tabs goes a whole tab (24 Dec 2026); each tab keeps its scroll; Money reopens on the last tab used.
 - Records history: every item's card is folded, with "Last: date · what changed · N entries"; opened, the last 3 entries and "Show N older".
 - Touch areas: a control smaller than 44px gets an invisible 44px area (an absolutely placed ::after, or padding with a matching negative margin); its look doesn't change.
 - A sheet's last button row is sticky and padded by `--sa-bottom`, painted down to the screen's edge, inside Money's layer too; button rows go last in a sheet.

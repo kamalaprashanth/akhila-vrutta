@@ -81,7 +81,7 @@ html.sun body.kb #moneyView::after{height:0}
 html.sun :is(.btn,.mv .btn){border-radius:24px;font-family:var(--sans)}
 html.sun .btn.pri,html.sun .mv .btn.pri{background:var(--go);border-color:transparent;color:#fff}
 html.sun :is(.card,.tdcard,.mv .card){border-radius:22px}
-html.sun .sheet{background:#FFF3ED;border-radius:32px 32px 0 0}
+html.sun .pvshft{background:#FFF3ED}html.sun .sheet{background:#FFF3ED;border-radius:32px 32px 0 0}
 html.sun #toast{background:var(--dark);color:#fff;border-radius:22px;bottom:calc(108px + var(--sa-bottom))}
 html.sun .mv .toast{bottom:calc(108px + var(--sa-bottom))}html.sun .mv .bulkbar{bottom:calc(108px + var(--sa-bottom))}
 

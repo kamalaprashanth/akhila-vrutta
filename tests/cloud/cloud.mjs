@@ -1189,6 +1189,10 @@ await part("private space", () => ({ A, X, famHome }), async () => {
     await A.page.click("#pvSetBack");
   }
   check(/wrong PIN/.test(shotList) && /right PIN/.test(shotList), `…a photo was kept of the wrong PIN and of the right one (${(shotList.match(/(right|wrong) PIN/g) ?? []).join(", ")})`);
+  // several deleted together (24 Dec 2026): gone here, and from the cloud's copy after opening again
+  await A.page.click("#pvSet"); await A.page.click("#pvShotsAll"); await A.page.click("#shSel"); await A.page.click("#shAll"); await A.page.click("#shDel"); await A.page.click("#shDel");
+  await A.page.waitForSelector("#pvSh:has-text('None yet')", { timeout: 10000 }).then(() => ok("…all of them are deleted together"), () => bad("the PIN photos weren't all deleted"));
+  await A.page.click("#mvLayer #cx"); await A.page.click("#pvSetBack");
   // the owner sees the same security code for the member as the member saw on the invitation
   await A.page.click('.pvroomrow:has-text("Ravi")'); await A.page.click("#pvMenu"); await A.page.click("#pvRoomSet");
   await A.page.waitForFunction(() => /^\d{4} \d{4} \d{4}$/.test(document.querySelector("#mvLayer [data-code]")?.textContent ?? ""), null, { timeout: 20000 }).catch(() => {});

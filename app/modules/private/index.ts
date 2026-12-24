@@ -21,7 +21,7 @@ import { findPerson, NOT_FOUND, securityCode, type Person } from "../../core/req
 import { fileSize, pdfPages, shareCopy, type FileRec } from "../../core/files.ts";
 import { closeFull, fullOpen, showFull } from "./viewer.ts";
 import {
-  addItem, addPerson, canEdit, hideMsgs, tickOf, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShot, dropUrl, editMsg, enterRoom, itemUrl,
+  addItem, addPerson, canEdit, hideMsgs, tickOf, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShots, dropUrl, editMsg, enterRoom, itemUrl,
   markSeen, MSG_MAX, onPrivate, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvRooms,
   pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, changeWord, shotsOn, shotsTold,
   isStarred, startChat, takeShot, unread, renameRoom, sending, fetchAhead, keptHere, onSending, itemUrlWhole, cantSend, driveReport, copyNow, type PvItem, type PvMsg,
@@ -267,11 +267,48 @@ function roomSheet(): void {
 }
 /** Every photo taken when a PIN was typed on this phone (only you see them). */
 function shotsSheet(): void {
-  const all = pvShots();
-  openSheet("Photos at the PIN", html`${raw(all.length ? html`<div class="pvshots">${raw(all.map((x) => html`<figure class="pvshot ${x.ok ? "" : "bad"}"><img src="${x.img}" alt=""><figcaption>${when(x.at)} · ${x.ok ? "right PIN" : "wrong PIN"}<button type="button" class="lnk" data-shotdel="${x.id}">Delete</button></figcaption></figure>`).join(""))}</div>` : `<p class="note">None yet.</p>`)}
-    <div class="btns"><button type="button" class="btn" id="cx">Close</button></div>`, (s) => {
-    s.querySelector("#cx")!.addEventListener("click", closeModal);
-    s.querySelectorAll<HTMLElement>("[data-shotdel]").forEach((b) => b.addEventListener("click", () => askConfirm("Delete this photo?", "Delete", () => { deleteShot(b.dataset.shotdel!); closeModal(); shotsSheet(); })));
+  // null: looking; a set: selecting (Select, or press and hold). `big`: one photo opened. (approved 24 Dec 2026)
+  let sel: Set<string> | null = null, big = "", sure = false, held = false, press = 0;
+  const cap = (x: ReturnType<typeof pvShots>[number]): string => `${when(x.at)} · ${x.ok ? "right PIN" : "wrong PIN"}`;
+  const body = (): string => {
+    const all = pvShots(), one = all.find((x) => x.id === big);
+    if (one) return html`<figure class="pvshot one ${one.ok ? "" : "bad"}"><img src="${one.img}" alt=""><figcaption>${cap(one)}</figcaption></figure>
+      ${raw(sure ? html`<p class="pvshask" role="alert">Delete this photo? It can't be brought back.</p>` : "")}
+      <div class="btns"><button type="button" class="btn" id="shBack">${sure ? "Cancel" : "Back"}</button><button type="button" class="btn danger" id="shDel">Delete</button></div>`;
+    if (!all.length) return `<p class="note">None yet.</p><div class="btns"><button type="button" class="btn" id="cx">Close</button></div>`;
+    const n = sel?.size ?? 0, some = `${String(n)} photo${n === 1 ? "" : "s"}`;
+    return html`<div class="pvshbar"><span aria-live="polite">${sel ? `${String(n)} selected` : `${String(all.length)} photo${all.length === 1 ? "" : "s"}`}</span><button type="button" class="lnk" id="${sel ? "shAll" : "shSel"}">${sel ? (n === all.length ? "Select none" : "Select all") : "Select"}</button></div>
+      <div class="pvshots">${raw(all.map((x) => { const on = !!sel?.has(x.id);
+        return html`<button type="button" class="pvshot ${x.ok ? "" : "bad"}${on ? " on" : ""}" data-shot="${x.id}" ${raw(sel ? `aria-pressed="${String(on)}"` : "")} aria-label="${cap(x)}"><img src="${x.img}" alt="" draggable="false">${raw(sel ? `<i class="pvshtk" aria-hidden="true">${on ? "✓" : ""}</i>` : "")}<small>${when(x.at)}<b>${x.ok ? "right PIN" : "wrong PIN"}</b></small></button>`; }).join(""))}</div>
+      <div class="pvshft">${raw(sure ? html`<p class="pvshask" role="alert">Delete ${some}? They can't be brought back.</p>` : "")}
+      <div class="btns">${raw(sel ? html`<button type="button" class="btn" id="shNo">Cancel</button><button type="button" class="btn danger" id="shDel" ${n ? "" : "disabled"}>Delete${n ? ` ${String(n)}` : ""}</button>` : html`<button type="button" class="btn" id="cx">Close</button>`)}</div></div>`;
+  };
+  openSheet("Photos at the PIN", `<div id="pvSh">${body()}</div>`, (s) => {
+    const box = s.querySelector<HTMLElement>("#pvSh")!, draw = (): void => { box.innerHTML = body(); };
+    box.addEventListener("click", (e) => {
+      const t = e.target as HTMLElement;
+      if (held) { held = false; return; }   // the end of a press-and-hold isn't a tap
+      if (t.closest("#cx")) { closeModal(); return; }
+      if (t.closest("#shSel")) { sel = new Set(); draw(); return; }
+      if (t.closest("#shAll")) { const all = pvShots(); sel = new Set(sel?.size === all.length ? [] : all.map((x) => x.id)); sure = false; draw(); return; }
+      if (t.closest("#shNo")) { if (sure) sure = false; else sel = null; draw(); return; }
+      if (t.closest("#shBack")) { if (sure) sure = false; else big = ""; draw(); return; }
+      if (t.closest("#shDel")) {
+        if (!sure) { sure = true; draw(); return; }
+        const ids = big ? [big] : [...(sel ?? [])];
+        deleteShots(ids); sel = null; big = ""; sure = false; draw(); toast(ids.length === 1 ? "Photo deleted" : `${String(ids.length)} photos deleted`); return;
+      }
+      const id = t.closest<HTMLElement>("[data-shot]")?.dataset.shot; if (!id) return;
+      sure = false;
+      if (sel) { if (sel.has(id)) sel.delete(id); else sel.add(id); } else big = id;
+      draw();
+    });
+    // press and hold a photo: selecting starts with it
+    let x0 = 0, y0 = 0; const off = (): void => { window.clearTimeout(press); };
+    box.addEventListener("pointerdown", (e) => { off(); held = false; const id = (e.target as HTMLElement).closest<HTMLElement>("[data-shot]")?.dataset.shot; x0 = e.clientX; y0 = e.clientY; if (id && !sel) press = window.setTimeout(() => { held = true; sel = new Set([id]); draw(); }, 550); });
+    box.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 12) off(); }, { passive: true });
+    box.addEventListener("pointerup", () => { off(); if (held) window.setTimeout(() => { held = false; }, 350); }); box.addEventListener("pointercancel", off);
+    box.addEventListener("contextmenu", (e) => { if ((e.target as HTMLElement).closest("[data-shot]")) e.preventDefault(); });
   });
 }
 

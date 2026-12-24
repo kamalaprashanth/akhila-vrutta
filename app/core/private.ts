@@ -147,7 +147,7 @@ export const shotsOn = (): boolean => (pvSpace()?.shots ?? 1) === 1;
 export function setShots(on: boolean): void { const sp = pvSpace(); if (sp) saveSpace({ ...sp, shots: on ? 1 : 0, shotsTold: 1 }); }
 /** Whether they've been told about the photo at every PIN (once, after their first open; no photo before that). */
 export const shotsTold = (): boolean => pvSpace()?.shotsTold === 1;
-export function deleteShot(id: string): void { ctx.store?.writeMany([{ c: PRIVATE, id, r: null }]); }
+export function deleteShots(ids: string[]): void { if (ids.length) ctx.store?.writeMany(ids.map((id) => ({ c: PRIVATE, id, r: null }))); }
 /** Takes the photo (a still from the front camera) and keeps it; nothing if the camera says no. */
 export async function takeShot(ok: boolean): Promise<void> {
   if (!shotsOn() || !shotsTold()) return;

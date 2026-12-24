@@ -17,7 +17,7 @@ import { META, MONEY_COLLECTIONS, type Changes, type Rec } from "../../core/stor
 import { AMOUNTS_VERSION, fromStored, toStored, upgradeWrites } from "./paise.ts";
 import { callable, config } from "../../core/firebase.ts";
 import { moneyData, txPage, type PlannerState } from "./views/transactions.ts";
-import { accountsPage } from "./views/accounts.ts";
+import { ACC_TABS, accountsPage } from "./views/accounts.ts";
 import { planPage } from "./views/plan.ts";
 import { homePage } from "./views/home.ts";
 import { tuePage } from "./views/sunhome.ts";
@@ -339,11 +339,26 @@ export function hideMoney(): void {
   shown = false;
 }
 
+/** The pages inside Plan, Accounts and Insights, in the order of their buttons, and where each keeps the one shown. */
+const STOPS: Record<string, { key: "planTab" | "accTab" | "insTab"; ids: string[] }> = {
+  plan: { key: "planTab", ids: ["month", "regular", "cashflow", "goals"] },
+  accounts: { key: "accTab", ids: ACC_TABS.map(([id]) => id) },
+  insights: { key: "insTab", ids: ["month", "trends", "year", "home"] },
+};
+const setInner = (view: string, id: string): void => { const x = STOPS[view]; if (!x) return; S[x.key] = id; if (x.key === "accTab") prefSet("accTab", id); };
+/** One swipe on from here (dir 1: the next, -1: the one before): the next page inside, then the next tab, from its first (or last) page inside. */
+function nextStop(dir: 1 | -1): { view: string; inner?: string } | null {
+  const order = SUBTABS.map(([id]) => id), x = STOPS[S.view];
+  if (x) { const i = x.ids.indexOf(String(S[x.key] || x.ids[0])), n = i < 0 ? undefined : x.ids[i + dir]; if (n) return { view: S.view, inner: n }; }
+  const v = order[order.indexOf(S.view) + dir]; if (!v) return null;
+  const y = STOPS[v]; return { view: v, ...(y ? { inner: dir > 0 ? y.ids[0]! : y.ids[y.ids.length - 1]! } : {}) };
+}
 /**
- * Swipe between Money's tabs (approved, 16 Dec 2026): left for the next tab, right for the one before, on the five
- * tab pages. The page follows the finger and settles; past a quarter of the width (or a quick flick) it moves on.
- * Not when the touch starts on something that scrolls sideways itself (charts, wide tables, chips), on a field, or
- * while a sheet is open; at the first and last tab it only gives a little.
+ * Swipe in Money (approved, 16 Dec 2026; through the pages inside a tab: 24 Dec 2026): left for the next page, right for the one
+ * before. Plan's Month, Regular, Cash flow and Goals come one after the other, then Accounts, and so on (`nextStop`); on the row of
+ * tabs itself a swipe goes a whole tab. The page follows the finger and settles; past a quarter of the width (or a quick
+ * flick) it moves on. Not when the touch starts on something that scrolls sideways itself (charts, wide tables, chips),
+ * on a field, or while a sheet is open; at the first and last page it only gives a little.
  */
 function swipeTabs(b: HTMLElement): void {
   let x0 = 0, y0 = 0, t0 = 0, dx = 0, on = false, dead = true;
@@ -368,7 +383,7 @@ function swipeTabs(b: HTMLElement): void {
     const mx = p.clientX - x0, my = p.clientY - y0;
     if (!on) { if (Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.5) on = true; else { if (Math.abs(my) > 12) dead = true; return; } }
     e.preventDefault();
-    const i = order.indexOf(S.view), edge = (mx > 0 && i === 0) || (mx < 0 && i === order.length - 1);
+    const edge = !nextStop(mx < 0 ? 1 : -1);
     dx = edge ? mx / 4 : mx;
     const v = view(); if (v) { v.style.transition = "none"; v.style.transform = `translateX(${dx}px)`; v.style.opacity = String(1 - Math.min(0.35, Math.abs(dx) / b.clientWidth)); }
   }, { passive: false });
@@ -376,14 +391,23 @@ function swipeTabs(b: HTMLElement): void {
   const end = (): void => {
     if (!on) return; on = false;
     const v = view(); if (!v) return;
-    const i = order.indexOf(S.view), dir = dx < 0 ? 1 : -1, next = order[i + dir], w = b.clientWidth;
+    const dir = dx < 0 ? 1 : -1, next = nextStop(dir), w = b.clientWidth;
     const fast = Math.abs(dx) / Math.max(1, Date.now() - t0) > 0.5 && Math.abs(dx) > 40;
     if (!next || !(Math.abs(dx) > w * 0.25 || fast)) { settle(v); return; }
     v.style.transition = "transform .15s ease-in, opacity .15s"; v.style.transform = `translateX(${-dir * w}px)`; v.style.opacity = "0";
     setTimeout(() => {
-      location.hash = `#/money/${next}`;
+      if (next.inner) setInner(next.view, next.inner);
+      if (next.view === S.view) { refresh(); b.scrollTop = 0; } else { scrolls.set(next.view, 0); location.hash = `#/money/${next.view}`; }
       requestAnimationFrame(() => { const n = view(); if (!n) return; n.style.transition = "none"; n.style.transform = `translateX(${dir * w * 0.3}px)`; n.style.opacity = "0"; requestAnimationFrame(() => settle(n)); });
     }, 150);
   };
+  // on the row of tabs: a whole tab at a time, on the page inside it that was open
+  let bx = 0, by = 0; const bar = document.getElementById("subnav");
+  bar?.addEventListener("touchstart", (e) => { const p = e.touches[0]; bx = p?.clientX ?? 0; by = p?.clientY ?? 0; }, { passive: true });
+  bar?.addEventListener("touchend", (e) => {
+    const p = e.changedTouches[0]; if (!p || document.body.dataset.mod !== "money") return;
+    const mx = p.clientX - bx, i = order.indexOf(S.view), v = i < 0 ? undefined : order[i + (mx < 0 ? 1 : -1)];
+    if (v && Math.abs(mx) > 40 && Math.abs(mx) > Math.abs(p.clientY - by) * 1.5) location.hash = `#/money/${v}`;
+  });
   b.addEventListener("touchend", end); b.addEventListener("touchcancel", () => { if (on) { on = false; const v = view(); if (v) settle(v); } });
 }

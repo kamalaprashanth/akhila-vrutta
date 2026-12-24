@@ -239,11 +239,16 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
       for (let i = 1; i <= 8; i++) { b.dispatchEvent(new TouchEvent("touchmove", { touches: [t(x + (dx * i) / 8)], bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 16)); }
       b.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [t(x + dx)], bubbles: true, cancelable: true }));
     }, dx);
+    // …through the pages inside Plan, Accounts and Insights, then on to the next tab (approved, 24 Dec 2026)
+    const at = () => p.evaluate(() => `${location.hash.split("/")[2]}${["plan", "accounts", "insights"].includes(location.hash.split("/")[2]) ? `:${Object.values(document.querySelector('#view .seg [aria-pressed="true"]').dataset)[0]}` : ""}`);
+    const WAY = ["home", "activity", "plan:month", "plan:regular", "plan:cashflow", "plan:goals", "accounts:overview", "accounts:banks", "accounts:invest", "accounts:loans", "accounts:props", "insights:month", "insights:trends", "insights:year", "insights:home"];
+    await p.evaluate(() => { location.hash = "#/money/home"; }); await settle();
+    const there = [await at()]; for (let i = 1; i < WAY.length; i++) { await swipe(-260); await p.waitForTimeout(550); there.push(await at()); }
+    ok(there.join() === WAY.join(), `swiping left goes through every page inside Plan, Accounts and Insights (${there.join(" ")})`);
+    await swipe(-260); await p.waitForTimeout(500); ok(await at() === "insights:home", "…and the last one only gives a little");
+    const back = [await at()]; for (let i = 1; i < WAY.length; i++) { await swipe(260); await p.waitForTimeout(550); back.push(await at()); }
+    ok(back.reverse().join() === WAY.join(), `…and right comes back the same way (${back.join(" ")})`);
     await p.evaluate(() => { location.hash = "#/money/activity"; }); await settle();
-    await swipe(-260); await p.waitForTimeout(700);
-    ok(/#\/money\/plan$/.test(await p.evaluate(() => location.hash)), `swiping left on Transactions opens Plan (${await p.evaluate(() => location.hash)})`);
-    await swipe(260); await p.waitForTimeout(700);
-    ok(/#\/money\/activity$/.test(await p.evaluate(() => location.hash)), "…swiping right goes back to Transactions");
     await swipe(-40); await p.waitForTimeout(500);
     ok(/#\/money\/activity$/.test(await p.evaluate(() => location.hash)) && await p.evaluate(() => !document.querySelector("#view").style.transform), "…a short drag settles back");
     await p.evaluate(() => { location.hash = "#/money/home"; }); await settle();
