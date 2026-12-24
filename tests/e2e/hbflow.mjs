@@ -121,11 +121,11 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   if (name === "phone") {
     ok(/Now: Done/.test(await p.innerText(`${L} .sheet`)), "on a phone a day opens a sheet with big buttons, saying how the day stands");
     await p.screenshot({ path: "test-results/habit-day-sheet.png" });
-    await p.click(`${L} #dNo`); await settle();
+    await p.click(`${L} [data-as="not"]`); await p.click(`${L} #sv`); await settle();
   }
   ok((await p.$$(`${V} .hbheat .done`)).length === 2, "…Not done unticks it");
   await p.click(`${V} .hbmonth [data-cell="${day}"]`); await settle();
-  if (name === "phone") { await p.click(`${L} #dYes`); await settle(); }
+  if (name === "phone") { await p.click(`${L} [data-as="done"]`); await p.click(`${L} #sv`); await settle(); }
   ok((await p.$$(`${V} .hbheat .done`)).length === 3, "…and Done ticks it again");
   await p.click(`${V} #hbEdit`); await settle();
   await p.fill(`${L} #f_hbname`, "Walk 30 minutes");
@@ -171,6 +171,89 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(lt?.s?.join() === "After breakfast" && lt.v === 1, "…another ticked, the first unticked: only After breakfast is kept");
   await row("Item T").locator('[data-name="Before bed"]').click(); await settle();
   ok(/2 of 2 today/.test(await row("Item T").innerText()), "…both ticked: the day is done (2 of 2)");
+
+
+  // a day off, a note, a trip for all habits, back early (24 Dec 2026)
+  const list = async () => { if (await p.$(`${V} #hbBack`)) await p.click(`${V} #hbBack`); await settle(); await p.click(`${V} [data-day="${DAY}"]`); await settle(); };
+  const hold = async (n) => { await row(n).evaluate((x) => x.scrollIntoView({ block: "center" })); await p.waitForTimeout(100); const b = await row(n).locator(".main .t").boundingBox(); await p.mouse.move(b.x + 5, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up(); await settle(); };
+  const pick = async (...ids) => { for (const x of ids) await p.click(`${L} ${x}`); await p.click(`${L} #sv`); await settle(); };
+  const logOf = async (id, d) => (await recs("habitLog")).find((l) => l.h === id && l.d === d);
+  await list();
+  await p.evaluate(() => window.FAKE.writeMany([{ c: "habits", id: "hbR", r: { id: "hbR", name: "Reading", kind: "check", start: "2026-11-16", order: 90 } }, ...["16", "17", "18", "19", "20", "21", "22", "23", "24"].map((d) => ({ c: "habitLog", id: `hbR_2026-11-${d}`, r: { id: `hbR_2026-11-${d}`, h: "hbR", d: `2026-11-${d}`, v: 1 } }))]));
+  await p.evaluate(() => window.REDRAW()); await settle();
+  await hold("Reading");
+  ok(/Reading · Wed 25 Nov/.test(await p.innerText(`${L} .sheet`)) && /9 days in a row/.test(await p.innerText(`${L} .sheet`)) && !/habits\/./.test(p.url()), "holding a habit opens its day (9 days in a row), and doesn't open its page");
+  const before = (await text()).match(/Today (\d+) of (\d+) done/);
+  await p.fill(`${L} #f_dnote`, "Guests at home");
+  await pick('[data-as="off"]', '[data-why="Rest day"]');
+  ok((await logOf("hbR", DAY))?.off === "Rest day" && (await logOf("hbR", DAY)).note === "Guests at home" && !(await logOf("hbR", DAY)).v, "a day off with its reason and a note is kept for the day, not as done");
+  const after = (await text()).match(/Today (\d+) of (\d+) done/);
+  ok(/Day off · Rest/.test(await row("Reading").innerText()) && /🔥 9 days, kept/.test(await row("Reading").innerText()) && /Guests at home/.test(await row("Reading").innerText()) && +after[2] === +before[2] - 1 && after[1] === before[1] && /1 on a day off/.test(await text()), `…the 9 days are kept and today asks for one less (${before[0]} → ${after[0]})`);
+  await row("Reading").locator("[data-more]").click(); await settle();
+  await pick('[data-as="done"]');
+  ok((await logOf("hbR", DAY))?.v === 1 && !(await logOf("hbR", DAY)).off && (await logOf("hbR", DAY)).note === "Guests at home" && /🔥 10 days/.test(await row("Reading").innerText()), "done after all: 10 days, and the note stays");
+  await row("Reading").locator(".hbtick").click(); await settle();
+  ok(!(await logOf("hbR", DAY))?.v && (await logOf("hbR", DAY))?.note === "Guests at home", "un-ticking keeps the note too");
+  await row("Reading").locator(".main").click({ button: "right", position: { x: 5, y: 5 } }); await settle();
+  await p.click(`${L} [data-as="off"]`); await p.click(`${L} [data-until="pick"]`);
+  await p.fill(`${L} #f_offtill`, "2026-11-28"); await p.check(`${L} #dAll`); await p.click(`${L} #sv`); await settle();
+  const offs = (await recs("habitLog")).filter((l) => l.off);
+  ok(["26", "27", "28"].every((d) => offs.some((l) => l.h === "hbR" && l.d === `2026-11-${d}`)) && offs.some((l) => l.h === walk && l.d === "2026-11-28") && !offs.some((l) => l.h === "hbT") && !offs.some((l) => l.d > "2026-11-28" || l.d < DAY), "a trip till Saturday, for all habits: only those days, and not the one with times from Records");
+  ok(!offs.some((l) => l.h === walk && l.d === DAY) && (await logOf(walk, DAY))?.v === 1, "…what was already done today stays done");
+  ok(/till 28 Nov/.test(await row("Reading").innerText()), "…the list says till when");
+  await row("Reading").locator("[data-more]").click(); await settle();
+  ok(await p.isVisible(`${L} #dOffBox`) && await p.inputValue(`${L} #f_offtill`) === "2026-11-28", "opening it again shows the last day off");
+  await p.click(`${L} [data-as="done"]`); await p.check(`${L} #dEndAll`); await p.click(`${L} #sv`); await settle();
+  ok(!(await recs("habitLog")).some((l) => l.off && l.d > DAY) && (await logOf("hbR", DAY))?.v === 1, "back early: the days off still to come are gone, for all habits");
+  await row("Reading").locator(".main").click(); await settle();
+  ok(/Guests at home/.test(await p.innerText(`${V} .hbnotes`)) && (await p.$$(`${V} .hbmonth .noted`)).length === 1, "the habit's page lists its notes, with a dot on the calendar");
+  await p.click(`${V} .hbmonth [data-cell="2026-11-27"]`); await settle();
+  ok(/still to come/.test(await p.innerText(`${L} .sheet`)) && !(await p.$(`${L} [data-as="done"]`)), "a day to come can be made a day off, not ticked");
+  await pick('[data-as="off"]', '[data-why="Travel"]');
+  ok((await logOf("hbR", "2026-11-27"))?.off === "Travel" && (await p.$$(`${V} .hbmonth .free`)).length === 1, "…and shows on the calendar");
+  await p.screenshot({ path: `test-results/habit-off-${name}.png`, fullPage: true });
+
+  // how often, and a changed rule (24 Dec 2026)
+  await p.click(`${V} #hbEdit`); await settle();
+  const next = () => p.innerText(`${L} #hbNext`);
+  const oft = async (k) => { await p.click(`${L} [data-oft="${k}"]`); };
+  await oft("month"); ok(/Next: Tue 1 Dec, Fri 1 Jan 2027/.test(await next()), `some days of the month (${await next()})`);
+  await p.click(`${L} [data-md="1"]`); await p.click(`${L} [data-md="last"]`); ok(/Mon 30 Nov, Thu 31 Dec, Sun 31 Jan 2027/.test(await next()), `the last day of the month (${await next()})`);
+  await p.click(`${L} [data-md="last"]`); ok(/at least one day/.test(await next()), "no day picked: it says so");
+  await p.click(`${L} #sv`); await settle(); ok(!!(await p.$(`${L} #hbNext`)), "…and doesn't save");
+  await oft("nth"); ok(/Sat 28 Nov|Sat 12 Dec/.test(await next()), `the second Saturday (${await next()})`);
+  await oft("year"); await p.fill(`${L} #f_ydate`, "2020-01-26"); await p.click(`${L} #yAdd`); ok(/Tue 26 Jan 2027, Wed 26 Jan 2028/.test(await next()), `a day of the year (${await next()})`);
+  await oft("cycle"); ok(/Wed 25 Nov/.test(await next()), `days on, days off (${await next()})`);
+  await oft("every"); await p.fill(`${L} #f_evn`, "3"); ok(/Wed 25 Nov, Sat 28 Nov, Tue 1 Dec/.test(await next()), `every 3 days (${await next()})`);
+  await p.check(`${L} #hbLate`);
+  await p.screenshot({ path: `test-results/habit-form-${name}.png` });
+  await p.click(`${L} #sv`); await settle();
+  ok(/10 days in a row so far/.test(await p.innerText(`${L} .sheet`)) && /Earlier days stay as they are: 10 days/.test(await p.innerText(`${L} #ruToday`)), `changing the days asks which days it counts for (${(await p.innerText(`${L} .hbrules`)).replace(/\s+/g, " ")})`);
+  await p.click(`${L} #ruToday`); await settle();
+  let rd = await p.evaluate(() => window.FAKE.get("habits", "hbR"));
+  ok(rd.repeat?.k === "every" && rd.repeat.n === 3 && rd.late === true && rd.past?.length === 1 && /🔥 10/.test(await text()), "from today: the 10 days behind it are kept");
+  await p.evaluate(() => window.FAKE.writeMany([{ c: "habits", id: "hbL", r: { id: "hbL", name: "Clean filter", kind: "check", start: "2026-11-01", order: 91, late: true, repeat: { k: "every", n: 7, from: "2026-11-02" } } }]));
+  await list();
+  ok(/Was due 23 Nov/.test(await row("Clean filter").innerText()), "one that can be done late waits on the list: Was due 23 Nov");
+  await row("Clean filter").locator(".hbtick").click(); await settle();
+  await p.click(`${V} [data-day="2026-11-23"]`); await settle();
+  await p.click(`${V} [data-day="${DAY}"]`); await settle();
+  ok((await logOf("hbL", DAY))?.v === 1 && /🔥 1/.test(await row("Clean filter").innerText()), "…ticked today, it counts for the 23rd");
+
+  // so many times a month
+  await p.click(`${V} #addHabit`); await settle();
+  await p.fill(`${L} #f_hbname`, "Call parents"); await p.click(`${L} [data-kind="weekly"]`);
+  await p.selectOption(`${L} #f_hbtimes`, "4"); await p.selectOption(`${L} #f_hbper`, "month"); await p.click(`${L} #sv`); await settle();
+  ok(/0 of 4 this month/.test(await row("Call parents").innerText()), "4 times a month: 0 of 4 this month");
+  await hold("Water");
+  ok(await p.isVisible(`${L} #f_amt`) && /8 of 8 glasses/.test(await p.innerText(`${L} #dNow`)), "an amount's day asks how many");
+  await p.fill(`${L} #f_amt`, "6"); await p.click(`${L} #sv`); await settle();
+  ok(/6 of 8 glasses/.test(await row("Water").innerText()), "…6 of 8 glasses");
+  await hold("No sugar");
+  ok(/Now: Kept away/.test(await p.innerText(`${L} #dNow`)), "something to avoid: kept away, slipped or a day off");
+  await p.click(`${L} #cx`); await settle();
+  await hold("Item T"); ok(!(await p.$(`${L} .sheet`)), "one with times from Records has no day off");
+  if (/habits\//.test(p.url())) await list();
 
   if (name === "phone") { await p.screenshot({ path: "test-results/habits-phone.png", fullPage: true }); }
   ok(!errors.length, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);

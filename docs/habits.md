@@ -13,13 +13,21 @@ Its own tab (`app/modules/habits/`), drawn with Money's look. Agreed with the ow
 
 ## Data (`data.ts`, encrypted like everything else)
 - `habits`: name, icon, kind, target/unit, days (0 = Monday), start, goal, completed, stopped, order.
-- `habitLog`: `<habit>_<day>` → `v` (1 done, the amount, or 1 = slipped for avoid). No record: not done / clean.
+- `habitLog`: `<habit>_<day>` → `v` (1 done, the amount, or 1 = slipped for avoid). No record: not done / clean. `off`: a
+  day off and why (v is 0). `note`: a few words about the day.
+- `repeat` (24 Dec 2026): `month` (days, `last`), `nth` (2nd Saturday; -1 last), `year` ("08-14"), `every` n days, `cycle` on/off.
+  `late`: a missed one can be done until the next is due. `per`: so many times a month or a year instead of a week.
+- `past`: the rules (kind, target, days, repeat, late, goal) before the current one, each for the days before its `until`.
+  `ruleOn(h, day)` gives the one that judges a day; always use it, never `h.target` or `h.days` for a past day.
 - `habitPrefs/prefs`: `nudge` "HH:MM" ("" = off; 21:00 when not set).
 
 ## Counting
 - Streaks: days in a row over the days it's asked for; today not ticked yet doesn't break it. Weekly: weeks in a row.
 - Week score (Monday to Sunday): done ÷ asked for, today left out until done; a weekly habit is asked its target
   spread over the days gone (so midweek isn't counted against it), extra times don't pass 100%.
+- A day off is neither done nor missed: it doesn't break a streak or add to one, isn't in the score, and moves a set number of
+  days on. "All my habits" leaves out habits with times (from Records: a tablet has no day off).
+- A day a month doesn't have (31 in November) is left out that month; 29 Feb falls on 28 Feb in other years.
 - Ticking: any day of this week or last week from today's list; older days from the habit's 6-month calendar.
 
 ## Evening nudge (`habitNotes`, via `app/core/reminders.ts`)

@@ -178,6 +178,9 @@ export const ARTICLES: Article[] = [
   { id: "habits", area: "body", title: "Habits", sub: "Every day, some days, or towards a target", body: [
     "A habit can be something to do (every day, some days, or a few times a week), an amount towards a daily target (glasses of water), something to avoid, or a practice for a set number of days.",
     "Tick them on Home or in Habits. Each habit shows its streak and a 6-month calendar.",
+    "<b>How often</b> can be every day, some days of the week or month (the last day too), a weekday in the month like the second Saturday, dates in the year, every few days, or days on and days off. With <b>Can be done late</b>, a missed one waits until the next is due.",
+    "<b>Hold a habit</b> for a day off or a note. A day off, for one habit or all of them, keeps your days in a row and isn't counted in the score.",
+    "When you change a habit's target or days, the app asks if it counts <b>from today</b>, so earlier days stay as they were, or <b>for all days</b>.",
   ] },
 
   /* ---------- family ---------- */

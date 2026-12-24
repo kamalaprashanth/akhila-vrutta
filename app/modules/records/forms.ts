@@ -15,7 +15,7 @@ import {
   changesOf, copyPlan, dayLabel, parseRead, readPrompt, evalFormula, habitOf, FTYPES, fieldsOf, headsOf, itemsOf, KINDS, kindOf, latest, linkedTo, names, pinLines, places, rangeText, refsOf, running, SLOTS, moveTime, timeUses, valsOf, whoOf, skipsOf, takesOf, habitOfField,
   type Change, type Doc, type Due, type EpLog, type Event, type Field, type FType, type Head, type Item, type Kind, type Tog, type ListItem, type Log, type Place, type Reader, type RName, type Val,
 } from "./data.ts";
-import { ICON_NAME, ICONS } from "../habits/data.ts";
+import { fromToday, ICON_NAME, ICONS, type Habit } from "../habits/data.ts";
 import { rcWrite, reader, today } from "./index.ts";
 
 type Op = { c: string; r: Rec | null; id?: string };
@@ -165,7 +165,7 @@ export function fieldForm(head: string, id?: string): void {
         readAfter();
         if (o.plan?.join("|") !== plan.join("|")) o.planFrom = f?.plan?.length ? (o.planFrom ?? today()) : today();
         o.plan = plan; const af = Object.fromEntries(Object.entries(after).filter(([z]) => plan.includes(z))); if (Object.keys(af).length) o.after = af; else delete o.after;
-        if (checked(s, "fphab")) { o.habit = o.habit ?? uid(); ops.push({ c: "habits", r: { ...(r.get<Rec>("habits", o.habit) ?? {}), ...habitOfField(o) } }); }
+        if (checked(s, "fphab")) { o.habit = o.habit ?? uid(); ops.push({ c: "habits", r: keptRule(r.get<Rec>("habits", o.habit), habitOfField(o)) }); }
         else if (o.habit) { ops.push(...stopHabit(o.habit, today())); delete o.habit; }
       } else { if (o.habit) ops.push(...stopHabit(o.habit, today())); delete o.plan; delete o.planFrom; delete o.after; delete o.habit; }
       closeModal(); rcWrite([{ c: "rcFields", r: o }, ...ops]);
@@ -222,6 +222,13 @@ export function valueForm(fieldId: string, valId?: string): void {
 }
 
 /* ---------- Routine ---------- */
+/** A linked habit brought in step: when its times a day change, the days before keep how many they had (24 Dec 2026). */
+function keptRule(was: Rec | undefined, now: Rec, when = today()): Rec {
+  if (!was) return now;
+  const next = { ...was, ...now } as Habit;
+  if (next.kind === "check") delete next.target;
+  return (was as { deleted?: boolean }).deleted ? next : fromToday(was as Habit, next, when);
+}
 function stopHabit(habitId: string, day: string): Op[] { const h = reader().get<Rec>("habits", habitId); return h ? [{ c: "habits", r: { ...h, stopped: day } }] : []; }
 /** Saves a Routine item with its history line and its habit (kept in step). */
 export function itemOps(x: Item, prev: Item | undefined, by?: string, when = today(), note?: string): Op[] {
@@ -231,7 +238,7 @@ export function itemOps(x: Item, prev: Item | undefined, by?: string, when = tod
   const sum = what === "start" ? [x.slots.join(", "), `from ${dayLabel(x.from, when)}`, x.left != null ? `${String(x.left)} left` : ""].filter(Boolean).join(" · ")
     : what === "stop" ? `Ran ${dayLabel(x.from, when)} to ${dayLabel(x.stopped!, when)}` : "";
   if (what) ops.push({ c: "rcLog", r: { id: uid(), item: x.id, date: what === "stop" ? x.stopped! : what === "start" ? x.from : when, what, ...(note ? { note } : {}), ...(by ? { by } : {}), ...(what === "change" ? { ch } : {}), ...(sum ? { sum } : {}) } as Log });
-  if (x.habit) ops.push({ c: "habits", r: { ...(reader().get<Rec>("habits", x.habit) ?? {}), ...habitOf(x) } });
+  if (x.habit) ops.push({ c: "habits", r: keptRule(reader().get<Rec>("habits", x.habit), habitOf(x), when) });
   return ops;
 }
 export function itemForm(head: string, id?: string): void {

@@ -22,7 +22,7 @@ import { checkupsOf, dueOn as medDue, medsOf, people, taken, timeLabel, type Med
 import { takeMed } from "../health/index.ts";
 import { upcoming as recUpcoming } from "../records/data.ts";
 import { ICON as HABIT_ICON } from "../habits/index.ts";
-import { doneOn, dueOn as habitDue, HABITS, habitsOf, logsOf, slotsOn, streak, valueOn, type Habit } from "../habits/data.ts";
+import { dayLabel as habitDay, doneOn, HABITS, habitsOf, lateFrom, logsOf, onList, ruleOn, slotsOn, streak, valueOn, type Habit } from "../habits/data.ts";
 import { fixHabits, hookTap, setValue, slotChips, toggleSlot } from "../habits/index.ts";
 import { famItems } from "../calendar/index.ts";
 import { sunOn } from "../../core/look.ts";
@@ -84,11 +84,11 @@ export function items(r: Reader, t: Day, days = 7): Item[] {
   // Habits: today's, ticked here (amounts open the habit)
   const L = logsOf(r);
   for (const h of habitsOf(r) as Habit[]) {
-    if (!habitDue(h, t) || h.kind === "weekly" || h.kind === "avoid") continue;
+    if (!onList(L, h, t) || h.kind === "weekly" || h.kind === "avoid") continue;
     const s = streak(L, h, t), on = doneOn(L, h, t);
     if (h.slots?.length) { const sl = slotsOn(r, h, t); out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${sl.length} of ${h.slots.length} today${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}`, slots: { habit: h, on: sl }, done: sl.length >= h.slots.length }); }
-    else if (h.kind === "amount") out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${valueOn(L, h, t)} of ${h.target ?? 0} ${h.unit ?? ""}${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}` });
-    else out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: s > 1 ? `${s} days in a row` : h.goal ? `${h.goal}-day practice` : "Habit", href: `#/habits/${encodeURIComponent(h.id)}`, tick: { kind: "habit", id: h.id, on } });
+    else if (h.kind === "amount") out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${valueOn(L, h, t)} of ${ruleOn(h, t).target ?? 0} ${h.unit ?? ""}${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}` });
+    else out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: lateFrom(L, h, t) ? `Was due ${habitDay(lateFrom(L, h, t)!, t)}` : s > 1 ? `${s} days in a row` : h.goal ? `${h.goal}-day practice` : "Habit", href: `#/habits/${encodeURIComponent(h.id)}`, tick: { kind: "habit", id: h.id, on } });
   }
   // Home: jobs, warranties, to-dos, vehicle renewals and service
   for (const x of dueRows(r, t)) if (x.date <= end) out.push({ key: `j:${x.kind}:${x.id}`, area: "Home", date: x.date < t ? t : x.date, late: x.date < t, title: x.title, sub: `Household · ${when(x.date)}`, href: "#/household/due" });

@@ -1,20 +1,16 @@
 /**
  * Settings › Look (redesign, Part 1, approved 24 Dec 2026): the new look's switch, then its sky, city, colour and effects.
- * Kept on this device. Until the redesign is finished only the owner sees it (and anyone who already has it on, to turn it off).
+ * Kept on this device. Everyone can turn it on (owner, 25 Dec 2026); off until they do.
  */
 import { html, raw, toast } from "../core/dom.ts";
 import { ctx } from "../core/app.ts";
-import { config } from "../core/firebase.ts";
-import { isOwner } from "../core/ai.ts";
 import { CITIES, COLORS, isCalm, look, setLook, type Look } from "../core/look.ts";
 
-export const lookShown = (): boolean => look().on || isOwner() || !config().firebase;
 const SKIES: [Look["sky"], string][] = [["auto", "Follow the sun"], ["dawn", "Sunrise"], ["day", "Day"], ["eve", "Evening"], ["night", "Night"]];
 export function lookCard(): string {
   const l = look();
-  if (!lookShown()) return "";
   return html`<section class="card" id="lookCard">
-    <label class="bksw setsw"><span><b>New look</b><span class="note">The phone screens are ready; the wide website layout and the new logo are still to come. Turn it off any time to go back. Only this device changes.</span></span><input type="checkbox" id="lkOn" role="switch" ${raw(l.on ? "checked" : "")}></label></section>
+    <label class="bksw setsw"><span><b>New look</b><span class="note">Glass cards, a sky that follows the day, and a lotus pond. Nothing in your data changes. Turn it off any time to go back. Only this device changes.</span></span><input type="checkbox" id="lkOn" role="switch" ${raw(l.on ? "checked" : "")}></label></section>
     ${raw(l.on ? html`<section class="card" id="lookSky"><h2>Sky</h2><div class="lksky" role="group" aria-label="Sky">${raw(SKIES.map(([id, name]) => html`<button type="button" class="lk-${id}" data-sky="${id}" aria-pressed="${String(l.sky === id)}"><i aria-hidden="true"></i><span>${name}</span></button>`).join(""))}</div>
       <p class="note">Follow the sun uses your city's sunrise and sunset, worked out on this device. Your location isn't used.</p>
       <div class="f"><label for="lkCity">City</label><select id="lkCity">${raw(CITIES.map((c) => html`<option value="${c.id}" ${raw(c.id === l.city ? "selected" : "")}>${c.name}</option>`).join(""))}</select></div></section>

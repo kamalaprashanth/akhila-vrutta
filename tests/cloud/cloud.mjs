@@ -459,10 +459,17 @@ await part("household", () => ({ A, home, allowed }), async () => {
   await A.page.check("#mvLayer #hs0");
   await A.page.click("#mvLayer #sv");
   await A.page.click("#hbView .hbrow .hbtick");
+  // a note on today, from the habit's page (24 Dec 2026): kept encrypted like the tick
+  await A.page.click("#hbView [data-habit]");
+  await A.page.waitForSelector("#hbView [data-more]", { timeout: 20000 });
+  await A.page.click("#hbView [data-more]");
+  await A.page.fill("#mvLayer #f_dnote", "Cloud habit note");
+  await A.page.click("#mvLayer #sv");
+  await A.page.waitForFunction(() => /Cloud habit note/.test(document.querySelector("#hbView .hbnotes")?.textContent ?? ""), null, { timeout: 20000 });
   await A.page.waitForTimeout(3000);
   const hbDocs = [...((await api(`${FS}/homes/${home}/habits?pageSize=50`)).body.documents ?? []), ...((await api(`${FS}/homes/${home}/habitLog?pageSize=50`)).body.documents ?? [])];
-  const hbPlain = hbDocs.filter((d) => ["Walk 30 min", "habitLog"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
-  check(hbDocs.length >= 2 && hbPlain === 0 && hbDocs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `a habit and its tick are in the cloud as ciphertext only (${hbDocs.length} records)`);
+  const hbPlain = hbDocs.filter((d) => ["Walk 30 min", "Cloud habit note", "habitLog"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
+  check(hbDocs.length >= 2 && hbPlain === 0 && hbDocs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `a habit, its tick and a note on the day are in the cloud as ciphertext only (${hbDocs.length} records)`);
   /* Vehicles and Documents: a car, a person and their Aadhaar are saved encrypted (checked again after the reload) */
   const tap = async (sel) => { try { await A.page.click(sel, { timeout: 15000 }); } catch (e) { await shot(A.page, "tap-failed"); throw new Error(`tap ${sel}: ${e.message.split("\n")[0]} | screen: ${(await A.page.innerText("body").catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`); } };
   await A.page.goto(`${BASE}/#/household/veh`);
@@ -567,7 +574,7 @@ await part("household", () => ({ A, home, allowed }), async () => {
   check(!!bundle && !/Cloud home|Cloud to-do|Walk 30 min/.test(bundle), "…and the bundle is locked: nothing readable in it");
   await A.page.goto(`${BASE}/#/habits`);
   await A.page.waitForSelector("#hbView .hbrow", { timeout: 20000 });
-  check(/Walk 30 min/.test(await A.page.innerText("#hbView")) && (await A.page.$$("#hbView .hbtick.on")).length === 1, "…and so are the habit and today's tick");
+  check(/Walk 30 min/.test(await A.page.innerText("#hbView")) && (await A.page.$$("#hbView .hbtick.on")).length === 1 && /Cloud habit note/.test(await A.page.innerText("#hbView")), "…and so are the habit, today's tick and the day's note");
   await A.page.goto(`${BASE}/#/docs`);
   await A.page.waitForSelector("#dView .row", { timeout: 20000 });
   const dv = await A.page.innerText("#dView");
