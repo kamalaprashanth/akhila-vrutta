@@ -93,7 +93,7 @@ async function uploadTo(parent: string, name: string, bytes: Uint8Array<ArrayBuf
 }
 /** Where a big upload is kept while it's under way, so one cut short carries on instead of starting again (24 Dec 2026). */
 export interface UploadSpot { get(): string; set(at: string): Promise<void> | void }
-/** Resumable upload in 2 MB steps (it was 8: on a slow connection one step took over a minute, the chat closed, and a
+/** Resumable upload in 1 MB steps (it was 8: on a slow connection one step took over a minute, the chat closed, and a
     big video never got through). A spot kept from before is asked how far it got; one Drive forgot starts afresh. */
 async function uploadSteps(parent: string, name: string, bytes: Uint8Array<ArrayBuffer>, onStep?: (sent: number, total: number) => void, spot?: UploadSpot): Promise<string> {
   const total = bytes.byteLength;
@@ -102,7 +102,7 @@ async function uploadSteps(parent: string, name: string, bytes: Uint8Array<Array
   return sendSteps(bytes, { start, put, fail: driveError, whole: () => uploadTo(parent, name, bytes) }, onStep, spot);
 }
 interface StepNet { start(): Promise<string>; put(url: string, range: string, body?: Blob): Promise<Response>; fail(r: Response): Promise<string>; whole(): Promise<string> }
-export const UP_STEP = 2 * 1024 * 1024;
+export const UP_STEP = 1024 * 1024;
 export async function sendSteps(bytes: Uint8Array<ArrayBuffer>, net: StepNet, onStep?: (sent: number, total: number) => void, spot?: UploadSpot): Promise<string> {
   const total = bytes.byteLength, gotTo = (r: Response): number | null => { const m = /bytes=0-(\d+)/.exec(r.headers.get("Range") ?? ""); return m ? Number(m[1]) + 1 : null; };
   const lost = "Google Drive couldn't be reached. It carries on when the connection is back.";

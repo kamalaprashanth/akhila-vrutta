@@ -462,7 +462,7 @@ async function keepCopy(id: string, ct: string | Uint8Array<ArrayBuffer>, st = p
 }
 
 /** A small preview (the grid), and a video's length, made on this phone before sealing. */
-async function preview(f: File): Promise<{ thumb?: string; dur?: number; w?: number; h?: number }> {
+async function preview(f: File, type = f.type): Promise<{ thumb?: string; dur?: number; w?: number; h?: number }> {
   const draw = (src: CanvasImageSource, w: number, h: number): string => {
     const k = Math.min(1, 320 / Math.max(w, h)), c = document.createElement("canvas");
     c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
@@ -470,13 +470,13 @@ async function preview(f: File): Promise<{ thumb?: string; dur?: number; w?: num
     return c.toDataURL("image/jpeg", 0.6);
   };
   try {
-    if (f.type.startsWith("image/")) {
+    if (type.startsWith("image/")) {
       const b = await createImageBitmap(f);
       const out = { thumb: draw(b, b.width, b.height), w: b.width, h: b.height };
       b.close();
       return out;
     }
-    if (f.type.startsWith("video/")) {
+    if (type.startsWith("video/")) {
       const u = URL.createObjectURL(f), v = document.createElement("video");
       v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = u;
       try {
@@ -528,20 +528,27 @@ const isOpen = (st: Store): boolean => [...stores.values()].includes(st);
     this phone first, so a send cut short (the space closing, the app stopped) carries on the next time it opens. */
 async function addItemV2(f: File, fromChat: boolean, opt: { dur?: number; once?: boolean }): Promise<string> {
   const st = pv!, id = newId(), n = pieces(f.size), ivs: string[] = new Array(n).fill("");
-  const base: PvItem = { id, name: f.name.slice(0, 120), mime: f.type || "application/octet-stream", size: f.size, by: me, added: Date.now(), iv: "", fam: 0, v: 2, ivs, up: 1,
+  const base: PvItem = { id, name: f.name.slice(0, 120), mime: mimeOf(f), size: f.size, by: me, added: Date.now(), iv: "", fam: 0, v: 2, ivs, up: 1,
     ...(fromChat ? { chat: 1 as const } : {}), ...(opt.dur ? { dur: opt.dur } : {}), ...(opt.once ? { once: 1 as const } : {}) };
   sending.set(id, { done: 0, n: SEND_STEPS });
   let sealed = 0;
   changed();
   st.writeMany([{ c: "pvItems", id, r: { ...base, ivs: [] } }]);
   if (!fromChat) notePrivate(`added ${kindOf(base)} to Photos and videos`);
+  inHand.set(id, { ...base, ivs: [] });
+  // the preview is made beside the sending, never before it: for a video it can take 25 seconds on a phone, and the
+  // send had not even begun (24 Dec 2026)
+  void preview(f, base.mime).then((meta) => {
+    if (!meta.thumb && !meta.dur) return;
+    const add = { ...meta, ...(opt.dur ? { dur: opt.dur } : {}) }, h = inHand.get(id);
+    if (h) inHand.set(id, { ...h, ...add });
+    const now = isOpen(st) ? ownIn<PvItem>(st, "pvItems").find((x) => x.id === id) : undefined;
+    if (now) st.writeMany([{ c: "pvItems", id, r: { ...now, ivs: now.ivs ?? [], ...add } }]);
+  });
   void (async () => {
-    const meta = await preview(f);
-    const now = ownIn<PvItem>(st, "pvItems").find((x) => x.id === id);
-    if (meta.thumb || meta.dur) st.writeMany([{ c: "pvItems", id, r: { ...(now ?? base), ivs: (now ?? base).ivs ?? [], ...meta, ...(opt.dur ? { dur: opt.dur } : {}) } }]);
     try {
       await pool(n, async (i) => {
-        const plain = new Uint8Array(await f.slice(i * CHUNK, Math.min(f.size, (i + 1) * CHUNK)).arrayBuffer());
+        const plain = await readPiece(f, i * CHUNK, Math.min(f.size, (i + 1) * CHUNK));
         const s = await st.sealRawWith(plain, chunkAad(aad(id), i));
         ivs[i] = s.iv;
         await cache.put(id, n, i, s.ct);
@@ -556,9 +563,20 @@ async function addItemV2(f: File, fromChat: boolean, opt: { dur?: number; once?:
       if (!isOpen(st)) { /* closed meanwhile: nothing is shown outside the private space */ }
       else if (sealed < n) sendFailed(id, base.name, "not sent. This phone couldn't read the file. If it's in Google Photos or the cloud, download it first, then send it again.", true);
       else sendFailed(id, base.name, "not sent yet. It carries on the next time you open this chat.", false);
-    } finally { sending.delete(id); changed(); finishLater(st); }
+    } finally { sending.delete(id); inHand.delete(id); changed(); finishLater(st); }
   })();
   return id;
+}
+/** The records of sends under way: they can finish after the space closes, when the store keeps nothing (24 Dec 2026:
+    a video stopped the moment the sender left the chat; a photo was through before that). */
+const inHand = new Map<string, PvItem>();
+const recOf = (st: Store, id: string): PvItem | undefined => (isOpen(st) ? ownIn<PvItem>(st, "pvItems").find((x) => x.id === id) : inHand.get(id));
+/** Some phones give a video no type: its name's ending says it. */
+const mimeOf = (f: File): string => f.type || ({ mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", "3gp": "video/3gpp", mkv: "video/x-matroska", webm: "video/webm", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", heic: "image/heic", webp: "image/webp", pdf: "application/pdf" } as Record<string, string>)[f.name.split(".").pop()?.toLowerCase() ?? ""] || "application/octet-stream";
+/** A piece of the file; a phone's picker can fail on a part of a video it can still give whole. */
+async function readPiece(f: File, from: number, to: number): Promise<Uint8Array<ArrayBuffer>> {
+  try { return new Uint8Array(await f.slice(from, to).arrayBuffer()); }
+  catch { return new Uint8Array((await f.arrayBuffer()).slice(from, to)); }
 }
 /** The space closed during a send and was opened again meanwhile: what the closed one couldn't finish is finished now. */
 const finishLater = (st: Store): void => { if (!isOpen(st)) for (const o of stores.values()) if (o.home === st.home) void resumeSends(o).catch(() => {}); };
@@ -568,8 +586,8 @@ const step = (id: string, done: number): void => { const p = sending.get(id); if
 /** The sealed pieces (kept here) into your Drive, linked for the others; Firebase too only when the link can't be
     read with the app's key (the owner's choice, 12 Dec 2026), or when this phone can't use Drive. */
 async function sendOut(st: Store, id: string, ivs: string[]): Promise<void> {
-  if (!isOpen(st)) return;   // the space closed meanwhile: it carries on from the pieces kept here (resumeSends)
-  const r0 = ownIn<PvItem>(st, "pvItems").find((x) => x.id === id);
+  const r0 = recOf(st, id);
+  if (!r0 && !isOpen(st)) return;   // the space closed meanwhile: it carries on from the pieces kept here (resumeSends)
   if (!r0) { await cache.drop(id); return; }   // deleted meanwhile
   const it = { id, size: r0.size, fam: 0, ivs, v: 2 as const };
   const m = await cache.meta(id);
@@ -596,14 +614,17 @@ async function sendOut(st: Store, id: string, ivs: string[]): Promise<void> {
 }
 /** It's in your Drive (and Firebase, if it had to be): the item says so (with every piece's iv and the link). */
 async function finishSend(st: Store, id: string, ivs: string[], src: string, fam: number): Promise<void> {
-  if (!isOpen(st)) return;   // closed meanwhile: it finishes the next time the space opens (resumeSends)
-  const r = ownIn<PvItem>(st, "pvItems").find((x) => x.id === id);
+  const closed = !isOpen(st);
+  let r = recOf(st, id);
+  if (closed && !r) return;   // closed meanwhile: it finishes the next time the space opens (resumeSends)
+  if (closed && !(await st.stillThere("pvItems", id))) r = undefined;   // the store is empty now: the cloud says if it was deleted
   if (!r) { await relayDrop({ id, fam } as PvItem, st); if (src) await pvDrive.remove(src).catch(() => {}); await cache.drop(id); return; }   // deleted meanwhile
   const done: PvItem = { ...r, ivs, fam, ...(src ? { src } : {}) }; delete done.up;
   const mine = src ? [{ c: "pvCopies", id: `${id}_${me}`, r: { id: `${id}_${me}`, file: id, uid: me, drive: src, made: Date.now() } }] : [];
-  await st.writeNow([{ c: "pvItems", id, r: done }, ...mine]).catch(() => st.writeMany([{ c: "pvItems", id, r: done }, ...mine]));
+  if (closed) await st.writeClosed([{ c: "pvItems", id, r: done }, ...mine]);
+  else await st.writeNow([{ c: "pvItems", id, r: done }, ...mine]).catch(() => st.writeMany([{ c: "pvItems", id, r: done }, ...mine]));
   if (r.once) await cache.drop(id);   // view once: never kept on a phone, the sender's either
-  else if (!src) await keepCopy(id, await allSealed(st, done), st).catch((e) => console.warn("private copy", e));
+  else if (!src && !closed) await keepCopy(id, await allSealed(st, done), st).catch((e) => console.warn("private copy", e));
 }
 /** Sends still marked `up` that this phone started: carried on from the pieces kept here (11 Dec 2026). */
 async function resumeSends(st: Store): Promise<void> {
@@ -612,12 +633,12 @@ async function resumeSends(st: Store): Promise<void> {
     const m = await cache.meta(r.id), n = pieces(r.size);
     const ivs = (m?.ivs ?? r.ivs ?? []).slice();
     if (!m || m.have < m.n || ivs.length < n || ivs.some((x) => !x)) { if (Date.now() - r.added > 120e3 && !cantSend.has(r.id)) { cantSend.add(r.id); changed(); } continue; }   // not kept here: it can't be finished
-    sending.set(r.id, { done: SEAL_STEPS, n: SEND_STEPS });
+    sending.set(r.id, { done: SEAL_STEPS, n: SEND_STEPS }); inHand.set(r.id, r);
     try {
       if (m.sent && m.src !== undefined) await finishSend(st, r.id, ivs, m.shared ? m.src : "", m.fam ?? 0);
       else if (m.sent) await finishSend(st, r.id, ivs, "", r.fam || n);   // started before Drive only: its pieces are in Firebase
       else await sendOut(st, r.id, ivs);
-    } catch (e) { console.warn("private resend", e); } finally { sending.delete(r.id); changed(); }
+    } catch (e) { console.warn("private resend", e); } finally { sending.delete(r.id); inHand.delete(r.id); changed(); }
   }
 }
 

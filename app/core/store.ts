@@ -605,6 +605,18 @@ export class Store {
     const x = d.data() as { iv: string; ct: { toUint8Array(): Uint8Array<ArrayBuffer> } | string };
     return typeof x.ct === "string" ? null : { iv: x.iv, ct: x.ct.toUint8Array() };
   }
+  /** Is the record still in the cloud, not deleted? Asked straight there: works after close() too (24 Dec 2026). */
+  async stillThere(c: string, id: string): Promise<boolean> {
+    const { fs, db } = this.fb, at = async (n: string): Promise<boolean> => { const d = await fs.getDoc!(fs.doc!(db, "homes", this.home, c, n)); return d.exists() && !(d.data() as { del?: boolean }).del; };
+    return (!!this.hk && await at(await this.nameOf(c, id))) || at(id);
+  }
+  /** Sends records after close(), keeping nothing of them in memory: a send that was under way finishes. */
+  async writeClosed(ops: { c: string; id: string; r: Rec }[]): Promise<void> {
+    if (this.hk) return this.sendHashed(ops);
+    const { fs, db } = this.fb, b = fs.writeBatch!(db);
+    for (const op of ops) b.set(fs.doc!(db, "homes", this.home, op.c, op.id), await this.docFor(op.c, op.r));
+    await b.commit();
+  }
   /** Raw pieces in a collection the store doesn't keep in memory (famBlobs: files in the family space). */
   async putPiece(c: string, id: string, s: Sealed): Promise<void> { const { fs, db } = this.fb; await fs.setDoc!(fs.doc!(db, "homes", this.home, c, id), { ...s, at: fs.serverTimestamp!(), by: this.uid }); }
   async getPiece(c: string, id: string): Promise<Sealed | null> { const { fs, db } = this.fb; const d = await fs.getDoc!(fs.doc!(db, "homes", this.home, c, id)); return d.exists() ? (d.data() as Sealed) : null; }

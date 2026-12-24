@@ -34,12 +34,14 @@ test("a family loan paid half: its share is owed and its repayments are your mon
   const x = propCalc(d, P(d));
   assert.equal(x.mine, 5000000); near(x.owed, 4000000); near(x.own, 6000000); near(x.own + x.owed, x.cost); assert.deepEqual(x.owedBy.map((o) => [o.name, o.bank]), [["Amma", false]]);
 });
-test("the bank loan's EMIs: interest and principal add up to what was paid, and own + owed = cost + interest", () => {
-  const d = make({ loanId: "H" }, [{ id: "1", cat: price, amt: 100000000, date: "2026-01-01", funds: [{ loan: "H", amt: 80000000 }] }],
-    { loans: [{ id: "H", name: "Home", lender: "HDFC", kind: "emi", principal: 80000000, rate: 9, tenure: 120, start: "2026-02", day: 5 }], txns: [] }, "2026-12-04");   // before December's EMI: a loan's balance is the month's opening one
-  const x = propCalc(d, P(d)), n = x.I.est.length;
-  assert.equal(n, 10); near(x.I.estInt + x.I.estPrin, x.I.est.reduce((a, r) => a + r.emi, 0), 1);
-  assert.equal(x.bankPaid, 80000000); assert.equal(x.mine, 20000000); near(x.own + x.owed, x.cost + x.interest, 100);
+test("the bank loan's EMIs: own + owed = cost + interest on every day of the month, before and after the EMI", () => {
+  const more = { loans: [{ id: "H", name: "Home", lender: "HDFC", kind: "emi", principal: 80000000, rate: 9, tenure: 120, start: "2026-02", day: 5 }], txns: [] };
+  const own = (today: string) => { const d = make({ loanId: "H" }, [{ id: "1", cat: price, amt: 100000000, date: "2026-01-01", funds: [{ loan: "H", amt: 80000000 }] }], more, today); return propCalc(d, P(d)); };
+  for (const [day, n] of [["2026-12-01", 10], ["2026-12-04", 10], ["2026-12-05", 10], ["2026-12-24", 10], ["2026-12-31", 10], ["2027-01-01", 11]] as const) {
+    const x = own(day); assert.equal(x.I.est.length, n, day); near(x.I.estInt + x.I.estPrin, x.I.est.reduce((a, r) => a + r.emi, 0), 1);
+    assert.equal(x.bankPaid, 80000000); assert.equal(x.mine, 20000000); near(x.own + x.owed, x.cost + x.interest, 1);
+  }
+  const all = own("2026-01-15"), later = own("2026-12-24"); near(all.I.estInt + all.I.toCome, later.I.estInt + later.I.toCome, 1);
 });
 test("net worth: before registration only the price paid by that day; after it, the current value", () => {
   const items = [{ id: "1", cat: price, amt: 1000000, date: "2026-01-01" }, { id: "2", cat: price, amt: 2000000, date: "2026-06-01" }, { id: "3", cat: govt, amt: 50000, date: "2026-01-01" }];

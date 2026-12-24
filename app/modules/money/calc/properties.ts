@@ -132,6 +132,9 @@ export function propInt(d: MoneyData, p: Property): PropInterest {
     if (s) for (const r of s.rows) {
       if (from && r.ym <= from) continue;
       const due = `${r.ym}-${pad(Math.min(day, 28))}`;
+      // a bank loan's balance drops when the month ends, everywhere in the app: this month's EMI counts as paid here
+      // from then too (24 Dec 2026: from its day to the month's end its principal was in "yours" and still in "owed")
+      if (r.ym === ymOf(now) && due <= now) { out.toCome += r.int; continue; }
       if (due <= now) { out.est.push({ ...r, date: due }); out.estInt += r.int; out.estPrin += r.prin; }
       else { if (!out.next) out.next = { ...r, date: due }; out.toCome += r.int; }
     }

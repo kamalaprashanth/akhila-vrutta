@@ -1458,7 +1458,10 @@ await part("private chat on a second device", () => ({ A, B, X, pinIn, png }), a
   await A.page.setInputFiles("#pvChatFile", { name: "clip.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(Math.round(4.5 * 1048576), 9) });
   await A.page.waitForSelector(".pvm.me .pvpic.pvup", { timeout: 15000 }).catch(() => bad("a 4.5 MB video: no bubble"));
   await A.page.evaluate(() => { location.hash = "#/today"; });
-  await X.page.waitForFunction(() => { const v = [...document.querySelectorAll("#pvMsgs .pvm .pvpic")]; return v.length > 0 && v.every((b) => !b.classList.contains("pvup")); }, null, { timeout: 45000 })
+  const clip = (done) => [...document.querySelectorAll("#pvMsgs .pvm .pvpic")].some((b) => /4\.5 MB/.test(b.textContent) && (!done || !b.classList.contains("pvup")));
+  await X.page.waitForFunction(clip, false, { timeout: 20000 }).catch(() => bad("a 4.5 MB video: the other phone doesn't show it's coming"));
+  check(!(await X.page.evaluate(clip, true)) && !(await A.page.$("#pvMsgs")), "a 4.5 MB video on a slow connection: still on its way when the sender leaves the chat");
+  await X.page.waitForFunction(clip, true, { timeout: 45000 })
     .then(() => ok("a 4.5 MB video arrives though the sender left the chat while it was going"), async () => bad(`a 4.5 MB video never arrived after the sender left the chat (${(await X.page.innerText("#pvMsgs").catch(() => "")).replace(/\s+/g, " ").slice(-120)})`));
   linkDelay = 0;
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");

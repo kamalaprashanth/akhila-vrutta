@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
-import { incomeTxn, goodPay, newPays, repayCategory, shareState, owedOn, snapKey, snapOf } from "../../app/modules/loanshare/data.ts";
+import { changedPays, incomeTxn, goodPay, newPays, repayCategory, shareState, owedOn, snapKey, snapOf } from "../../app/modules/loanshare/data.ts";
 
 const data = (): MoneyData => new MoneyData({
   loans: [{ id: "L1", name: "Amma's loan", kind: "family", lender: "Amma" }],
@@ -128,4 +128,16 @@ test("the list and the loan's page show one figure (24 Dec 2026): the bank loan 
   assert.deepEqual(owedOn(family), { amount: 8000000, mine: true });
   assert.deepEqual(owedOn(bank), { amount: bank.out, mine: false });
   for (const s of [hyb, bankOnly, family, bank]) assert.ok(Math.abs(owedOn(s).amount - s.out) <= 100, "the same as the borrower's own total");
+});
+
+test("a repayment they changed or removed later is asked about, once, and never changed by itself (24 Dec 2026)", () => {
+  const s = snapOf(data(), "L1", "KP")!, mine = s.pays.map((p, i) => incomeTxn(s, "S1", p, "acc1", undefined, `t${i}`, 5));
+  const ask = (x: typeof s, kept = {}) => changedPays(x, "S1", mine as never, kept, "2026-12-10").map((c) => [c.pid, c.now?.amount ?? null, c.mark]);
+  assert.deepEqual(ask(s), []);
+  const less = { ...s, pays: s.pays.map((p) => (p.id === "r1" ? { ...p, amount: 2000000 } : p)) }, gone = { ...s, pays: s.pays.filter((p) => p.id !== "r1") };
+  assert.deepEqual(ask(less), [["r1", 2000000, "2026-10-10|2000000"]]);
+  assert.deepEqual(ask(less, { r1: "2026-10-10|2000000" }), [], "kept: not asked again");
+  assert.deepEqual(ask(gone, { r1: "2026-10-10|2000000" }), [["r1", null, "gone"]], "changed again: asked again");
+  assert.deepEqual(ask({ ...s, pays: s.pays.map((p) => ({ ...p, amount: -5 })) }), [], "a figure that can't be right is never offered");
+  assert.deepEqual(changedPays(less, "S2", mine as never, {}, "2026-12-10"), [], "another share's entries aren't touched");
 });

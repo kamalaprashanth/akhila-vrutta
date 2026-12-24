@@ -132,6 +132,23 @@ export function goodPay(p: unknown, today: Day): p is Pay {
 /** Repayments not yet recorded as income on this side. */
 export const newPays = (s: LoanSnap, got: readonly string[], today: Day): Pay[] => (Array.isArray(s.pays) ? s.pays : []).filter((p) => goodPay(p, today) && !got.includes(p.id)).slice(0, 500);
 
+/** Repayments already in this person's Money that the other side has since changed or removed (24 Dec 2026): asked about,
+ *  never changed by themselves. `kept`: what they chose to keep, until it changes again. */
+export interface PayChange { pid: string; txn: Txn; now: Pay | null; mark: string }
+export function changedPays(s: LoanSnap, sid: string, txns: readonly Txn[], kept: Readonly<Record<string, string>>, today: Day): PayChange[] {
+  if (!Array.isArray(s.pays)) return [];
+  const out: PayChange[] = [], pre = `${sid}:`;
+  for (const t of txns) {
+    const ref = String((t as Txn & { lnShare?: string }).lnShare ?? "");
+    if (!ref.startsWith(pre)) continue;
+    const pid = ref.slice(pre.length), p = s.pays.find((x) => x?.id === pid) ?? null;
+    if (p && (!goodPay(p, today) || (p.amount === num(t.amount) && p.date === t.date))) continue;
+    const mark = p ? `${p.date}|${p.amount}` : "gone";
+    if (kept[pid] !== mark) out.push({ pid, txn: t, now: p, mark });
+  }
+  return out;
+}
+
 /** The income one repayment becomes in the receiver's Money (marked so it's never added twice). */
 export function incomeTxn(s: LoanSnap, sid: string, p: Pay, acc: string, categoryId: string | undefined, id: string, now: number): Txn & Record<string, unknown> {
   return {

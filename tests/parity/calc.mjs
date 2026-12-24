@@ -478,13 +478,17 @@ const report = await f.evaluate(() => {
       const oi = propItems(p), ni = NP.propItems(d, np);
       same(oi.map((i) => [i.id, i.date, !!i.gone, i.fund ?? "", (i.funds || []).map((f) => [f.loan, f.part])]), ni.map((i) => [i.id, i.date, !!i.gone, i.fund ?? "", (i.funds || []).map((f) => [f.loan, f.part])]), `${w}: items`);
       oi.forEach((x, i) => { const y = ni[i]; if (!y) return; close(x.amt, y.amt, `${w} item ${x.id}: amount`); close(x.fundAmt ?? 0, y.fundAmt ?? 0, `${w} item ${x.id}: loan-paid`); (x.funds || []).forEach((f, j) => y.funds[j] && close(f.amt, y.funds[j].amt, `${w} item ${x.id}: fund ${j}`)); });
-      const I = propInt(p), J = NP.propInt(d, np);
+      const I = { ...propInt(p) }, J = NP.propInt(d, np);
+      // meant (24 Dec 2026): this month's EMI counts as paid when the month ends, as the loan's balance does
+      const cur = I.est.at(-1)?.ym === ymOf(T) ? I.est.at(-1) : null;
+      if (cur) { I.est = I.est.slice(0, -1); I.estInt -= cur.int; I.estPrin -= cur.prin; I.toCome += cur.int; }
       nums(I, J, `${w} interest`, ["stInt", "estInt", "estPrin", "prepay", "toCome", "out"]);
       same([I.est.map((r) => r.date), I.next && I.next.date], [J.est.map((r) => r.date), J.next && J.next.date], `${w} interest: dates`);
       const c = propCalc(p), e = NP.propCalc(d, np);
       // meant (24 Dec 2026): the planner left a refund in "your money"; the app takes it off
       const back = c.items.filter((i) => !i.gone && i.amt < 0 && ["cost", "int", "sep", "off"].includes(pcHow(pcOf(i.cat)))).reduce((x, i) => x + i.amt, 0);
       c.mine += back; c.own += back;
+      if (cur) { for (const k of ["interest", "withInt", "everything"]) c[k] -= cur.int; c.own -= cur.int + cur.prin; c.prin -= cur.prin; c.toCome += cur.int; }
       nums(c, e, `${w} totals`, ["cost", "interest", "withInt", "sep", "off", "bankPaid", "loanPaid", "lInt", "lPaid", "mine", "price", "own", "prin", "prinFunded", "owed", "owedBank", "owedFam", "paidBank", "paidFam", "toCome", "everything"]);
       for (const k of new Set([...Object.keys(c.by), ...Object.keys(e.by)])) close(c.by[k] ?? 0, e.by[k] ?? 0, `${w} by category ${k}`);
       for (const k of new Set([...Object.keys(c.grp), ...Object.keys(e.grp)])) close(c.grp[k] ?? 0, e.grp[k] ?? 0, `${w} by group ${k}`);

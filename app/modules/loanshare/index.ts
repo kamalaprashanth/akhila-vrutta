@@ -20,11 +20,11 @@ import { askConfirm, closeModal, field, openSheet, toast } from "../../core/ui.t
 import { moneyNow, moneyRefresh, moneyWrite, rawMoneyData, startMoney } from "../money/index.ts";
 import { moneyExtras } from "../money/views/extras.ts";
 import { money } from "../money/views/txlist.ts";
-import { incomeTxn, newPays, owedOn, repayCategory, shareState, snapKey, snapOf, type EmiRow, type LoanSnap, type PlanRow } from "./data.ts";
+import { changedPays, incomeTxn, newPays, owedOn, repayCategory, shareState, snapKey, snapOf, type EmiRow, type LoanSnap, type PlanRow } from "./data.ts";
 
 export const OWN = "lnShares", SEEN = "lnSeen";
 interface OwnRec extends Rec { loan: string; name: string; key: string; at: number; to?: string; v?: 2; deleted?: boolean }
-interface SeenRec extends Rec { key: string; acc: string; got: string[]; who?: string; name?: string; v?: 2; deleted?: boolean }
+interface SeenRec extends Rec { key: string; acc: string; got: string[]; kept?: Record<string, string>; who?: string; name?: string; v?: 2; deleted?: boolean }
 interface ShareDoc { owner: string; viewers?: Record<string, boolean>; invited?: string | null; inv?: string | null; box: Sealed; vname?: Sealed }
 
 const b64u = (u: Uint8Array): string => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -206,16 +206,32 @@ function loanBlock(loanId: string): string {
     <div class="list lnlist">${raw(list.length ? list.map(row).join("") : html`<div class="empty">Not shared. + Share asks someone who uses the app, by their email: once they accept, they see this loan as you do, and can't change anything.</div>`)}</div>`;
 }
 
+/** What the people sharing with you changed since it was added to your Money, still to be answered. */
+function pendingEdits(): { r: SeenRec; s: LoanSnap; c: ReturnType<typeof changedPays>[number] }[] {
+  const d = moneyNow(), txns = d.live<Rec>("txns") as never;
+  return seenRecs().filter((r) => r.v === 2).flatMap((r) => { const t = theirs.get(r.id); return t?.snap && !t.gone ? changedPays(t.snap, r.id, txns, r.kept ?? {}, d.today).map((c) => ({ r, s: t.snap!, c })) : []; });
+}
+/** Their answer: their own entry follows the change, or stays as it is. */
+function answerEdit(ref: string, fix: boolean): void {
+  const e = pendingEdits().find((x) => `${x.r.id}|${x.c.pid}` === ref); if (!e) return;
+  if (fix) { const t = e.c.txn as unknown as Rec; moneyWrite([{ c: "txns", r: { ...t, ...(e.c.now ? { amount: e.c.now.amount, date: e.c.now.date } : { deleted: true }), updatedAt: Date.now() } as Rec }]); toast(e.c.now ? "Updated" : "Removed"); }
+  else store()?.writeMany([{ c: SEEN, id: e.r.id, r: { ...e.r, kept: { ...(e.r.kept ?? {}), [e.c.pid]: e.c.mark } } }]);
+  redraw();
+}
+
 function sharedLoans(): string {
   if (!started) return "";
   const reqs = incoming("loan").map((q) => html`<div class="card lnreq"><b>${q.body.name} wants to share a loan</b><p class="note">“${q.body.what}” · view only · you can remove it any time</p>
     <div class="btns"><button class="btn pri" type="button" data-lnaccept="${q.id}">Accept</button><button class="btn" type="button" data-lndecline="${q.id}">Decline</button></div></div>`);
+  const day = (x: string): string => new Date(`${x}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const edits = pendingEdits().map(({ r, s, c }) => html`<div class="card lnreq"><b>${s.who} ${c.now ? "changed" : "removed"} a repayment</b><p class="note">Your Money has ${money(Number(c.txn.amount) || 0)} on ${day(c.txn.date ?? "")}${c.now ? `. It's now ${money(c.now.amount)} on ${day(c.now.date)}` : ", which they no longer have"}. “${s.name}”</p>
+    <div class="btns"><button class="btn pri" type="button" data-lnfix="${r.id}|${c.pid}">${c.now ? "Update mine" : "Remove mine"}</button><button class="btn" type="button" data-lnkeep="${r.id}|${c.pid}">Keep mine</button></div></div>`);
   const rows = seenRecs().filter((r) => r.v === 2).map((r) => {
     const t = theirs.get(r.id), s = t?.snap, who = s?.who ?? r.who ?? "Someone", name = s?.name ?? r.name ?? "Loan";
     const sub = t?.gone ? "Stopped sharing" : s ? (owedOn(s).mine ? `owes you ${money(owedOn(s).amount)} · view only` : `${money(owedOn(s).amount)} left · view only`) : "Loading…";
     return html`<div class="row tap" data-lnopen="${r.id}" role="button" tabindex="0"><span class="lnav" aria-hidden="true">${who.slice(0, 1).toUpperCase()}</span><div class="main"><div class="t">${who}'s loan · ${name}</div><div class="s">${sub}</div></div></div>`;
   });
-  return html`${raw(reqs.join(""))}<h2>Shared with you</h2>
+  return html`${raw(reqs.join(""))}${raw(edits.slice(0, 5).join(""))}<h2>Shared with you</h2>
     <div class="list">${raw(rows.length ? rows.join("") : html`<div class="empty">Loans other people share with you show here. They aren't counted in your balances.</div>`)}</div>`;
 }
 
@@ -268,9 +284,11 @@ function acceptSheet(q: Incoming): void {
 }
 
 function onTap(e: Event): void {
-  const t = (e.target as HTMLElement).closest<HTMLElement>("[data-lnshare],[data-lnstop],[data-lnopen],[data-lnaccept],[data-lndecline]");
+  const t = (e.target as HTMLElement).closest<HTMLElement>("[data-lnshare],[data-lnstop],[data-lnopen],[data-lnaccept],[data-lndecline],[data-lnfix],[data-lnkeep]");
   if (!t) return;
   e.stopPropagation();
+  if (t.dataset.lnfix) { answerEdit(t.dataset.lnfix, true); return; }
+  if (t.dataset.lnkeep) { answerEdit(t.dataset.lnkeep, false); return; }
   if (t.dataset.lnshare) { shareSheet(t.dataset.lnshare); return; }
   if (t.dataset.lnaccept) { const q = incoming("loan").find((x) => x.id === t.dataset.lnaccept); if (q) acceptSheet(q); return; }
   if (t.dataset.lndecline) { const q = incoming("loan").find((x) => x.id === t.dataset.lndecline); if (q) askConfirm(`Decline ${q.body.name}'s loan “${q.body.what}”?`, "Decline", () => { void closeRequest(q.id).then(redraw, () => toast("Couldn't decline it. Try again.")); }); return; }
