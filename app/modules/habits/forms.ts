@@ -4,7 +4,7 @@ import { html, raw } from "../../core/dom.ts";
 import { isNative } from "../../core/native.ts";
 import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
 import {
-  active, addDays, dayLabel, dayOps, DN, dow, forAllDays, fromToday, habitsOf, HABITS, ICON_NAME, ICONS, LOG, logOn, logsOf, nextDays, NTH, nudgeTime, OFF_MAX, offTill, PREFS, ruleOf, ruleOn, sameRule, slotsOn, STARTERS,
+  active, addDays, canFill, dayLabel, dayOps, DN, dow, forAllDays, fromToday, habitsOf, HABITS, ICON_NAME, ICONS, LOG, logOn, logsOf, monthName, nextDays, NTH, nudgeTime, OFF_MAX, offTill, PREFS, ruleOf, ruleOn, sameRule, slotsOn, spentOn, STARTERS,
   stepsOn, stepTarget, streak, valueOn, valueOp, WHY_OFF, type Day, type DayPick, type Habit, type Kind, type Remind, type Repeat, type Step, type TimerSet,
 } from "./data.ts";
 import { firstDue, GROUPS, groupsOf, todoOf, TODOS, todosOf, type Todo } from "./todos.ts";
@@ -143,6 +143,19 @@ export function remindSheet(h: Habit): void {
     };
   });
 }
+/* ---------- filled in from Money (approved screen 4, 25 Dec 2026) ---------- */
+type Cat = Rec & { name?: string; kind?: string; parentId?: string | null; deleted?: boolean; order?: number };
+/** Money's spending categories, a group's own ones after it; empty when Money isn't used. */
+function spendCats(): [string, string][] {
+  const all = reader().all<Cat>("categories").filter((c) => !c.deleted && c.kind === "expense"), by = (p: string | null): Cat[] => all.filter((c) => (c.parentId ?? null) === p).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  return by(null).flatMap((c): [string, string][] => [[c.id, String(c.name)], ...by(c.id).map((x): [string, string] => [x.id, `${String(c.name)} › ${String(x.name)}`])]);
+}
+/** "4 slips: 3, 9, 15 and 28 Nov". */
+function lastMonthLine(cat: string, avoid: boolean, t: Day): string {
+  const m = addDays(`${t.slice(0, 7)}-01`, -1).slice(0, 7), l = spentOn(reader(), cat).filter((d) => d.startsWith(m)), n = l.map((d) => String(+d.slice(8))), mn = monthName(`${m}-01`);
+  if (!l.length) return `Nothing in ${mn}`;
+  return `${l.length} ${avoid ? "slip" : "tick"}${l.length === 1 ? "" : "s"}: ${n.length === 1 ? n[0]! : `${n.slice(0, -1).join(", ")} and ${n.at(-1)!}`} ${mn}`;
+}
 const TIMERS: [string, string][] = [["", "No timer"], ["down", "Countdown"], ["up", "Stopwatch"], ["rounds", "Intervals (work and rest)"]];
 
 /** A new one starts with what it is (approved screen 8). */
@@ -183,7 +196,7 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
   const r = reader(), h = id ? r.get<Habit>(HABITS, id) : undefined, t = today();
   const hasLog = !!h && r.all<{ h: string; deleted?: boolean } & { id: string }>(LOG).some((l) => l.h === h.id && !l.deleted);
   let kind: Kind = h?.kind ?? "check", icon = h?.icon ?? ICONS[0]!, picked = !!h?.icon;
-  const wkOf = (n: number): string => `${String(n)}×`, oft = oftenBox(h ?? {}, t), rem = remindBox(h?.remind, "habit"), more = moreBox(h ?? (group0 ? { group: group0 } : undefined));
+  const wkOf = (n: number): string => `${String(n)}×`, oft = oftenBox(h ?? {}, t), rem = remindBox(h?.remind, "habit"), cats = h?.slots?.length ? [] : spendCats(), more = moreBox(h ?? (group0 ? { group: group0 } : undefined));
   openSheet(h ? h.name : "New", html`${raw(h ? "" : newPick("habit"))}${raw(ownLine(HABITS, h, h?.name ?? "", guess(h?.name ?? "", "🪷")))}${raw(field(["hbname", "Name", "text", { value: h?.name ?? name0, ph: "e.g. Walk 30 min, Surya namaskara, No sugar" }]))}
     <div class="f"><label>How it's counted${hasLog ? " (can't change once ticked)" : ""}</label><div class="hbkinds" id="hbKinds">${raw(KINDS.map(([k, l, eg]) => html`<button type="button" data-kind="${k}" ${hasLog && k !== kind ? "disabled" : ""}><b>${l}</b><small>${eg}</small></button>`).join(""))}</div><div class="hint" id="hbKindHint"></div></div>
     <div class="grid2" id="hbAmt">${raw(field(["hbtarget", "Target a day", "number", { value: h?.kind === "amount" ? h.target : 8 }]))}${raw(field(["hbunit", "Unit", "text", { value: h?.unit ?? "glasses", ph: "glasses, steps, minutes" }]))}</div>
@@ -196,6 +209,8 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
       <p class="note" id="hbWhen" aria-live="polite"></p></div>
     ${raw(h?.slots?.length ? "" : rem.rows)}
     <div class="grid2" id="hbTimer">${raw(field(["hbtimer", "Timer", "select", { value: h?.timer?.mode ?? "", options: TIMERS }]))}<div id="hbTMin">${raw(field(["hbtmin", "Minutes", "number", { value: h?.timer?.min ?? 20 }]))}</div></div>
+    ${raw(cats.length ? html`<div class="f" id="hbFill"><label class="opt hbopt"><input type="checkbox" id="fillOn" ${h?.fill ? "checked" : ""}><div><b>Fill in from Money</b><span id="fillSay"></span></div></label>
+      <div id="fillBox">${raw(field(["fillcat", "Category", "select", { value: h?.fill?.cat ?? "", options: [["", "Choose a category"], ...cats] }]))}<div class="hbprev"><span>With this on, last month would show</span><b id="fillPrev"></b></div><p class="note">From today on; earlier days stay as they are. You can still change any day yourself. Amounts never show in Habits.</p></div></div>` : "")}
     ${raw(more.rows)}
     <div class="f"><label>Icon</label><div class="hbicons">${raw(ICONS.map((e) => html`<button type="button" data-icon="${e}" aria-label="${ICON_NAME[e] ?? "Icon"}">${e}</button>`).join(""))}</div></div>
     ${raw(h ? "" : field(["hbstart", "Starts", "date", { value: t }]))}
@@ -215,6 +230,11 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
       $(s, "hbDays").hidden = !onDays || goal;
       const timed = canTime({ ...(h ?? {}), kind, unit: val("hbunit") } as Habit), mins = kind === "amount";   // an amount in minutes: its target is the time
       $(s, "hbTimer").hidden = !timed; $(s, "hbTMin").hidden = mins || val("hbtimer") !== "down";
+      if (cats.length) {
+        const avoid = kind === "avoid", on = $<HTMLInputElement>(s, "fillOn").checked, c = val("fillcat");
+        $(s, "hbFill").hidden = !canFill(kind); $(s, "fillBox").hidden = !on; $(s, "fillSay").textContent = `${avoid ? "A slip is marked" : "It's ticked"} when you add a matching entry`;
+        $(s, "fillPrev").textContent = c ? lastMonthLine(c, avoid, t) : "Choose a category first";
+      }
       $(s, "hbKindHint").textContent = { check: "Tick it on the days you do it.", amount: "Count up to a target each day, like 8 glasses of water.", steps: "A list to tick off, fresh each time.", weekly: "A number of times each week, month or year, on any days.", avoid: "Every day counts as clean unless you mark a slip." }[kind];
     };
     s.addEventListener("click", (e) => {
@@ -226,12 +246,14 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
     });
     paint();
     s.querySelector("#f_hbtimer")!.addEventListener("change", paint); s.querySelector("#f_hbunit")!.addEventListener("input", paint);
+    s.querySelector("#fillOn")?.addEventListener("change", paint); s.querySelector("#f_fillcat")?.addEventListener("change", paint);
     $(s, "cx").onclick = closeModal;
     $(s, "sv").onclick = () => {
       const name = val("hbname"); if (!name) return toast("Give it a name.");
       const o: Habit = { ...(h ?? { id: uid(), start: val("hbstart") || t, order: habitsOf(reader()).length }), name, icon, kind };
       if (!picked) o.icon = guess(name, ICONS[0]!);
       for (const k of ["target", "unit", "days", "goal", "repeat", "late", "per", "steps", "need", "group", "imp", "remind", "timer"] as const) delete o[k];
+      if (cats.length) { const on = canFill(kind) && $<HTMLInputElement>(s, "fillOn").checked, c = val("fillcat"); if (on && !c) return toast("Choose the category Money fills it in from."); if (!on) delete o.fill; else if (h?.fill?.cat !== c) o.fill = { cat: c, from: t }; }
       const g = mx.group(); if (g) o.group = g; if (mx.imp()) o.imp = true;
       const rmd = rm(); if (typeof rmd === "string") return toast(rmd); if (rmd) o.remind = rmd;
       if (kind === "amount") { const n = whole(val("hbtarget")); if (n < 1) return toast("Set a target, like 8."); o.target = n; const u = val("hbunit"); if (u) o.unit = u; }

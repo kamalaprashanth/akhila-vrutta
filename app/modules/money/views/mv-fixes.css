@@ -697,3 +697,13 @@ body.kb .mv .txsum{top:55px;z-index:1}   /* under Save and Cancel, which are at 
 .mv .hbtmb{display:flex;gap:10px}.mv .hbtmb .btn{flex:1;min-height:52px}.mv .hbtm .lnk{margin-top:12px;min-height:44px}
 .mv .hb3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end}
 .mv .hbtm+.hbcard{margin-top:12px}
+
+/* habits: statistics and the look back (25 Dec 2026) */
+.mv .hbbars{list-style:none;display:flex;justify-content:center;gap:8px;margin:14px 0 4px;padding:0}.mv .hbbars li{flex:1;min-width:0;max-width:72px;text-align:center;font:500 13px/1.35 var(--body);overflow-wrap:anywhere}.mv .hbbars li>b,.mv .hbbars li>span:last-child{display:block}.mv .hbbars li>b{font-weight:700;margin-top:5px}
+.mv .hbbars .b{display:flex;align-items:flex-end;height:104px;margin-bottom:5px}.mv .hbbars .b i{display:block;width:100%;min-height:3px;border-radius:9px;background:var(--accent)}.mv .hbbars .on .b i{background:var(--dark,var(--ink))}.mv .hbbars .on>span:last-child{font-weight:700}
+.mv .hbgr{display:flex;align-items:center;gap:14px;padding:9px 0;border-top:1px solid var(--line)}.mv .hbgr:first-of-type{border-top:0}.mv .hbgr>div{flex:1;min-width:0}.mv .hbgr .hbbar{margin-top:6px}
+.mv .hbold{padding:8px 0;border-top:1px solid var(--line)}.mv .hbold span{font:600 13px var(--body)}.mv .hbold p{margin:2px 0 0;overflow-wrap:anywhere}
+.mv .hbwk1{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}.mv .hbwk1 b{font:750 38px/1.1 var(--body)}.mv .hbwk1 span{font:600 14px/1.35 var(--body)}
+.mv .hbof{flex:none;font:700 15px var(--body)}.mv .hblinks{justify-content:center;margin:14px 0 0}.mv .hbmore>:is(.s-own,.hbico){flex:none}.mv .hbmore .hbbar{margin-top:7px}
+.mv .hbprev{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:10px 0}.mv .hbprev :is(span,b){display:block}.mv .hbprev span{font:500 13px/1.35 var(--body)}.mv .hbprev b{font:700 15px/1.4 var(--body)}
+.mv #mnText{width:100%;box-sizing:border-box}

@@ -66,3 +66,12 @@ Not tested by CI: a real phone (its battery saver, its sound, after a restart).
   silently. No full-screen page (owner, 1A, 25 Dec 2026).
 - Timer (`timer.ts`, `timerpage.ts`): only clock times are kept (`av.habitTimer`), so leaving or locking loses nothing. The end rings
   from the app when it's on the screen, else from the phone. At its end it ticks; stopped early it saves only the minutes.
+
+## Statistics, look back, Fill in from Money (Part 4, 25 Dec 2026)
+
+- `habits/stats.ts`: `tally` (done and asked for between two days; a week of a weekly habit counts once, in the period it ends in),
+  `statsOf` (the page), `weekOf` (the look back; offered on the list from Sunday 5 PM to Monday). Nothing worked out is stored.
+- `habitPrefs`: `challenge` {h, n}; `note_YYYY-MM` {text}; `tip_<Monday>` {off} once the tip is taken or refused.
+- `fill` on a habit to avoid, a tick or so many times: {cat, from}. `logsOf` adds a slip or tick for each day from `from` with a spend
+  (`txns`, type expense) in that category of Money's or one under it. It's read, not written, so a deleted entry undoes it. A day set
+  by hand to nothing keeps a record with `set`, which wins over Money. Amounts are never read.

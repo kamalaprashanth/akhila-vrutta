@@ -364,6 +364,37 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.click(`${V} #tmDrop`); await settle(); ok((await logOf(pid, DAY)).m === 2 && !!(await p.$(`${V} #tmStart`)), "Stop without saving saves nothing");
   await p.clock.setFixedTime(new Date(now0)); await list();
 
+  // statistics, the look back, and filled in from Money (screens 4, 6 and 12, 25 Dec 2026)
+  await list(); await p.click(`${V} .hblinks a[href="#/habits/stats"]`); await settle();
+  ok(/Statistics/.test(await text()) && /Month by month/.test(await text()) && /November/.test(await p.innerText(`${V} .hbstats`)) && /Garden|By group/.test(await text()) === /By group/.test(await text()), "Statistics opens on this month");
+  await p.click(`${V} [data-span="week"]`); await settle();
+  const wk = (await p.innerText(`${V} .hbstats .card:first-child b`)).trim(); ok(/Week by week/.test(await text()) && (await p.$$(`${V} .hbbars li`)).length >= 1, `by week (${wk})`);
+  await p.click(`${V} [data-span="year"]`); await settle(); ok(/Each month of 2026/.test(await text()), "by year"); await p.click(`${V} [data-span="all"]`); await settle(); ok(/Year by year/.test(await text()), "and all of it"); await p.click(`${V} [data-span="month"]`); await settle();
+  await p.click(`${V} #hbChal`); await settle(); await p.selectOption(`${L} #f_chh`, { label: "Reading" }); await p.selectOption(`${L} #f_chn`, "21"); await p.click(`${L} #sv`); await settle();
+  ok(/Streak challenge: 21 days/.test(await text()) && /Reading · 11 days to go/.test(await text()), "a streak challenge: Reading, 11 days to go");
+  await p.click(`${V} #hbMNote`); await settle(); await p.fill(`${L} #mnText`, "Mornings work better"); await p.click(`${L} #sv`); await settle();
+  ok(/“Mornings work better”/.test(await text()), "a monthly note"); await p.screenshot({ path: `test-results/habit-stats-${name}.png`, fullPage: true });
+  await p.click(`${V} a[href="#/habits/week"]`); await settle();
+  ok(/Your week/.test(await text()) && (await p.innerText(`${V} .hbwk1 b`)).trim() === wk && (await p.$$(`${V} .hbbars li`)).length === 7 && await p.isDisabled(`${V} .hbhead button:last-child`), `the look back has the same score as the week (${wk})`);
+  await p.click(`${V} .hbhead button:first-child`); await settle();
+  ok(/Mon 16 to Sun 22 Nov/.test(await text()) && /week\/2026-11-16$/.test(p.url()), "the week before");
+  await p.screenshot({ path: `test-results/habit-week-${name}.png`, fullPage: true });
+  const yes = await p.$(`${V} [data-tipyes]`); ok(!!yes, "one thing for next week");
+  if (yes) { const tid = await yes.getAttribute("data-tipyes"); await yes.click(); await settle(); ok((await p.evaluate((i) => window.FAKE.get("habits", i), tid)).remind?.times.length === 1 && !(await p.$(`${V} [data-tipyes]`)), "…its reminder is set with one tap, and the tip goes"); }
+  await p.evaluate(() => window.FAKE.writeMany([{ c: "categories", id: "cF", r: { id: "cF", name: "Food", kind: "expense" } }, { c: "categories", id: "cD", r: { id: "cD", name: "Food delivery", kind: "expense", parentId: "cF" } }, ...["2026-10-03", "2026-10-09"].map((d) => ({ c: "txns", id: `t${d}`, r: { id: `t${d}`, type: "expense", date: d, categoryId: "cD", amount: 100 } }))]));
+  await list(); await row("No sugar").locator(".main .t").click(); await settle(); await p.click(`${V} #hbEdit`); await settle();
+  await p.check(`${L} #fillOn`); await p.click(`${L} #sv`); await settle(); ok(!!(await p.$(`${L} #fillOn`)), "Fill in from Money asks for a category");
+  await p.selectOption(`${L} #f_fillcat`, "cD"); ok(/2 slips: 3 and 9 Oct/.test(await p.innerText(`${L} #fillPrev`)) && /A slip is marked/.test(await p.innerText(`${L} #fillSay`)), "it shows what last month would have been");
+  await p.screenshot({ path: `test-results/habit-fill-${name}.png` });
+  await p.click(`${L} #sv`); await settle(); const sid2 = (await recs("habits")).find((x) => x.name === "No sugar").id; ok((await p.evaluate((i) => window.FAKE.get("habits", i), sid2)).fill?.from === DAY, "…from today on");
+  await list(); if (/Undo/.test(await row("No sugar").innerText())) { await row("No sugar").locator("[data-slip]").click(); await settle(); await p.evaluate(([i, d]) => window.FAKE.writeMany([{ c: "habitLog", id: `${i}_${d}`, r: null }]), [sid2, DAY]); }
+  ok(/Filled in from Money/.test(await row("No sugar").innerText()) && /without/.test(await row("No sugar").innerText()), "the row says it's filled in from Money");
+  await p.evaluate((d) => window.FAKE.writeMany([{ c: "txns", id: "tNow", r: { id: "tNow", type: "expense", date: d, categoryId: "cD", amount: 25000 } }]), DAY); await p.evaluate(() => window.REDRAW()); await settle();
+  ok(/Slipped on this day/.test(await row("No sugar").innerText()) && !/₹|250/.test(await row("No sugar").innerText()), "a food delivery added in Money marks the slip, with no amount");
+  await row("No sugar").locator("[data-slip]").click(); await settle(); ok(/without/.test(await row("No sugar").innerText()) && (await logOf(sid2, DAY)).set === true, "Undo keeps it undone");
+  await p.clock.setFixedTime(new Date(2026, 10, 29, 18, 0)); await p.evaluate(() => window.REDRAW()); await settle(); ok(/Your week: \d+%/.test(await p.innerText(`${V} #hbWeekCard`)), "on Sunday evening the week is offered on the list");
+  await p.clock.setFixedTime(new Date(now0)); await p.evaluate(() => window.REDRAW()); await settle(); ok(!(await p.$(`${V} #hbWeekCard`)), "…and not on a Wednesday"); await list();
+
   if (name === "phone") { await p.screenshot({ path: "test-results/habits-phone.png", fullPage: true }); }
   ok(!errors.length, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   // for the layout check: the records this flow made, as a starting point for every page

@@ -184,6 +184,8 @@ export const ARTICLES: Article[] = [
     "Put habits and to-dos in <b>groups</b>, mark some <b>important</b> to have them first, and <b>hold and drag</b> to change the order.",
     "<b>Remind me</b> on a habit or to-do gives it its own time: a notification, or an alarm that rings. Tap Done on it even when the app is locked; it's saved when you next unlock. If you tick on the website, the phone knows once the app is opened there.",
     "<b>Timer</b>: a stopwatch, a countdown, or rounds of work and rest. It goes on if you leave the app, and ticks the habit at its end.",
+    "<b>Statistics</b> shows your score by week, month and year, by group, a streak challenge and a monthly note. <b>Your week</b> looks back each Sunday evening, with one thing to try next.",
+    "<b>Fill in from Money</b>: a spend in a category you choose marks a slip, or a tick, by itself. You can change any day yourself.",
     "<b>Home-screen widgets</b> show numbers only: how many habits are done today, and your longest streak now. Add them from the reminder line under your habits.",
     "<b>Hold a habit</b> for a day off or a note. A day off, for one habit or all of them, keeps your days in a row and isn't counted in the score.",
     "When you change a habit's target or days, the app asks if it counts <b>from today</b>, so earlier days stay as they were, or <b>for all days</b>.",

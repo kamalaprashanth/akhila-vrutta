@@ -24,6 +24,7 @@ import { byOrder, comingUp, doneOnDay, groupsOf, moved, tickTodo, todoOf, TODOS,
 import { cleanRemind } from "./alerts.ts";
 import { hasPhone, startPhone } from "./phone.ts";
 import { canTime, clock, face, timedOn } from "./timer.ts";
+import { statsPage, statsTap, weekCard, weekPage } from "./statspage.ts";
 import { running, startTimer, timerLabel, timerPage, timerTap } from "./timerpage.ts";
 
 export const ICON = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.8 2.8L16.5 9";
@@ -88,7 +89,7 @@ function rowFor(h: Habit, L: Logs, d: Day, t: Day): string {
     const till = offTill(L, h, d);
     return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, h.kind === "avoid" || !st ? "Not asked for" : html`${raw(fire(st, h.kind === "weekly" ? `${h.per ?? "week"}s` : "days"))}, kept`, html`<span class="hbchip">Day off · ${l?.off ?? ""}${till > d ? ` till ${dayLabel(till, t)}` : ""}</span>${raw(say)}`))}<button type="button" class="hbtick free" data-more="${h.id}" aria-label="Day off: ${h.name}. Change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg></button></div>`;
   }
-  const late = lateFrom(L, h, d), due = (h.imp ? html`<span class="hbchip">Important</span> ` : "") + (late ? html`<span class="hbchip">Was due ${dayLabel(late, t)}</span>` : "") + bell(h, L, d, t);
+  const late = lateFrom(L, h, d), due = (h.imp ? html`<span class="hbchip">Important</span> ` : "") + (late ? html`<span class="hbchip">Was due ${dayLabel(late, t)}</span>` : "") + bell(h, L, d, t) + (h.fill ? html`<span class="hbchip hbfrom">Filled in from Money</span>` : "");
   const timed = h.timer && canTime(h) && h.kind !== "steps" ? timerRow(h, L, d, t) : null;
   if (timed && !h.goal) return html`<div class="hbrow">${raw(icon)}${raw(main(h.name, timed.sub, timed.bar + due + say))}${raw(timed.btn)}</div>`;
   if (h.goal) {
@@ -168,6 +169,7 @@ function todayPage(r: Reader): string {
   const finished = going.filter((h) => h.goal && !h.completed && goalState(L, h, t).complete);
   return html`<div class="hbhead"><button type="button" class="hbnav" id="hbPrev" ${isThisWeek ? "" : "disabled"} aria-label="Last week">‹</button><span>${isThisWeek ? "This week" : "Last week"}</span><button type="button" class="hbnav" id="hbNext" ${isThisWeek ? "disabled" : ""} aria-label="This week">›</button></div>
     <div class="hbdays">${raw(strip)}</div>
+    ${raw(weekCard())}
     ${raw(groups.length ? html`<div class="hbpick hbgroups s-keep" role="group" aria-label="Group">${raw(["", ...groups].map((g) => html`<button type="button" class="btn ${g === group ? "on" : ""}" data-group="${g}" aria-pressed="${String(g === group)}">${g || "All"}</button>`).join(""))}</div>` : "")}
     ${raw(all.length ? html`<div class="card hbscore">${raw(sunOn() ? petals(tc.done, tc.due, shownAll.filter((h) => !isOff(L, h, d)).map((h) => ({ on: doneOn(L, h, d), c: tintOf((h as Habit & OwnLook).tint) }))) : html`<div class="hbring" style="--p:${String(ring)}"><b>${pct(sc)}</b></div>`)}<div><div class="t">${dayName} ${String(tc.done)} of ${String(tc.due)} done</div>${raw(shownAll.some((h) => isOff(L, h, d)) ? html`<div class="s">${String(shownAll.filter((h) => isOff(L, h, d)).length)} on a day off, not counted against you</div>` : "")}<div class="s">${isThisWeek ? "This week" : "Last week"} ${pct(sc)}${isThisWeek ? ` · last week ${pct(last)}` : ""}</div></div></div>` : "")}
     ${raw(finished.map((h) => html`<div class="card hbgoal"><b>🎉 ${h.name}: ${String(h.goal)} days done.</b><div class="btns"><button class="btn pri sm" type="button" data-goaldone="${h.id}">What next?</button></div></div>`).join(""))}
@@ -177,6 +179,7 @@ function todayPage(r: Reader): string {
     <button class="hbadd" type="button" id="addHabit" aria-label="Add a habit or to-do"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     ${raw(notNow.length ? html`<div class="sh"><h3 aria-level="2">Stopped or finished</h3></div><div class="list">${raw(notNow.map((h) => html`<div class="row tap" data-habit="${h.id}" role="button" tabindex="0"><div class="main"><div class="t">${h.icon ?? ""} ${h.name}</div><div class="s">${h.completed ? `${h.goal} days, finished ${dayLabel(h.completed, t)}` : h.stopped ? `stopped ${dayLabel(h.stopped, t)}` : `starts ${dayLabel(h.start, t)}`}</div></div></div>`).join(""))}</div>` : "")}
     ${raw(shown.length || todos.length ? html`<p class="hbhint">${shown.length ? "Hold a habit for a day off or a note. " : ""}Hold and drag to change the order.</p>` : "")}
+    ${raw(all.length ? html`<div class="hbpick hblinks"><a class="btn" href="#/habits/stats">Statistics</a><a class="btn" href="#/habits/week">Your week</a></div>` : "")}
     <p class="hbnudge" id="hbNudge" role="button" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg> ${nudgeTime(r) ? html`${timeLabel(nudgeTime(r))} nudge if anything's left for today` : "Evening nudge is off"}${isNative() ? "" : " (on the phone)"} · <b>Change</b></p>`;
 }
 export const timeLabel = (hm: string): string => { const h = +hm.slice(0, 2), m = hm.slice(3, 5); return `${h % 12 || 12}${m === "00" ? "" : `:${m}`} ${h < 12 ? "AM" : "PM"}`; };
@@ -230,17 +233,18 @@ const goalMissed = (L: Logs, h: Habit, t: Day): number => { let n = 0; for (let 
 function draw(root: HTMLElement): void {
   if (!ctx.store) { root.innerHTML = html`<section class="card"><h2>Habits</h2><p>Daily habits, amounts, a few times a week, things to avoid, and practices for a set number of days. Sign in to open it.</p></section>`; return; }
   const r = reader(), id = pageId(), h = id ? r.get<Habit>(HABITS, id) : undefined;
-  const body = h && !h.deleted ? (onTimer() && canTime(h) ? timerPage(h) : habitPage(r, h)) : todayPage(r);
+  const body = id === "stats" ? statsPage() : id === "week" ? weekPage() : h && !h.deleted ? (onTimer() && canTime(h) ? timerPage(h) : habitPage(r, h)) : todayPage(r);
   const scroll = window.scrollY;
   root.innerHTML = html`<div class="mv hbv"><div class="wrap" id="hbView">${raw(body)}</div></div>`;
   if (!id) window.scrollTo(0, scroll);
 }
 
 function onTap(e: Event): void {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day],[data-slot],[data-tick],[data-plus],[data-minus],[data-slip],[data-habit],[data-cell],[data-calm],[data-more],[data-steps],[data-todotick],[data-todoedit],[data-group],#hbSoon,#hbAllNotes,[data-goaldone],#addHabit,#hbStarters,#hbNudge,#hbPrev,#hbNext,#hbBack,#hbEdit,#hbStop,#hbRestart,#hbRemind,[data-tmode],#tmStart,#tmPause,#tmGo,#tmDone,#tmDrop");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day],[data-slot],[data-tick],[data-plus],[data-minus],[data-slip],[data-habit],[data-cell],[data-calm],[data-more],[data-steps],[data-todotick],[data-todoedit],[data-group],#hbSoon,#hbAllNotes,[data-goaldone],#addHabit,#hbStarters,#hbNudge,#hbPrev,#hbNext,#hbBack,#hbEdit,#hbStop,#hbRestart,#hbRemind,[data-tmode],#tmStart,#tmPause,#tmGo,#tmDone,#tmDrop,[data-span],[data-week],[data-tipyes],[data-tipno],#hbChal,#hbMNote");
   if (performance.now() < heldUntil) return;   // the finger lifting after a hold isn't a tap
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "habits" || (el as HTMLButtonElement).disabled) return;
   const d = el.dataset, r = reader(), t = today();
+  if (statsTap(el, redraw)) return;
   const hOf = (x?: string): Habit | undefined => (x ? r.get<Habit>(HABITS, x) : undefined);
   if (d.day) { viewDay = d.day; return redraw(); }
   if (d.calm) { calMonth = d.calm; return redraw(); }
