@@ -298,7 +298,7 @@ await part("money frame", () => ({ A }), async () => {
   /* 3. The Money tab: the planner frame loads with its styles (today's bug) and shows the data */
   f = await moneyFrame(A.page);
   const styled = await f.evaluate(() => {
-    const card = document.querySelector("#moneyView .card"), font = card ? getComputedStyle(card).fontFamily : "";
+    const card = document.querySelector("#moneyView .s-sec, #moneyView .card"), font = card ? getComputedStyle(card).fontFamily : "";
     return { frame: !!document.querySelector("#moneyFrame, iframe[src*='money/app']"), radius: card ? getComputedStyle(card).borderRadius : "none", font };
   });
   check(!styled.frame && styled.radius !== "0px" && styled.radius !== "none", `Money is drawn by the app with the planner's look, and no planner frame is loaded (${JSON.stringify(styled)})`);
@@ -742,7 +742,7 @@ await part("intruder and rules", () => ({ home, owner }), async () => {
   await X.page.goto(BASE);
   check(/Only you can read it/.test(await lockText(X.page)) && /Terms/.test(await lockText(X.page)), "a new account sees the welcome: what the app is, privacy, Terms and Privacy policy");
   await signInAndSetup(X.page, { create: true, pass: "lantern ochre walrus fifteen quilt", newSk: true });
-  await X.page.waitForSelector(".tdy", { timeout: 30000 });
+  await X.page.waitForSelector(".tdy,.s-home", { timeout: 30000 });
   ok("another Google account sets up its own home and opens Home");
   // Help: a new account's pages explain themselves (the note on top), until hidden
   check(/Home\s+gathers what needs you/.test(await X.page.innerText(".avtip").catch(() => "")), "a new account sees the note on top of Home");
