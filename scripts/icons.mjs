@@ -7,7 +7,7 @@ const BG = "linear-gradient(153deg,#5A2AA0,#A02C93 55%,#F0578A)";   // its tile
 const bare = svg.replace(/<rect width="512" height="512" rx="128" fill="url\(#bg\)"\/>/, "");   // the lotus without its tile
 const tile = (px) => `<div style="width:${px}px;height:${px}px">${svg.replace("<svg ", `<svg width="${px}" height="${px}" `)}</div>`;
 // maskable: full-bleed, the lotus inside the safe circle
-const mask = (px) => `<div style="width:${px}px;height:${px}px;background:${BG};display:grid;place-items:center">${bare.replace("<svg ", `<svg width="${px * 0.8}" height="${px * 0.8}" `)}</div>`;
+const mask = (px) => `<div style="width:${px}px;height:${px}px;background:${BG};display:grid;place-items:center">${bare.replace("<svg ", `<svg width="${px * 0.85}" height="${px * 0.85}" `)}</div>`;
 // iOS rounds the corners itself
 const square = (px) => `<div style="width:${px}px;height:${px}px;background:${BG};display:grid;place-items:center">${bare.replace("<svg ", `<svg width="${px}" height="${px}" `)}</div>`;
 const b = await chromium.launch();
