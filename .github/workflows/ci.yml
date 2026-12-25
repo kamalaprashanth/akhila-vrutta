@@ -368,7 +368,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_AKHILA_VRUTTA }}
           AV_VERSION_CODE: ${{ github.run_number }}
-          AV_VERSION_NAME: 1.${{ github.run_number }} (${{ github.sha }})
+          AV_VERSION_NAME: 1.${{ github.run_number }}
         run: |
           (cd mobile/android && ./gradlew --no-daemon -q assembleRelease bundleRelease)
           APK=mobile/android/app/build/outputs/apk/release/app-release.apk
