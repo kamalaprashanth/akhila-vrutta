@@ -173,8 +173,8 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - `tests/e2e/layout.mjs` checks these, and `scripts/looks.mjs` shows which screens a change makes look different (the `looks` download of a CI run).
 
 ## The new look, Sunrise (redesign, Part 1, approved 24 Dec 2026)
-Being built in parts beside the look above, behind a switch (Settings › Look): off by default, kept on each device, and
-for anyone to turn on (owner, 25 Dec 2026). Everything above still holds with the switch off. Mockups: "Akhila Vrutta Sunrise, every screen".
+Everyone's look since 25 Dec 2026 (owner). The look above stays for a while behind a switch (Settings › Look), kept on each
+device; someone who had switched the new one off stays there. Everything above still holds with the switch off. Mockups: "Akhila Vrutta Sunrise, every screen".
 - **Kept apart:** `static/look.js` (before the first paint), `core/look.ts` (the choice, the sun, the sky), `app/sun/` (styles and
   pieces). Every rule in `sun/sun.css` starts at `html.sun` or a class starting `s-`/`lk`; the file loads only when it's on. A page drawn
   for it only draws: data, figures and what a tap does stay shared with today's page (Home: `today/sun.ts` beside `today/index.ts`).
@@ -217,8 +217,8 @@ for anyone to turn on (owner, 25 Dec 2026). Everything above still holds with th
   Pay by Tuesday; cards stand in two columns, left, right, left (`columns()` in `sun/group.ts`), and never change sides when one opens;
   the lock has the name at the left and its card at the right; the private space keeps your chats beside the open one.
 - **Logo (C4, "Clear-cut glass", approved 24 Dec 2026):** `glassArt()` in `core/logo.ts`, its tile `static/icons/logo-sun.svg` (made by
-  `scripts/logo-sun.mjs`). In the new look only: inside the app, the browser tab and the start-up screen. The phone's own icon is one
-  for everyone, so it changes on the day the new look is everyone's.
+  `scripts/logo-sun.mjs`). Inside the app only with the new look on. The phone's icon, the website's icons and the start-up
+  picture are one for everyone: this logo, since 25 Dec 2026 (`scripts/icons.mjs`, `mobile/prepare.mjs`).
 - **Pages not redesigned yet** lie on a light sheet over the sky, in the new colours, so every word stays readable at night.
 - **Tested** by `tests/e2e/sunflow.mjs` (same amounts, actions, links and explanations as today's Home; 15 sizes) and the
   "new look" rows of `tests/e2e/layout.mjs` (every page); `tests/e2e/skyflow.mjs` (each page against today's: amounts, words, things to

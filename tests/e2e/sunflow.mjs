@@ -1,4 +1,4 @@
-// The new look (redesign, Part 1, 24 Dec 2026), used the way a person would. It's off by default and leaves today's look alone;
+// The new look (redesign, Part 1, 24 Dec 2026), used the way a person would. It's on by default (25 Dec 2026), and the look before it is a switch away;
 // Home shows the same amounts and does everything today's Home does; the sky, colours and city; the bar, + and Add something;
 // every kind of screen, small and large text, and all four skies (nothing cut off, hidden or hard to read).
 import { chromium } from "playwright";
@@ -53,7 +53,7 @@ async function open(o = {}) {
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push(m.text()); });
   await p.goto(`${base}${o.hash ?? "#/today"}`);
-  await p.waitForSelector(o.look === null ? ".tdy" : o.hash ? "#main *" : ".s-home", { timeout: 20000 });
+  await p.waitForSelector(o.look?.on === false ? ".tdy" : o.hash ? "#main *" : ".s-home", { timeout: 20000 });
   await p.evaluate(SEED); await p.waitForTimeout(500);
   return p;
 }
@@ -69,9 +69,11 @@ if (process.argv.includes("--shots")) {   // just pictures, while working on it
   await browser.close(); server.close(); console.log([...new Set(errors)].join("\n") || "no errors"); process.exit(0);
 }
 
-console.log("Off by default");
-{ asked.length = 0; const p = await open({ look: null });
-  ok(!(await p.evaluate(() => document.documentElement.classList.contains("sun"))) && !!(await p.$(".dbmoney")) && !(await p.$(".s-home")), "without the switch, today's look shows");
+console.log("On by default, and the look before it");
+{ const p = await open({ look: null }); ok(await p.evaluate(() => document.documentElement.classList.contains("sun") && localStorage.getItem("av.look") === null), "with nothing chosen, the new look shows");
+  await p.goto(`${base}#/settings/look`); await settle(p); ok(await p.isChecked("#lkOn") && !!(await p.$("#lookSky")), "…and Settings › Look says it's on"); await close(p); }
+{ asked.length = 0; const p = await open({ look: { on: false } });
+  ok(!(await p.evaluate(() => document.documentElement.classList.contains("sun"))) && !!(await p.$(".dbmoney")) && !(await p.$(".s-home")), "switched off, the look before it shows");
   ok(!asked.some((u) => /^\/sun/.test(u) || /bricolage/.test(u)), "…and nothing of the new look loads (no styles, pictures or font)");
   ok((await p.$$("#nav .tab")).length === 5 && !(await p.$("#sunAdd")) && !!(await p.$("#tdAdd")), "…with the five places and the same +");
   await p.goto(`${base}#/settings`); await settle(p);

@@ -20,14 +20,14 @@ if (!process.argv.includes("--no-sdk")) await copySdk(WWW);
 /* icon and splash, from the logo */
 if (process.argv.includes("--icons")) {
   const { chromium } = await import("playwright");
-  const svg = readFileSync("static/icons/logo.svg", "utf8"), bg = "#0e5e4c";
-  const inner = svg.replace(/<rect width="512" height="512" rx="116" fill="#0e5e4c"\/>/, "");   // the logo without its tile
+  const svg = readFileSync("static/icons/logo-sun.svg", "utf8"), bg = "linear-gradient(153deg,#5A2AA0,#A02C93 55%,#F0578A)";
+  const inner = svg.replace(/<rect width="512" height="512" rx="128" fill="url\(#bg\)"\/>/, "");   // the logo without its tile
   const shots = [
     ["icon-only.png", 1024, `<div style="width:1024px;height:1024px;background:${bg}">${svg.replace("<svg ", '<svg width="1024" height="1024" ')}</div>`],
-    ["icon-foreground.png", 1024, `<div style="width:1024px;height:1024px;display:grid;place-items:center">${inner.replace("<svg ", '<svg width="620" height="620" ')}</div>`],
+    ["icon-foreground.png", 1024, `<div style="width:1024px;height:1024px;display:grid;place-items:center">${inner.replace("<svg ", '<svg width="800" height="800" ')}</div>`],
     ["icon-background.png", 1024, `<div style="width:1024px;height:1024px;background:${bg}"></div>`],
-    ["splash.png", 2732, `<div style="width:2732px;height:2732px;background:${bg};display:grid;place-items:center">${inner.replace("<svg ", '<svg width="700" height="700" ')}</div>`],
-    ["splash-dark.png", 2732, `<div style="width:2732px;height:2732px;background:#0b4f40;display:grid;place-items:center">${inner.replace("<svg ", '<svg width="700" height="700" ')}</div>`],
+    ["splash.png", 2732, `<div style="width:2732px;height:2732px;background:${bg};display:grid;place-items:center">${inner.replace("<svg ", '<svg width="820" height="820" ')}</div>`],
+    ["splash-dark.png", 2732, `<div style="width:2732px;height:2732px;background:${bg};display:grid;place-items:center">${inner.replace("<svg ", '<svg width="820" height="820" ')}</div>`],
   ];
   mkdirSync("mobile/assets", { recursive: true });
   const b = await chromium.launch();

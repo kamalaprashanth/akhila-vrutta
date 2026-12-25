@@ -1,6 +1,6 @@
 /**
- * The new look (redesign, Part 1, approved 24 Dec 2026): Sunrise. It sits beside today's look behind a switch, kept on this
- * device and off until turned on (Settings › Look). Its styles are a file of their own (/sun.css), loaded only when it's on,
+ * The new look (redesign, Part 1, approved 24 Dec 2026): Sunrise. Everyone's since 25 Dec 2026 (owner);
+ * the look before it stays behind a switch kept on this device (Settings › Look). Its styles are a file of their own (/sun.css), loaded only when it's on,
  * so with the switch off nothing changes. The sky behind the pages follows the sun of the city chosen, worked out here.
  */
 import { isNative, nativeCall } from "./native.ts";
@@ -26,14 +26,14 @@ export const CITIES: { id: string; name: string; lat: number; lon: number }[] = 
   ["tvm", "Thiruvananthapuram", 8.52, 76.94], ["vjw", "Vijayawada", 16.51, 80.65], ["vzg", "Visakhapatnam", 17.69, 83.22],
 ].map(([id, name, lat, lon]) => ({ id: id as string, name: name as string, lat: lat as number, lon: lon as number }));
 
-const USUAL: Look = { on: false, sky: "auto", color: "rose", city: "blr" };
+const USUAL: Look = { on: true, sky: "auto", color: "rose", city: "blr" };
 /** The choice as kept, with anything unknown put back to the usual. */
 export function readLook(text: string | null): Look {
   let v: Partial<Look> | null = null;
   try { v = JSON.parse(text ?? "null") as Partial<Look> | null; } catch { /* */ }
   if (!v || typeof v !== "object") return { ...USUAL };
   return {
-    on: v.on === true,
+    on: v.on !== false,
     sky: (["dawn", "day", "eve", "night"] as const).find((x) => x === v!.sky) ?? "auto",
     color: COLORS.some((c) => c.id === v!.color) ? v.color! : USUAL.color,
     city: CITIES.some((c) => c.id === v!.city) ? v.city! : USUAL.city,
@@ -128,8 +128,8 @@ function systemBars(icons: "light" | "auto"): void {
   bars = icons;
   nativeCall("SystemBars", "setStyle", { style: icons === "light" ? "DARK" : "DEFAULT", bar: "StatusBar" }).catch(() => { /* not on this phone */ });   // "DARK" is Capacitor's word for light icons
 }
-/** The browser tab's picture: the new look's logo while it's on. (The phone's icon is one for everyone: it changes when the new
- *  look is everyone's.) */
+/** The browser tab's picture: the new look's logo while it's on. (The phone's icon is one for everyone: the new
+ *  logo, whichever look is on.) */
 function tabIcon(on: boolean): void { document.querySelector('link[rel="icon"]')?.setAttribute("href", on ? "/icons/logo-sun.svg" : "/icons/logo.svg"); }
 /** Puts the look on the page, or takes it off, right away (nothing reloads, nothing locks). */
 export function applyLook(): Promise<void> {

@@ -7,8 +7,9 @@ const mins = (t: string): number => +t.slice(11, 13) * 60 + +t.slice(14, 16);
 const near = (ms: number, day: string, hm: string, what: string): void => { const s = ist(ms); assert.equal(s.slice(0, 10), day, what); assert.ok(Math.abs(mins(s) - mins(`${day} ${hm}`)) <= 4, `${what}: ${s}, expected about ${hm}`); };
 const city = (id: string) => CITIES.find((c) => c.id === id)!;
 
-test("the new look is off unless this device turned it on, and odd values go back to the usual", () => {
-  for (const t of [null, "", "x", "[]", "1", "{}", '{"on":"yes"}']) assert.equal(readLook(t).on, false, String(t));
+test("the new look is on unless this device turned it off, and odd values go back to the usual", () => {
+  for (const t of [null, "", "x", "[]", "1", "{}", '{"on":"yes"}']) assert.equal(readLook(t).on, true, String(t));
+  assert.deepEqual(readLook('{"on":false,"sky":"eve","color":"leaf","city":"del"}'), { on: false, sky: "eve", color: "leaf", city: "del" }, "someone who went back stays there");
   assert.deepEqual(readLook('{"on":true,"sky":"noon","color":"red","city":"nyc"}'), { on: true, sky: "auto", color: "rose", city: "blr" });
   assert.deepEqual(readLook('{"on":true,"sky":"eve","color":"leaf","city":"del","calm":true}'), { on: true, sky: "eve", color: "leaf", city: "del", calm: true });
 });
