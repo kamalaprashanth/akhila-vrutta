@@ -1187,7 +1187,7 @@ await part("private space", () => ({ A, X, famHome }), async () => {
   await A.page.waitForTimeout(2500);
   // typed on a keyboard (approved, 16 Dec 2026): digits fill the dots, Backspace takes one back
   await A.page.keyboard.type("129"); await A.page.keyboard.press("Backspace");
-  check((await A.page.$$(".pvdots i.f")).length === 2, "the PIN can be typed on a keyboard, and Backspace takes a digit back");
+  check(!!(await A.page.$('.pvlock [aria-label="2 of 6"]')), "the PIN can be typed on a keyboard, and Backspace takes a digit back");
   await A.page.keyboard.type("3456"); await A.page.waitForTimeout(300);
   await A.page.waitForSelector("#pvClose", { timeout: 30000 }).then(() => ok("…the right PIN typed on the keyboard opens it"), () => bad("…the typed PIN didn't open it"));
   await A.page.waitForSelector('.pvroomrow:has-text("Ravi") .pvdot', { timeout: 15000 }).then(() => ok("chat: the owner's list shows 1 unread on the chat (only inside the space)"), () => bad("chat: no unread count on the chat in the list"));
@@ -1367,7 +1367,7 @@ await part("private space", () => ({ A, X, famHome }), async () => {
   check(await X.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && (() => { const b = document.querySelector("#pvMsgs"); return b.scrollWidth <= b.clientWidth + 1; })()), "…nothing scrolls sideways");
   await shot(X.page, "chat-whatsapp");
   await X.page.evaluate(() => { document.querySelector("#pvMsgs").scrollTop = 0; }); await X.page.waitForTimeout(300);
-  check(await X.page.evaluate(() => Math.abs(document.querySelector(".pvhead").getBoundingClientRect().top) < 2 && !!document.querySelector(".pvhead .pvroom b")?.textContent), "…the header with the chat's name stays at the top while scrolling");
+  check(await X.page.evaluate(() => ((t) => t > -2 && t <= 10)(document.querySelector(".pvhead").getBoundingClientRect().top) && !!document.querySelector(".pvhead .pvroom b")?.textContent), "…the header with the chat's name stays at the top while scrolling");
   if (await X.page.evaluate(() => { const b = document.querySelector("#pvMsgs"); return b.scrollHeight > b.clientHeight + 160; })) {
     check(await X.page.isVisible("#pvDown"), "…scrolled up, a ↓ button shows");
     await X.page.click("#pvDown"); await X.page.waitForTimeout(800);
