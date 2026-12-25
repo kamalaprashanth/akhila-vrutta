@@ -23,7 +23,7 @@ import { closeFull, fullOpen, showFull } from "./viewer.ts";
 import {
   addItem, addPerson, canEdit, hideMsgs, tickOf, canOpenOnce, doneOnce, isMedia, openedBy, typing, TYPING_MS, whoTyping, checkPin, closeSpace, deleteItem, deleteMsg, deleteRoom, deleteShots, dropUrl, editMsg, enterRoom, itemUrl,
   markSeen, MSG_MAX, onPrivate, onSendFail, openSpace, poke, pvActive, pvAvailable, pvGate, pvItems, pvMe, pvMembers, pvMsgs, pvName, pvOpen, pvRooms,
-  pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, changeWord, shotsOn, shotsTold,
+  pvReacts, pvShots, pvSpace, pvWait, react, REACTS, removeMember, roomInfo, searchMsgs, seenBy, sendMsg, setPin, setShots, changeWord, shotsMine, shotsOn, shotsTold,
   isStarred, startChat, takeShot, unread, renameRoom, sending, fetchAhead, keptHere, onSending, itemUrlWhole, cantSend, driveReport, copyNow, type PvItem, type PvMsg,
 } from "../../core/private.ts";
 
@@ -712,7 +712,7 @@ function drawSettings(): void {
     body = html`<div class="list pvsetlist">
       <button type="button" class="row pvlinkrow" id="pvWordCh"><span class="main"><span class="t">Secret word</span></span><span class="pvchev" aria-hidden="true">›</span></button>
       <button type="button" class="row pvlinkrow" id="pvPin"><span class="main"><span class="t">PIN</span></span><span class="pvchev" aria-hidden="true">›</span></button>
-      <div class="row"><div class="main"><div class="t">Photo at every PIN</div></div><button type="button" class="pvswitch${shotsOn() ? " on" : ""}" id="pvShots" role="switch" aria-checked="${String(shotsOn())}" aria-label="Photo at every PIN"><span class="pvsr">${shotsOn() ? "On" : "Off"}</span></button></div>
+      ${raw(shotsMine() ? html`<div class="row"><div class="main"><div class="t">Photo at every PIN</div></div><button type="button" class="pvswitch${shotsOn() ? " on" : ""}" id="pvShots" role="switch" aria-checked="${String(shotsOn())}" aria-label="Photo at every PIN"><span class="pvsr">${shotsOn() ? "On" : "Off"}</span></button></div>` : "")}
       ${raw(pvShots().length ? html`<button type="button" class="row pvlinkrow" id="pvShotsAll"><span class="main"><span class="t">PIN photos</span></span><span class="s">${String(pvShots().length)}</span><span class="pvchev" aria-hidden="true">›</span></button>` : "")}</div>
       <div class="list pvsetlist"><button type="button" class="row pvlinkrow" id="pvDrive"><span class="main"><span class="t">Drive copies</span></span><span class="pvchev" aria-hidden="true">›</span></button></div>
       ${raw(dotAvailable() ? html`<div class="list pvsetlist"><button type="button" class="row pvlinkrow" id="pvNotif"><span class="main"><span class="t">Notifications</span><span class="s">${nm}</span></span><span class="pvchev" aria-hidden="true">›</span></button></div>` : "")}
@@ -759,7 +759,7 @@ async function digit(k: string): Promise<void> {
   }
   busy = true; draw();
   const ok = await checkPin(pin);
-  void takeShot(ok);   // a photo of every PIN typed (approved 9 Dec 2026)
+  void takeShot(ok);   // the owner only: a photo of every PIN typed (approved 9 Dec 2026)
   busy = false; pin = "";
   if (ok) { await openSpace(); tellShots(); }
   else { notePrivate("a wrong PIN was typed"); toast(pvWait() ? "Too many wrong tries" : "Wrong PIN"); if (pvWait()) { closeSpace(); location.hash = "#/today"; } else draw(); }
@@ -767,7 +767,7 @@ async function digit(k: string): Promise<void> {
 
 /** Once, before any photo is taken (approved 9 Dec 2026): what the photo at every PIN is, keep it on or turn it off. */
 function tellShots(): void {
-  if (shotsTold() || !pvOpen()) return;
+  if (!shotsMine() || shotsTold() || !pvOpen()) return;
   openSheet("Photo at every PIN", html`<p>A front-camera photo is taken each time a PIN is typed here, right or wrong, so you can see who tried to open it.</p>
     <p class="note">The photos stay locked in your own private space, on your account: only you can see them, and you can delete them. Change this any time in Settings.</p>
     <div class="btns"><button type="button" class="btn pri" id="pvShotKeep">Keep on</button><button type="button" class="btn" id="pvShotOff">Turn off</button></div>`, (s) => {

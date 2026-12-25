@@ -48,6 +48,7 @@ export const pvShots = () => shots;
 export const deleteShots = (ids: string[]): void => { shots = shots.filter((x) => !ids.includes(x.id)); };
 export const pvWait = (): number => 0;
 export const pvReacts = () => new Map();
+export const shotsMine = (): boolean => true;
 export const shotsOn = (): boolean => true;
 export const shotsTold = (): boolean => true;
 export const unread = (): number => 0;

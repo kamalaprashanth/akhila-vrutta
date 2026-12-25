@@ -3,7 +3,7 @@
  * Hidden: no menu item, no Search result, not on Today, not in backups. Only the app's owner can start one and start
  * chats; since 10 Dec 2026 he asks someone by their sign-up email, and they accept (Settings › Your account ›
  * Requests), choosing their own secret word and PIN (it was 6 words he gave them; those chats were deleted). It opens when a member types its secret word in Search, then
- * their own PIN, every time (no fingerprint), and a front-camera photo is kept of every PIN typed. Phone app only.
+ * their own PIN, every time (no fingerprint). For the app's owner only (25 Dec 2026), a front-camera photo is kept of every PIN typed.
  *
  * Each chat is a space of its own (homes/<id>) with its own key, like the family space, so people in one chat can't
  * read another's, even in principle:
@@ -141,9 +141,11 @@ export async function checkPin(pin: string): Promise<boolean> {
 }
 /* the fingerprint was dropped (9 Dec 2026: the PIN, every time) */
 
-/* ---------- a photo at every PIN (approved 9 Dec 2026): front camera, kept in your own home, only you see it ---------- */
+/* ---------- a photo at every PIN (approved 9 Dec 2026; the app's owner only since 25 Dec 2026): front camera, kept in his own home ---------- */
+/** Who has the photo at every PIN: the app's owner. Members never do; photos they already have stay theirs to see and delete. */
+export const shotsMine = (): boolean => isOwner();
 export const pvShots = (): PvShot[] => (ctx.store?.own<PvShot>(PRIVATE).filter((x) => x.id.startsWith("shot:") && !x.deleted) ?? []).sort((a, b) => b.at - a.at);
-export const shotsOn = (): boolean => (pvSpace()?.shots ?? 1) === 1;
+export const shotsOn = (): boolean => shotsMine() && (pvSpace()?.shots ?? 1) === 1;
 export function setShots(on: boolean): void { const sp = pvSpace(); if (sp) saveSpace({ ...sp, shots: on ? 1 : 0, shotsTold: 1 }); }
 /** Whether they've been told about the photo at every PIN (once, after their first open; no photo before that). */
 export const shotsTold = (): boolean => pvSpace()?.shotsTold === 1;

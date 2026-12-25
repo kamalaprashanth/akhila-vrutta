@@ -1135,8 +1135,8 @@ await part("private space", () => ({ A, X, famHome }), async () => {
   await X.page.click("#mvLayer #reqGo");
   await X.page.waitForSelector(".pvkeys", { timeout: 60000 }).then(() => ok("…Accept: they choose their own secret word, then a PIN"), async () => bad(`accepting didn't open the PIN: ${(await X.page.locator("#main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`));
   await pinIn(X.page, "654321"); await pinIn(X.page, "654321");
-  await X.page.waitForSelector("#mvLayer #pvShotOff", { timeout: 15000 }).then(() => X.page.click("#mvLayer #pvShotOff"), () => bad("the member wasn't told about the photo at every PIN"));
   await X.page.waitForSelector('.pvroomrow:has-text("Ravi")', { timeout: 40000 }).then(() => ok("…they choose their own PIN and see the chat they were added to"), () => bad("the member doesn't see the chat"));
+  check(!(await X.page.$("#mvLayer #pvShotKeep")), "…no photo at the PIN is offered to them (the app's owner only)");
   await X.page.click('.pvroomrow:has-text("Ravi")');
   await X.page.click('[data-tab="photos"]');
   await X.page.waitForSelector(".pvtile img", { timeout: 40000 }).then(() => ok("…and the chat's photo (its preview)"), async () => {
@@ -1329,8 +1329,8 @@ await part("private space", () => ({ A, X, famHome }), async () => {
   check(homesBoth.length === 2, `…each chat is a space of its own with its own lock (${homesBoth.length})`);
   await X.page.click("#pvBack");
   await X.page.click("#pvSet");
-  await X.page.waitForSelector("#pvShots", { timeout: 10000 });
-  check(await X.page.innerText("#pvShots") === "Off" && !(await X.page.$("#pvShotsAll")), "…turned off, no photo is taken at the PIN (Settings is a page of its own)");
+  await X.page.waitForSelector("#pvWordCh", { timeout: 10000 });
+  check(!(await X.page.$("#pvShots")) && !(await X.page.$("#pvShotsAll")), "…a member's Settings has no Photo at every PIN, and none was taken (the owner only)");
   // change the secret word: the current one first, then the new one twice
   await X.page.click("#pvWordCh");
   await X.page.fill("#pvWordCur", "wrong word"); await X.page.fill("#pvWordNew", "river song"); await X.page.fill("#pvWordNew2", "river song");
