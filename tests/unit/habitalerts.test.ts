@@ -93,3 +93,18 @@ test("timed minutes stay through a tick, a note and a day off, and go with Not d
   const y = h("y"), r = store({ habits: [y], habitLog: [log("y", D, 0, { m: 12 })] }); assert.equal(T.timedOn(r, y, D), 12); assert.equal(H.valueOp(r, y, D, 1).r!.m, 12); assert.equal(H.valueOp(r, y, D, 0).r!.m, 12);
   assert.deepEqual(H.dayOps(r, y, D, { as: "done", note: "x" })[0]!.r, { id: `y_${D}`, h: "y", d: D, v: 1, note: "x", m: 12 }); assert.equal(H.dayOps(r, y, D, { as: "not" })[0]!.r, null); assert.equal(H.dayOps(r, y, D, { as: "off" })[0]!.r!.m, 12);
 });
+test("small print of the phone's plan", () => {
+  assert.deepEqual(A.cleanRemind({ times: ["06:00"], days: [7, 2], before: 0 }), { times: ["06:00"], days: [2] }); assert.ok(!("before" in A.cleanRemind({ times: ["06:00"], before: 0 })!));
+  const db: Db = { ...NO, habits: [h("New", { kind: "avoid", start: D, remind: eight }), h("One", { remind: { times: ["07:00"] } }), h("Wk", { kind: "weekly", target: 1, start: at(-70) })], habitLog: [log("One", at(-1), 1), ...Array.from({ length: 10 }, (_, i) => log("Wk", at(-7 * i - 7), 1))], hhItems: [td("any", { remind: eight }), td("on", { due: D, remind: eight }), td("was", { rep: true, due: D, last: D, remind: eight })] };
+  const p = A.phonePlan(store(db), D), a = (k: string): A.Alert => p.alerts.find((x) => x.key === k)!; assert.equal(a("h:One").body, "Not done yet today.", "one day isn't a row yet"); assert.equal(a("t:any"), undefined); assert.equal(a("t:was"), undefined);
+  assert.match(a("h:New").body, /^(Keep going today|1 day without so far)\.$/); assert.equal(p.alerts.filter((x) => x.key === "h:New")[1]!.body, "Keep going today."); assert.ok(p.days[D]!.streak < 3, "weeks in a row aren't days");
+  assert.deepEqual(p.alerts.filter((x) => x.d === D).map((x) => x.time), ["07:00", "20:00", "20:00"], "in the order they come"); assert.deepEqual(p.alerts.map((x) => x.d + x.time), p.alerts.map((x) => x.d + x.time).sort());
+  const q = A.phonePlan(store({ ...db, habitPrefs: [{ id: "prefs", nudge: "", hide: true } as never] }), D); assert.equal(q.alerts.find((x) => x.key === "t:on")!.title, "A to-do is waiting"); assert.equal(q.alerts.find((x) => x.key === "h:One")!.title, "A habit is waiting");
+  const r = store({ hhItems: [td("a", { rep: true, due: at(1), last: D }), td("b", { rep: true, due: D, last: at(-1) }), td("c", { rep: true, due: D })] }), tap = (k: string): A.Tap => ({ id: k, key: `t:${k}`, d: D, as: "done" }); assert.deepEqual(A.tapOps(r, [tap("a"), tap("b"), tap("c")]).map((o) => o.r!.id), ["b", "c"], "done in the app already: the tap doesn't take it off");
+  const x = A.phonePlan(store({ ...NO, habits: [h("gone", { stopped: at(-5) }), h("later", { start: at(5), remind: eight })], habitLog: run("gone", at(-5)) }), D); assert.equal(x.days[D]!.streak, 0); assert.equal(x.alerts[0]!.d, at(5));
+});
+test("small print of the timer", () => {
+  const r = R({ mode: "rounds", work: 30, rest: 10, rounds: 3 }); assert.equal(T.face(r, t0).secs, 30); assert.equal(T.face(r, t0 + 55_000).part, 0.5); assert.equal(T.face(r, t0 + 75_000).label, "Rest, round 2 of 3"); assert.equal(T.face(R({ mode: "rounds" }), t0).secs, 40);
+  const y = h("y"), n = h("n", { kind: "amount", unit: "min" }); assert.equal(T.timedOn(store({ habitLog: [log("y", D, 1, { m: 9, deleted: true })] }), y, D), 0); assert.equal(T.timedOn(store({}), y, D), 0); assert.equal(T.firstSet(n, D).min, 20); assert.equal(T.firstSet(h("n", { kind: "amount", unit: "min", target: 35 }), D).min, 35);
+  assert.deepEqual(T.saveRun(store({ habits: [y], habitLog: [log("y", D, 0, { s: ["a"] })] }), y, R({ mode: "up" }), t0 + M)[0]!.r!.s, ["a"]);
+});
