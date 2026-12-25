@@ -51,6 +51,8 @@ it can't read. Google's help page says how end-to-end encrypted data is to be de
 |---|---|---|
 | Camera | Scanning a document; the owner's own photo at the private PIN and activity log | Owner-only features carry an in-app notice; Google may question these: if they do, leave them out of the Play build |
 | Microphone | Recording a voice note in the private chat | A sheet explains it before Android asks |
+| Alarms & reminders (`SCHEDULE_EXACT_ALARM`) | A habit or to-do set as an alarm rings at its minute | The phone's own setting, opened only when an alarm is chosen; without it alarms are near the minute |
+| Start after a restart (`RECEIVE_BOOT_COMPLETED`) | Sets the reminders again | None |
 | Notifications | Reminders, chat and request notifications | Android's own prompt (Android 13+) |
 | Fingerprint | Unlocking | Android's own prompt |
 

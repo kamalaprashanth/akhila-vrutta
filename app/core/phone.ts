@@ -110,6 +110,12 @@ export function installPhone(): void {
   if (isNative()) {
     void nativeOn("Keyboard", "keyboardDidShow", (d) => keyboard(true, (d as { keyboardHeight?: number })?.keyboardHeight ?? 0));
     void nativeOn("Keyboard", "keyboardDidHide", () => keyboard(false));
+    // a habit's own reminder, or a widget (25 Dec 2026)
+    void nativeOn("AkhilaNative", "habitOpen", (d) => {
+      const r = safeRoute((d as { route?: unknown })?.route); if (!r) return;
+      if (document.body.classList.contains("unlocked")) location.hash = r;
+      else try { sessionStorage.setItem(PENDING, r); } catch { /* private mode */ }
+    });
     void nativeOn("LocalNotifications", "localNotificationActionPerformed", (d) => {
       const ex = (d as { notification?: { extra?: { route?: unknown; find?: unknown } } })?.notification?.extra;
       const r = safeRoute(ex?.route), f = typeof ex?.find === "string" ? ex.find.slice(0, 80) : "";

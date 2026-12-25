@@ -321,6 +321,49 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.screenshot({ path: `test-results/habits-todos-${name}.png`, fullPage: true });
   await p.click(`${V} #addHabit`); await settle(); await p.click(`${L} [data-new="todo"]`); await settle(); await p.screenshot({ path: `test-results/todo-form-${name}.png` }); await p.click(`${L} #cx`); await settle();
 
+  // reminders and the timer (screens 4, 10 and 14, 25 Dec 2026)
+  await list(); await row("Walk 30 minutes").locator(".main .t").click(); await settle();
+  ok(/Reminder\s*None/.test(await p.innerText(`${V}`)), "a habit's page: Reminder, none yet");
+  await p.click(`${V} #hbRemind`); await settle();
+  ok(await p.isChecked(`${L} #rmOn`) && await p.inputValue(`${L} .hbtime input`) === "20:00", "Add starts at 8:00 PM");
+  await p.fill(`${L} .hbtime input`, "06:15"); await p.click(`${L} #rmAdd`); await p.click(`${L} #sv`); await settle();
+  ok((await p.evaluate((i) => window.FAKE.get("habits", i), walk)).remind?.times.join() === "06:15", "an empty second time is left out");
+  await p.click(`${V} #hbRemind`); await settle(); await p.click(`${L} #rmAdd`); await p.locator(`${L} .hbtime input`).nth(1).fill("21:30"); await p.click(`${L} [data-rmd="6"]`); await p.click(`${L} [data-rml="1"]`);
+  ok(/Rings for up to 5 minutes/.test(await p.innerText(`${L} #rmHow`)) && !(await p.isVisible(`${L} #rmEx`)) && await p.locator(`${L} .hbtime input`).nth(1).inputValue() === "21:30", "an alarm says what it does; the typed time stays");
+  await p.screenshot({ path: `test-results/habit-remind-${name}.png` });
+  await p.click(`${L} #sv`); await settle();
+  const rem = (await p.evaluate((i) => window.FAKE.get("habits", i), walk)).remind;
+  ok(rem.times.join() === "06:15,21:30" && rem.days.join() === "0,1,2,3,4,5" && rem.loud === true && /6:15 AM, 9:30 PM on Mon, Tue, Wed, Thu, Fri, Sat, only if it isn't done yet, as an alarm/.test(await p.innerText(V)), "two times, not on Sundays, as an alarm");
+  await p.click(`${V} #hbRemind`); await settle(); await p.uncheck(`${L} #rmOn`); await p.click(`${L} #sv`); await settle();
+  ok(!(await p.evaluate((i) => window.FAKE.get("habits", i), walk)).remind, "…and off again");
+  await list(); await addTodo("Pay the gas bill", async () => { await p.click(`${L} [data-when="any"]`); await p.check(`${L} #rmOn`); await p.click(`${L} #sv`); await settle(); ok(!!(await p.$(`${L} #f_tdtext`)), "a reminder needs a day"); await p.click(`${L} [data-when="on"]`); await p.selectOption(`${L} #f_rmbefore`, "1"); });
+  ok((await td("Pay the gas bill")).remind?.before === 1 && (await td("Pay the gas bill")).remind.times.join() === "20:00", "a to-do's reminder, and one the day before");
+  await p.click(`${V} #hbNudge`); await settle(); await p.check(`${L} #nuHide`); await p.click(`${L} #sv`); await settle();
+  ok((await p.evaluate(() => window.FAKE.get("habitPrefs", "prefs"))).hide === true, "Hide details is kept");
+  // a timed habit: Start, away, back, done
+  await p.click(`${V} #addHabit`); await settle(); await p.fill(`${L} #f_hbname`, "Pranayama"); await p.selectOption(`${L} #f_hbtimer`, "down"); await p.fill(`${L} #f_hbtmin`, "2"); await p.check(`${L} #rmOn`); await p.fill(`${L} .hbtime input`, "23:59"); await p.click(`${L} #sv`); await settle();
+  ok(/0 of 2 minutes/.test(await row("Pranayama").innerText()) && /Start/.test(await row("Pranayama").innerText()) && /11:59 PM/.test(await row("Pranayama").innerText()), "a habit with a timer: 0 of 2 minutes, Start, and its reminder");
+  await row("Pranayama").locator(".hbopen").click(); await settle();
+  ok(/2:00/.test(await p.innerText(`${V} #tmFace`)) && /left of 2 minutes/.test(await p.innerText(`${V} #tmFace`)), "its timer: 2:00 left of 2 minutes");
+  await p.screenshot({ path: `test-results/habit-timer-${name}.png` });
+  const now0 = await p.evaluate(() => Date.now()), clockTo = async (s) => { await p.clock.setFixedTime(new Date(now0 + s * 1000)); await p.waitForTimeout(400); };
+  await p.click(`${V} #tmStart`); await settle(); await clockTo(65);
+  ok(/0:55/.test(await p.innerText(`${V} #tmTime`)), "65 seconds on: 0:55 left");
+  await p.click(`${V} #tmPause`); await settle(); await clockTo(300);
+  ok(/0:55/.test(await p.innerText(`${V} #tmTime`)) && /Paused/.test(await p.innerText(`${V} #tmLabel`)), "paused: it stands still");
+  await p.click(`${V} #tmDone`); await settle();
+  const pid = (await recs("habits")).find((x) => x.name === "Pranayama").id;
+  ok((await logOf(pid, DAY))?.m === 1 && !(await logOf(pid, DAY)).v && /1:00/.test(await p.innerText(`${V} #tmTime`)) && /Go on/.test(await p.innerText(`${V} .hbtm`)), "Finish now: 1 minute saved, not ticked; 1:00 to go");
+  await p.click(`${V} #tmStart`); await settle(); await p.click(`${V} #hbBack`); await settle();
+  ok(/1:00|0:59/.test(await row("Pranayama").innerText()), "on the list the time runs too");
+  await clockTo(361); await settle();
+  ok((await logOf(pid, DAY)).v === 1 && (await logOf(pid, DAY)).m === 2 && /🔥 1/.test(await row("Pranayama").innerText()) && await row("Pranayama").locator(".hbtick.on").count() === 1, "at its end: 2 minutes, ticked");
+  await p.goto(`${p.url().split("#")[0]}#/habits/${pid}/timer`); await settle(); await p.click(`${V} [data-tmode="rounds"]`); await settle();
+  await p.fill(`${V} #f_tmwork`, "30"); await p.fill(`${V} #f_tmrest`, "10"); await p.fill(`${V} #f_tmrounds`, "3"); await p.click(`${V} #tmStart`); await settle();
+  ok(/Work, round 1 of 3/.test(await p.innerText(`${V} #tmLabel`)), "intervals: Work, round 1 of 3"); await clockTo(361 + 35); ok(/Rest, round 1 of 3/.test(await p.innerText(`${V} #tmLabel`)), "…then Rest");
+  await p.click(`${V} #tmDrop`); await settle(); ok((await logOf(pid, DAY)).m === 2 && !!(await p.$(`${V} #tmStart`)), "Stop without saving saves nothing");
+  await p.clock.setFixedTime(new Date(now0)); await list();
+
   if (name === "phone") { await p.screenshot({ path: "test-results/habits-phone.png", fullPage: true }); }
   ok(!errors.length, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   // for the layout check: the records this flow made, as a starting point for every page

@@ -3,7 +3,7 @@
 //   node tests/android/android.mjs test <test.apk>   Money test page: native plugins, pages, reminders, Back, auto-lock
 //   node tests/android/android.mjs app  <app.apk>    the real app: opens to the sign-in screen with its own Firebase SDK
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { _android } from "playwright";
 
 const [mode, apk] = process.argv.slice(2);
@@ -76,6 +76,8 @@ if (mode === "test") {
   ok(pend.every((n) => !/₹|\d{3}/.test(`${n.title} ${n.body}`)), `…naming the bill only, no amounts (e.g. "${pend[0]?.title}")`);
   ok(pend.every((n) => new Date(n.schedule?.at).getHours() === 9), "…at 9 AM");
 
+  const until = async (fn, ms = 10000) => { for (let t = 0; t < ms; t += 250) { if (await fn().catch(() => false)) return true; await sleep(250); } return false; };
+
   // a vault file out of the app: a decrypted copy saved to Downloads/Akhila Vrutta, or handed to the share sheet
   const name = `av-test-${Date.now()}.txt`, text = "Akhila Vrutta: a decrypted copy";
   const saved = await ev(([n, t]) => window.Capacitor.Plugins.AkhilaNative.saveFile({ name: n, mime: "text/plain", data: btoa(t) }).then((r) => r, (e) => ({ err: e.message })), [name, text]);
@@ -90,9 +92,50 @@ if (mode === "test") {
   ok(mine, "…and Back from it returns to the app");
   await sleep(1000);
 
+  // habits on the phone (25 Dec 2026): a reminder at its minute, Done and In 10 min tapped on it, an alarm that rings, the widgets
+  const call = (m, o = {}) => ev(([m2, o2]) => window.Capacitor.Plugins.AkhilaNative[m2](o2).then((r) => r ?? {}, (e) => ({ err: e.message })), [m, o]);
+  adb("shell", "appops", "set", PKG, "SCHEDULE_EXACT_ALARM", "allow"); await sleep(1500);
+  if (!running()) { ({ b, p } = await opened(launch)); }
+  ok((await call("exactState")).ok === true, "with Alarms & reminders on, alarms come at their minute");
+  const p2 = (n) => String(n).padStart(2, "0"), [Y, Mo, Da, H, Mi, Se] = adb("shell", "date", "+%Y:%m:%d:%H:%M:%S").split(":").map(Number);
+  if (Se > 40) await sleep((62 - Se) * 1000);
+  const at = (min) => { const x = new Date(Y, Mo - 1, Da, H, Mi + (Se > 40 ? 1 : 0) + min); return { d: `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}`, time: `${p2(x.getHours())}:${p2(x.getMinutes())}` }; };
+  const today = at(0).d, plan = { alerts: [{ key: "h:read", ...at(1), title: "Read ten pages", body: "Not done yet today.", acts: ["done", "later", "off"] }, { key: "h:lamp", ...at(2), title: "Light the lamp", body: "Not done yet today.", loud: true, acts: ["done", "later", "off"] }, { key: "h:gone", ...at(-3), title: "Too late", body: "", acts: [] }], open: ["h:read", "h:lamp", "h:gone"], days: { [today]: { due: 5, done: 2, left: ["h:read", "h:lamp"], todos: ["t:x"], streak: 12 } } };
+  const setAt = Date.now(), planned = await call("habitPlan", { plan: JSON.stringify(plan) });
+  const shade = () => adb("shell", "dumpsys", "notification", "--noredact"), seen = (t) => shade().split("NotificationRecord").some((r) => r.includes(PKG) && r.includes(t));
+  ok(!planned.err && !seen("Too late"), `the plan is taken (${planned.err ?? "ok"}); one set for a minute already gone doesn't come`);
+  ok(/Next alarm clock|mNextAlarmClock/i.test(adb("shell", "dumpsys", "alarm")) && adb("shell", "dumpsys", "alarm").includes("HABIT_FIRE"), "the next ones are set with Android");
+  adb("shell", "input", "keyevent", "3");
+  ok(await until(async () => seen("Read ten pages"), 90000), `its reminder comes with the app away (after ${Math.round((Date.now() - setAt) / 1000)} s)`);
+  const nodes = () => { try { adb("shell", "uiautomator", "dump", "/sdcard/ui.xml"); return adb("shell", "cat", "/sdcard/ui.xml"); } catch { return ""; } };
+  const press = async (re) => { for (let i = 0; i < 12; i++) { const m = nodes().match(new RegExp(`<node[^>]*(?:text|content-desc)="(?:${re})"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`, "i")); if (m) { adb("shell", "input", "tap", String((+m[1] + +m[3]) >> 1), String((+m[2] + +m[4]) >> 1)); return true; } await sleep(700); } return false; };
+  const snap = (n) => { try { writeFileSync(`test-results/${n}.png`, execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 5e7 })); } catch { /* only a picture */ } };
+  adb("shell", "cmd", "statusbar", "expand-notifications"); await sleep(1500); snap("android-reminder");
+  ok(await press("Done"), "Done is on the reminder"); await sleep(1500);
+  ok(!seen("Read ten pages"), "…tapped, it goes away");
+  adb("shell", "cmd", "statusbar", "collapse");
+  const lampAt = Date.now();
+  ok(await until(async () => seen("Light the lamp"), 100000), "the alarm comes at its minute");
+  const rec = shade().split("NotificationRecord").find((r) => r.includes("Light the lamp")) ?? "";
+  ok(/habitalarm/.test(rec) && /INSISTENT|flags=0x[0-9a-f]*[4-7c-f]\b/i.test(rec), `…and rings until it's tapped (${(rec.match(/flags=[^ ]+/) ?? [""])[0]})`);
+  adb("shell", "cmd", "statusbar", "expand-notifications"); await sleep(1500); snap("android-alarm");
+  ok(await press("In 10 min"), "In 10 min is on it"); await sleep(1200); ok(!seen("Light the lamp"), "…tapped, it stops"); adb("shell", "cmd", "statusbar", "collapse"); void lampAt;
+  adb("shell", "am", "start", "-n", `${PKG}/.MainActivity`); await sleep(1500);
+  const taps = JSON.parse((await call("habitTaps")).taps ?? "[]");
+  ok(taps.length === 1 && taps[0].key === "h:read" && taps[0].as === "done" && taps[0].d === today, `the app finds what was tapped (${JSON.stringify(taps)})`);
+  // the widgets, placed with Android's own "Add to home screen"
+  const onHome = async (which, re) => { const r = await call("habitPin", { which }); if (r.err) return r.err; await sleep(1500); await press("Add to home screen|Add automatically|Add"); await sleep(1500); adb("shell", "input", "keyevent", "3"); await sleep(2000); let ui = ""; for (let i = 0; i < 8 && !re.test(ui); i++) { ui = nodes(); if (!re.test(ui)) { adb("shell", "input", "swipe", "900", "900", "150", "900", "200"); await sleep(1200); } } snap(`android-widget-${which}`); adb("shell", "am", "start", "-n", `${PKG}/.MainActivity`); await sleep(1500); return re.test(ui) ? "" : `not seen: ${[...ui.matchAll(/text="([^"]+)"/g)].map((m) => m[1]).join(", ").slice(0, 200)}`; };
+  const w1 = await onHome("today", /3 of 5/); ok(!w1, `the widget says 3 of 5: the tap is counted before the app has saved it (${w1 || "ok"})`);
+  const w2 = await onHome("streak", /days in a row/); ok(!w2, `the other says 12 days in a row (${w2 || "ok"})`);
+  await call("habitTaken", { ids: taps.map((x) => x.id).join(",") }); ok((await call("habitTaps")).taps === "[]", "saved ones aren't given again");
+  await call("habitTimer", { at: String(Date.now() + 6000), title: "Yoga: time's up", body: "" }); adb("shell", "input", "keyevent", "3");
+  ok(await until(async () => seen("Yoga: time's up"), 25000), "a timer rings when the app is away");
+  adb("shell", "am", "start", "-n", `${PKG}/.MainActivity`); await sleep(1500);
+  await call("habitForget"); ok((await until(async () => !seen("Yoga: time's up"), 5000)) && !adb("shell", "dumpsys", "notification", "--noredact").includes("Light the lamp"), "signing out leaves nothing of it");
+  if (!(await ev(() => !!document.querySelector("#moneyView #view > *")))) { ({ b, p } = await opened(connect)); }
+
   // Back: closes a sheet, then goes to Overview (the first page here), then twice closes the app.
   // (The emulator delivers Back a moment later, so each step waits for its result.)
-  const until = async (fn, ms = 10000) => { for (let t = 0; t < ms; t += 250) { if (await fn().catch(() => false)) return true; await sleep(250); } return false; };
   const hash = () => ev(() => `${location.hash} (Backs seen ${window.__backs ?? "?"})`).catch(() => "the app's page closed");
   await p.click("#moneyAdd");
   ok(await until(() => ev(() => !!document.querySelector("#mvLayer #modal .sheet"))), "+ opens the add form");

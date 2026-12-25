@@ -299,7 +299,87 @@ public class AkhilaNativePlugin extends Plugin {
         File[] old = shareDir().listFiles();
         if (old != null) for (File f : old) f.delete();
     }
-    @Override public void load() { clearShared(); }
+    @Override public void load() {
+        clearShared();
+        live = this;
+        if (waitingRoute != null) { openedAt(waitingRoute); }
+    }
+    @Override protected void handleOnDestroy() { if (live == this) live = null; super.handleOnDestroy(); }
+
+    /* ---------- habits on the phone: reminders, alarms, the timer's end, widgets (25 Dec 2026; HabitPhone) ---------- */
+
+    private static AkhilaNativePlugin live;
+    private static String waitingRoute;
+    /** A reminder or widget tapped: kept until the page listens. */
+    static void openedAt(String route) {
+        if (live == null) { waitingRoute = route; return; }
+        waitingRoute = null;
+        JSObject o = new JSObject();
+        o.put("route", route);
+        live.notifyListeners("habitOpen", o, true);
+    }
+    /** Done or Day off was tapped on a reminder while the app runs. */
+    static void habitTapped() { if (live != null) live.notifyListeners("habitTap", new JSObject()); }
+
+    @PluginMethod
+    public void habitPlan(PluginCall call) {
+        String plan = call.getString("plan");
+        if (plan == null) { call.reject("No plan", "error"); return; }
+        HabitPhone.setPlan(getContext(), plan);
+        call.resolve();
+    }
+    @PluginMethod
+    public void habitTaps(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("taps", HabitPhone.ticks(getContext()).toString());
+        call.resolve(o);
+    }
+    @PluginMethod
+    public void habitTaken(PluginCall call) {
+        String ids = call.getString("ids", "");
+        HabitPhone.taken(getContext(), new java.util.HashSet<>(java.util.Arrays.asList(ids.split(","))));
+        call.resolve();
+    }
+    @PluginMethod
+    public void habitForget(PluginCall call) { HabitPhone.forget(getContext()); call.resolve(); }
+    /** A running timer's end, to ring when the app isn't on the screen (at 0: none). */
+    @PluginMethod
+    public void habitTimer(PluginCall call) {
+        long at = 0;
+        try { at = Long.parseLong(call.getString("at", "0")); } catch (NumberFormatException ignored) { }   // text: a moment in ms is too big for a plugin's number
+        HabitPhone.timer(getContext(), at, call.getString("title", ""), call.getString("body", ""));
+        call.resolve();
+    }
+    /** May alarms come at their exact minute (Android 12+: a setting of the phone's own). */
+    @PluginMethod
+    public void exactState(PluginCall call) { JSObject o = new JSObject(); o.put("ok", HabitPhone.exact(getContext())); call.resolve(o); }
+    @PluginMethod
+    public void exactAsk(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try { getActivity().startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getContext().getPackageName()))); }
+            catch (Exception e) { call.reject("This phone doesn't show that setting", "unavailable", e); return; }
+        }
+        call.resolve();
+    }
+    /** Android's own "Add to home screen" for one of the two widgets. */
+    @PluginMethod
+    public void habitPin(PluginCall call) {
+        Class<?> w = "streak".equals(call.getString("which", "today")) ? HabitStreakWidget.class : HabitTodayWidget.class;
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(getContext());
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || m == null || !m.isRequestPinAppWidgetSupported()
+            || !m.requestPinAppWidget(new android.content.ComponentName(getContext(), w), null, null)) { call.reject("This home screen doesn't offer it", "unavailable"); return; }
+        call.resolve();
+    }
+    /** The screen stays on while a timer is open. */
+    @PluginMethod
+    public void keepAwake(PluginCall call) {
+        boolean on = call.getBoolean("on", false);
+        getActivity().runOnUiThread(() -> {
+            if (on) getActivity().getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getActivity().getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+        call.resolve();
+    }
 
     private File pieceFile() { return new File(shareDir(), ".incoming"); }
 

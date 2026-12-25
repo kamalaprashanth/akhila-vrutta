@@ -44,10 +44,16 @@ export interface Habit extends Rec, Rule {
   steps?: Step[]; need?: "all" | "some" | "any";
   /** important ones come first; a group is just its name */
   imp?: true; group?: string;
+  /** its own reminders and its timer (approved screens 4, 5, 10 and 14, 25 Dec 2026) */
+  remind?: Remind; timer?: TimerSet;
 }
+/** Times "HH:MM"; on these weekdays only (none = all); loud = an alarm. `before`: a to-do's days before as well. */
+export interface Remind { times: string[]; days?: number[]; loud?: true; before?: number }
+/** A stopwatch, a countdown of so many minutes, or rounds of work and rest (seconds). */
+export interface TimerSet { mode: "up" | "down" | "rounds"; min?: number; work?: number; rest?: number; rounds?: number }
 /** s: which of the habit's times, or of a checklist's steps (their ids), were ticked that day (v is how many) */
-export interface Log extends Rec { h: string; d: Day; v: number; s?: string[]; off?: string; note?: string; deleted?: boolean }
-export interface Prefs extends Rec { nudge: string }
+export interface Log extends Rec { h: string; d: Day; v: number; s?: string[]; off?: string; note?: string; /** minutes timed that day */ m?: number; deleted?: boolean }
+export interface Prefs extends Rec { nudge?: string; /** reminders say only that something is waiting */ hide?: true }
 export const HABITS = "habits", LOG = "habitLog", PREFS = "habitPrefs";
 export const logId = (h: string, d: Day): string => `${h}_${d}`;
 export const DEFAULT_NUDGE = "21:00";
@@ -347,8 +353,8 @@ export function dayOps(r: Reader, h: Habit, d: Day, p: DayPick): { c: string; id
   const out: { c: string; id: string; r: Log | null }[] = [], note = (p.note ?? "").trim();
   const cur = (g: Habit, x: Day): Log | undefined => { const l = r.get<Log>(LOG, logId(g.id, x)); return l && !l.deleted ? l : undefined; };
   const put = (g: Habit, x: Day, v: number, off: string, n: string, s?: string[]): void => {
-    const id = logId(g.id, x), was = cur(g, x);
-    if (v > 0 || off || n) out.push({ c: LOG, id, r: { id, h: g.id, d: x, v, ...(s?.length ? { s } : {}), ...(off ? { off } : {}), ...(n ? { note: n } : {}) } });
+    const id = logId(g.id, x), was = cur(g, x), m = g === h && x === d && p.as === "not" ? 0 : was?.m ?? 0;   // "not done" takes its timed minutes off too
+    if (v > 0 || off || n || m) out.push({ c: LOG, id, r: { id, h: g.id, d: x, v, ...(s?.length ? { s } : {}), ...(off ? { off } : {}), ...(n ? { note: n } : {}), ...(m ? { m } : {}) } });
     else if (was) out.push({ c: LOG, id, r: null });
   };
   const them = p.all ? [h, ...habitsOf(r).filter((g) => g.id !== h.id && !g.slots?.length)] : [h];
@@ -371,8 +377,8 @@ export function dayOps(r: Reader, h: Habit, d: Day, p: DayPick): { c: string; id
 }
 /** A day's value, its note kept: 0 with no note removes the record. */
 export function valueOp(r: Reader, h: Habit, d: Day, v: number, s?: string[]): { c: string; id: string; r: Log | null } {
-  const id = logId(h.id, d), was = r.get<Log>(LOG, id), note = was && !was.deleted ? was.note : undefined;
-  return { c: LOG, id, r: v > 0 || note ? { id, h: h.id, d, v: Math.max(0, v), ...(s?.length ? { s } : {}), ...(note ? { note } : {}) } : null };
+  const id = logId(h.id, d), was = r.get<Log>(LOG, id), note = was && !was.deleted ? was.note : undefined, m = was && !was.deleted ? was.m : undefined;
+  return { c: LOG, id, r: v > 0 || note || m ? { id, h: h.id, d, v: Math.max(0, v), ...(s?.length ? { s } : {}), ...(note ? { note } : {}), ...(m ? { m } : {}) } : null };
 }
 export const logOn = (r: Reader, h: Habit, d: Day): Log | undefined => { const l = r.get<Log>(LOG, logId(h.id, d)); return l && !l.deleted ? l : undefined; };
 /** The last of the days off that go on from `d` (its own days only). */
@@ -386,7 +392,8 @@ export const notesOf = (r: Reader, h: Habit): Log[] => live<Log>(r, LOG).filter(
 
 /* ---------- the evening nudge ---------- */
 /** What's left on a day (avoid habits need nothing; weekly ones only when the rest of the week needs them). */
-export function leftOn(habits: Habit[], L: Logs, d: Day, today: Day): number {
+export const leftOn = (habits: Habit[], L: Logs, d: Day, today: Day): number => leftList(habits, L, d, today).length;
+export function leftList(habits: Habit[], L: Logs, d: Day, today: Day): Habit[] {
   return habits.filter((h) => {
     if (h.kind === "avoid" || !onList(L, h, d)) return false;
     if (h.kind === "weekly") {
@@ -396,7 +403,7 @@ export function leftOn(habits: Habit[], L: Logs, d: Day, today: Day): number {
       return periodAsk(L, h, d) - weekCount(L, h, d, today) >= days;
     }
     return d !== today || !doneOn(L, h, d);
-  }).length;
+  });
 }
 /** Nudges for the next 7 evenings, counting what's left (names none). */
 export function habitNotes(r: Reader, now: Date): { title: string; at: Date }[] {

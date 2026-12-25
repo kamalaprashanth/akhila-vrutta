@@ -5,12 +5,15 @@ import { isNative } from "../../core/native.ts";
 import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
 import {
   active, addDays, dayLabel, dayOps, DN, dow, forAllDays, fromToday, habitsOf, HABITS, ICON_NAME, ICONS, LOG, logOn, logsOf, nextDays, NTH, nudgeTime, OFF_MAX, offTill, PREFS, ruleOf, ruleOn, sameRule, slotsOn, STARTERS,
-  stepsOn, stepTarget, streak, valueOn, valueOp, WHY_OFF, type Day, type DayPick, type Habit, type Kind, type Repeat, type Step,
+  stepsOn, stepTarget, streak, valueOn, valueOp, WHY_OFF, type Day, type DayPick, type Habit, type Kind, type Remind, type Repeat, type Step, type TimerSet,
 } from "./data.ts";
 import { firstDue, GROUPS, groupsOf, todoOf, TODOS, todosOf, type Todo } from "./todos.ts";
 import { homes } from "../household/data.ts";
 import { sunOn } from "../../core/look.ts";
 import type { Rec } from "../../core/store.ts";
+import { cleanRemind, hidden } from "./alerts.ts";
+import { exactAsk, exactOk, pinWidget } from "./phone.ts";
+import { canTime, inMinutes } from "./timer.ts";
 import { hbWrite, reader, slotChips, timeLabel, today, toggleSlot } from "./index.ts";
 
 const uid = (): string => "hb" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -81,6 +84,67 @@ function moreBox(x: { group?: string; imp?: true } | undefined): { rows: string;
     },
   };
 }
+/* ---------- its own reminder (approved screens 4 and 14, 25 Dec 2026) ---------- */
+const BEFORE: [string, string][] = [["0", "Only on the day"], ["1", "1 day before as well"], ["2", "2 days before as well"], ["3", "3 days before as well"], ["7", "A week before as well"]];
+function remindBox(x: Remind | undefined, of: "habit" | "todo"): { rows: string; wire(s: HTMLElement): () => Remind | undefined | string } {
+  let times = x?.times.length ? [...x.times] : ["20:00"], loud = !!x?.loud;
+  const days = new Set<number>(x?.days?.length ? x.days : [0, 1, 2, 3, 4, 5, 6]);
+  return {
+    rows: html`<div class="f hbrm"><label class="opt hbopt"><input type="checkbox" id="rmOn" ${x ? "checked" : ""}><div><b>Remind me</b><span>At its own time, only if it isn't done yet</span></div></label>
+      <div id="rmBox" hidden><div id="rmTimes"></div><button type="button" class="btn" id="rmAdd">+ Another time</button>
+      ${raw(of === "habit" ? html`<div class="hblab">On these days</div><div class="hbdows">${raw(DN.map((n, i) => html`<button type="button" data-rmd="${String(i)}" aria-label="${n}">${n.slice(0, 1)}</button>`).join(""))}</div>` : html`<div class="hblab"></div>${raw(field(["rmbefore", "When", "select", { value: String(x?.before ?? 0), options: BEFORE }]))}`)}
+      <div class="hblab">How</div><div class="hbpick" role="group" aria-label="How it reminds">${raw((["Notification", "Alarm"] as const).map((l, i) => html`<button type="button" class="btn" data-rml="${String(i)}">${l}</button>`).join(""))}</div>
+      <p class="note" id="rmHow"></p><div id="rmEx" class="hbex" hidden><p class="note">To ring at the exact minute, your phone needs "Alarms &amp; reminders" turned on for this app. Without it, an alarm can be some minutes late.</p><button type="button" class="btn" id="rmAllow">Open that setting</button></div>
+      ${raw(isNative() ? "" : html`<p class="note">Reminders come on the Android app.</p>`)}</div></div>`,
+    wire(s) {
+      const on = $<HTMLInputElement>(s, "rmOn"), box = $(s, "rmTimes");
+      const read = (): void => { times = [...box.querySelectorAll<HTMLInputElement>("input")].map((i) => i.value); };
+      const ex = async (): Promise<void> => { const ok = !loud || !on.checked || await exactOk(); if (s.isConnected) $(s, "rmEx").hidden = ok; };
+      const paint = (): void => {
+        $(s, "rmBox").hidden = !on.checked;
+        box.innerHTML = times.map((t, i) => html`<div class="hbtime"><input type="time" value="${t}" aria-label="Reminder ${String(i + 1)}">${raw(times.length > 1 ? html`<button type="button" class="btn hbdel" data-rmx="${String(i)}" aria-label="Take off reminder ${String(i + 1)}">✕</button>` : "")}</div>`).join("");
+        $(s, "rmAdd").hidden = times.length >= 6;
+        s.querySelectorAll<HTMLButtonElement>("[data-rmd]").forEach((b) => { const o = days.has(+b.dataset.rmd!); b.classList.toggle("on", o); b.setAttribute("aria-pressed", String(o)); });
+        s.querySelectorAll<HTMLButtonElement>("[data-rml]").forEach((b) => { const o = (b.dataset.rml === "1") === loud; b.classList.toggle("on", o); b.setAttribute("aria-pressed", String(o)); });
+        $(s, "rmHow").textContent = loud ? "Rings for up to 5 minutes, until you tap Done or In 10 min." : "Comes quietly like other notifications, sometimes a few minutes late.";
+        void ex();
+      };
+      on.addEventListener("change", paint);
+      document.addEventListener("visibilitychange", function back() { if (!s.isConnected) document.removeEventListener("visibilitychange", back); else if (document.visibilityState === "visible") void ex(); });
+      s.addEventListener("click", (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>("#rmAdd,#rmAllow,[data-rmx],[data-rmd],[data-rml]"); if (!b) return;
+        if (b.id === "rmAllow") { void exactAsk().catch(() => toast("Open your phone's settings, then Apps, Akhila Vrutta, Alarms & reminders.")); return; }
+        read();
+        if (b.id === "rmAdd") times.push("");
+        if (b.dataset.rmx) times.splice(+b.dataset.rmx, 1);
+        if (b.dataset.rmd) { const n = +b.dataset.rmd; if (days.has(n)) { if (days.size > 1) days.delete(n); } else days.add(n); }
+        if (b.dataset.rml) loud = b.dataset.rml === "1";
+        paint();
+      });
+      paint();
+      return () => {
+        if (!on.checked) return undefined;
+        read(); const before = of === "todo" ? Number(val("rmbefore")) : 0;
+        return cleanRemind({ times, ...(of === "habit" ? { days: [...days] } : {}), ...(loud ? { loud: true as const } : {}), ...(before ? { before } : {}) }) ?? "Pick a time for the reminder.";
+      };
+    },
+  };
+}
+/** Only the reminder of a habit, from its page. */
+export function remindSheet(h: Habit): void {
+  const bx = remindBox(h.remind ?? { times: ["20:00"] }, "habit");
+  openSheet(`Reminder · ${h.name}`, html`${raw(bx.rows)}<div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
+    const get = bx.wire(s);
+    $(s, "cx").onclick = closeModal;
+    $(s, "sv").onclick = () => {
+      const x = get(); if (typeof x === "string") return toast(x);
+      const o = { ...h }; delete o.remind; if (x) o.remind = x;
+      closeModal(); hbWrite([{ c: HABITS, r: o }]); toast(x ? `Reminder at ${x.times.map(timeLabel).join(", ")}` : "No reminder");
+    };
+  });
+}
+const TIMERS: [string, string][] = [["", "No timer"], ["down", "Countdown"], ["up", "Stopwatch"], ["rounds", "Intervals (work and rest)"]];
+
 /** A new one starts with what it is (approved screen 8). */
 type NewKind = "habit" | "todo" | "rep";
 const newPick = (on: NewKind): string => html`<div class="hbpick" role="group" aria-label="What to add">${raw(([["habit", "Habit"], ["todo", "To-do"], ["rep", "Repeating to-do"]] as const).map(([k, l]) => html`<button type="button" class="btn ${k === on ? "on" : ""}" data-new="${k}" aria-pressed="${String(k === on)}">${l}</button>`).join(""))}</div>`;
@@ -118,8 +182,8 @@ function stepsBox(box: HTMLElement, steps: Step[], need0: Habit["need"], some0: 
 export function habitForm(id?: string, name0 = "", group0 = ""): void {
   const r = reader(), h = id ? r.get<Habit>(HABITS, id) : undefined, t = today();
   const hasLog = !!h && r.all<{ h: string; deleted?: boolean } & { id: string }>(LOG).some((l) => l.h === h.id && !l.deleted);
-  let kind: Kind = h?.kind ?? "check", icon = h?.icon ?? ICONS[0]!, picked = !!h;
-  const wkOf = (n: number): string => `${String(n)}×`, oft = oftenBox(h ?? {}, t), more = moreBox(h ?? (group0 ? { group: group0 } : undefined));
+  let kind: Kind = h?.kind ?? "check", icon = h?.icon ?? ICONS[0]!, picked = !!h?.icon;
+  const wkOf = (n: number): string => `${String(n)}×`, oft = oftenBox(h ?? {}, t), rem = remindBox(h?.remind, "habit"), more = moreBox(h ?? (group0 ? { group: group0 } : undefined));
   openSheet(h ? h.name : "New", html`${raw(h ? "" : newPick("habit"))}${raw(ownLine(HABITS, h, h?.name ?? "", guess(h?.name ?? "", "🪷")))}${raw(field(["hbname", "Name", "text", { value: h?.name ?? name0, ph: "e.g. Walk 30 min, Surya namaskara, No sugar" }]))}
     <div class="f"><label>How it's counted${hasLog ? " (can't change once ticked)" : ""}</label><div class="hbkinds" id="hbKinds">${raw(KINDS.map(([k, l, eg]) => html`<button type="button" data-kind="${k}" ${hasLog && k !== kind ? "disabled" : ""}><b>${l}</b><small>${eg}</small></button>`).join(""))}</div><div class="hint" id="hbKindHint"></div></div>
     <div class="grid2" id="hbAmt">${raw(field(["hbtarget", "Target a day", "number", { value: h?.kind === "amount" ? h.target : 8 }]))}${raw(field(["hbunit", "Unit", "text", { value: h?.unit ?? "glasses", ph: "glasses, steps, minutes" }]))}</div>
@@ -130,11 +194,13 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
     <div class="f" id="hbDays">${raw(oft.rows)}
       <label class="opt hbopt" id="lateBox"><input type="checkbox" id="hbLate" ${h?.late ? "checked" : ""}><div><b>Can be done late</b><span>A missed one waits, until the next is due</span></div></label>
       <p class="note" id="hbWhen" aria-live="polite"></p></div>
+    ${raw(h?.slots?.length ? "" : rem.rows)}
+    <div class="grid2" id="hbTimer">${raw(field(["hbtimer", "Timer", "select", { value: h?.timer?.mode ?? "", options: TIMERS }]))}<div id="hbTMin">${raw(field(["hbtmin", "Minutes", "number", { value: h?.timer?.min ?? 20 }]))}</div></div>
     ${raw(more.rows)}
     <div class="f"><label>Icon</label><div class="hbicons">${raw(ICONS.map((e) => html`<button type="button" data-icon="${e}" aria-label="${ICON_NAME[e] ?? "Icon"}">${e}</button>`).join(""))}</div></div>
     ${raw(h ? "" : field(["hbstart", "Starts", "date", { value: t }]))}
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button>${raw(h ? '<button class="btn danger" id="dl" type="button">Delete</button>' : "")}</div>`, (s) => {
-    const mx = more.wire(s); wireNew(s, "habit", () => val("hbname"));
+    const mx = more.wire(s), rm = h?.slots?.length ? () => h.remind : rem.wire(s); wireNew(s, "habit", () => val("hbname"));
     const sb = stepsBox($(s, "hbStepBox"), (h?.steps ?? [{ id: sid(), t: "" }, { id: sid(), t: "" }]).map((x) => ({ ...x })), h?.need, h?.kind === "steps" ? h.target ?? 1 : 1);
     const ow = oft.wire(s, (x) => { const start = h?.start ?? (val("hbstart") || t), y = { id: "", name: "", kind, start: start > t ? start : t, ...x } as Habit; return nextLine(y, y.start, t); }, () => { $(s, "lateBox").hidden = !!s.querySelector('[data-oft="day"].on'); });
     const paint = (): void => {
@@ -147,6 +213,8 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
       $(s, "hbGoalBox").hidden = !onDays;
       $(s, "hbGoalN").hidden = !goal;
       $(s, "hbDays").hidden = !onDays || goal;
+      const timed = canTime({ ...(h ?? {}), kind, unit: val("hbunit") } as Habit), mins = kind === "amount";   // an amount in minutes: its target is the time
+      $(s, "hbTimer").hidden = !timed; $(s, "hbTMin").hidden = mins || val("hbtimer") !== "down";
       $(s, "hbKindHint").textContent = { check: "Tick it on the days you do it.", amount: "Count up to a target each day, like 8 glasses of water.", steps: "A list to tick off, fresh each time.", weekly: "A number of times each week, month or year, on any days.", avoid: "Every day counts as clean unless you mark a slip." }[kind];
     };
     s.addEventListener("click", (e) => {
@@ -157,13 +225,15 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
       paint();
     });
     paint();
+    s.querySelector("#f_hbtimer")!.addEventListener("change", paint); s.querySelector("#f_hbunit")!.addEventListener("input", paint);
     $(s, "cx").onclick = closeModal;
     $(s, "sv").onclick = () => {
       const name = val("hbname"); if (!name) return toast("Give it a name.");
       const o: Habit = { ...(h ?? { id: uid(), start: val("hbstart") || t, order: habitsOf(reader()).length }), name, icon, kind };
       if (!picked) o.icon = guess(name, ICONS[0]!);
-      for (const k of ["target", "unit", "days", "goal", "repeat", "late", "per", "steps", "need", "group", "imp"] as const) delete o[k];
+      for (const k of ["target", "unit", "days", "goal", "repeat", "late", "per", "steps", "need", "group", "imp", "remind", "timer"] as const) delete o[k];
       const g = mx.group(); if (g) o.group = g; if (mx.imp()) o.imp = true;
+      const rmd = rm(); if (typeof rmd === "string") return toast(rmd); if (rmd) o.remind = rmd;
       if (kind === "amount") { const n = whole(val("hbtarget")); if (n < 1) return toast("Set a target, like 8."); o.target = n; const u = val("hbunit"); if (u) o.unit = u; }
       if (kind === "steps") { const x = sb.read(); if (x.steps.length < 2) return toast("Write at least 2 steps."); o.steps = x.steps; o.need = x.need; o.target = stepTarget(x.steps.length, x.need, x.some); }
       if (kind === "weekly") {
@@ -171,6 +241,8 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
         if (n > top) return toast(per === "month" ? "Up to 28 times a month." : "Up to 6 times a week. For every day, use Tick.");
         o.target = n; if (per === "month" || per === "year") o.per = per;
       }
+      const tm = val("hbtimer") as TimerSet["mode"] | "";
+      if (tm && canTime(o)) { const min = inMinutes(o) ? o.target! : whole(val("hbtmin")); if (tm === "down" && (min < 1 || min > 600)) return toast("Timer minutes: 1 to 600."); o.timer = { ...(h?.timer ?? {}), mode: tm, ...(tm === "down" ? { min } : {}) }; }
       const onDays = kind === "check" || kind === "amount" || kind === "steps", goalOn = onDays && $<HTMLInputElement>(s, "hbGoalOn").checked;
       if (goalOn) { const n = whole(val("hbgoal")); if (n < 2 || n > 1000) return toast("Number of days: 2 to 1000."); o.goal = n; if (h?.completed && n !== h.goal) delete o.completed; }
       else {
@@ -228,15 +300,16 @@ export function todoForm(id?: string, rep = false, name0 = "", group0 = ""): voi
   const r = reader(), t = today(), i = id ? todoOf(r, id) : undefined; if (id && !i) return;
   if (i) rep = !!i.rep;
   let when: "any" | "on" | "by" = i ? (i.due ? (i.by ? "by" : "on") : "any") : "on", icon = i?.icon ?? "";
-  const oft = oftenBox(i ?? {}, t), more = moreBox(i ?? (group0 ? { group: group0 } : undefined)), hs = homes(r), look = { ...(i ?? {}), id: i?.id ?? "" };
+  const oft = oftenBox(i ?? {}, t), rem = remindBox(i?.remind, "todo"), more = moreBox(i ?? (group0 ? { group: group0 } : undefined)), hs = homes(r), look = { ...(i ?? {}), id: i?.id ?? "" };
   openSheet(i ? i.text : "New", html`${raw(i ? "" : newPick(rep ? "rep" : "todo"))}${raw(ownLine(TODOS, i ? look : undefined, i?.text ?? "", guess(i?.text ?? "", "📝")))}${raw(field(["tdtext", "What", "text", { value: i?.text ?? name0, ph: rep ? "e.g. Water the plants" : "e.g. Call the electrician" }]))}
     ${raw(rep ? html`<div class="f" id="hbDays">${raw(oft.rows)}<p class="note" id="hbWhen" aria-live="polite"></p><p class="note">A missed one stays on the list until it's done. The next is counted from then.</p></div>`
       : html`<div class="f"><label>When</label><div class="hbpick" role="group" aria-label="When">${raw(([["on", "On a day"], ["by", "By a day"], ["any", "Any day"]] as const).map(([k, l]) => html`<button type="button" class="btn" data-when="${k}">${l}</button>`).join(""))}</div><div class="hint" id="tdHint"></div></div><div id="tdDue">${raw(field(["tddue", "Day", "date", { value: i?.due ?? t }]))}</div>`)}
+    ${raw(rem.rows)}
     ${raw(more.rows)}
     ${raw(hs.length ? field(["tdhome", "Home", "select", { value: i?.home ?? "", options: [["", "Any"], ...hs.map((x): [string, string] => [x.id, x.name])] }]) : "")}
     ${raw(sunOn() ? "" : html`<div class="f"><label>Icon</label><div class="hbicons">${raw(TODO_ICONS.map((e) => html`<button type="button" data-icon="${e}" aria-label="Icon ${e}">${e}</button>`).join(""))}</div></div>`)}
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button>${raw(i ? '<button class="btn danger" id="dl" type="button">Delete</button>' : "")}</div>`, (s) => {
-    const mx = more.wire(s); wireNew(s, rep ? "rep" : "todo", () => val("tdtext"));
+    const mx = more.wire(s), rm = rem.wire(s); wireNew(s, rep ? "rep" : "todo", () => val("tdtext"));
     const ow = rep ? oft.wire(s, (x) => nextLine({ id: "", name: "", kind: "check", start: t, ...x } as Habit, t, t)) : null;
     const paint = (): void => {
       s.querySelectorAll<HTMLButtonElement>("[data-when]").forEach((b) => { const on = b.dataset.when === when; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
@@ -249,7 +322,8 @@ export function todoForm(id?: string, rep = false, name0 = "", group0 = ""): voi
     $(s, "sv").onclick = () => {
       const text = val("tdtext"); if (!text) return toast("Write what it is.");
       const o: Todo = { ...(i ?? { id: uid(), list: "todo" as const, added: t }), text } as Todo;
-      for (const k of ["group", "imp", "icon"] as const) delete o[k];
+      for (const k of ["group", "imp", "icon", "remind"] as const) delete o[k];
+      const rmd = rm(); if (typeof rmd === "string") return toast(rmd); if (rmd && !rep && when === "any") return toast("A reminder needs a day. Pick On a day or By a day."); if (rmd) o.remind = rmd;
       const g = mx.group(); if (g) o.group = g; if (mx.imp()) o.imp = true; if (icon) o.icon = icon;
       if (hs.length) { const x = val("tdhome"); if (x) o.home = x; else delete o.home; }
       if (ow) {
@@ -304,16 +378,18 @@ export function starterSheet(): void {
 /* ---------- the evening nudge ---------- */
 export function nudgeSheet(): void {
   const cur = nudgeTime(reader());
-  openSheet("Evening nudge", html`<p class="note" style="margin-top:0">One reminder on the phone in the evening, only when something is left for that day. It says how many, never which.</p>
+  openSheet("Reminders", html`<p class="note" style="margin-top:0">The evening nudge: one reminder on the phone, only when something is left for that day. It says how many, never which.</p>
     <label class="opt"><input type="checkbox" id="nuOn" ${cur ? "checked" : ""}><div><b>Remind me</b><span>if anything's left for the day</span></div></label>
     ${raw(field(["nutime", "At", "time", { value: cur || "21:00" }]))}
-    ${raw(isNative() ? "" : html`<p class="note">Reminders come on the Android app.</p>`)}
+    <label class="opt"><input type="checkbox" id="nuHide" ${hidden(reader()) ? "checked" : ""}><div><b>Hide details</b><span>A habit's own reminder says only "A habit is waiting", not its name</span></div></label>
+    ${raw(isNative() ? html`<div class="hblab">On your home screen, numbers only</div><div class="hbpick"><button type="button" class="btn" data-pin="today">Add "Habits today"</button><button type="button" class="btn" data-pin="streak">Add "Longest streak"</button></div>` : html`<p class="note">Reminders and home-screen widgets come on the Android app.</p>`)}
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
+    s.querySelectorAll<HTMLElement>("[data-pin]").forEach((b) => { b.onclick = () => void pinWidget(b.dataset.pin!).catch(() => toast("Hold an empty spot on your home screen, then Widgets, Akhila Vrutta.")); });
     $(s, "cx").onclick = closeModal;
     $(s, "sv").onclick = () => {
-      const on = $<HTMLInputElement>(s, "nuOn").checked, at = val("nutime");
+      const hide = $<HTMLInputElement>(s, "nuHide").checked, on = $<HTMLInputElement>(s, "nuOn").checked, at = val("nutime");
       if (on && !/^\d\d:\d\d$/.test(at)) return toast("Pick a time.");
-      closeModal(); hbWrite([{ c: PREFS, r: { id: "prefs", nudge: on ? at : "" } }]);
+      closeModal(); hbWrite([{ c: PREFS, r: { id: "prefs", nudge: on ? at : "", ...(hide ? { hide: true } : {}) } }]);
       toast(on ? `Nudge at ${timeLabel(at)}` : "Nudge off");
     };
   });

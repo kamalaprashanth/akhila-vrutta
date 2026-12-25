@@ -36,5 +36,7 @@ Package `in.kp.akhilavrutta`. Each release on `main` also builds the Play bundle
 GitHub release, and uploads it to the internal testing track (`scripts/play-upload.mjs`, as the deploy
 service account, which has "Release apps to testing tracks" in Play Console). The first release of the app
 had to be uploaded by hand. Play App Signing: Google holds the app signing key; ours is the upload key.
-Play doesn't allow exact alarms for this kind of app, so reminders use Android's normal timing (around 9 AM).
+Bill and other reminders use Android's normal timing (around 9 AM). Habits set as alarms (25 Dec 2026) use the exact minute once
+the person turns on "Alarms & reminders" in the phone's settings (`SCHEDULE_EXACT_ALARM`; `USE_EXACT_ALARM` and full-screen alarms
+are for alarm apps, so not used). See `docs/habits.md`.
 Privacy policy: https://kp-akhila-vrutta.web.app/privacy

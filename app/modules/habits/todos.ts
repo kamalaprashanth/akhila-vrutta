@@ -4,7 +4,7 @@
  * repeating ones. A repeating to-do is one record: `due` is always its next day, `last` the day it was last done.
  */
 import type { Rec } from "../../core/store.ts";
-import { addDays, daysLabel, dayLabel, DN, dow, nextDays, type Day, type Habit, type Reader, type Repeat } from "./data.ts";
+import { addDays, daysLabel, dayLabel, DN, dow, nextDays, type Day, type Habit, type Reader, type Remind, type Repeat } from "./data.ts";
 
 export interface Todo extends Rec {
   list: "todo"; text: string; home?: string; due?: Day; doneOn?: Day; added: Day; deleted?: boolean;
@@ -14,6 +14,8 @@ export interface Todo extends Rec {
   rep?: true; days?: number[]; repeat?: Repeat; from?: Day; last?: Day;
   /** what a tick replaced, for taking it off */
   was?: { due?: Day; last?: Day };
+  /** its own reminder on its day, and so many days before (approved screen 14) */
+  remind?: Remind;
 }
 export const TODOS = "hhItems";
 

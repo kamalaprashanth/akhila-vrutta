@@ -293,6 +293,8 @@ export async function passphraseRight(s: { uid: string; home: string }, pass: st
  *  as the page starts again. */
 export async function forgetDevice(): Promise<void> {
   wipeNextStart();
+  try { localStorage.removeItem("av.habitTimer"); } catch { /* private mode */ }
+  if (isNative()) await nativeCall("AkhilaNative", "habitForget").catch(() => {});   // habit reminders and widgets (25 Dec 2026)
   await IDB.clear();
   await dropSnapshots();   // the locked start-up bundles (12 Dec 2026)
 }

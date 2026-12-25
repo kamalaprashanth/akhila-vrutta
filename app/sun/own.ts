@@ -19,7 +19,7 @@ const twoTone = (pic?: string): string => /^p:([a-z0-9-]+)$/.exec(pic ?? "")?.[1
 /** What fits a thing nobody has picked an icon for, by its name. First match wins. */
 const GUESS: [RegExp, string][] = [
   [/^(call|phone|ring)\b/i, "📞"], [/^(buy|order|get)\b|shopping|grocer/i, "🛒"], [/\bplants?\b|garden/i, "🌱"],
-  [/\bsteps?\b/i, "👣"], [/weigh/i, "⚖️"], [/walk/i, "🚶"], [/\brun\b|jog/i, "🏃"], [/yoga|meditat/i, "🧘"], [/surya|sunrise|wake/i, "🌅"], [/\bread|book|study/i, "📖"], [/gym|exercise|workout/i, "🏋️"], [/sleep/i, "😴"], [/pray|pooja|puja|mantra/i, "🙏"], [/sweet/i, "🍬"],
+  [/\bsteps?\b/i, "👣"], [/weigh/i, "⚖️"], [/walk/i, "🚶"], [/\brun\b|jog/i, "🏃"], [/yoga|meditat|pranayam|breath/i, "🧘"], [/surya|sunrise|wake/i, "🌅"], [/\bread|book|study/i, "📖"], [/gym|exercise|workout/i, "🏋️"], [/sleep/i, "😴"], [/pray|pooja|puja|mantra/i, "🙏"], [/sweet/i, "🍬"],
   [/passport|visa/i, "🛂"], [/aadhaa?r|\bpan\b|licen[cs]e|voter|identity|\bid\b/i, "🪪"], [/degree|mark ?s|certificate|diploma|school|college|course/i, "🎓"], [/insulin|inject|vaccin/i, "💉"],
   [/tablet|medic|pill|vitamin|routine|dose/i, "💊"], [/blood|lab\b|test|sugar|hba1c/i, "🧪"], [/doctor|visit|clinic|hospital|appointment/i, "🩺"], [/eye|lens|glasses/i, "👓"], [/dent|tooth|teeth/i, "🦷"], [/weight|bmi/i, "⚖️"], [/\bbp\b|heart|pressure|pulse/i, "🫀"],
   [/insur|polic(y|ies)|cover/i, "🛡️"], [/tax|\bitr\b|form 16|bill|receipt|invoice|gst/i, "🧾"], [/deed|agreement|khata|encumbrance|will\b|registration|sale/i, "📜"], [/bank|loan|statement/i, "🏦"], [/card/i, "💳"],

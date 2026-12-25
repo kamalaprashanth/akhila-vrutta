@@ -38,7 +38,8 @@ week needs every day.
 ## Tests
 `tests/unit/habits.test.ts` (streaks, set number of days, score, nudge), `tests/e2e/hbflow.mjs` (phone and
 laptop on a fixed day), and the cloud step (habit and tick stored as ciphertext, kept through a re-import and reload).
-Not tested by CI: the nudge arriving on a real phone.
+On the Android emulator: a reminder at its minute, Done and In 10 min tapped on it, a ringing alarm, the widgets, the timer away.
+Not tested by CI: a real phone (its battery saver, its sound, after a restart).
 
 ## To-dos, groups, checklists (Part 2, 24 Dec 2026)
 
@@ -50,3 +51,18 @@ Not tested by CI: the nudge arriving on a real phone.
 - `habits`: `imp`, `group`; kind `steps` with `steps` [{id, t}], `need` all/some/any, `target` = how many make it done. The day's
   record keeps the ticked ids in `s`. Changed steps count from today; earlier days keep the target they had.
 - The order is `order` on the record, important ones first. Hold (450 ms) then move drags; let go without moving opens the day.
+
+## Reminders, alarms, timer, widgets (Parts 3 and 5, 25 Dec 2026)
+
+- `remind` on a habit or to-do: `times`, `days` (weekdays, none = all), `loud` (an alarm), `before` (a to-do: so many days before
+  as well). `habitPrefs.hide`: reminders say only "A habit is waiting". `habitLog.m`: minutes timed that day; `timer` on a habit.
+- `habits/alerts.ts` (`phonePlan`) works out two weeks of reminders, the nudge and the widgets' numbers; `habits/phone.ts` hands them
+  to `HabitPhone.java` after any change (1.2 s later). Reminder words are in the app's own storage, not encrypted: the phone needs
+  them while the app is locked. Widgets get numbers and ids only. Signing out clears it (`forgetDevice`).
+- HabitPhone sets one alarm at a time (one for the next loud one) and again after a restart, an update or a changed clock.
+- Done / Day off on a reminder is kept as a "tick" on the phone and saved at the next unlock (`tapOps`); the nudge and the widget
+  count it at once. A tick made on another phone or the website is known here only once the app has opened.
+- Alarms: the exact minute only with "Alarms & reminders" on (asked when an alarm is chosen); they ring up to 5 minutes, then stay
+  silently. No full-screen page (owner, 1A, 25 Dec 2026).
+- Timer (`timer.ts`, `timerpage.ts`): only clock times are kept (`av.habitTimer`), so leaving or locking loses nothing. The end rings
+  from the app when it's on the screen, else from the phone. At its end it ticks; stopped early it saves only the minutes.

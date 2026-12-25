@@ -4,4 +4,10 @@
     <string name="title_activity_main">Akhila Vrutta</string>
     <string name="package_name">in.kp.akhilavrutta</string>
     <string name="custom_url_scheme">in.kp.akhilavrutta</string>
+    <string name="w_today">Today</string>
+    <string name="w_open">Open the app once</string>
+    <string name="w_today_label">Habits today</string>
+    <string name="w_streak_label">Longest streak now</string>
+    <string name="w_today_about">How many of today\'s habits are done. Numbers only.</string>
+    <string name="w_streak_about">Your longest run of days going now. Numbers only.</string>
 </resources>

@@ -103,7 +103,7 @@ export function householdNotes(r: Reader, now: Date, days = 45): PhoneNote[] {
   const end = new Date(now.getTime() + days * 864e5), out: PhoneNote[] = [];
   const add = (title: string, at: Date): void => { if (at > now && at <= end) out.push({ title, at }); };
   for (const j of live<Job>(r, "hhJobs")) { add(`${j.name} due tomorrow`, nine(j.due, 1)); add(`${j.name} due today`, nine(j.due)); }
-  for (const i of todosOf(r)) if (i.due && !i.doneOn) { add(`To do tomorrow: ${i.text}`, nine(i.due, 1)); add(`To do today: ${i.text}`, nine(i.due)); }
+  for (const i of todosOf(r)) if (i.due && !i.doneOn && !i.remind) { add(`To do tomorrow: ${i.text}`, nine(i.due, 1)); add(`To do today: ${i.text}`, nine(i.due)); }
   for (const a of live<Appliance>(r, "hhAppliances")) {
     if (a.warrantyTo) add(`${a.name} warranty ends in 30 days`, nine(a.warrantyTo, 30));
     if (a.amcTo) add(`${a.name} AMC ends in 30 days`, nine(a.amcTo, 30));
