@@ -34,6 +34,7 @@ export function openTxItem(d: MoneyData, id: string): void {
     type Tr = Rec & { isin?: string; sym: string };
     const tr = d.byId<Tr>("trades", id.slice(4));
     const hh = tr && d.live<Rec & { px?: string; type?: string; name?: string }>("holdings").find((h) => h.px === "stk:" + tr.isin || (h.type === "Stock" && String(h.name || "").split(" ")[0]!.toUpperCase() === tr.sym.replace(/-\w+$/, "")));
+    if (tr && (tr as { hold?: string }).hold) { buyForm({ ...tr } as never); return; }
     if (hh) { holdingForm({ ...hh } as never); return; }
     toast(tr ? `You no longer hold ${tr.sym}.` : "Trade not found."); return;
   }
@@ -55,6 +56,7 @@ export function openTxItem(d: MoneyData, id: string): void {
   if (t && t.type === "loan") { const l = t.loanId ? d.byId<Loan>("loans", t.loanId) : undefined; if (l) { if (t.act === "missed") { missedSheet(l as never, t as never); return; } if (t.act === "catchup") { catchupForm(l as never, { ...t } as never); return; } entryForm(l as never, String(t.act), { ...t } as never); return; } }
   txnForm({ ...(t ?? {}) } as never);
 }
+import { buyForm } from "./gainforms.ts";
 import { pxStatusSheet } from "./prices.ts";
 import { heroSheet } from "../views/home.ts";
 import { addAtomSheet, atomSheet, moveAtomSheet, moveSheet } from "./atoms.ts";

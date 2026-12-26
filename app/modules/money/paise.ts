@@ -75,7 +75,7 @@ export const NOT_MONEY: Record<string, string[]> = {
     "epf.raise", "epf.rate", "epf.retireAge", "epf.manual[].fy", "nps.retireAge", "nps.alloc.*", "nps.xirr", "npsLines[].hist[][]", "npsLines[].price", "npsLines[].units"],
   props: ["fund.ltv"],
   // App settings: months of spending for the emergency fund. (Profile amounts are kept as typed text.)
-  settings: ["emMonths"],
+  settings: ["emMonths", "slab"],
   // Units bought with an investment entry
   txns: ["units", "split.*"],
   // Broker trades are in their own currency (ccy), with per-unit prices.

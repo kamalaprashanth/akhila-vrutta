@@ -262,6 +262,7 @@ export function txLine(d: MoneyData, it: Item, st: TxState): string {
     const pkd = !!(t as Tx & { parts?: { park?: string }[] }).parts?.some((p) => p.park) || (t as Tx & { back?: string }).back === "park";
     title = `${accName(d, t.accountId)} → ${accName(d, t.toAccountId)}`; if (pkd) ptag = ' <span class="chip pktag">Parked</span>'; sub = t.note ? `Transfer · ${t.note}` : "Transfer"; cls = "mute";
   }
+  else if (t.type === "investment" && (t as { sale?: boolean }).sale) { title = `Sold ${t.instrument || "investment"}`; sub = `Investment sold · ${accName(d, t.accountId)}`; cls = "in"; sign = "+"; }
   else if (t.type === "investment") { title = t.instrument || "Investment"; sub = `Investment · ${accName(d, t.accountId)}${invChg(t) ? ` · ${moneyP(invNet(t))} invested + ${moneyP(invChg(t))} charges` : ""}`; }
   else if (t.type === "loan") {
     const ln = t.loanId ? d.byId<Rec & { name?: string; lender?: string }>("loans", t.loanId) : undefined;
@@ -293,7 +294,7 @@ export function txLine(d: MoneyData, it: Item, st: TxState): string {
   const own = (t as { ownerName?: string; owner?: string; editedBy?: string; editedName?: string });
   const fam = own.owner ? `<span class="tagmini famtag">Family · ${esc((own.ownerName || "?").slice(0, 1).toUpperCase())}${own.editedBy && own.editedBy !== own.owner ? ` · changed by ${esc(own.editedName || "the other member")}` : ""}</span>` : "";
   const selC = st.selOn ? ` selon ${picked ? "picked" : ""}` : "";
-  return `<div class="row tap${selC}" data-tx="${esc(t.id)}" role="button" tabindex="0" ${selC ? `aria-pressed="${picked}"` : ""}>${txIcon(d, t)}<div class="main"><div class="t">${esc(title)}${ptag}</div><div class="s">${esc(sub)}</div>${(t.tags ?? []).length || fam ? `<div class="tagrow">${fam}${(t.tags ?? []).map((g) => `<span class="tagmini">${esc(g)}</span>`).join("")}</div>` : ""}</div><div class="amt ${cls}">${sign}${moneyP(num(t.amount))}</div></div>`;
+  return `<div class="row tap${selC}" data-tx="${esc(t.id)}" role="button" tabindex="0" ${selC ? `aria-pressed="${picked}"` : ""}>${txIcon(d, t)}<div class="main"><div class="t">${esc(title)}${ptag}</div><div class="s">${esc(sub)}</div>${(t.tags ?? []).length || fam ? `<div class="tagrow">${fam}${(t.tags ?? []).map((g) => `<span class="tagmini">${esc(g)}</span>`).join("")}</div>` : ""}</div><div class="amt ${cls}">${sign}${moneyP((t as { sale?: boolean }).sale ? Math.abs(num(t.amount)) : num(t.amount))}</div></div>`;
 }
 
 /* ---------- saved views and the bulk bar ---------- */

@@ -30,7 +30,7 @@ export interface Holding extends Rec {
   ppf?: { rows?: PpfRow[]; manual?: PpfRow[]; stmtDate?: Day; opened?: Day };
   nps?: { alloc?: Record<string, number>; dob?: Day; retireAge?: number; ret?: Record<string, number>; stmtDate?: Day; contrib?: Paise; charges?: Paise; xirr?: number; pfm?: string; choice?: string };
 }
-interface InvTxn extends Txn { instrument?: string; units?: number; invType?: string; link?: string; charges?: Paise }
+interface InvTxn extends Txn { instrument?: string; units?: number; invType?: string; link?: string; charges?: Paise; sale?: boolean; pastIncl?: string }
 
 const lc = (s: unknown): string => String(s ?? "").trim().toLowerCase();
 const fyOfD = (d: string): number => { const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)); return m >= 4 ? y : y - 1; };
@@ -251,13 +251,18 @@ export function holdingSum(d: MoneyData, h: Holding): HoldingSum {
   const lines = npsLines(h), byUnits = UNIT_TYPES.includes(String(h.type)), ua = ((byUnits || lines) && h.unitsAsOf) || "";
   // Entries after "units as of" that don't say how many units count at the amount paid, until the units are updated.
   let atCost = 0;
+  const sales: InvTxn[] = [];
   for (const t of d.live<InvTxn>("txns")) {
-    if (t.type !== "investment" || isHist(t) || lc(t.instrument) !== k || (incl && (t.date ?? "") <= incl)) continue;
+    if (t.type !== "investment" || isHist(t) || lc(t.instrument) !== k || (incl && (t.date ?? "") <= incl && !(t.sale && t.pastIncl === incl))) continue;
+    // (a sale entered on or before the "units up to" date still takes its units out, until that date is moved on)
+    if (t.sale) { sales.push(t); continue; }
     inv += invNet(t);
     units += num(t.units);
     if ((t.date ?? "") > lastBuy) lastBuy = t.date ?? "";
     if (ua && (t.date ?? "") > ua && !(num(t.units) > 0)) atCost += invNet(t);
   }
+  // units sold take their share of what was invested with them, at the average cost (26 Dec 2026)
+  for (const t of sales.sort((a, b) => String(a.date).localeCompare(String(b.date)))) { const q = Math.min(units, Math.abs(num(t.units))); if (units > 0) inv -= inv * (q / units); units = units - q < 1e-9 ? 0 : units - q; }
   const isUsd = h.type === "US Stocks" && h.ccy === "USD";
   const usdValue = isUsd ? units * num(h.price) : null;
   const linesValue = lines ? lines.reduce((a, l) => a + num(l.units) * num(l.price), 0) : 0;

@@ -22,6 +22,7 @@ import { money } from "./txlist.ts";
 import { AX, chartCard, donutChart, fmtMoney, legendHtml, lineChart, barChart, mTick, mTicks, tableHtml, tipRows, topN, VC } from "./charts.ts";
 import { field } from "../ui/kit.ts";
 import { importTradebooks } from "../ui/trades.ts";
+import { gainsLine } from "./gains.ts";
 import type { Page } from "./pages.ts";
 import { sunOn } from "../../../core/look.ts";
 import { INV_TYPES } from "../ui/txform.ts";
@@ -122,7 +123,7 @@ export function nwHistory(d: MoneyData): NwPoint[] {
       while (j < tx.length && (tx[j]!.date ?? "") > end) {
         const t = tx[j++]!;
         for (const a of accs) { const e = accEff(a.id, t as Parameters<typeof accEff>[1]); if (e) cur.set(a.id, cur.get(a.id)! - e); }
-        if (t.type === "investment") { const k = String(t.instrument || "").trim().toLowerCase(); for (const z of H) if (z.k === k) z.inv -= invNet(t); }
+        if (t.type === "investment") { const k = String(t.instrument || "").trim().toLowerCase(); for (const z of H) if (z.k === k) z.inv -= invNet(t) * ((t as { sale?: boolean }).sale && z.x.value > 0 ? z.x.inv / z.x.value : 1); }
       }
       const s = snaps.get(ym);
       if (s) { out.push({ ym, total: num(s.total), banks: num(s.banks), inv: num(s.inv), prop: num(s.prop), cards: num(s.cards), loans: num(s.loans), est: false }); continue; }
@@ -347,7 +348,7 @@ function investCharts(d: MoneyData, H: [Holding, HoldingSum][]): string {
   if (!tot) return "";
   const items = top.map(([k, v], i) => ({ name: k === "__other" ? "Other types" : k, value: v, color: k === "__other" ? "var(--vO)" : VC[i]!, attrs: k === "__other" ? "" : `data-hgo="${esc(k)}"` }));
   const list = `<div class="dlist">${items.map((x) => `<${x.attrs ? "button" : "div"} class="di" ${x.attrs ? `type="button" ${x.attrs}` : ""}><i style="background:${x.color}"></i><span class="dn2">${esc(x.name)}</span><span class="dp">${(x.value / tot * 100).toFixed(0)}%</span><span class="dv">${fmtMoney(x.value)}</span></${x.attrs ? "button" : "div"}>`).join("")}</div>`;
-  const M = lastMonths(d, 12), now = ymOf(d.today), v = M.map((ym) => monthFigures(d, ym).investment / 100), done = M.filter((m) => m < now).length, av = done ? v.slice(0, -1).reduce((a, b) => a + b, 0) / done : 0;
+  const M = lastMonths(d, 12), now = ymOf(d.today), v = M.map((ym) => Math.max(0, monthFigures(d, ym).investment) / 100), done = M.filter((m) => m < now).length, av = done ? v.slice(0, -1).reduce((a, b) => a + b, 0) / done : 0;
   return `<div class="cgrid two">${chartCard("Allocation", `${top.length} type${top.length === 1 ? "" : "s"}`, `<div class="dwrap">${donutChart({ items, center: [short(Math.round(tot * 100)).replace("₹", ""), "invested value"], aria: "Investment value by type" })}${list}</div>`)}
     ${chartCard("Put in each month", `avg ${fmtMoney(av)}`, barChart({ half: true, labels: M.map(mShort), ticks: M.map(mTick), full: M.map(mLabel), series: [{ name: "Invested", color: "var(--v2)", values: v }], h: 190, avg: { v: av, label: "avg " + AX(av) }, dim: (i) => M[i] === now, attrs: (i) => `data-ym="${M[i]}"`, aria: "Money invested each month", foot: (i) => (M[i] === now ? "So far + SIPs still due" : "") }),
       `<p class="cnote">SIPs and investment entries, Money Manager history included.</p>` + tableHtml(M.map(mLabel), [{ name: "Invested", values: v }]))}</div>`;
@@ -381,7 +382,7 @@ export function investSection(d: MoneyData, host: AccHost): string {
   }).join("");
   const nTr = d.live("trades").length;
   const trLine = `<div class="btns trbtns"><label class="btn sm" for="trFile" tabindex="0" role="button">Import Kite tradebook</label><input type="file" id="trFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>${nTr ? `<span class="note" style="margin:0">${nTr} trades · listed in Transactions under Trades</span>` : ""}</div>`;
-  return head + `<div class="invt"><b>${money(tot.v)}</b> <span class="mut">worth now ·</span> ${gl(tot.v - tot.i, tot.i > 0 ? (tot.v - tot.i) / tot.i * 100 : null)} <span class="mut">on ${money(tot.i)} invested</span></div>` + host.plannerHtml("pxLine") + investCharts(d, H) + `<div class="sh"><h3 aria-level="2">Holdings</h3></div><div class="list hgs">${groups}</div>` + trLine;
+  return head + `<div class="invt"><b>${money(tot.v)}</b> <span class="mut">worth now ·</span> ${gl(tot.v - tot.i, tot.i > 0 ? (tot.v - tot.i) / tot.i * 100 : null)} <span class="mut">on ${money(tot.i)} invested</span></div>` + host.plannerHtml("pxLine") + gainsLine(d) + investCharts(d, H) + `<div class="sh"><h3 aria-level="2">Holdings</h3></div><div class="list hgs">${groups}</div>` + trLine;
 }
 
 /* ---------- property ---------- */

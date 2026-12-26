@@ -19,6 +19,8 @@ import { allTags, money, payers, type Tx } from "../views/txlist.ts";
 import { calcValue } from "../calc/expr.ts";
 import { INFO_ICON } from "../../../core/helpview.ts";
 import { $, $$, accOpts, askConfirm, attachInstPicker, attachPickers, type InstOpt, catOpts, closeModal, field, openSheet, paiseOf, rs, toast, val, inrFmt } from "./kit.ts";
+import { divOptions, saleForm } from "./gainforms.ts";
+import { isDivCat } from "../calc/gains.ts";
 import { E, del, uid, upsert } from "./env.ts";
 void _U;
 
@@ -179,8 +181,9 @@ const CALC_KEYS = ["7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "−
 const calcPad = (): string => `<div class="calcp" id="calcPad" hidden><div class="calcd"><span id="calcEx">0</span><b id="calcEq"></b></div><div class="calck">${CALC_KEYS.map((k) => `<button type="button" data-ck="${k}" class="${/\d|\./.test(k) ? "" : "op"}">${k}</button>`).join("")}</div><div class="btns"><button type="button" class="btn" data-ck="C">Clear</button><button type="button" class="btn pri" id="calcUse" disabled>Use it</button></div></div>`;
 
 /* ---------- the transaction form ---------- */
-interface TxIn extends Partial<Tx> { pot?: string; invType?: string; units?: number }
+interface TxIn extends Partial<Tx> { pot?: string; invType?: string; units?: number; sale?: boolean; divOf?: string }
 export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
+  if (t0.sale) { saleForm(t0 as never); return; }   // a fund or stock sold: its own form (26 Dec 2026)
   const d = E().data(), S = E().state() as (Record<string, unknown> & { _potNext?: string | null }) | null;
   const isNew = !t0.id;
   const t: TxIn = { type: "expense", date: todayOf(), ...preset, ...t0 };
@@ -200,6 +203,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     ${field(["toAccountId", "To account", "select", { value: t.toAccountId, options: accOpts(d, "", t.toAccountId), hint: "Use transfers for card bill payments, moving money to savings, or withdrawing cash. They don't count as spending." }])}
     ${field(["toAtom", "In the account it goes to", "select", { value: (t as { toAtom?: string }).toAtom || "", options: [["", "Savings"]] }])}
     ${field(["categoryId", "Category", "select", { value: t.categoryId, options: catOpts(d, "expense") }])}
+    ${field(["divOf", "Which stock?", "select", { value: t.divOf === undefined ? "auto" : t.divOf, options: divOptions(d, String(t.note ?? "")), hint: "Shows this dividend on that stock's page." }])}
     ${field(["instrument", "Investment", "text", { value: t.instrument, ph: "e.g. Nifty 50 index fund SIP", list: "instl", hint: "Only for new money leaving your account. For what you'd already invested, use Accounts → Investments → + Add." }])}<datalist id="instl">${instruments(d).map((i) => `<option value="${esc(i)}">`).join("")}</datalist>
     ${field(["invType", "Investment type", "select", { value: t.invType || "", options: [["", "Choose a type"], ...INV_TYPES.map((x) => [x, x] as [string, string])] }])}
     ${field(["units", "Units bought (optional)", "number", { value: t.units ?? "", step: "any", ph: "e.g. 12.345", hint: "Adds to the holding's units for units × price." }])}
@@ -221,7 +225,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     const getTags = tagPicker(d, s, t.tags);
     noteSuggest(d, s);
     let type = String(t.type), first = true;
-    let moreOpen = false;
+    let moreOpen = false, dupAsked = "";
     const CUR = t.categoryId;
     const FU = fundsUI(d, $("#mvLayer #w_funds")!, t.fromLoan ? [] : fundsOf(t as Tx), () => parseFloat(val("amount")) || 0);
     const el = <T extends HTMLElement = HTMLElement>(id: string): T => s.querySelector<T>("#" + id)!;
@@ -326,7 +330,14 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
       const cur = first ? CUR : opts.some(([v]) => v === sel.value) ? sel.value : undefined;
       first = false;
       sel.innerHTML = [["", "Choose a category"], ...opts].map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("");
+      divSync();
     };
+    // a dividend's stock (approved 26 Dec 2026): found from the note, or picked
+    const divSync = (): void => {
+      el("w_divOf").hidden = !(type === "income" && isDivCat(d, val("categoryId"))) || !d.live("holdings").length;
+      const o = el<HTMLSelectElement>("f_divOf").options[0]; if (o) o.textContent = divOptions(d, val("note"))[0]![1];
+    };
+    el("f_categoryId").addEventListener("change", divSync); el("f_note").addEventListener("input", divSync);
     $$("#tseg button", s).forEach((b) => b.onclick = () => { type = b.dataset.k!; sync(); });
     el("f_date").addEventListener("change", sync);
     el("f_accountId").addEventListener("change", sync);
@@ -392,6 +403,9 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
         { const c = parseFloat(val("charges")); if (c >= amount) { toast("Charges must be less than the amount."); return; } if (c > 0) o.charges = Math.round(c * 100); else delete o.charges; }
         delete o.categoryId; delete o.toAccountId;
       } else { o.categoryId = val("categoryId"); delete o.toAccountId; delete o.instrument; }
+      if (el("w_divOf").hidden || val("divOf") === "auto") delete o.divOf; else o.divOf = val("divOf");
+      // the same dividend twice (one typed, one imported): asked once
+      if (isNew && !el("w_divOf").hidden && dupAsked !== `${o.date}|${o.amount}` && d.live<Tx>("txns").some((x) => x.type === "income" && x.date === o.date && num(x.amount) === num(o.amount) && isDivCat(d, x.categoryId))) { dupAsked = `${o.date}|${o.amount}`; toast("A dividend of this amount is already there on this date. Tap Add again to keep both."); return; }
       if (el<HTMLInputElement>("f_hist").checked) o.hist = true; else delete o.hist;
       // a month's set-aside in one transfer: its parts only hold while the transfer stays as recorded
       { const x = o as Record<string, unknown>; if (x.parts && (o.type !== "transfer" || Math.round(num(o.amount)) !== Math.round(num(t.amount)) || o.accountId !== t.accountId || o.toAccountId !== t.toAccountId)) delete x.parts; }

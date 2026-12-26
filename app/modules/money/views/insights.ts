@@ -185,10 +185,10 @@ function monthView(d: MoneyData, st: InsState): string {
       }).join("") : ""}`;
     }).join("");
   } else if (tab === "invest") {
-    const T = investTree(d, ym), gmax = T[0]?.[1].total || 1;
+    const T = investTree(d, ym), gmax = Math.max(1, T[0]?.[1].total ?? 0);
     rows = T.map(([type, g]) => {
       const gOpen = open === type;
-      return `<div class="row tap" data-hmo="${esc(type)}" role="button" tabindex="0" aria-expanded="${gOpen}"><div class="main"><div class="t">${esc(type)}${arrow(gOpen)}</div><div class="bar"><i style="width:${(g.total / gmax * 100).toFixed(1)}%"></i></div></div><div class="ccamt"><div class="amt">${money(g.total)}</div>${pct(g.total)}</div></div>
+      return `<div class="row tap" data-hmo="${esc(type)}" role="button" tabindex="0" aria-expanded="${gOpen}"><div class="main"><div class="t">${esc(type)}${arrow(gOpen)}</div><div class="bar"><i style="width:${(Math.max(0, g.total) / gmax * 100).toFixed(1)}%"></i></div></div><div class="ccamt"><div class="amt">${g.total < -50 ? "−" + money(-g.total) : money(g.total)}</div>${g.total < 0 ? '<div class="cclbl">sold</div>' : pct(g.total)}</div></div>
       ${gOpen ? [...g.items.entries()].sort((a, b) => b[1] - a[1]).map(([n, v]) => `<div class="row" style="${lvl(1)}"><div class="main"><div class="t" style="font-size:14px">${esc(n)}</div></div><div class="amt" style="font-size:13.5px">${money(v)}</div></div>`).join("") : ""}
       ${gOpen && type === "Unassigned" ? `<div class="row" style="${lvl(1)}"><div class="main"><div class="s">Set the type on these SIPs (Plan) or investment entries (Transactions).</div></div></div>` : ""}`;
     }).join("");
@@ -246,7 +246,7 @@ function resvYear(d: MoneyData, y: number): string {
 }
 function taxPanel(d: MoneyData, st: InsState): string {
   const fy = st.taxFy || fyOf(d.today), from = `${fy}-04-01`, to = `${fy + 1}-03-31`, inFy = (x: string): boolean => x >= from && x <= to, nowYm = ymOf(d.today);
-  const inv = d.live<Tx>("txns").filter((t) => t.type === "investment" && inFy(t.date ?? ""));
+  const inv = d.live<Tx>("txns").filter((t) => t.type === "investment" && !(t as { sale?: boolean }).sale && inFy(t.date ?? ""));
   const by = (k: (t: Tx) => boolean): Paise => inv.filter(k).reduce((s, t) => s + invNet(t), 0);
   const ppf = by((t) => invTypeOf(d, t) === "PPF"), elss = by((t) => /elss|tax ?saver/i.test(t.instrument || "")), nps = by((t) => invTypeOf(d, t) === "NPS");
   const pm = paidMap(d);
@@ -365,7 +365,7 @@ function yoyPanel(d: MoneyData): string {
 function trendsPanel(d: MoneyData, st: InsState): string {
   const N = st.trN || 12, now = ymOf(d.today), M = lastMonths(d, N), F = M.map((ym) => monthFigures(d, ym));
   const lbl = M.map(mShort), tick = M.map(mTick);
-  const inc = F.map((f) => R(incOf(f))), exp = F.map((f) => R(f.expense)), inv = F.map((f) => R(f.investment));
+  const inc = F.map((f) => R(incOf(f))), exp = F.map((f) => R(f.expense)), inv = F.map((f) => R(Math.max(0, f.investment)));
   const dimCur = (i: number): boolean => M[i] === now;
   const nSel = `<div class="seg" role="group" aria-label="Range" style="margin-top:12px">${[[6, "6 months"], [12, "12 months"], [24, "24 months"]].map(([v, l]) => `<button type="button" data-trn="${v}" aria-pressed="${N === v}">${l}</button>`).join("")}</div>`;
   const ser = [{ name: "Income", color: "var(--v1)", values: inc }, { name: "Spent", color: "var(--v3)", values: exp }, { name: "Invested", color: "var(--v2)", values: inv }];
