@@ -939,7 +939,7 @@ await part("family", () => ({ A, home, allowed, owner, intr, X, denied, xHome })
   // one item shared: the owner shares a person (with their Aadhaar); the member sees it and adds a file to it,
   // which goes into the family space in pieces sealed with the family key (no Drive needed)
   await A.page.goto(`${BASE}/#/docs`);
-  await A.page.click('#dView [data-owner^="docOwners/"]');
+  await A.page.click('#dView .row[data-owner^="docOwners/"]');
   await A.page.waitForSelector("#dShare", { timeout: 20000 });
   await A.page.check("#dShare");
   let famO = [];
@@ -950,7 +950,7 @@ await part("family", () => ({ A, home, allowed, owner, intr, X, denied, xHome })
   let xdocs = "";
   for (let i = 0; i < 20 && !/Cloud person/.test(xdocs); i++) { await X.page.goto(`${BASE}/#/docs`); await X.page.waitForTimeout(1000); xdocs = await X.page.innerText("main").catch(() => ""); }
   check(/Cloud person/.test(xdocs), "…the member sees the shared person in Documents");
-  await X.page.click('#dView [data-owner^="docOwners/"]');
+  await X.page.click('#dView .row[data-owner^="docOwners/"]');
   await X.page.waitForSelector('#dView [data-add="pan"]', { timeout: 20000 });
   await X.page.click('#dView [data-add="pan"]');
   await X.page.setInputFiles("#mvLayer #dPick", { name: "pan.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") });

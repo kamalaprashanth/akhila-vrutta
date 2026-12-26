@@ -22,6 +22,7 @@ test("headings go in your order, new ones by name after them; removed ones don't
 });
 test("moving a heading saves every changed place, and stops at the ends", () => {
   assert.deepEqual(moveHeading(r, "h1", -1).map((x) => [x.id, x.order]), [["h1", 1], ["h2", 2]]);
+  assert.deepEqual(moveHeading(r, "h3", 1).map((x) => [x.id, x.order]), [["h2", 0], ["h3", 1], ["h1", 2]]); assert.deepEqual(moveHeading(r, "h2", -1).map((x) => [x.id, x.order]), [["h2", 0], ["h3", 1], ["h1", 2]]);
   assert.deepEqual(moveHeading(r, "h3", -1), []); assert.deepEqual(moveHeading(r, "h1", 1), []); assert.deepEqual(moveHeading(r, "zz", 1), []);
 });
 test("papers: newest date first, without a date last, by month", () => {
@@ -30,6 +31,7 @@ test("papers: newest date first, without a date last, by month", () => {
 });
 test("a person's papers, by heading; what was used before, the most used first", () => {
   assert.deepEqual(papersFor(r, "p1").map((x) => [x.h.id, x.l.map((d) => d.id)]), [["h2", ["e"]], ["h1", ["b", "a"]]]); assert.deepEqual(papersFor(r, "h1"), []);
+  assert.deepEqual(usedTitles(rd({ ...D, docs: [paper("1", "h1", { title: "A" }), ...["2", "3", "4"].map((i) => paper(i, "h1", { title: "B" })), paper("5", "h1", { title: "C" }), paper("6", "h1", { title: "C" })] }), "h1", 2), ["B", "C"]);
   assert.equal(usedTitles(r, "h1")[0], "Visit"); assert.equal(usedTitles(r, "h1").length, 3);
 });
 test("a date never expires; a valid till does, by the paper's own name, and another paper doesn't stand in for it", () => {

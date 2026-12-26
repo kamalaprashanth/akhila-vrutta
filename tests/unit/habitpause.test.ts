@@ -89,3 +89,14 @@ test("the day the last of a set number was done", () => {
 test("which can be paused: not one from Records, stopped or finished", () => {
   assert.ok(canPause(H(), T)); for (const x of [{ slots: ["Morning"] }, { stopped: T }, { completed: T }]) assert.ok(!canPause(H(x as Partial<Habit>), T));
 });
+test("on its edges: the last paused day, one day's gap, a goal reached today, stopped on its last day", () => {
+  const last = withPause(H(), "2026-12-20", T); assert.deepEqual(pauseNow(last, T), { from: "2026-12-20", to: T });
+  assert.deepEqual(resumed(last, T).pauses, [{ from: "2026-12-20", to: "2026-12-25" }]);
+  assert.deepEqual(withPause(last, T, "2026-12-30").pauses, [{ from: "2026-12-20", to: "2026-12-25" }, { from: T, to: "2026-12-30" }]);
+  assert.deepEqual(withPause(last, "2026-12-20", "2026-12-21").pauses, [{ from: "2026-12-20", to: "2026-12-21" }]);
+  assert.deepEqual(goOn(H(), "2026-12-24", T).pauses, [{ from: "2026-12-25", to: "2026-12-25" }]);
+  assert.deepEqual(goOn(H({ pauses: [{ from: "2026-12-10", to: "2026-12-11" }, { from: "2026-12-25" }] }), "2026-12-24", T).pauses, [{ from: "2026-12-10", to: "2026-12-11" }, { from: "2026-12-25", to: "2026-12-25" }]);
+  const g = H({ goal: 2 }); assert.equal(goalReached(logsOf(rd([g], run("2026-12-25", T))), g, T), T);
+  const e = H({ start: "2026-12-10", ends: "2026-12-20" }); assert.ok(!ended({ ...e, stopped: "2026-12-20" }, T) && ended(e, T));
+  assert.ok(!canPause(H({ stopped: "2026-12-10" }), T) && canPause(H({ stopped: "2027-01-10" }), T));
+});
