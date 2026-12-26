@@ -133,7 +133,8 @@ export const ARTICLES: Article[] = [
     "<b>Net worth</b> is everything you have minus everything you owe; the Accounts overview shows how it changes month by month.",
   ] },
   { id: "insights", area: "money", title: "Insights", sub: "Where the money went", body: [
-    "Activity › <b>Insights</b> shows a month's spending by category, how it compares with earlier months (<b>Trends</b>), and the whole year (<b>Year</b>) including the reserve and tax.",
+    "Activity › <b>Insights</b> shows a month's spending by category, how it compares with earlier months (<b>Trends</b>), and the whole year (<b>Year</b>) including the reserve. <b>Tax</b> there has this year's tax, tax if you sell (LTCG and STCG), interest and dividends, and deductions.",
+    "<b>Dividends</b>: open a stock in Accounts › Invest, tap <b>Purchases, dividends and tax</b>, then <b>Add a dividend</b>. An Indian one is saved as income and linked to that stock. A US one is typed in dollars, with the US tax cut and the dollar rate; it counts in your tax in rupees and doesn't change any bank balance.",
     "Categories can have <b>limits</b>: set one and Insights shows how much of it is used this month.",
   ] },
 
@@ -180,7 +181,7 @@ export const ARTICLES: Article[] = [
   { id: "habits", area: "body", title: "Habits", sub: "Every day, some days, or towards a target", body: [
     "A habit can be something to do (every day, some days, or a few times a week), an amount towards a daily target (glasses of water), something to avoid, or a practice for a set number of days.",
     "<b>How long</b>: always, for some days (say 20), or till a date. If you miss a day of the 20, it can add a day at the end or keep the end date.",
-    "<b>Pause</b> a habit, or all of them, for some days, till a date or until you resume it. It leaves the list, has no reminders, and your days in a row stay. It comes back by itself.",
+    "<b>Pause</b> a habit, or all of them, for some days, till a date or until you resume it. It leaves the list, has no reminders, and your days in a row stay. It comes back by itself. <b>Earlier day</b> is for a break you forgot to mark, or one that's already over: its missed days stop counting.",
     "Tick them on Home or in Habits. Each habit shows its streak and a 6-month calendar.",
     "<b>How often</b> can be every day, some days of the week or month (the last day too), a weekday in the month like the second Saturday, dates in the year, every few days, or days on and days off. With <b>Can be done late</b>, a missed one waits until the next is due.",
     "A <b>checklist</b> has steps to tick, fresh each time. It counts as done when all, some or any one of them are.",

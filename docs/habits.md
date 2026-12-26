@@ -80,5 +80,6 @@ Not tested by CI: a real phone (its battery saver, its sound, after a restart).
 - `pauses: [{ from, to? }]` on the habit; no `to` = until it's resumed. Paused days are read like days off (`isOff`), so the days in a row, scores,
   statistics, reminders, nudge and widgets all leave them out; a day it was done on while paused still counts. Money fills nothing in on them.
 - Paused habits leave the day's list and count and show under "Paused"; they come back by themselves. Never for ones with times from Records.
+- From an earlier day (27 Dec 2026): any day since it started. One already over goes through `pastPause`, which leaves the other pauses alone.
 - `ends`: its last day (Till a date, or Some days that keep their end date). `goal`: a set number of done days, a missed one adds a day.
 - After the last day (or the goal) it asks What next: carry on, 10 more days, finish. The gap until you choose is kept as a pause, so nothing is missed.

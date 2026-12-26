@@ -26,3 +26,5 @@
   family, requests) starts from `whenCaughtUp` in `app/main.ts`. Something new of that kind goes there too.
 - Money's data and totals are kept until a record, the day or the hidden loans change (`dataNow` in `money/index.ts`, by
   the store's `rev`). Never change a record in place: write it through the store, or the totals stay old.
+
+The new look's bar has three places of your choice, then All (27 Dec 2026). They're saved with a fourth behind them (`withFourth`), for the look before it.

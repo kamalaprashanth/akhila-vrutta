@@ -40,9 +40,11 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   const pg = await ctx.newPage(); await pg.setContent(`<style>td{padding:4px 14px}</style><h3>TEST COMPANY</h3><p>Payslip for the month of ${prev.name}</p><table><tr><td>Earnings<td>Amount<td>Deductions<td>Amount</tr><tr><td>Basic<td>60,000.00<td>Provident Fund<td>7,200.00</tr><tr><td>HRA<td>30,000.00<td>Professional Tax<td>200.00</tr><tr><td>Special Allowance<td>53,000.00<td>Income Tax<td>11,111.00</tr><tr><td>Gross Earnings<td>1,43,000.00<td>Total Deductions<td>18,511.00</tr></table><p>Net Pay 1,24,489.00</p>`);
   const pdf = await pg.pdf(); await pg.close();
   await p.evaluate(() => { for (const h of live("holdings")) if (h.type === "US Stocks") upsert("holdings", { ...h, deleted: true }); upsert("holdings", { id: "gu", type: "US Stocks", ccy: "USD", name: "US Test ETF", openUnits: 3, openInvested: 119000, price: 500, fx: 90, priceDate: today(), inclTo: today() }); });
-  await p.evaluate(() => { S.insTab = "year"; S.yearTab = "tax"; go("insights"); }); await settle();
-  ok(/Tax 20\d\d-\d\d/.test(await text()), "Insights, Year, Tax has the way in");
-  await p.click(`${V} [data-go="tax"]`); await settle();
+  await p.evaluate(() => { go("insights"); }); await settle(); await p.click(`${V} [data-ins="tax"]`); await settle();
+  ok(/Tax year 20\d\d-\d\d/i.test(await text()) && /Tax if you sell/.test(await text()) && /Interest and dividends/.test(await text()), "Insights has a Tax button, with every way in"); await shot("hub");
+  await p.click(`${V} [data-taxded="1"]`); await settle(); ok(/Old tax regime only/.test(await text()) && /Section 123/.test(await text()), "Deductions open there"); await p.click(`${V} [data-taxded="0"]`); await settle();
+  await p.click(`${V} [data-taxgo="gains"] >> nth=0`); await settle(); ok(/Tax-free long-term gain/.test(await text()), "Tax if you sell opens the funds and stocks"); await p.evaluate(() => go("insights")); await settle(); ok(/Tax if you sell/.test(await text()), "…and Insights comes back on Tax");
+  await p.click(`${V} [data-taxgo="tax"]`); await settle();
   ok(/Start with one payslip/.test(await text()), "with no payslip it asks for one"); await shot("start");
   await p.setInputFiles("#slipFile", { name: "slip.pdf", mimeType: "application/pdf", buffer: pdf }); await p.waitForSelector(`${L} #f_pg`, { timeout: 15000 }); await settle();
   ok(/Read from your PDF/.test(await text(L)) && (await p.inputValue(`${L} #f_pg`)) === "1,43,000" && (await p.inputValue(`${L} #f_px`)) === "11,111" && (await p.inputValue(`${L} #f_pe`)) === "7,200" && (await p.inputValue(`${L} #f_pym`)) === prev.ym, "the PDF's gross, EPF, tax and month are read"); await shot("payslip");
@@ -58,6 +60,14 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.fill(`${L} #f_ug`, "32"); await p.fill(`${L} #f_ur`, "92"); await settle();
   ok((await p.inputValue(`${L} #f_ut`)) === "8.00" && /₹2,944/.test(await text(L)) && /\$24\.00/.test(await text(L)), "a US dividend: 25% US tax filled in, $32 at ₹92 is ₹2,944"); await shot("usdiv");
   await p.click(`${L} #sv`); await settle(); ok(/US Test ETF/.test(await text()) && /US tax already cut/.test(await text()), "…and the US tax becomes a credit"); await shot("interest");
+  // the same dividend on the stock's own page (27 Dec 2026)
+  await p.evaluate(() => { S.gHold = "gu"; go("gainhold"); }); await settle(); t = await text();
+  ok(/\$32\.00 at ₹92 · US tax \$8\.00/.test(t) && /₹2,944/.test(t) && /\$32\.00 of it in dollars/.test(t), "the dollar dividend is on the US stock's page, in dollars and rupees"); await shot("us-stock");
+  await p.click(`${V} [data-gact="div"]`); await settle(); ok(await p.inputValue(`${L} #f_uh`) === "gu", "Add a dividend there is for that stock, in dollars"); await p.fill(`${L} #f_ug`, "10"); await p.fill(`${L} #f_ur`, "90"); await p.click(`${L} #sv`); await settle();
+  t = await text(); ok(/₹3,844/.test(t) && /\$42\.00 of it/.test(t), "…added to its year: ₹3,844, $42"); await p.click(`${V} [data-gudiv]:has-text("$10.00")`); await settle(); await p.click(`${L} #dl`); await settle(); await p.click(`${L} #cy`); await settle(); ok(!/₹3,844/.test(await text()), "…a tap edits or deletes it");
+  await p.evaluate(() => go("gaindivs")); await settle(); ok(/US dividends, in dollars/i.test(await text()) && /US Test ETF/.test(await text()), "Dividends and their stocks lists the dollar ones too");
+  await p.evaluate(() => { S.accTab = "invest"; go("accounts"); }); await settle(); if (!(await p.$(`${V} [data-hold="gu"]`))) { await p.click(`${V} [data-hg="US Stocks"]`); await settle(); }
+  await p.click(`${V} [data-hold="gu"]`); await settle(); ok(/Purchases, dividends and tax/.test(await text(L)) && /₹2,944 of dividends this tax year/.test(await text(L)), "a stock opened from Invest leads to them"); await shot("holding"); await p.click(`${L} #hGains`); await settle(); ok(/Add a dividend/.test(await text()), "…one tap away");
   await p.evaluate(() => go("tax")); await settle(); await shot("tax-full"); await p.click(`${V} [data-tact="other"]`); await settle(); await p.fill(`${L} #f_oa`, "5000"); await p.click(`${L} #sv`); await settle();
   ok(/− ₹5,000/.test(await text()), "advance tax paid comes off");
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "nothing runs off the side");

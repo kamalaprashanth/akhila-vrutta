@@ -113,6 +113,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(await p.isVisible(`${L} #f_amount`), "the same dividend again is asked about once"); await p.click(`${L} #sv`); await settle();
   ok(await p.evaluate(() => live("txns").filter((x) => x.amount === 600 && x.categoryId === "gdv").length === 2), "…and saved on the second tap");
   await p.evaluate(() => { S.gHold = "gs"; go("gainhold"); }); await settle(); ok(/₹850/.test(await text()), "the stock's page adds up its dividends"); await shot("stock");
+  await p.click(`${V} [data-gact="div"]`); await settle(); ok(await p.inputValue(`${L} #f_divOf`) === "gs" && /dividend/i.test(await p.$eval(`${L} #f_categoryId`, (e) => e.selectedOptions[0]?.textContent ?? "")) && /dividend/.test(await p.inputValue(`${L} #f_note`)), "Add a dividend: income, in Dividends, already for this stock"); await p.fill(`${L} #f_amount`, "120"); await p.click(`${L} #sv`); await settle(); ok(/₹970/.test(await text()), "…₹970 now");
   await p.evaluate(() => { S.gHold = "gu"; go("gainhold"); }); await settle(); await shot("us");
   await p.evaluate(() => go("gainguide")); await settle(); ok(/camsonline/.test(await text()), "how to get the statements"); await shot("guide");
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "nothing runs off the side");

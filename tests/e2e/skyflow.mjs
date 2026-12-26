@@ -47,11 +47,11 @@ const PAGES = [
   ["Money", "#/money/home", [], { also: "#/money/tue" }], ["Entries", "#/money/activity", []],
   ...["overview", "banks", "invest", "loans", "props"].map((k) => [`Accounts, ${k}`, "#/money/accounts", [`[data-acct="${k}"]`]]),
   ...["month", "regular", "cashflow", "goals"].map((k) => [`Plan, ${k}`, "#/money/plan", [`[data-pt="${k}"]`]]),
-  ...["month", "trends", "year", "home"].map((k) => [`Insights, ${k}`, "#/money/insights", [`[data-ins="${k}"]`]]),
+  ...["month", "trends", "year", "tax", "home"].map((k) => [`Insights, ${k}`, "#/money/insights", [`[data-ins="${k}"]`]]),
   ["Advisor", "#/money/advisor", []], ["A loan", "#/money/accounts", ['[data-acct="loans"]', "#view [data-loan]"]], ["A property", "#/money/accounts", ['[data-acct="props"]', "#view .pcard"]], ["Money settings", "#/money/more", []],
   ["Habits", "#/habits", [], { said: ["today"] }], ["A habit", "#/habits", ["[data-habit] .t"]], ["Documents", "#/docs", []], ["A property's papers", "#/docs", [".row[data-owner]"]], ["A heading's papers", "#/docs", [".dhl"]], ...["due", "appl", "veh", "lists"].map((k) => [`Household, ${k}`, `#/household/${k}`, []]),
   ["Records", "#/records", []], ["Places", "#/records/places", []], ["Calendar", "#/calendar", []], ["Family", "#/family", []], ["Profile", "#/profile", []], ["Search", "#/search", []], ["Health", "#/health", []],
-  ["Settings", "#/settings", [], { said: ["try"] }], ["Settings, backup", "#/settings/bk", []], ["Settings, your data", "#/settings/data", []], ["Settings, About", "#/settings/about", []], ["Help", "#/help", []], ["A help page", "#/help/plan", [], { said: ["help"] }], ["Everything", "#/more", [], { said: ["more"] }],
+  ["Settings", "#/settings", [], { said: ["try", "documents", "more"] }], ["Settings, backup", "#/settings/bk", []], ["Settings, your data", "#/settings/data", []], ["Settings, About", "#/settings/about", []], ["Help", "#/help", []], ["A help page", "#/help/plan", [], { said: ["help"] }], ["Everything", "#/more", [], { said: ["more"] }],
   ["Admin", "#/settings/admin", []], ...["acct", "claude", "free", "drive", "err", "health", "key"].map((k) => [`Admin, ${k}`, `#/settings/admin/${k}`, []]),
 ];
 async function open(o = {}) {

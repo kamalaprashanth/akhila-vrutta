@@ -20,12 +20,12 @@ import { aiOn } from "../../../core/ai.ts";
 import { AX, barChart, chartCard, donutChart, fmtMoney, legendHtml, lineChart, mTick, tableHtml, tipRows, topN, VC } from "./charts.ts";
 import { KIND_LBL, lastMonths, short } from "./accounts.ts";
 import { expenseTree, limitRows } from "./home.ts";
-import { taxLine } from "./tax.ts";
+import { taxHub } from "./tax.ts";
 import type { Page } from "./pages.ts";
 import { E } from "../ui/env.ts";
 import { txnForm } from "../ui/txform.ts";
 
-export interface InsState { insTab?: string; homeYr?: string; hm?: YM; hmTab?: string; hmOpen?: string; hmOpen2?: string; year?: number; yearTab?: string; taxFy?: number; trN?: number; trP?: string; trD?: string; trC?: string; planTab?: string; view?: string }
+export interface InsState { insTab?: string; homeYr?: string; hm?: YM; hmTab?: string; hmOpen?: string; hmOpen2?: string; year?: number; yearTab?: string; taxDed?: boolean; gainUp?: string; taxFy?: number; trN?: number; trP?: string; trD?: string; trC?: string; planTab?: string; view?: string }
 const R = (p: Paise): number => p / 100;
 const fyLbl = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
 const pctS = (v: number): string => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(0) + "%";
@@ -288,7 +288,7 @@ function taxPanel(d: MoneyData, st: InsState): string {
       ${parts.length ? `<div class="tparts">${parts.map(([n, x]) => `<div><span>${esc(n)}</span><b>${money(x)}</b></div>`).join("")}</div>` : ""}${note ? `<p class="cnote">${note}</p>` : ""}</div>`;
   };
   const fyNav = `<div class="monthbar"><button class="btn sm" type="button" data-taxfy="-1" aria-label="Previous year">‹</button><div class="m">FY ${fyLbl(fy)}<div class="note" style="margin:0;font-weight:400;font-size:12px">1 Apr ${fy} – 31 Mar ${fy + 1}</div></div><button class="btn sm" type="button" data-taxfy="1" aria-label="Next year">›</button></div>`;
-  return `${taxLine(d)}${fyNav}
+  return `<div class="btns"><button class="btn" type="button" data-taxded="0">‹ Tax</button></div>${fyNav}
   <div class="banner" style="margin-top:12px"><b>Old tax regime only.</b> The new regime (the default) doesn't allow these, except your employer's NPS contribution. From 1 April 2026 the Income-tax Act 2025 renumbers them; the limits are the same. Amounts are found from your entries${fy >= fyOf(d.today) ? " plus SIPs still planned this year" : ""}, so check them before you file.</div>
   ${sec("Section 123", "80C", 15000000, c80, c80.length ? "" : "Nothing found yet. PPF, ELSS (fund name with ELSS or Tax Saver), EPF (add your monthly share on the EPF holding), life insurance premiums, tuition fees and home loan principal count here.")}
   ${sec("Section 124", "80CCD(1B)", 5000000, nps + npsP > 50 ? [["NPS (your own contributions)", npsB]] : [], "Extra ₹50,000 for your own NPS contributions, over the Section 123 limit.")}
@@ -299,7 +299,7 @@ function taxPanel(d: MoneyData, st: InsState): string {
   <p class="note">Tick a loan to count its principal under Section 123 and its interest under home loan interest, for a self-occupied home.</p>`;
 }
 function vYear(d: MoneyData, st: InsState): string {
-  const y = st.year || +d.today.slice(0, 4), tab = st.yearTab || "summary", now = ymOf(d.today);
+  const y = st.year || +d.today.slice(0, 4), tab = !st.yearTab || st.yearTab === "tax" ? "summary" : st.yearTab, now = ymOf(d.today);
   const months = Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`), F = months.map((m) => monthFigures(d, m));
   const T = F.reduce((a, f) => ({ income: a.income + f.income, expense: a.expense + f.expense, investment: a.investment + f.investment, setAside: a.setAside + (f.setAside || 0), balance: a.balance + f.balance }), { income: 0, expense: 0, investment: 0, setAside: 0, balance: 0 }), SA = T.setAside > 50;
   const nb = (v: Paise): string => (Math.abs(v) < 0.5 ? '<span class="mut">—</span>' : money(v).replace("₹", ""));
@@ -317,8 +317,8 @@ function vYear(d: MoneyData, st: InsState): string {
   };
   return `
   <div class="monthbar"><button class="btn sm" type="button" data-yr="-1" aria-label="Previous year">‹</button><div class="m">${y}</div><button class="btn sm" type="button" data-yr="1" aria-label="Next year">›</button></div>
-  <div class="seg" role="group" aria-label="Year view" style="margin-top:10px">${[["summary", "Summary"], ["expense", "Expenses"], ["income", "Income"], ["reserve", "Reserve"], ["tax", "Tax"]].map(([k, l]) => `<button type="button" data-ytab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>
-  ${tab === "tax" ? taxPanel(d, st) : tab === "reserve" ? resvYear(d, y) : tab === "summary" ? `
+  <div class="seg" role="group" aria-label="Year view" style="margin-top:10px">${[["summary", "Summary"], ["expense", "Expenses"], ["income", "Income"], ["reserve", "Reserve"]].map(([k, l]) => `<button type="button" data-ytab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>
+  ${tab === "reserve" ? resvYear(d, y) : tab === "summary" ? `
   <div class="btns" style="margin-top:12px"><button class="btn sm" type="button" id="yrReview">Year in review ›</button></div>
   <div class="ywrap" style="margin-top:12px"><table class="ytab ysum ${SA ? "y5" : ""}"><thead><tr><th>Month</th><th>Income ₹</th><th>Expenses ₹</th><th>Invest ₹</th>${SA ? "<th>Aside ₹</th>" : ""}<th>Balance ₹</th></tr></thead><tbody>
     ${F.map((f, i) => `<tr class="tap ${months[i] === now ? "cur" : ""} ${f.kind === "plan" ? "pl" : ""}" data-ym="${months[i]}" role="button" tabindex="0"><td>${MN[i]} ${kindTag(f)}</td><td class="in">${nb(f.income)}</td><td>${nb(f.expense)}</td><td>${nb(f.investment)}</td>${SA ? `<td>${nb(f.setAside || 0)}</td>` : ""}<td class="${f.balance < -50 ? "neg" : ""}">${nb(f.balance)}</td></tr>`).join("")}
@@ -397,9 +397,9 @@ function trendsPanel(d: MoneyData, st: InsState): string {
 /** The whole page. */
 export function insightsHtml(d: MoneyData, st: InsState): string {
   const t = st.insTab || "month";
-  const seg = `<div class="seg" role="group" aria-label="Insights" style="margin-top:4px">${[["month", "Month"], ["trends", "Trends"], ["year", "Year"], ["home", esc(homeTag(d))]].map(([k, l]) => `<button type="button" data-ins="${k}" aria-pressed="${t === k}">${l}</button>`).join("")}</div>`;
+  const seg = `<div class="seg" role="group" aria-label="Insights" style="margin-top:4px">${[["month", "Month"], ["trends", "Trends"], ["year", "Year"], ["tax", "Tax"], ["home", esc(homeTag(d))]].map(([k, l]) => `<button type="button" data-ins="${k}" aria-pressed="${t === k}">${l}</button>`).join("")}</div>`;
   // Advisor lives here since the revamp (owner, 10 Dec 2026); it was a tab of its own
-  return (aiOn() ? advButton(d) : "") + seg + (t === "year" ? vYear(d, st) : t === "home" ? homePanel(d, st) : t === "trends" ? trendsPanel(d, st) : monthView(d, st));
+  return (aiOn() ? advButton(d) : "") + seg + (t === "year" ? vYear(d, st) : t === "tax" ? (st.taxDed ? taxPanel(d, st) : taxHub(d)) : t === "home" ? homePanel(d, st) : t === "trends" ? trendsPanel(d, st) : monthView(d, st));
 }
 
 export const insightsPage: Page = {
@@ -410,7 +410,9 @@ export const insightsPage: Page = {
   },
   act(el, h, redraw) {
     const S = h.state() as unknown as InsState, x = el.dataset, now = ymOf(h.data().today);
-    if (x.ins !== undefined) { if (x.ins === "forecast") { S.planTab = "cashflow"; return h.go("plan"); } S.insTab = x.ins; return redraw(); }
+    if (x.ins !== undefined) { if (x.ins === "forecast") { S.planTab = "cashflow"; return h.go("plan"); } S.insTab = x.ins; S.taxDed = false; return redraw(); }
+    if (x.taxded !== undefined) { S.taxDed = x.taxded === "1"; return redraw(); }
+    if (x.taxgo !== undefined) { S.gainUp = "insights"; return h.go(x.taxgo); }   // its back arrow returns here
     if (x.hyr !== undefined) { S.homeYr = String(x.hyr); return redraw(); }
     if (x.hm !== undefined) { S.hm = addM(S.hm || now, +x.hm); S.hmOpen = ""; return redraw(); }
     if (x.hmt !== undefined) { S.hmTab = x.hmt; S.hmOpen = ""; S.hmOpen2 = ""; return redraw(); }

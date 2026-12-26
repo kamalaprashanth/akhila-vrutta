@@ -14,6 +14,7 @@ import { money } from "../views/txlist.ts";
 import { askConfirm, closeModal, field, openSheet, rs, toast, val } from "./kit.ts";
 import { del, E, upsert, uid } from "./env.ts";
 import { pdfLines } from "./pdf.ts";
+import { txnForm } from "./txform.ts";
 
 const P = (id: string): Paise => { const v = parseFloat(val(id).replace(/,/g, "")); return isFinite(v) ? Math.round(v * 100) : 0; };
 const N = (id: string): number => { const v = parseFloat(val(id).replace(/,/g, "")); return isFinite(v) ? v : 0; };
@@ -106,13 +107,24 @@ export function bonusForm(ym0?: YM): void {
   });
 }
 
+/** A dividend from a stock's own page (27 Dec 2026): a US one in dollars, any other as income, linked to it. */
+export function addDividend(hold: string): void {
+  const d = E().data(), h = d.byId<GHold>("holdings", hold); if (!h) return;
+  if (h.type === "US Stocks") { usDivForm(undefined, hold); return; }
+  const c = divCat(d); if (!c) { toast(NO_DIVCAT); return; }
+  txnForm({}, { type: "income", categoryId: c, divOf: hold, note: `${String(h.name)} dividend` });
+}
+/** Your income category for dividends. */
+export const divCat = (d: MoneyData): string | undefined => d.live<{ id: string; name?: string; kind?: string }>("categories").find((q) => q.kind === "income" && /dividend/i.test(String(q.name)))?.id;
+export const NO_DIVCAT = "Add an income category called Dividends first, in Settings, so it's counted.";
+
 /* ---------- a US dividend, in dollars ---------- */
-export function usDivForm(id?: string): void {
+export function usDivForm(id?: string, hold0?: string): void {
   const d = E().data(), t: Partial<UsDiv> = id ? d.byId<UsDiv>("settings", id) ?? {} : {}, H = d.live<GHold>("holdings").filter((h) => h.type === "US Stocks");
   if (!H.length) { toast("Add the US stock under Investments first."); return; }
   const lastRate = usDivs(d)[0]?.rate ?? H.find((h) => num(h.fx) > 0)?.fx ?? "";
   openSheet(id ? "Edit a US dividend" : "Add a US dividend", `<p class="note" style="margin-top:0">For dividends that stay in dollars with your broker. No bank balance changes.</p>
-    ${field(["uh", "Share or ETF", "select", { value: t.hold ?? H[0]!.id, options: H.map((h) => [h.id, String(h.name)]) }])}${field(["ud", "Date paid", "date", { value: t.date ?? d.today }])}
+    ${field(["uh", "Share or ETF", "select", { value: t.hold ?? hold0 ?? H[0]!.id, options: H.map((h) => [h.id, String(h.name)]) }])}${field(["ud", "Date paid", "date", { value: t.date ?? d.today }])}
     <div class="grid2">${field(["ug", "Before tax ($)", "number", { value: t.usd ?? "", step: "0.01" }])}${field(["ut", "US tax cut ($)", "number", { value: t.usTax ?? "", step: "0.01" }])}</div>
     ${field(["ur", "Rupees for $1", "number", { value: t.rate ?? lastRate, step: "any", hint: " " }])}<div class="card gsum" id="usum" aria-live="polite"></div>
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button>${id ? '<button class="btn danger" id="dl" type="button">Delete</button>' : ""}<button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {

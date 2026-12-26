@@ -107,6 +107,7 @@ function go(v0: string): void {
   if (!isView(v)) v = "home";
   if (box && !box.hidden) scrolls.set(S.view, box.scrollTop);
   const changed = v !== S.view;
+  if (v === "accounts") S.gainUp = "";   // opened from Invest: the back arrow returns there
   S.view = v;
   if (SUBTABS.some(([id]) => id === v)) { try { localStorage.setItem("av.mtab", v); } catch { /* private window */ } }
   const t = tabOf(v);
@@ -304,7 +305,7 @@ export const money: Module = {
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
   place: () => (S.view === "more" ? "more" : "money"),
   // a loan, card or other page opened from Accounts has its own name and the header's back arrow (23 Dec 2026)
-  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : TAX_UP[S.view] ? `#/money/${TAX_UP[S.view]}` : GAIN_UP[S.view] ? `#/money/${GAIN_UP[S.view]}` : inner() ? "#/money/accounts" : sunOn() && !SUBTABS.some(([id]) => id === S.view) ? "#/money/home" : ""),
+  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : TAX_UP[S.view] ? `#/money/${TAX_UP[S.view]}` : GAIN_UP[S.view] ? `#/money/${GAIN_UP[S.view] === "accounts" && S.gainUp ? String(S.gainUp) : GAIN_UP[S.view]}` : inner() ? "#/money/accounts" : sunOn() && !SUBTABS.some(([id]) => id === S.view) ? "#/money/home" : ""),
   title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || (sunOn() ? SUN_TITLE[S.view] : "") || "Money"),
   render(root) {
     const s = ctx.store;
@@ -348,7 +349,7 @@ export function hideMoney(): void {
 const STOPS: Record<string, { key: "planTab" | "accTab" | "insTab"; ids: string[] }> = {
   plan: { key: "planTab", ids: ["month", "regular", "cashflow", "goals"] },
   accounts: { key: "accTab", ids: ACC_TABS.map(([id]) => id) },
-  insights: { key: "insTab", ids: ["month", "trends", "year", "home"] },
+  insights: { key: "insTab", ids: ["month", "trends", "year", "tax", "home"] },
 };
 const setInner = (view: string, id: string): void => { const x = STOPS[view]; if (!x) return; S[x.key] = id; if (x.key === "accTab") prefSet("accTab", id); };
 /** One swipe on from here (dir 1: the next, -1: the one before): the next page inside, then the next tab, from its first (or last) page inside. */

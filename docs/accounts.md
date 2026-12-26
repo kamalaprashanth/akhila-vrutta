@@ -20,3 +20,9 @@
   undoes it), the functions (askClaude, admin) with APP_CHECK=enforce in functions/.env.akhila-vrutta.
   aiStatus and deleteAccount are never refused for App Check (account deletion must always work).
 - Not done yet: per-account storage limits.
+
+## Dividends and the stock they came from (26 and 27 Dec 2026)
+- As income in a Dividends category: `txns.divOf` is the stock picked ("" = not linked); without it, `clearMatch` links it when the note names exactly one holding.
+- A US one kept in dollars: `settings` `udiv:<id>` { hold, date, usd, usTax, rate }; no balance changes. Tax counts usd × rate, with credit for the US tax.
+- Both show on the stock's page (`stockDivs`), under Dividends and their stocks, and in Tax › Interest and dividends. The stock's form under Invest links there.
+- Insights › Tax (`taxHub`) is the way in to all of it; search finds the pages by name.

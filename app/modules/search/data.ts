@@ -27,6 +27,12 @@ export function parse(q: string): { words: string[]; rupees: number | null } {
 }
 const hit = (hay: string[], words: string[]): boolean => { const h = hay.filter(Boolean).join(" ").toLowerCase(); return words.every((w) => h.includes(w)); };
 
+const PAGES: [string, string, string, string, string][] = [
+  ["tax", "This year's tax", "Salary, interest, dividends and gains", "#/money/tax", "income tax new old regime tds advance payslip salary"],
+  ["gains", "Tax if you sell", "LTCG and STCG for each fund and stock", "#/money/gains", "ltcg stcg capital gains withdraw redeem"],
+  ["taxint", "Interest and dividends", "This tax year, US ones in dollars too", "#/money/taxint", "tax us dividend"],
+];
+
 export function searchAll(r: Reader, q: string, opts: { catName?: (id: string) => string; accName?: (id: string) => string; fileNames?: (c: string, id: string) => string[] } = {}): Hit[] {
   const { words, rupees } = parse(q);
   if (!words.length || q.trim().length < 2) return [];
@@ -37,6 +43,8 @@ export function searchAll(r: Reader, q: string, opts: { catName?: (id: string) =
   const homeName = (id: unknown): string => s(r.get<R>("hhHomes", s(id))?.name) || s(r.get<R>("props", s(id))?.name);
 
   /* Money */
+  // pages people look for by name (27 Dec 2026: tax sat four taps deep)
+  if (words.some((w) => w.length >= 3)) for (const [key, title, sub, href, also] of PAGES) if (hit([title, also], words)) out.push({ area: "Money", key: `p:${key}`, title, sub, href });
   // hidden loans (21 Dec 2026): neither they nor entries naming them are found until the secret key is typed
   const hidLoans = loansVisible() ? [] : live(r, "loans").filter((l) => (l as { hidden?: boolean }).hidden), hidIds = new Set(hidLoans.map((l) => l.id)), hidNames = hidLoans.map((l) => s(l.name).toLowerCase()).filter((x) => x.length >= 2);
   const namesHidden = (...xs: string[]): boolean => hidNames.some((n) => xs.some((x) => x.toLowerCase().includes(n)));

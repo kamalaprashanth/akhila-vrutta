@@ -25,7 +25,7 @@ import { ctx } from "../core/app.ts";
 import { bioCapable, changePassphrase, forgetDevice, MODE_LABEL, setMode, type UnlockMode } from "../core/vault.ts";
 import { confirmPassphrase } from "../core/lock.ts";
 import { BACKUP_LOG, META } from "../core/store.ts";
-import { BAR_CHOICES, barLabel, barTabs, setBarTabs } from "../core/bar.ts";
+import { BAR_CHOICES, barLabel, barTabs, dockTabs, setBarTabs, withFourth } from "../core/bar.ts";
 import { MORE_SECTIONS } from "./more/index.ts";
 /** The areas this build has (Health only on the website). */
 const MODULES_IDS = (): string[] => ["today", "money", "habits", "docs", ...MORE_SECTIONS.map((x) => x.id)];
@@ -329,7 +329,7 @@ function indexPage(): string {
   const s = ctx.session;
   const pv = html`<button type="button" class="setpv" id="pvFold" aria-expanded="false" aria-controls="pvCard"><span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></svg></span><span class="main"><span class="t">Encrypted end to end</span><span class="s">How it works</span></span><span class="chev" aria-hidden="true">›</span></button><div id="pvFoldBody" hidden>${raw(privacyCard())}</div>`;
   return html`${raw(pv)}
-    ${raw(group("This phone", [srow("#/settings/look", "sun", "Look", look().on ? "The new look is on" : "Try the new look"), isNative() ? html`<div id="notifRow"></div>` : "", html`<button type="button" class="row morow setrow" id="barRow">${raw(sunOn() ? pic("house", 44) : html`<span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${SI.bar!}"/></svg></span>`)}<span class="main"><span class="t">Bottom bar</span><span class="s">${barTabs((id) => MODULES_IDS().includes(id)).map(barLabel).join(", ")} and More</span></span><span class="chev" aria-hidden="true">›</span></button>`, s ? srow("#/settings/sec", "lock", "Unlock", "How this device opens, passphrase, lock, sign out") : ""]))}
+    ${raw(group("This phone", [srow("#/settings/look", "sun", "Look", look().on ? "The new look is on" : "Try the new look"), isNative() ? html`<div id="notifRow"></div>` : "", html`<button type="button" class="row morow setrow" id="barRow">${raw(sunOn() ? pic("house", 44) : html`<span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${SI.bar!}"/></svg></span>`)}<span class="main"><span class="t">Bottom bar</span><span class="s">${(sunOn() ? dockTabs : barTabs)((id) => MODULES_IDS().includes(id)).map(barLabel).join(", ")}${sunOn() ? ", then All" : " and More"}</span></span><span class="chev" aria-hidden="true">›</span></button>`, s ? srow("#/settings/sec", "lock", "Unlock", "How this device opens, passphrase, lock, sign out") : ""]))}
     ${raw(group("Your data", [s ? srow("#/settings/bk", "cloud", "Backup", "A full encrypted copy, weekly or now") : "", ctx.store ? srow("#/money/more", "rupee", "Money", "About you, reminders, people, tags, categories, setup checklist", "moneySet") : "", s ? srow("#/settings/data", "down", "Download my data", isOwner() ? "JSON or Excel, and import" : "JSON or Excel") : ""]))}
     ${raw(s ? group("Privacy", [aiOn() ? html`<label class="bksw setsw" id="aiRow"><span><b>Ask Claude</b><span class="note">Off: no question goes to Claude. On: what a question needs is sent when you ask, and nothing else.</span></span><input type="checkbox" id="aiSw" role="switch" ${raw(claudeOn() ? "checked" : "")}></label>` : "", html`<label class="bksw setsw" id="findRow"><span><b>Let people find me by email</b><span class="note">Turn this on when someone wants to invite you to a chat, the family or a shared loan: they'll see your name and can send a request. While it's off, your email finds no one.</span></span><input type="checkbox" id="findSw" role="switch" disabled></label>`, srow("#/settings/agree", "info", "Privacy policy and terms", "What you agreed to")]) : "")}
     ${raw(group("Account", [incoming().length ? srow("#/settings/req", "bell", `Requests · ${String(incoming().length)}`, "Someone asked to share with you") : "", s ? srow("#/settings/sk", "key", "Passphrase and Secret Key", "Your Emergency Kit") : "", s ? srow("#/settings/plan", "web", "Web & family", "What this account has") : "", s ? srow("#/settings/acc", "user", "Your account", "Name, photo, delete account") : "", srow("#/settings/about", "info", "About", `Version ${version(config())}`)]))}
@@ -383,14 +383,14 @@ export const settings: Module = {
     }
     // Bottom bar (approved mockup B, 12 Dec 2026): your four tabs; More is always the fifth
     root.querySelector("#barRow")?.addEventListener("click", () => {
-      const ids = MODULES_IDS(), cur = barTabs((id) => ids.includes(id)), opts = BAR_CHOICES.filter((c) => ids.includes(c.id));
-      openSheet("Bottom bar", html`${raw(cur.map((v, i) => html`<div class="f"><label for="bar${String(i)}">Tab ${String(i + 1)}</label><select id="bar${String(i)}">${raw(opts.map((o) => html`<option value="${o.id}" ${o.id === v ? "selected" : ""}>${o.label}</option>`).join(""))}</select></div>`).join(""))}
-        ${raw(sunOn() ? html`<p class="note">The new look has room for the first three, then All. The fourth is under All.</p>` : "")}<p class="note">More is always the last tab. A section that isn't one of these gets its own tab next to More while you're in it.</p>
+      const ids = MODULES_IDS(), three = sunOn(), cur = (three ? dockTabs : barTabs)((id) => ids.includes(id)), opts = BAR_CHOICES.filter((c) => ids.includes(c.id));
+      openSheet("Bottom bar", html`${raw(three ? html`<p class="note">Three places of your choice. All is always the fourth and has everything else.</p>` : "")}${raw(cur.map((v, i) => html`<div class="f"><label for="bar${String(i)}">${three ? ["First", "Second", "Third"][i]! : `Tab ${i + 1}`}</label><select id="bar${String(i)}">${raw(opts.map((o) => html`<option value="${o.id}" ${o.id === v ? "selected" : ""}>${o.label}</option>`).join(""))}</select></div>`).join(""))}
+        ${raw(three ? "" : html`<p class="note">More is always the last tab. A section that isn't one of these gets its own tab next to More while you're in it.</p>`)}
         <div class="btns"><button type="button" class="btn pri" id="barSv">Save</button><button type="button" class="btn" id="barDef">Back to the usual</button></div>`, (sh) => {
         sh.querySelector("#barSv")!.addEventListener("click", () => {
-          const v = [0, 1, 2, 3].map((i) => sh.querySelector<HTMLSelectElement>(`#bar${String(i)}`)!.value);
-          if (new Set(v).size < 4) { toast("Pick four different tabs."); return; }
-          setBarTabs(v); closeModal(); ctx.rerender();
+          const v = cur.map((_, i) => sh.querySelector<HTMLSelectElement>(`#bar${String(i)}`)!.value);
+          if (new Set(v).size < v.length) { toast(`Pick ${three ? "three" : "four"} different tabs.`); return; }
+          setBarTabs(three ? withFourth(v) : v); closeModal(); ctx.rerender();
         });
         sh.querySelector("#barDef")!.addEventListener("click", () => { setBarTabs(null); closeModal(); ctx.rerender(); });
       });

@@ -16,6 +16,8 @@ import { askConfirm, attachInstPicker, closeModal, field, openSheet, toast, val 
 import { pxAfterSave, pxKey, pxKind, pxNames, pxPrice, pxSearch, pxSet, pxTable } from "./prices.ts";
 import { epfLoadFiles, epfMerge, type Book } from "./epfpdf.ts";
 import { tradesBlock } from "./trades.ts";
+import { GAIN_TYPES } from "../calc/gains.ts";
+import { stockDivs } from "../views/gains.ts";
 import { E, uid } from "./env.ts";
 
 const HOLD_LBL: Record<string, { ph: string; plat: [string, string] | null }> = {
@@ -73,7 +75,9 @@ export function retirementBlock(h: HH, x: HoldingSum | null): string {
 export function holdingForm(h0: Partial<HH> = {}): void {
   const d = E().data(), isNew = !h0.id, h: HH = { type: "Mutual Fund", ...h0 } as HH, x = isNew ? null : holdingSum(d, h);
   const E0 = h.epf;
+  const divs = !isNew && GAIN_TYPES.includes(String(h.type)) ? stockDivs(d, String(h.id)) : null;
   const body = `
+    ${divs ? `<button type="button" class="btn hgains" id="hGains"><span><b>${h.type === "Gold" ? "Purchases and tax" : "Purchases, dividends and tax"}</b><small>${divs.n ? `${money(divs.year)} of dividends this tax year` : "LTCG, STCG and If I withdraw"}</small></span><span aria-hidden="true">›</span></button>` : ""}
     ${field(["type", "Type", "select", { value: h.type, options: INV_TYPES.map((t) => [t, t] as [string, string]) }])}
     <div class="grid2">${field(["name", "Name", "text", { value: h.name, ph: "e.g. Navi Nifty 50" }])}${field(["platform", "Platform (optional)", "text", { value: h.platform, ph: "e.g. Groww, Zerodha, INDmoney" }])}</div>
     ${field(["instrument", "Matches entries named", "text", { value: h.instrument || h.name || "", list: "instl2", hint: "SIPs and investment entries with this name add to this holding." }])}<datalist id="instl2">${instruments(d).map((i) => `<option value="${esc(i)}">`).join("")}</datalist>
@@ -225,6 +229,7 @@ export function holdingForm(h0: Partial<HH> = {}): void {
     $s<HTMLInputElement>(s, "f_epfPdf").onchange = (e) => { const t = e.target as HTMLInputElement; void epfPick([...(t.files ?? [])]); t.value = ""; };
     s.querySelector<HTMLElement>('label[for="f_epfPdf"]')!.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $s(s, "f_epfPdf").click(); } };
     $s(s, "epfClr").onclick = (e) => { const b = e.currentTarget as HTMLElement; if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "Tap again to remove the passbooks (then Save)"; return; } ebk = null; delete b.dataset.arm; b.textContent = "Remove passbook data"; epfStatus(); sync(); calc(); };
+    s.querySelector<HTMLElement>("#hGains")?.addEventListener("click", () => { closeModal(); const S = E().state() as Record<string, unknown> | null; if (S) { S.gHold = h.id; S.gAll = S.gDivs = false; } E().planner("go", "gainhold"); });
     $s(s, "epfOpen").onclick = () => { closeModal(); const S = E().state() as Record<string, unknown> | null; if (S) S.epfId = h.id; E().planner("go", "epf"); };
     ["epfRate", "epfRaise", "epfAge", "epfDob"].forEach((k) => $s(s, "f_" + k).addEventListener("input", epfStatus)); $s(s, "f_epfExp").addEventListener("change", () => { epfStatus(); calc(); });
     epfStatus();

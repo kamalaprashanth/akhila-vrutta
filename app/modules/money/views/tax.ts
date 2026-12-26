@@ -6,8 +6,8 @@ import { fyOf } from "../calc/invest.ts";
 import { accName, fmtD } from "../calc/plan.ts";
 import { payYear, type PayMonth } from "../calc/salary.ts";
 import { advanceDue, interestYear, taxYear, usDivs, usInr, type TaxYear } from "../calc/tax.ts";
-import { dividends, type GHold } from "../calc/gains.ts";
-import { bonusForm, handMonth, otherForm, payslipFile, usDivForm } from "../ui/taxforms.ts";
+import { dividends, GAIN_TYPES, holdGains, yearGains, type GHold } from "../calc/gains.ts";
+import { divCat, NO_DIVCAT, bonusForm, handMonth, otherForm, payslipFile, usDivForm } from "../ui/taxforms.ts";
 import { divSheet, signed } from "../ui/gainforms.ts";
 import { txnForm } from "../ui/txform.ts";
 import { oldDeductions } from "./insights.ts";
@@ -23,10 +23,17 @@ const head = (t: string): string => `<div class="sh"><h3 aria-level="2">${t}</h3
 const chev = '<span class="chev" aria-hidden="true"></span>';
 const slipIn = (l: string, pri = true): string => `<label class="btn ${pri ? "pri" : ""}" for="slipFile" tabindex="0" role="button">${l}</label><input type="file" id="slipFile" accept="application/pdf,.pdf" hidden>`;
 
-/** The line on Insights › Year › Tax that opens it. */
-export function taxLine(d: MoneyData): string {
-  const fy = fyOf(d.today), has = payYear(d, fy).length > 0;
-  return `<div class="list ginv"><div class="row tap" data-go="tax" role="button" tabindex="0"><div class="main"><div class="t">Tax ${fyL(fy)}</div><div class="s">${has ? `Still to pay, estimated: ${r0(Math.max(0, calc(d, fy).left))}` : "Salary, interest, dividends and gains together"}</div></div>${chev}</div></div>`;
+/** Insights › Tax (approved screen 14, 27 Dec 2026): the ways in to everything about tax. */
+export function taxHub(d: MoneyData): string {
+  const fy = fyOf(d.today), has = payYear(d, fy).length > 0, H = d.live<GHold>("holdings").filter((h) => GAIN_TYPES.includes(String(h.type))), un = H.filter((h) => holdGains(d, h).undated > 0).length;
+  const row = (t: string, s: string, at: string): string => `<div class="row tap" ${at} role="button" tabindex="0"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${chev}</div>`;
+  const nDiv = usDivs(d).filter((x) => fyOf(x.date ?? "") === fy).length + dividends(d).filter((x) => fyOf(x.t.date ?? "") === fy).length;
+  return head(`Tax year ${fyL(fy)}`) + `<div class="list ginv">${row("This year's tax", has ? `Still to pay, estimated: ${r0(Math.max(0, calc(d, fy).left))}` : "Salary, interest, dividends and gains. New and old regime side by side", 'data-taxgo="tax"')}
+      ${row("Tax if you sell", H.length ? `LTCG and STCG for each fund and stock · ${r0(yearGains(d).freeLeft)} of tax-free gain left` : "LTCG and STCG, once you add funds or stocks under Accounts, Invest", 'data-taxgo="gains"')}
+      ${H.length ? row("If I withdraw", "Pick a fund or stock, then try an amount", 'data-taxgo="gains"') : ""}
+      ${row("Interest and dividends", `${nDiv ? `${nDiv} dividend${nDiv === 1 ? "" : "s"} this year. ` : ""}Indian ones, and US ones in dollars`, 'data-taxgo="taxint"')}
+      ${row("Deductions", "80C, NPS, health insurance, home loan", 'data-taxded="1"')}</div>`
+    + head("To make it exact") + `<div class="list ginv">${row("Payslips", has ? "Add the newest one, or a month by hand" : "None yet. One is enough to estimate the year", 'data-taxgo="taxpay"')}${H.length ? row("Purchase dates", un ? `${un} holding${un === 1 ? " has" : "s have"} units without a date` : "Every unit has its date", 'data-taxgo="gaindates"') : ""}</div>`;
 }
 
 function mainHtml(d: MoneyData): string {
@@ -74,7 +81,7 @@ function intHtml(d: MoneyData): string {
 export const taxPage: Page = {
   html(d, h) { const S = h.state() as unknown as TState; return `<div class="gpage">${S.view === "taxpay" ? payHtml(d, S) : S.view === "taxint" ? intHtml(d) : mainHtml(d)}</div>`; },
   act(el, h, redraw) {
-    const x = el.dataset, S = h.state() as unknown as TState & { insTab?: string; yearTab?: string }, d = h.data();
+    const x = el.dataset, S = h.state() as unknown as TState & { insTab?: string; taxDed?: boolean }, d = h.data();
     if (x.tpay !== undefined) { const m = payYear(d, fyOf(d.today)).find((q) => q.ym === x.tpay); if (m?.bonusDue) bonusForm(m.ym); else handMonth(x.tpay as YM); return; }
     if (x.tudiv !== undefined) { usDivForm(x.tudiv); return; }
     if (x.gdiv !== undefined) { divSheet(x.gdiv); return; }
@@ -82,10 +89,10 @@ export const taxPage: Page = {
       case "hand": handMonth(); return;
       case "bonus": bonusForm(); return;
       case "usdiv": usDivForm(); return;
-      case "inddiv": { const c = d.live<{ id: string; name?: string; kind?: string }>("categories").find((q) => q.kind === "income" && /dividend/i.test(String(q.name))); txnForm({}, { type: "income", ...(c ? { categoryId: c.id } : {}) }); if (!c) h.toast("Add an income category called Dividends first, in Settings, so it's counted."); return; }
+      case "inddiv": { const c = divCat(d); txnForm({}, { type: "income", ...(c ? { categoryId: c } : {}) }); if (!c) h.toast(NO_DIVCAT); return; }
       case "other": otherForm(fyOf(d.today)); return;
       case "all": S.tAll = true; redraw(); return;
-      case "deds": S.insTab = "year"; S.yearTab = "tax"; h.go("insights"); return;
+      case "deds": S.insTab = "tax"; S.taxDed = true; h.go("insights"); return;
     }
     return false;
   },

@@ -302,6 +302,18 @@ export function withPause(h: Habit, from: Day, to?: Day): Habit {
   const kept = (h.pauses ?? []).flatMap((p): Pause[] => (p.to && p.to < from ? [p] : p.from < from ? [{ from: p.from, to: addDays(from, -1) }] : []));
   return { ...h, pauses: [...kept, { from, ...(to ? { to } : {}) }] };
 }
+/** A pause that's already over (27 Dec 2026): only its own days change; other pauses, before and after, stay. */
+export function pastPause(h: Habit, from: Day, to: Day): Habit {
+  const kept = (h.pauses ?? []).flatMap((p): Pause[] => [...(p.from < from ? [{ from: p.from, to: p.to && p.to < from ? p.to : addDays(from, -1) }] : []), ...(!p.to || p.to > to ? [{ from: p.from > to ? p.from : addDays(to, 1), ...(p.to ? { to: p.to } : {}) }] : [])]);
+  return { ...h, pauses: [...kept, { from, to }].sort((a, b) => a.from.localeCompare(b.from)) };
+}
+/** The missed days a pause from `from` would stop counting. */
+export function missedIn(L: Logs, h: Habit, from: Day, to: Day, today: Day): number {
+  if (h.kind === "weekly" || h.kind === "avoid") return 0;
+  let n = 0;
+  for (let d = from < h.start ? h.start : from; d <= to && d < today; d = addDays(d, 1)) if (asked(L, h, d)) { const s = stands(L, h, d, today); if (!s.done && !s.open) n++; }
+  return n;
+}
 /** Going again from today; a pause still to come is dropped too. */
 export function resumed(h: Habit, today: Day): Habit {
   const l = (h.pauses ?? []).flatMap((p): Pause[] => (p.from >= today ? [] : !p.to || p.to >= today ? [{ from: p.from, to: addDays(today, -1) }] : [p])), o: Habit = { ...h };

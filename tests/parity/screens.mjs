@@ -349,7 +349,7 @@ const report = await f.evaluate(() => {
     const cats = [...monthFigures(nowM).byCat.keys()];
     for (const c of cats.slice(0, 4)) { run(`trends drill ${c}`, { insTab: "trends", trD: c, trP: "12m" }); run(`trends category ${c}`, { insTab: "trends", trC: c }); }
     for (const yy of [y - 2, y - 1, y, y + 1]) for (const t of ["summary", "expense", "income", "reserve"]) run(`year ${yy} ${t}`, { insTab: "year", year: yy, yearTab: t });
-    for (const f of [fy - 2, fy - 1, fy, fy + 1]) run(`tax FY ${f}`, { insTab: "year", yearTab: "tax", taxFy: f });
+    for (const f of [fy - 2, fy - 1, fy, fy + 1]) run(`tax FY ${f}`, { insTab: "tax", taxDed: true, taxFy: f });
     for (const hy of [String(y - 1), String(y)]) run(`home ${hy}`, { insTab: "home", homeYr: hy });
     Object.assign(S, keep);
   };

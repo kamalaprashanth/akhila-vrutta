@@ -51,14 +51,14 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.click(`${V} [data-trp="ytd"]`); await settle();
   ok(await p.$eval(`${V} [data-trp="ytd"]`, (e) => e.getAttribute("aria-pressed") === "true"), "where the money went: this year");
   await p.click(`${V} [data-ins="year"]`); await settle();
-  for (const t of ["expense", "income", "reserve", "tax", "summary"]) { await p.click(`${V} [data-ytab="${t}"]`); await settle(); ok(await p.$eval(`${V} [data-ytab="${t}"]`, (e) => e.getAttribute("aria-pressed") === "true"), `year ${t}`); }
+  for (const t of ["expense", "income", "reserve", "summary"]) { await p.click(`${V} [data-ytab="${t}"]`); await settle(); ok(await p.$eval(`${V} [data-ytab="${t}"]`, (e) => e.getAttribute("aria-pressed") === "true"), `year ${t}`); }
   await p.click(`${V} [data-yr="1"]`); await settle(); await p.click(`${V} [data-ytab="reserve"]`); await settle();
   ok(await p.$eval(V, (e) => !e.textContent.includes("undefined")), "next year's reserve tab works (it crashed in the planner)");
-  await p.click(`${V} [data-yr="-1"]`); await settle(); await p.click(`${V} [data-ytab="tax"]`); await settle();
+  await p.click(`${V} [data-yr="-1"]`); await settle(); await p.click(`${V} [data-ins="tax"]`); await settle(); await p.click(`${V} [data-taxded="1"]`); await settle();
   const box = await p.$(`${V} [data-taxhome]`);
   if (box) { await box.evaluate((e) => e.click()); await p.waitForTimeout(700); ok(await p.evaluate(() => window.FAKE.writes.some((w) => w.c === "loans" && w.r.taxHome === true)), "ticking a home loan saves it"); }
   else ok(true, "(no bank loans to tick in the sample)");
-  await p.click(`${V} [data-ytab="summary"]`); await settle();
+  await p.click(`${V} [data-ins="year"]`); await settle(); await p.click(`${V} [data-ytab="summary"]`); await settle();
   await p.click(`${V} tr[data-ym]`); await p.waitForTimeout(700);
   ok(await p.$(`${V} #txq`) !== null, "a month in the year table opens its transactions");
   ok(errors.length === 0, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);

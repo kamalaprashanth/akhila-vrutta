@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  active, addDays, asked, best, canPause, cellOn, doneOn, ended, goalReached, goalState, goOn, habitNotes, isOff, last30, logsOf, onList, pausedOn, pauseNow, periodAsk, resumed, spanState,
+  active, addDays, asked, best, canPause, cellOn, doneOn, ended, goalReached, goalState, goOn, habitNotes, isOff, last30, logsOf, missedIn, onList, pastPause, pausedOn, pauseNow, periodAsk, resumed, spanState,
   streak, todayCount, weekScore, withPause, type Day, type Habit, type Reader,
 } from "../../app/modules/habits/data.ts";
 import { phonePlan } from "../../app/modules/habits/alerts.ts";
@@ -99,4 +99,15 @@ test("on its edges: the last paused day, one day's gap, a goal reached today, st
   const g = H({ goal: 2 }); assert.equal(goalReached(logsOf(rd([g], run("2026-12-25", T))), g, T), T);
   const e = H({ start: "2026-12-10", ends: "2026-12-20" }); assert.ok(!ended({ ...e, stopped: "2026-12-20" }, T) && ended(e, T));
   assert.ok(!canPause(H({ stopped: "2026-12-10" }), T) && canPause(H({ stopped: "2027-01-10" }), T));
+});
+test("a pause that's already over changes only its own days (27 Dec 2026)", () => {
+  const f = (p: Habit["pauses"], a: Day, b: Day): Habit["pauses"] => pastPause(H({ pauses: p }), a, b).pauses;
+  assert.deepEqual(f(undefined, "2026-12-10", "2026-12-14"), [{ from: "2026-12-10", to: "2026-12-14" }]);
+  assert.deepEqual(f([{ from: "2026-12-05", to: "2026-12-11" }, { from: "2026-12-13", to: "2026-12-20" }, { from: T }], "2026-12-10", "2026-12-14"), [{ from: "2026-12-05", to: "2026-12-09" }, { from: "2026-12-10", to: "2026-12-14" }, { from: "2026-12-15", to: "2026-12-20" }, { from: T }]);
+  assert.deepEqual(f([{ from: "2026-12-05" }], "2026-12-10", "2026-12-14"), [{ from: "2026-12-05", to: "2026-12-09" }, { from: "2026-12-10", to: "2026-12-14" }, { from: "2026-12-15" }]);
+  assert.deepEqual(f([{ from: "2026-12-10", to: "2026-12-14" }], "2026-12-10", "2026-12-14"), [{ from: "2026-12-10", to: "2026-12-14" }]);
+  assert.deepEqual(f([{ from: "2026-12-01", to: "2026-12-02" }, { from: "2026-12-20", to: "2026-12-21" }], "2026-12-10", "2026-12-14"), [{ from: "2026-12-01", to: "2026-12-02" }, { from: "2026-12-10", to: "2026-12-14" }, { from: "2026-12-20", to: "2026-12-21" }]);
+  const h = H({ start: "2026-12-05" }), L = logsOf(rd([h], [...run("2026-12-05", "2026-12-09"), ["h", "2026-12-12", 1], ...run("2026-12-15", "2026-12-25")]));
+  assert.equal(missedIn(L, h, "2026-12-10", "2026-12-14", T), 4); assert.equal(streak(L, h, T), 11); assert.equal(streak(L, pastPause(h, "2026-12-10", "2026-12-14"), T), 17, "5 before, the 12th, and 11 after");
+  assert.equal(missedIn(L, h, "2026-11-01", "2026-12-31", T), 4, "from its start, and not today"); assert.equal(missedIn(L, { ...h, kind: "avoid" }, "2026-12-10", "2026-12-14", T), 0);
 });

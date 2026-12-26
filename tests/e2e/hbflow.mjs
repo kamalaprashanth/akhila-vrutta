@@ -179,6 +179,18 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   if (name === "phone") await p.screenshot({ path: "test-results/habits-paused.png", fullPage: true });
   await p.click(`${V} [data-resume="${await habitId("Yoga")}"]`); await settle(); ok(/Paused, 1/.test(await text()) && !(await rec("Yoga")).pauses, "Resume brings one back");
   await p.click(`${V} [data-resume="${await habitId("Water")}"]`); await settle(); ok(!/Paused/.test(await text()) && (await text()).match(/Today (\d+) of (\d+)/)[0] === was0[0], "…and the other; today's count is as it was");
+  // from an earlier day (27 Dec 2026): a break that's already over
+  await p.evaluate(({ id, days }) => window.FAKE.writeMany([{ c: "habits", id, r: { id, name: "Stretch", kind: "check", start: "2026-11-01", order: 90 } }, ...days.map((d) => ({ c: "habitLog", id: `${id}_${d}`, r: { id: `${id}_${d}`, h: id, d, v: 1 } }))]), { id: "stx", days: ["2026-11-14", "2026-11-15", "2026-11-16", "2026-11-17", "2026-11-23", "2026-11-24", "2026-11-25"] }); await p.evaluate(() => window.REDRAW()); await settle();
+  await row("Stretch").locator(".main .t").click(); await settle(); ok(/🔥 3/.test(await text()), "before: 3 days in a row, a gap of five days behind them"); await p.click(`${V} #hbPause`); await settle();
+  await p.click(`${L} [data-from="early"]`); await p.fill(`${L} #f_pafirst`, "2026-10-20"); ok(/It started on 1 Nov/.test(await p.innerText(`${L} #paBack`)), "not before the habit began");
+  await p.fill(`${L} #f_pafirst`, "2026-11-18"); await p.fill(`${L} #f_patill`, "2026-11-17"); ok(/Pick its last day/.test(await p.innerText(`${L} #paBack`)), "nor ending before it starts"); await p.fill(`${L} #f_patill`, "2026-11-22");
+  ok(/Paused 18 Nov to 22 Nov/.test(await p.innerText(`${L} #paBack`)) && /5 missed days are no longer counted/.test(await p.innerText(`${L} #paSay`)) && /Your 7 days in a row stay/.test(await p.innerText(`${L} #paSay`)), "18 to 22 Nov: 5 missed days not counted, 7 days in a row");
+  if (name === "phone") await p.screenshot({ path: "test-results/habits-pause-early.png" });
+  await p.click(`${L} #sv`); await settle(); ok(/🔥 7/.test(await text()) && !/Resume/.test(await text()) && JSON.stringify((await rec("Stretch")).pauses) === '[{"from":"2026-11-18","to":"2026-11-22"}]', "saved: 7 in a row, and it isn't paused now");
+  await p.click(`${V} #hbPause`); await settle(); await p.click(`${L} [data-from="2026-11-25"]`); await p.click(`${L} [data-long="open"]`); await p.click(`${L} #sv`); await settle(); await p.click(`${V} #hbPause`); await settle();
+  ok(await p.isVisible(`${L} #f_pafirst`) && await p.inputValue(`${L} #f_pafirst`) === "2026-11-25", "one going on can have its first day changed"); await p.fill(`${L} #f_pafirst`, "2026-11-24"); await p.click(`${L} #sv`); await settle();
+  ok(JSON.stringify((await rec("Stretch")).pauses) === '[{"from":"2026-11-18","to":"2026-11-22"},{"from":"2026-11-24"}]', "…in its place, the earlier one kept");
+  await p.evaluate(() => window.FAKE.writeMany([{ c: "habits", id: "stx", r: null }])); await p.click(`${V} #hbBack`).catch(() => {}); await p.evaluate(() => { location.hash = "#/habits"; }); await settle();
   // all at once, and back
   await row("No sugar").locator(".main .t").click(); await settle(); await p.click(`${V} #hbPause`); await settle(); await p.check(`${L} #paAll`); await p.click(`${L} [data-from="2026-11-25"]`); await p.click(`${L} #sv`); await settle();
   const tabs = (await recs("habits")).filter((h) => h.slots?.length); ok((await recs("habits")).filter((h) => !h.slots?.length && !h.completed && !h.stopped).every((h) => h.pauses?.length === 1) && tabs.every((h) => !h.pauses), "All my habits: every one but those from Records");
