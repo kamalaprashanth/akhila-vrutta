@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 /** Seconds each takes, roughly (only for sharing them out; others count as 20). */
-const SECONDS = { layout: 330, sunflow: 110, skyflow: 200, dcflow: 86, txflow: 85, detflow: 77, hhflow: 60, hbflow: 60, rcflow: 60, shellflow: 60, catflow: 62, accflow: 58, planflow: 36, insflow: 29 };
+const SECONDS = { layout: 330, sunflow: 110, skyflow: 240, dcflow: 86, txflow: 85, detflow: 77, hhflow: 60, hbflow: 160, rcflow: 60, shellflow: 60, catflow: 62, accflow: 58, planflow: 36, insflow: 29 };
 /** Tools and helpers, not checks. */
 const NOT = new Set(["_nh", "_old", "_sun", "clock", "pvlook", "tour"]);
 /** These choose the look themselves; the rest are run with the look before it (and again with --sun). */

@@ -120,7 +120,7 @@ jobs:
     needs: seen
     if: needs.seen.outputs.run == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60   # three rounds in a month's last 6 days (the first share took 45, 26 Dec 2026)
     strategy:
       fail-fast: false
       matrix:
