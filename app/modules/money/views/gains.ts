@@ -6,6 +6,7 @@ import { esc } from "../../../core/dom.ts";
 import { num, type MoneyData, type Paise } from "../calc/data.ts";
 import { fyOf } from "../calc/invest.ts";
 import { fmtD } from "../calc/plan.ts";
+import { payYear } from "../calc/salary.ts";
 import { dividends, freeUnits, GAIN_TYPES, holdGains, isLong, KIND_LBL, longFrom, LT_FREE, quote, slabOf, slabSet, yearGains, type Div, type GHold, type HoldGains, type Quote } from "../calc/gains.ts";
 import { buyForm, divSheet, kindSheet, linkDiv, qty, saleForm, signed, slabSheet, unitName } from "../ui/gainforms.ts";
 import { importTradebooks } from "../ui/trades.ts";
@@ -66,7 +67,8 @@ function listHtml(d: MoneyData): string {
     + head("More") + `<div class="list">
       ${D.length ? `<div class="row tap" data-go="gaindivs" role="button" tabindex="0"><div class="main"><div class="t">Dividends and their stocks</div><div class="s">${D.length - un2} linked${un2 ? ` · ${un2} not linked` : ""}</div></div><span class="chev" aria-hidden="true"></span></div>` : ""}
       <div class="row tap" data-go="gaindates" role="button" tabindex="0"><div class="main"><div class="t">Purchase dates</div><div class="s">Add purchases and sales, or import a statement</div></div><span class="chev" aria-hidden="true"></span></div>
-      <div class="row tap" data-gact="slab" role="button" tabindex="0"><div class="main"><div class="t">Your tax slab: ${slab}%</div><div class="s">${slabSet(d) ? "Tap to change" : "Assumed. Tap to set yours"}</div></div><span class="chev" aria-hidden="true"></span></div></div>
+      <div class="row tap" data-go="tax" role="button" tabindex="0"><div class="main"><div class="t">This year's tax</div><div class="s">Salary, interest, dividends and gains together</div></div><span class="chev" aria-hidden="true"></span></div>
+      <div class="row tap" data-gact="slab" role="button" tabindex="0"><div class="main"><div class="t">Your tax slab: ${slab}%</div><div class="s">${slabSet(d) ? "Tap to change" : payYear(d, fy).length ? "From your payslips. Tap to change" : "Assumed. Tap to set yours"}</div></div><span class="chev" aria-hidden="true"></span></div></div>
     <p class="note">An estimate for tax year ${fy}-${String((fy + 1) % 100).padStart(2, "0")}, not a tax return. It leaves out any surcharge and exit load, and losses from earlier years. Check with your broker's tax statement or a CA before you file.</p>`;
 }
 

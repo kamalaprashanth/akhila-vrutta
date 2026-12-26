@@ -20,6 +20,7 @@ import { aiOn } from "../../../core/ai.ts";
 import { AX, barChart, chartCard, donutChart, fmtMoney, legendHtml, lineChart, mTick, tableHtml, tipRows, topN, VC } from "./charts.ts";
 import { KIND_LBL, lastMonths, short } from "./accounts.ts";
 import { expenseTree, limitRows } from "./home.ts";
+import { taxLine } from "./tax.ts";
 import type { Page } from "./pages.ts";
 import { E } from "../ui/env.ts";
 import { txnForm } from "../ui/txform.ts";
@@ -244,8 +245,9 @@ function resvYear(d: MoneyData, y: number): string {
   <tr class="tot"><td>Total</td><td class="in">${nb(tp)}</td><td>${nb(to)}</td><td>${nb(Rw.length ? Rw[Rw.length - 1]!.end : 0)}</td></tr></tbody></table></div>
   <p class="note">Put aside = transfers into ${esc(H.a.name)} marked for big bills. Paid out = big bills paid with "Paid from the big-bills reserve" ticked. What's still to put aside is in Plan › Cash flow.</p>`;
 }
-function taxPanel(d: MoneyData, st: InsState): string {
-  const fy = st.taxFy || fyOf(d.today), from = `${fy}-04-01`, to = `${fy + 1}-03-31`, inFy = (x: string): boolean => x >= from && x <= to, nowYm = ymOf(d.today);
+/** What the old regime lets you take off, found from your entries and plans. */
+function oldFound(d: MoneyData, fy: number) {
+  const from = `${fy}-04-01`, to = `${fy + 1}-03-31`, inFy = (x: string): boolean => x >= from && x <= to, nowYm = ymOf(d.today);
   const inv = d.live<Tx>("txns").filter((t) => t.type === "investment" && !(t as { sale?: boolean }).sale && inFy(t.date ?? ""));
   const by = (k: (t: Tx) => boolean): Paise => inv.filter(k).reduce((s, t) => s + invNet(t), 0);
   const ppf = by((t) => invTypeOf(d, t) === "PPF"), elss = by((t) => /elss|tax ?saver/i.test(t.instrument || "")), nps = by((t) => invTypeOf(d, t) === "NPS");
@@ -270,6 +272,15 @@ function taxPanel(d: MoneyData, st: InsState): string {
   for (const l of hl) { const s = schedule(d, l); if (!s) continue; for (const r of s.rows) if (r.ym >= `${fy}-04` && r.ym <= `${fy + 1}-03`) { hlP += r.prin; hlI += r.int; } }
   const npsB = Math.min(5000000, nps + npsP), npsTo80c = Math.max(0, nps + npsP - 5000000);
   const c80 = ([["EPF (your share)", epf], ["PPF", ppf + ppfP], ["ELSS funds", elss + elssP], ["Home loan principal", hlP], ["Life insurance", life], ["Tuition fees", tuition], ["NPS beyond ₹50,000", npsTo80c]] as [string, number][]).filter(([, v]) => v > 50);
+  return { epf, c80, nps, npsP, npsB, health, hlI, hl };
+}
+/** The same as one amount within its limits (without the standard deduction). `slip`: the EPF on your payslips, when that's more. */
+export function oldDeductions(d: MoneyData, fy: number, slip: Paise): Paise {
+  const f = d.memo(`oldded:${fy}`, () => oldFound(d, fy)), c = f.c80.reduce((a, [, v]) => a + v, 0) + Math.max(0, slip - f.epf);
+  return Math.min(15000000, c) + f.npsB + Math.min(2500000, f.health) + Math.min(20000000, f.hlI);
+}
+function taxPanel(d: MoneyData, st: InsState): string {
+  const fy = st.taxFy || fyOf(d.today), { c80, nps, npsP, npsB, health, hlI, hl } = oldFound(d, fy);
   const sec = (name: string, old: string, lim: Paise, parts: [string, number][], note: string): string => {
     const v = parts.reduce((s, [, x]) => s + x, 0), p = Math.min(100, v / lim * 100);
     return `<div class="card taxs" style="margin-top:12px"><div class="tl"><b>${name} <span class="note" style="margin:0;font-weight:600">(was ${old})</span></b><b>${money(Math.min(v, lim))}</b></div>
@@ -277,7 +288,7 @@ function taxPanel(d: MoneyData, st: InsState): string {
       ${parts.length ? `<div class="tparts">${parts.map(([n, x]) => `<div><span>${esc(n)}</span><b>${money(x)}</b></div>`).join("")}</div>` : ""}${note ? `<p class="cnote">${note}</p>` : ""}</div>`;
   };
   const fyNav = `<div class="monthbar"><button class="btn sm" type="button" data-taxfy="-1" aria-label="Previous year">‹</button><div class="m">FY ${fyLbl(fy)}<div class="note" style="margin:0;font-weight:400;font-size:12px">1 Apr ${fy} – 31 Mar ${fy + 1}</div></div><button class="btn sm" type="button" data-taxfy="1" aria-label="Next year">›</button></div>`;
-  return `${fyNav}
+  return `${taxLine(d)}${fyNav}
   <div class="banner" style="margin-top:12px"><b>Old tax regime only.</b> The new regime (the default) doesn't allow these, except your employer's NPS contribution. From 1 April 2026 the Income-tax Act 2025 renumbers them; the limits are the same. Amounts are found from your entries${fy >= fyOf(d.today) ? " plus SIPs still planned this year" : ""}, so check them before you file.</div>
   ${sec("Section 123", "80C", 15000000, c80, c80.length ? "" : "Nothing found yet. PPF, ELSS (fund name with ELSS or Tax Saver), EPF (add your monthly share on the EPF holding), life insurance premiums, tuition fees and home loan principal count here.")}
   ${sec("Section 124", "80CCD(1B)", 5000000, nps + npsP > 50 ? [["NPS (your own contributions)", npsB]] : [], "Extra ₹50,000 for your own NPS contributions, over the Section 123 limit.")}

@@ -4,7 +4,7 @@
  */
 interface PdfJs {
   GlobalWorkerOptions: { workerSrc: string };
-  getDocument(o: { data: Uint8Array; verbosity: number; isEvalSupported: boolean }): { promise: Promise<PdfDoc>; destroy(): Promise<void> };
+  getDocument(o: { data: Uint8Array; verbosity: number; isEvalSupported: boolean; password?: string }): { promise: Promise<PdfDoc>; destroy(): Promise<void> };
 }
 interface PdfPage {
   getTextContent(): Promise<{ items: { str?: string; transform: number[] }[] }>;
@@ -21,9 +21,9 @@ const load = (): Promise<PdfJs> => (lib ??= (async () => {
   return m;
 })());
 
-export async function pdfLines(file: Blob): Promise<string[]> {
+export async function pdfLines(file: Blob, password?: string): Promise<string[]> {
   const pdfjs = await load();
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), verbosity: 0, isEvalSupported: false }), doc = await task.promise, out: string[] = [];
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), verbosity: 0, isEvalSupported: false, ...(password ? { password } : {}) }), doc = await task.promise, out: string[] = [];
   for (let p = 1; p <= doc.numPages; p++) {
     const tc = await (await doc.getPage(p)).getTextContent(), rows: { y: number; its: [number, string][] }[] = [];
     for (const it of tc.items) {

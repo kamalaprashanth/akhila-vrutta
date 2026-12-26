@@ -8,6 +8,7 @@
  */
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { fyOf, holdingSum, type Holding } from "./invest.ts";
+import { salarySlab } from "./salary.ts";
 import { invNet } from "./insights.ts";
 
 export type TaxKind = "equity" | "listed" | "other" | "debt" | "us";
@@ -137,7 +138,8 @@ export function taxOn(b0: Buckets, slab: number): number {
   const b = netOf(b0, slab);
   return (b.st20 * 0.2 + b.slab * slab + (b.lt + Math.max(0, b.ltFree - LT_FREE)) * 0.125) * 1.04;
 }
-export const slabOf = (d: MoneyData): number => { const s = d.byId<Rec & { slab?: number }>("settings", "tax")?.slab; return s == null ? 0.3 : num(s) / 100; };
+/** Your highest rate: the one you set, else what your payslips reach, else 30%. */
+export const slabOf = (d: MoneyData): number => { const s = d.byId<Rec & { slab?: number }>("settings", "tax")?.slab; return s == null ? salarySlab(d, fyOf(d.today)) ?? 0.3 : num(s) / 100; };
 export const slabSet = (d: MoneyData): boolean => d.byId<Rec & { slab?: number }>("settings", "tax")?.slab != null;
 
 export interface YearGains { b: Buckets; rows: { name: string; hid: string; d: string; q: number; got: number; lt: number; st: number }[]; unknown: { name: string; q: number }[]; freeLeft: Paise; tax: number }

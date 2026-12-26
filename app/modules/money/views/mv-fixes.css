@@ -728,3 +728,6 @@ body.kb .mv .txsum{top:55px;z-index:1}   /* under Save and Cancel, which are at 
 .mv #gwRes{margin-top:12px}.mv .gpage .kv{column-gap:0}
 .mv .gpage .pill.warn{box-shadow:inset 0 0 0 1px currentColor}
 .mv .gpage .btns+.list{margin-top:12px}
+/* This year's tax (26 Dec 2026) */
+.mv .g2 .tbest{outline:2px solid var(--good);outline-offset:-1px}.mv .g2 .tile .pill{margin-top:6px}
+.mv .gpage .list+.card,.mv .gpage .btns+.card{margin-top:12px}.mv .gpage .kv+.cnote{margin-top:10px}
