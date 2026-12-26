@@ -241,7 +241,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
     }, dx);
     // …through the pages inside Plan, Accounts and Insights, then on to the next tab (approved, 24 Dec 2026)
     const at = () => p.evaluate(() => `${location.hash.split("/")[2]}${["plan", "accounts", "insights"].includes(location.hash.split("/")[2]) ? `:${Object.values(document.querySelector('#view .seg [aria-pressed="true"]').dataset)[0]}` : ""}`);
-    const WAY = ["home", "activity", "plan:month", "plan:regular", "plan:cashflow", "plan:goals", "accounts:overview", "accounts:banks", "accounts:invest", "accounts:loans", "accounts:props", "insights:month", "insights:trends", "insights:year", "insights:home"];
+    const WAY = ["home", "activity", "plan:month", "plan:regular", "plan:cashflow", "plan:goals", "accounts:overview", "accounts:banks", "accounts:invest", "accounts:loans", "accounts:props", "insights:month", "insights:trends", "insights:year", "insights:tax", "insights:home"];
     await p.evaluate(() => { location.hash = "#/money/home"; }); await settle();
     const there = [await at()]; for (let i = 1; i < WAY.length; i++) { await swipe(-260); await p.waitForTimeout(550); there.push(await at()); }
     ok(there.join() === WAY.join(), `swiping left goes through every page inside Plan, Accounts and Insights (${there.join(" ")})`);
