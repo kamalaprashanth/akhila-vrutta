@@ -96,9 +96,10 @@ const facts = (p) => p.evaluate(() => {
     links: [...new Set(sel("a[href]").map((e) => e.getAttribute("href")))].sort() }; });
 const MORE_DATA = () => {   // a bank that runs short, so there's something to move; a card bill; a park; many bills
   const t = new Date(), d = (n = 0) => { const x = new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  const left = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate() - t.getDate(), off = (n) => Math.min(n % 3, left);   // all this month, also on its last day
   const cat = FAKE.all("categories").find((c) => c.kind !== "income"), main = FAKE.all("accounts").find((a) => a.type === "bank");
   FAKE.writeMany([{ c: "accounts", id: "sav9", r: { id: "sav9", name: "Savings", type: "bank", opening: 90000000, reserve: true } },
-    ...[1, 2, 3, 4, 5].map((n) => ({ c: "recurring", id: `rb${n}`, r: { id: `rb${n}`, name: `Bill ${n}`, type: "expense", amount: 9000000 + n * 12345, freq: "monthly", start: d(n % 3).slice(0, 7), day: +d(n % 3).slice(8), categoryId: cat.id, accountId: main.id } }))]);
+    ...[1, 2, 3, 4, 5].map((n) => ({ c: "recurring", id: `rb${n}`, r: { id: `rb${n}`, name: `Bill ${n}`, type: "expense", amount: 9000000 + n * 12345, freq: "monthly", start: d(off(n)).slice(0, 7), day: +d(off(n)).slice(8), categoryId: cat.id, accountId: main.id } }))]);
 };
 for (const [name, extra] of [["the sample data", null], ["a short bank, moves and many bills", MORE_DATA]]) {
   const got = [];
@@ -127,6 +128,8 @@ console.log("Everything on Home works");
   await p.click('.s-chip [data-id="hb1"]'); await settle(p, 500); ok((await p.$$(".s-petals path.on")).length === 0, "…and again unticks it");
   for (const s of ["Morning", "Night"]) { await p.click(`.s-hab [data-slot="hb4"][data-name="${s}"]`); await settle(p, 400); } ok(/1 of 4/.test(await p.innerText(".s-hab h2")), "a habit with times is done when both are ticked");
   await p.click('[data-todo="td2"]'); await settle(p, 500); ok(!!(await p.evaluate(() => FAKE.get("hhItems", "td2").doneOn)) && !/Buy a gift/.test(await p.innerText("#main")), "a to-do ticks off");
+  // on the 1st or the last day the sample has fewer than four things coming up: a few more to-dos
+  if (!(await p.$("#tdAll"))) { await p.evaluate(() => { const x = new Date(); x.setDate(x.getDate() + 2); const due = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; const t = FAKE.get("hhItems", "td2"); FAKE.writeMany([1, 2, 3, 4].map((n) => ({ c: "hhItems", id: `tdx${n}`, r: { ...t, id: `tdx${n}`, name: `Later ${n}`, due, doneOn: "" } }))); }); await settle(p, 500); }
   await p.click("#tdAll"); await settle(p); ok(/Show fewer/.test(await p.innerText("#tdAll")), "See all shows everything coming up");
   await close(p); }
 
