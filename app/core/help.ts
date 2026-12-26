@@ -159,6 +159,8 @@ export const ARTICLES: Article[] = [
   { id: "documents", area: "things", title: "Documents", sub: "Every paper, where you'll look for it", body: [
     "Add a document with <b>+</b> and choose what it belongs to: a property, a vehicle, an appliance, a person, an account or loan, or a category like Tax or Medical. Its files are encrypted and kept in your Google Drive.",
     "Give a document an expiry date (a passport, an insurance policy) and it reminds you before it runs out. Each property has a checklist of the usual papers, so you can see what's missing.",
+    "<b>Your headings</b> are for any other papers: bills, visits, a pet, a bank locker. Tap <b>+ Heading</b>, then <b>+ Paper</b> with what it is, the date on it and whose it is. A date never expires; add a valid till date only if it needs one. The newest come first, by month, and a person's papers show on their page too.",
+    "The <b>page icon</b> next to a paper opens it straight away. Tap its name for the details.",
   ] },
   { id: "household", area: "things", title: "Household", sub: "Maintenance, appliances, vehicles, lists", body: [
     { list: [
@@ -177,6 +179,8 @@ export const ARTICLES: Article[] = [
   ] }] : []),
   { id: "habits", area: "body", title: "Habits", sub: "Every day, some days, or towards a target", body: [
     "A habit can be something to do (every day, some days, or a few times a week), an amount towards a daily target (glasses of water), something to avoid, or a practice for a set number of days.",
+    "<b>How long</b>: always, for some days (say 20), or till a date. If you miss a day of the 20, it can add a day at the end or keep the end date.",
+    "<b>Pause</b> a habit, or all of them, for some days, till a date or until you resume it. It leaves the list, has no reminders, and your days in a row stay. It comes back by itself.",
     "Tick them on Home or in Habits. Each habit shows its streak and a 6-month calendar.",
     "<b>How often</b> can be every day, some days of the week or month (the last day too), a weekday in the month like the second Saturday, dates in the year, every few days, or days on and days off. With <b>Can be done late</b>, a missed one waits until the next is due.",
     "A <b>checklist</b> has steps to tick, fresh each time. It counts as done when all, some or any one of them are.",

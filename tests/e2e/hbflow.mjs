@@ -75,7 +75,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.click(`${V} #addHabit`); await settle();
   await p.fill(`${L} #f_hbname`, "Yoga");
   await p.click(`${L} [data-kind="weekly"]`);
-  ok(await p.isVisible(`${L} #f_hbtimes`) && !(await p.isVisible(`${L} #f_hbtarget`)) && !(await p.isVisible(`${L} #hbGoalOn`)), "the form shows only what the kind needs (times a week)");
+  ok(await p.isVisible(`${L} #f_hbtimes`) && !(await p.isVisible(`${L} #f_hbtarget`)) && !(await p.isVisible(`${L} #hbGoalN`)), "the form shows only what the kind needs (times a week)");
   await p.selectOption(`${L} #f_hbtimes`, "3");
   await p.click(`${L} [data-icon="🧘"]`);
   await p.click(`${L} #sv`); await settle();
@@ -85,8 +85,10 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
 
   await p.click(`${V} #addHabit`); await settle();
   await p.fill(`${L} #f_hbname`, "Surya namaskara");
-  await p.check(`${L} #hbGoalOn`); await settle();
-  ok(await p.isVisible(`${L} #f_hbgoal`) && !(await p.isVisible(`${L} #hbDays`)), "For a set number of days asks how many (and every day)");
+  await p.click(`${L} [data-long="days"]`); await settle();
+  ok(await p.isVisible(`${L} [data-ndays="20"].on`) && !(await p.isVisible(`${L} #hbDays`)) && /20 days, ends on 14 December/.test(await p.innerText(`${L} #hbLongSay`)), "How long › Some days: 20 days, ends on 14 December (every day)");
+  await p.click(`${L} [data-ndays="30"]`); ok(/30 days, ends on 24 December/.test(await p.innerText(`${L} #hbLongSay`)), "…30 is a tap");
+  await p.click(`${L} [data-ndays="0"]`);
   await p.fill(`${L} #f_hbgoal`, "40");
   await p.click(`${L} [data-icon="🙏"]`);
   await p.click(`${L} #sv`); await settle();
@@ -153,11 +155,46 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   // stop, and start again
   await row("Yoga").locator(".main").click(); await settle();
   await p.click(`${V} #hbStop`); await settle();
+  ok(/For a break, use Pause/.test(await p.innerText(L)), "Stop asks first, and points to Pause"); await p.click(`${L} #ok, ${L} .btn.danger`); await settle();
   ok(/Stopped or finished/i.test(await text()) && !(await row("Yoga").count()), `Stop habit moves it under Stopped or finished (${(await text()).slice(-300).replace(/\s+/g, " ")})`);
   await p.click(`${V} .row[data-habit="${await habitId("Yoga")}"]`); await settle();
   await p.click(`${V} #hbRestart`); await settle();
   await p.click(`${V} #hbBack`); await settle();
   ok(await row("Yoga").count() === 1, "…Start again brings it back");
+
+  /* ---------- pausing, and how long (26 Dec 2026) ---------- */
+  await p.click(`${V} [data-day="2026-11-25"]`); await settle();
+  const was0 = (await text()).match(/Today (\d+) of (\d+)/), rec = async (n) => (await recs("habits")).find((h) => h.name === n);
+  await row("Walk").locator(".main .t").click(); await settle(); await p.click(`${V} #hbPause`); await settle();
+  ok(/From[\s\S]*Tomorrow/.test(await p.innerText(`${L} .sheet`)) && await p.isVisible(`${L} [data-from="2026-11-26"].on`), "already done today: the pause starts tomorrow");
+  await p.click(`${L} [data-long="3"]`); ok(/Back on Sunday, 29 Nov/.test(await p.innerText(`${L} #paBack`)) && /3 days in a row stay/.test(await p.innerText(`${L} #paSay`)), "3 days from tomorrow: back on Sunday, 29 Nov; the days in a row stay");
+  await p.click(`${L} #sv`); await settle(); ok(JSON.stringify((await rec("Walk 30 minutes")).pauses) === '[{"from":"2026-11-26","to":"2026-11-28"}]' && /Pauses tomorrow/.test(await text()), "saved; its page says Pauses tomorrow");
+  await p.click(`${V} #hbBack`); await settle(); ok(await row("Walk").count() === 1 && /Pauses tomorrow/.test(await row("Walk").innerText()), "…and it's still on today's list");
+  await row("Water").locator(".main .t").click(); await settle(); await p.click(`${V} #hbPause`); await settle();
+  await p.click(`${L} [data-long="open"]`); await p.click(`${L} [data-from="2026-11-25"]`); await p.click(`${L} #sv`); await settle(); await p.click(`${V} #hbBack`); await settle();
+  await row("Yoga").locator(".main .t").click(); await settle(); await p.click(`${V} #hbPause`); await settle(); await p.click(`${L} [data-long="7"]`); await p.click(`${L} [data-from="2026-11-25"]`);
+  if (name === "phone") await p.screenshot({ path: "test-results/habits-pause.png" });
+  await p.click(`${L} #sv`); await settle(); ok(/Paused/.test(await text()) && /Back on Wed 2 Dec/.test(await text()), "a week from today: back on Wed 2 Dec"); await p.click(`${V} #hbBack`); await settle();
+  const pt = await text(); ok(/Paused, 2/.test(pt) && /Until you resume it/.test(pt) && /Back on Wed 2 Dec/.test(pt), "both are under Paused, 2");
+  if (name === "phone") await p.screenshot({ path: "test-results/habits-paused.png", fullPage: true });
+  await p.click(`${V} [data-resume="${await habitId("Yoga")}"]`); await settle(); ok(/Paused, 1/.test(await text()) && !(await rec("Yoga")).pauses, "Resume brings one back");
+  await p.click(`${V} [data-resume="${await habitId("Water")}"]`); await settle(); ok(!/Paused/.test(await text()) && (await text()).match(/Today (\d+) of (\d+)/)[0] === was0[0], "…and the other; today's count is as it was");
+  // all at once, and back
+  await row("No sugar").locator(".main .t").click(); await settle(); await p.click(`${V} #hbPause`); await settle(); await p.check(`${L} #paAll`); await p.click(`${L} [data-from="2026-11-25"]`); await p.click(`${L} #sv`); await settle();
+  const tabs = (await recs("habits")).filter((h) => h.slots?.length); ok((await recs("habits")).filter((h) => !h.slots?.length && !h.completed && !h.stopped).every((h) => h.pauses?.length === 1) && tabs.every((h) => !h.pauses), "All my habits: every one but those from Records");
+  await p.click(`${V} #hbBack`); await settle(); await p.click(`${V} [data-resume=""]`); await settle(); ok(!(await recs("habits")).some((h) => h.pauses) && !/Paused/.test(await text()), "Resume all");
+  // till a date, then its last day has passed
+  await p.click(`${V} #addHabit`); await settle(); await p.fill(`${L} #f_hbname`, "Course"); await p.click(`${L} [data-long="date"]`); await p.fill(`${L} #f_hbends`, "2026-11-24");
+  await p.click(`${L} #sv`); await settle(); ok(await p.isVisible(`${L} .sheet`) , "a last day before it starts is refused");
+  await p.fill(`${L} #f_hbends`, "2026-12-04"); ok(/Ends on 4 December[\s\S]*10 days in all/.test(await p.innerText(`${L} #hbLongSay`)), "Till a date: 10 days in all"); await p.click(`${L} #sv`); await settle();
+  ok(/Day 1 of 10, till 4 Dec/.test(await row("Course").innerText()), "its row says Day 1 of 10, till 4 Dec");
+  await p.evaluate(({ id }) => window.FAKE.writeMany([{ c: "habits", id, r: { ...window.FAKE.get("habits", id), start: "2026-11-10", ends: "2026-11-20" } }]), { id: await habitId("Course") }); await p.evaluate(() => window.REDRAW()); await settle();
+  ok(/its last day was 20 Nov/.test(await text()) && !(await row("Course").count()), "after its last day it leaves the list, and asks What next?");
+  await p.click(`${V} [data-goaldone]`); await settle(); await p.click(`${L} #goMore`); await settle();
+  ok((await rec("Course")).ends === "2026-12-04" && JSON.stringify((await rec("Course")).pauses) === '[{"from":"2026-11-21","to":"2026-11-24"}]' && await row("Course").count() === 1, "10 more days: from today, the days in between not missed");
+  await row("Course").locator(".main .t").click(); await settle(); await p.click(`${V} #hbEdit`); await settle(); await p.click(`${L} [data-long="days"]`); await p.click(`${L} [data-miss="keep"]`); await p.click(`${L} [data-ndays="7"]`); await p.click(`${L} #sv`); await settle();
+  ok((await rec("Course")).ends === "2026-12-01" && !(await rec("Course")).goal, "Some days, keeping the end date: a last day 7 days from today");
+  await p.click(`${V} #hbEdit`); await settle(); await p.click(`${L} #dl`); await settle(); await p.click(`${L} #ok, ${L} .btn.danger`); await settle();
 
   // a habit with times (a Records routine item's, 12 Dec 2026): each ticked on its own
   await p.evaluate(() => window.FAKE.writeMany([{ c: "habits", id: "hbT", r: { id: "hbT", name: "Item T", kind: "amount", target: 2, unit: "times", slots: ["After breakfast", "Before bed"], icon: "💊", start: "2026-11-01" } }]));

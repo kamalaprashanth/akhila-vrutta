@@ -188,6 +188,83 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(!(await recs("docs")).some((d) => d.id === sale.id) && await p.evaluate(() => window.DRIVE.size) === before - 1, "deleting the document removes its file from Drive too");
   await p.fill("#dView #dq", ""); await settle();
 
+
+  /* ---------- your own headings (26 Dec 2026) ---------- */
+  // as they stand on the page: across, then down (the new look has two columns on a laptop)
+  const across = (sel) => p.$$eval(sel, (l) => l.map((e) => ({ t: e.textContent, r: e.getBoundingClientRect() })).sort((a, b) => (Math.abs(a.r.y - b.r.y) > 24 ? a.r.y - b.r.y : a.r.x - b.r.x)).map((x) => x.t)), heads0 = () => across("#dView .dhl");
+  await p.click('#dView [data-addowner="people"]'); await settle();
+  await p.fill(`${L} #f_oname`, "Amma"); await p.click(`${L} #sv`); await settle(); await p.click("#dView #dBack"); await settle();
+  await p.click('#dView [data-addowner="other"]'); await settle();
+  ok(/New heading/.test(await sheet()) && /never expires/.test(await sheet()), "+ Heading: its papers have a date, which never expires");
+  await p.fill(`${L} #f_oname`, "Clinic papers"); await p.click(`${L} #sv`); await settle();
+  ok(/Clinic papers/.test(await p.innerText("#dView")) && /No papers yet/.test(await p.innerText("#dView")), "the heading has a page of its own");
+  const amma = (await recs("docOwners")).find((o) => o.name === "Amma"), hd = (await recs("docOwners")).find((o) => o.name === "Clinic papers");
+  await p.click("#dView [data-paper]"); await settle();
+  ok(/Add to Clinic papers/.test(await sheet()) && !(await p.isVisible(`${L} #f_dtype`)) && !(await p.isVisible(`${L} #f_dvalid`)) && !(await p.isVisible(`${L} #f_downer`)), "+ Paper asks what it is, its date and whose: no type, no valid till");
+  await p.click(`${L} #sv`); await settle();
+  ok(/Say what it is/.test((await p.locator(".toast").allInnerTexts()).join(" ")) && (await p.$$(`${L} .sheet`)).length === 1, "…and won't save without what it is");
+  await p.fill(`${L} #f_dtitle`, "Visit, Dr Rao"); await p.fill(`${L} #f_ddate`, "2026-10-27"); await p.click(`${L} [data-who="${amma.id}"]`);
+  await p.setInputFiles(`${L} #dPick`, [{ name: "first.png", mimeType: "image/png", buffer: png }, { name: "second.png", mimeType: "image/png", buffer: png }]); await p.waitForFunction(() => document.querySelectorAll("#mvLayer [data-file]").length === 2, null, { timeout: 10000 });
+  await p.click(`${L} #sv`); await settle();
+  const visit = (await recs("docs")).find((d) => d.title === "Visit, Dr Rao");
+  ok(visit?.date === "2026-10-27" && visit.who === amma.id && !visit.validTo && visit.owner.id === hd.id, "saved under the heading with its date and whose it is");
+  await p.click("#dView [data-paper]"); await settle();
+  ok(await p.inputValue(`${L} #f_ddate`) === "2026-11-26", "a new paper starts with today's date");
+  await p.click(`${L} [data-used="Visit, Dr Rao"]`); ok(await p.inputValue(`${L} #f_dtitle`) === "Visit, Dr Rao", "what was used before is a tap");
+  await p.fill(`${L} #f_dtitle`, "Bill"); await p.click(`${L} #sv`); await settle();
+  v = await p.innerText("#dView");
+  ok(/November 2026[\s\S]*Bill[\s\S]*October 2026[\s\S]*Visit, Dr Rao/i.test(v) && /no file yet/.test(v), "by month, newest first; one without a file says so");
+  ok(/All 2/.test(v) && /Amma 1/.test(v), "All 2, Amma 1");
+  await p.click(`#dView [data-forwho="${amma.id}"]`); await settle();
+  ok(!/Bill/.test(await p.innerText("#dView")) && /Visit/.test(await p.innerText("#dView")), "Amma's only");
+  await p.click('#dView [data-forwho=""]'); await settle();
+  // the page icon: straight to the paper
+  ok((await p.$$("#dView [data-view]")).length === 1, "the page icon shows only where there's a file");
+  await p.click(`#dView [data-view="${visit.id}"]`); await p.waitForSelector("#paperView #ppStage img", { timeout: 10000 });
+  await p.waitForFunction(() => /1 of 2/.test(document.querySelector("#ppAt")?.textContent ?? ""), null, { timeout: 10000 });
+  ok(!(await p.$(`${L} .sheet`)) && /Visit, Dr Rao/.test(await p.innerText("#paperView")) && /27 Oct 2026 · Amma/.test(await p.innerText("#paperView")), "it opens at once, with no pop-up: page 1 of 2");
+  if (name === "phone") await p.screenshot({ path: "test-results/documents-paper.png" });
+  const st = await p.locator("#ppStage").boundingBox(), cx = st.x + st.width / 2, cy = st.y + st.height / 2;
+  await p.mouse.move(cx + 80, cy); await p.mouse.down(); await p.mouse.move(cx - 80, cy, { steps: 5 }); await p.mouse.up(); await settle();
+  ok(/2 of 2/.test(await p.innerText("#ppAt")), "a swipe shows the next one");
+  await p.mouse.dblclick(cx, cy); await settle();
+  ok(/scale\(2\.5\)/.test(await p.$eval("#ppStage img", (e) => e.style.transform)), "a double tap zooms");
+  await p.mouse.move(cx + 80, cy); await p.mouse.down(); await p.mouse.move(cx + 200, cy, { steps: 5 }); await p.mouse.up(); await settle();
+  ok(/2 of 2/.test(await p.innerText("#ppAt")), "when zoomed, a drag moves it and doesn't turn the page");
+  await p.click('#paperView [data-p="save"]'); await settle();
+  ok(/won't be encrypted/.test(await p.innerText(L)), "saving a copy asks first"); await p.keyboard.press("Escape"); await settle();
+  ok(await p.isVisible("#paperView"), "…and saying no leaves the paper open");
+  await p.click('#paperView [data-p="more"]'); await settle();
+  ok(!(await p.$("#paperView")) && await p.inputValue(`${L} #f_dtitle`) === "Visit, Dr Rao", "Details opens its form"); await p.click(`${L} #cx`); await settle();
+  await p.focus(`#dView [data-view="${visit.id}"]`); await p.keyboard.press("Enter"); await p.waitForSelector("#paperView", { timeout: 5000 }); ok(!(await p.$(`${L} .sheet`)), "the keyboard opens it too, not the form");
+  await p.keyboard.press("Escape"); await settle(); ok(!(await p.$("#paperView")), "Escape closes it");
+  await p.click(`#dView .dpaper[data-doc="${visit.id}"] .t`); await settle();
+  ok(/Visit, Dr Rao · Clinic papers/.test(await sheet()) && await p.isVisible(`${L} #f_downer`), "a tap on the name opens the details, as before");
+  await p.click(`${L} #dTill`); ok(await p.isVisible(`${L} #f_dvalid`), "a valid till can be added"); await p.click(`${L} #cx`); await settle();
+  // on her own page, kept once
+  await p.click("#dView #dBack"); await settle();
+  v = await p.innerText("#dView");
+  { const hs = await across("#dView h3"); ok(hs.indexOf("Clinic papers") >= 0 && hs.indexOf("Clinic papers") < hs.indexOf("Properties") && !hs.includes("Other"), "the heading is at the top of Documents, above Properties; no Other"); }
+  await p.click(`#dView [data-owner="docOwners/${amma.id}"]`); await settle();
+  v = await p.innerText("#dView"); ok(/1 document/.test(v) && /Clinic papers[\s\S]*Visit, Dr Rao/i.test(v) && !/Bill/.test(v), "Amma's page shows her paper under the heading's name");
+  await p.click("#dView #dBack"); await settle();
+  // a second heading, and the order
+  await p.click('#dView [data-addowner="other"]'); await settle(); await p.fill(`${L} #f_oname`, "clinic papers"); await p.click(`${L} #sv`); await settle();
+  ok(/already have/.test((await p.locator(".toast").allInnerTexts()).join(" ")), "the same name twice is refused");
+  await p.fill(`${L} #f_oname`, "Dog"); await p.click(`${L} [data-dates="both"]`); await p.click(`${L} #sv`); await settle();
+  await p.click("#dView [data-paper]"); await settle(); ok(await p.isVisible(`${L} #f_dvalid`), "A date and valid till: both are asked for");
+  await p.fill(`${L} #f_dtitle`, "Vaccination"); await p.fill(`${L} #f_dvalid`, "2026-12-10"); await p.click(`${L} #sv`); await settle(); await p.click("#dView #dBack"); await settle();
+  v = await p.innerText("#dView"); ok(/Vaccination · Dog[\s\S]*Expires in 14 days/.test(v), "one with a valid till is under Needs attention, by its own name");
+  ok((await heads0()).join() === "Clinic papers,Dog", "a new heading goes last");
+  await p.click("#dView #dOrder"); await settle(); await p.click(`${L} [data-mv="${hd.id}"][data-by="1"]`); await settle(); await p.click(`${L} #cx`); await settle();
+  const heads = await heads0(); ok(heads.join() === "Dog,Clinic papers", "Change order moves a heading");
+  await p.click(`#dView .dhl[data-owner="docOwners/${hd.id}"]`); await settle(); await p.click("#dView #dEditOwner"); await settle(); await p.click(`${L} #dl`); await settle();
+  ok(/has 2 papers/.test((await p.locator(".toast").allInnerTexts()).join(" ")) && (await recs("docOwners")).some((o) => o.id === hd.id), "a heading with papers can't be deleted by mistake"); await p.click(`${L} #cx`); await settle();
+  if (name === "phone") await p.screenshot({ path: "test-results/documents-heading.png", fullPage: true });
+  await p.click("#dView #dBack"); await settle();
+  await p.fill("#dView #dq", "amma october"); await settle(); ok(/1 found/i.test(await p.innerText("#dView")), "search finds a paper by whose it is and its month"); await p.fill("#dView #dq", ""); await settle();
+  await p.evaluate((l) => window.FAKE.writeMany(l.map(([c, id]) => ({ c, id, r: null }))), [...(await recs("docs")).filter((d) => d.title && d.title !== "Visit, Dr Rao").map((d) => ["docs", d.id])]); await settle();
+
   ok(!/<(span|div|b|button)\b/.test(await p.innerText("#dView")), "no markup shows as text");
   if (name === "phone") {
     await p.screenshot({ path: "test-results/documents-phone.png", fullPage: true });

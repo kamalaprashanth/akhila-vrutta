@@ -466,9 +466,12 @@ await part("household", () => ({ A, home, allowed }), async () => {
   await A.page.fill("#mvLayer #f_dnote", "Cloud habit note");
   await A.page.click("#mvLayer #sv");
   await A.page.waitForFunction(() => /Cloud habit note/.test(document.querySelector("#hbView .hbnotes")?.textContent ?? ""), null, { timeout: 20000 });
+  // paused for a week from tomorrow (26 Dec 2026)
+  await A.page.click("#hbView #hbPause"); await A.page.click('#mvLayer [data-long="7"]'); await A.page.click("#mvLayer #sv");
+  await A.page.waitForFunction(() => /Pauses tomorrow/.test(document.querySelector("#hbView")?.textContent ?? ""), null, { timeout: 20000 }); check(true, "a habit can be paused, from tomorrow when today is done");
   await A.page.waitForTimeout(3000);
   const hbDocs = [...((await api(`${FS}/homes/${home}/habits?pageSize=50`)).body.documents ?? []), ...((await api(`${FS}/homes/${home}/habitLog?pageSize=50`)).body.documents ?? [])];
-  const hbPlain = hbDocs.filter((d) => ["Walk 30 min", "Cloud habit note", "habitLog"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
+  const hbPlain = hbDocs.filter((d) => ["Walk 30 min", "Cloud habit note", "habitLog", "pauses"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
   check(hbDocs.length >= 2 && hbPlain === 0 && hbDocs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `a habit, its tick and a note on the day are in the cloud as ciphertext only (${hbDocs.length} records)`);
   /* Vehicles and Documents: a car, a person and their Aadhaar are saved encrypted (checked again after the reload) */
   const tap = async (sel) => { try { await A.page.click(sel, { timeout: 15000 }); } catch (e) { await shot(A.page, "tap-failed"); throw new Error(`tap ${sel}: ${e.message.split("\n")[0]} | screen: ${(await A.page.innerText("body").catch(() => "")).replace(/\s+/g, " ").slice(0, 300)}`); } };
@@ -490,10 +493,17 @@ await part("household", () => ({ A, home, allowed }), async () => {
   await A.page.waitForTimeout(3000);
   // the full number is kept (owner's decision, 27 Nov 2026), shown hidden until 👁, and only as ciphertext in the cloud
   { const v = await A.page.innerText("#dView"); check(/•••• •••• 9012/.test(v) && !/1234 5678 9012/.test(v), "the Aadhaar number shows hidden: •••• •••• 9012"); }
+  // a heading of your own, and a paper with its date under it for that person (26 Dec 2026)
+  await A.page.goto(`${BASE}/#/docs`); await A.page.waitForSelector('#dView [data-addowner="other"]', { timeout: 20000 });
+  await tap('#dView [data-addowner="other"]'); await A.page.fill("#mvLayer #f_oname", "Cloud papers"); await tap("#mvLayer #sv");
+  await A.page.waitForSelector("#dView [data-paper]", { timeout: 20000 }); await tap("#dView [data-paper]");
+  await A.page.fill("#mvLayer #f_dtitle", "Cloud visit"); await A.page.fill("#mvLayer #f_ddate", "2026-10-27"); await A.page.locator("#mvLayer [data-who]", { hasText: "Cloud person" }).first().click(); await tap("#mvLayer #sv");
+  await A.page.waitForTimeout(3000);
+  { const v = await A.page.innerText("#dView"); check(/October 2026/i.test(v) && /Cloud visit/.test(v) && /Cloud person/.test(v), "a paper under your own heading shows by its month, with whose it is"); }
   const dcDocs = [];
   for (const c of ["hhVehicles", "docs", "docOwners"]) dcDocs.push(...((await api(`${FS}/homes/${home}/${c}?pageSize=50`)).body.documents ?? []));
-  const dcPlain = dcDocs.filter((d) => ["Cloud car", "Cloud person", "aadhaar", "9012", "123456789012", "1234 5678"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
-  check(dcDocs.length >= 3 && dcPlain === 0 && dcDocs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `a vehicle, a person and their Aadhaar are in the cloud as ciphertext only (${dcDocs.length} records)`);
+  const dcPlain = dcDocs.filter((d) => ["Cloud car", "Cloud person", "Cloud papers", "Cloud visit", "2026-10-27", "aadhaar", "9012", "123456789012", "1234 5678"].some((t) => Buffer.from(d.fields.ct?.stringValue ?? "", "base64").toString("latin1").includes(t))).length;
+  check(dcDocs.length >= 5 && dcPlain === 0 && dcDocs.every((d) => Object.keys(d.fields).every((k) => allowed.has(k))), `a vehicle, a person, their Aadhaar, a heading and its paper are in the cloud as ciphertext only (${dcDocs.length} records)`);
   /* Health: a reading and a medicine for the person added above, saved encrypted */
   await A.page.goto(`${BASE}/#/health`);
   await A.page.waitForSelector("#hlView #hlPlus", { timeout: 20000 });

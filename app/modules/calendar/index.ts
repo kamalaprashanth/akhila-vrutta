@@ -184,7 +184,7 @@ function onTap(e: Event): void {
   famForm(el.dataset.fam);
 }
 function onKey(e: KeyboardEvent): void {
-  const el = (e.target as HTMLElement).closest<HTMLElement>('[role="button"]');
+  const t = e.target as HTMLElement, el = e.defaultPrevented || t.closest("button,a,input,select,textarea") ? null : t.closest<HTMLElement>('[role="button"]');   // a button in a row does its own thing, and one page's listener is enough
   if (el && rootEl?.contains(el) && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); el.click(); }
 }
 

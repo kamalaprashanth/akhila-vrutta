@@ -6,6 +6,7 @@ import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core
 import {
   active, addDays, canFill, dayLabel, dayOps, DN, dow, forAllDays, fromToday, habitsOf, HABITS, ICON_NAME, ICONS, LOG, logOn, logsOf, monthName, nextDays, NTH, nudgeTime, OFF_MAX, offTill, PREFS, ruleOf, ruleOn, sameRule, slotsOn, spentOn, STARTERS,
   stepsOn, stepTarget, streak, valueOn, valueOp, WHY_OFF, type Day, type DayPick, type Habit, type Kind, type Remind, type Repeat, type Step, type TimerSet,
+  canPause, daysBetween, goalReached, goalState, goOn, isOff, pausedOn,
 } from "./data.ts";
 import { firstDue, GROUPS, groupsOf, todoOf, TODOS, todosOf, type Todo } from "./todos.ts";
 import { homes } from "../household/data.ts";
@@ -14,6 +15,8 @@ import type { Rec } from "../../core/store.ts";
 import { cleanRemind, hidden } from "./alerts.ts";
 import { exactAsk, exactOk, pinWidget } from "./phone.ts";
 import { canTime, inMinutes } from "./timer.ts";
+import { pauseSheet } from "./pause.ts";
+import { tally } from "./stats.ts";
 import { hbWrite, reader, slotChips, timeLabel, today, toggleSlot } from "./index.ts";
 
 const uid = (): string => "hb" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -192,18 +195,26 @@ function stepsBox(box: HTMLElement, steps: Step[], need0: Habit["need"], some0: 
 }
 
 /* ---------- add or change a habit ---------- */
+const DAYS_FOR = [7, 15, 20, 30];
+const monthLong = (d: Day): string => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { month: "long" });
 export function habitForm(id?: string, name0 = "", group0 = ""): void {
   const r = reader(), h = id ? r.get<Habit>(HABITS, id) : undefined, t = today();
   const hasLog = !!h && r.all<{ h: string; deleted?: boolean } & { id: string }>(LOG).some((l) => l.h === h.id && !l.deleted);
   let kind: Kind = h?.kind ?? "check", icon = h?.icon ?? ICONS[0]!, picked = !!h?.icon;
+  let long: "always" | "days" | "date" = h?.goal ? "days" : h?.ends ? "date" : "always", miss: "add" | "keep" = "add", other = !!h?.goal && !DAYS_FOR.includes(h.goal);
+  /** Its last day, for "Some days" that keep their end date: counted from its start, or from today for one that was always on. */
+  const lastOf = (n: number, start: Day): Day => addDays(h && !h.goal ? t : start, n - 1);
   const wkOf = (n: number): string => `${String(n)}×`, oft = oftenBox(h ?? {}, t), rem = remindBox(h?.remind, "habit"), cats = h?.slots?.length ? [] : spendCats(), more = moreBox(h ?? (group0 ? { group: group0 } : undefined));
   openSheet(h ? h.name : "New", html`${raw(h ? "" : newPick("habit"))}${raw(ownLine(HABITS, h, h?.name ?? "", guess(h?.name ?? "", "🪷")))}${raw(field(["hbname", "Name", "text", { value: h?.name ?? name0, ph: "e.g. Walk 30 min, Surya namaskara, No sugar" }]))}
     <div class="f"><label>How it's counted${hasLog ? " (can't change once ticked)" : ""}</label><div class="hbkinds" id="hbKinds">${raw(KINDS.map(([k, l, eg]) => html`<button type="button" data-kind="${k}" ${hasLog && k !== kind ? "disabled" : ""}><b>${l}</b><small>${eg}</small></button>`).join(""))}</div><div class="hint" id="hbKindHint"></div></div>
     <div class="grid2" id="hbAmt">${raw(field(["hbtarget", "Target a day", "number", { value: h?.kind === "amount" ? h.target : 8 }]))}${raw(field(["hbunit", "Unit", "text", { value: h?.unit ?? "glasses", ph: "glasses, steps, minutes" }]))}</div>
     <div class="f" id="hbSteps"><label>Steps</label><div id="hbStepBox"></div></div>
     <div class="grid2" id="hbWk">${raw(field(["hbtimes", "How many times", "select", { value: String(h?.kind === "weekly" ? h.target : 3), options: Array.from({ length: 60 }, (_, i) => [String(i + 1), wkOf(i + 1)]) }]))}${raw(field(["hbper", "In a", "select", { value: h?.per ?? "week", options: [["week", "Week"], ["month", "Month"], ["year", "Year"]] }]))}</div>
-    <div class="f" id="hbGoalBox"><label class="opt hbopt"><input type="checkbox" id="hbGoalOn" ${h?.goal ? "checked" : ""}><div><b>For a set number of days</b><span>Every day until it's done that many days. A missed day moves the finish on.</span></div></label>
-      <div id="hbGoalN">${raw(field(["hbgoal", "Number of days", "number", { value: h?.goal ?? 40 }]))}</div></div>
+    ${raw(h?.slots?.length ? "" : html`<div class="f" id="hbLong"><label>How long</label><div class="hbpick" role="group" aria-label="How long">${raw(([["always", "Always"], ["days", "Some days"], ["date", "Till a date"]] as const).map(([k, l]) => html`<button type="button" class="btn" data-long="${k}">${l}</button>`).join(""))}</div>
+      <div id="hbGoalN"><div class="hblab">How many days</div><div class="hbpick" role="group" aria-label="How many days">${raw([...DAYS_FOR, 0].map((n) => html`<button type="button" class="btn" data-ndays="${String(n)}">${n ? String(n) : "Other"}</button>`).join(""))}</div><div id="hbGoalX">${raw(field(["hbgoal", "Number of days", "number", { value: h?.goal ?? 20 }]))}</div>
+        <div id="hbMiss"><div class="hblab">If I miss a day</div><div class="hbpick" role="group" aria-label="If I miss a day"><button type="button" class="btn" data-miss="add">Add a day at the end</button><button type="button" class="btn" data-miss="keep">Keep the end date</button></div></div></div>
+      <div id="hbTillBox">${raw(field(["hbends", "Its last day", "date", { value: h?.ends ?? addDays(t, 29) }]))}</div>
+      <div class="hbprev hbpause" id="hbLongSay" aria-live="polite"><b></b><span></span></div></div>`)}
     <div class="f" id="hbDays">${raw(oft.rows)}
       <label class="opt hbopt" id="lateBox"><input type="checkbox" id="hbLate" ${h?.late ? "checked" : ""}><div><b>Can be done late</b><span>A missed one waits, until the next is due</span></div></label>
       <p class="note" id="hbWhen" aria-live="polite"></p></div>
@@ -218,15 +229,28 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
     const mx = more.wire(s), rm = h?.slots?.length ? () => h.remind : rem.wire(s); wireNew(s, "habit", () => val("hbname"));
     const sb = stepsBox($(s, "hbStepBox"), (h?.steps ?? [{ id: sid(), t: "" }, { id: sid(), t: "" }]).map((x) => ({ ...x })), h?.need, h?.kind === "steps" ? h.target ?? 1 : 1);
     const ow = oft.wire(s, (x) => { const start = h?.start ?? (val("hbstart") || t), y = { id: "", name: "", kind, start: start > t ? start : t, ...x } as Habit; return nextLine(y, y.start, t); }, () => { $(s, "lateBox").hidden = !!s.querySelector('[data-oft="day"].on'); });
+    /** How long: its chips, and when it ends in words. */
+    const longPaint = (onDays: boolean, some: boolean): void => {
+      const mark = (a: string, on: string): void => s.querySelectorAll<HTMLElement>(`[data-${a}]`).forEach((b) => { const x = b.dataset[a] === on; b.classList.toggle("on", x); b.setAttribute("aria-pressed", String(x)); });
+      const n = whole(val("hbgoal")), start = h?.start ?? (val("hbstart") || t), keep = !onDays || miss === "keep", say = $(s, "hbLongSay"), full = (d: Day): string => `${+d.slice(8)} ${monthLong(d)}${d.slice(0, 4) === t.slice(0, 4) ? "" : ` ${d.slice(0, 4)}`}`;
+      mark("long", long); mark("ndays", other ? "0" : String(n)); mark("miss", miss);
+      $(s, "hbGoalN").hidden = !some; $(s, "hbGoalX").hidden = !other; $(s, "hbMiss").hidden = !onDays; $(s, "hbTillBox").hidden = long !== "date"; say.hidden = long === "always";
+      const [b, sp] = [say.querySelector("b")!, say.querySelector("span")!], bad = some ? n < 2 || n > 1000 : !/^\d{4}-\d\d-\d\d$/.test(val("hbends")) || val("hbends") < start;
+      if (bad) { b.textContent = some ? "From 2 to 1000 days" : "Pick its last day"; sp.textContent = ""; return; }
+      if (some) {
+        const g = keep ? null : goalState(logsOf(reader()), { ...(h ?? { id: "", name: "", kind }), start: start > t || !h ? start : h.start, goal: n } as Habit, !h && start > t ? start : t), end = g ? g.ends : lastOf(n, start);
+        b.textContent = g?.complete ? `Already done ${n} days` : `${n} days, ${end < t ? "ended" : "ends"} on ${full(end)}`;
+        sp.textContent = keep ? (onDays ? "A missed day stays missed; the last day doesn't move." : "Its last day doesn't move.") : `Every day. A missed day moves the end by a day, so you still do all ${n}.`;
+      } else { const k = Math.max(1, daysBetween(start, val("hbends")) + 1); b.textContent = `Ends on ${full(val("hbends"))}`; sp.textContent = `${k} day${k === 1 ? "" : "s"} in all, from ${full(start)}.`; }
+    };
     const paint = (): void => {
       s.querySelectorAll<HTMLButtonElement>("[data-kind]").forEach((b) => { b.classList.toggle("on", b.dataset.kind === kind); b.setAttribute("aria-pressed", String(b.dataset.kind === kind)); });
       s.querySelectorAll<HTMLButtonElement>("[data-icon]").forEach((b) => b.classList.toggle("on", b.dataset.icon === icon));
-      const onDays = kind === "check" || kind === "amount" || kind === "steps", goal = onDays && $<HTMLInputElement>(s, "hbGoalOn").checked;
+      const onDays = kind === "check" || kind === "amount" || kind === "steps", some = !h?.slots?.length && long === "days", goal = onDays && some;
+      if (!h?.slots?.length) longPaint(onDays, some);
       $(s, "hbAmt").hidden = kind !== "amount";
       $(s, "hbSteps").hidden = kind !== "steps";
       $(s, "hbWk").hidden = kind !== "weekly";
-      $(s, "hbGoalBox").hidden = !onDays;
-      $(s, "hbGoalN").hidden = !goal;
       $(s, "hbDays").hidden = !onDays || goal;
       const timed = canTime({ ...(h ?? {}), kind, unit: val("hbunit") } as Habit), mins = kind === "amount";   // an amount in minutes: its target is the time
       $(s, "hbTimer").hidden = !timed; $(s, "hbTMin").hidden = mins || val("hbtimer") !== "down";
@@ -238,13 +262,17 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
       $(s, "hbKindHint").textContent = { check: "Tick it on the days you do it.", amount: "Count up to a target each day, like 8 glasses of water.", steps: "A list to tick off, fresh each time.", weekly: "A number of times each week, month or year, on any days.", avoid: "Every day counts as clean unless you mark a slip." }[kind];
     };
     s.addEventListener("click", (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-kind],[data-icon],#hbGoalOn");
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-kind],[data-icon],[data-long],[data-ndays],[data-miss]");
       if (!b || b.disabled) return;
       if (b.dataset.kind) kind = b.dataset.kind as Kind;
+      if (b.dataset.long) long = b.dataset.long as typeof long;
+      if (b.dataset.miss) miss = b.dataset.miss as typeof miss;
+      if (b.dataset.ndays) { other = b.dataset.ndays === "0"; if (!other) $<HTMLInputElement>(s, "f_hbgoal").value = b.dataset.ndays; }
       if (b.dataset.icon) { icon = b.dataset.icon; picked = true; }
       paint();
     });
     paint();
+    for (const x of ["#f_hbgoal", "#f_hbends", "#f_hbstart"]) s.querySelector(x)?.addEventListener("input", paint);
     s.querySelector("#f_hbtimer")!.addEventListener("change", paint); s.querySelector("#f_hbunit")!.addEventListener("input", paint);
     s.querySelector("#fillOn")?.addEventListener("change", paint); s.querySelector("#f_fillcat")?.addEventListener("change", paint);
     $(s, "cx").onclick = closeModal;
@@ -252,7 +280,7 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
       const name = val("hbname"); if (!name) return toast("Give it a name.");
       const o: Habit = { ...(h ?? { id: uid(), start: val("hbstart") || t, order: habitsOf(reader()).length }), name, icon, kind };
       if (!picked) o.icon = guess(name, ICONS[0]!);
-      for (const k of ["target", "unit", "days", "goal", "repeat", "late", "per", "steps", "need", "group", "imp", "remind", "timer"] as const) delete o[k];
+      for (const k of ["target", "unit", "days", "goal", "repeat", "late", "per", "steps", "need", "group", "imp", "remind", "timer", "ends"] as const) delete o[k];
       if (cats.length) { const on = canFill(kind) && $<HTMLInputElement>(s, "fillOn").checked, c = val("fillcat"); if (on && !c) return toast("Choose the category Money fills it in from."); if (!on) delete o.fill; else if (h?.fill?.cat !== c) o.fill = { cat: c, from: t }; }
       const g = mx.group(); if (g) o.group = g; if (mx.imp()) o.imp = true;
       const rmd = rm(); if (typeof rmd === "string") return toast(rmd); if (rmd) o.remind = rmd;
@@ -265,25 +293,30 @@ export function habitForm(id?: string, name0 = "", group0 = ""): void {
       }
       const tm = val("hbtimer") as TimerSet["mode"] | "";
       if (tm && canTime(o)) { const min = inMinutes(o) ? o.target! : whole(val("hbtmin")); if (tm === "down" && (min < 1 || min > 600)) return toast("Timer minutes: 1 to 600."); o.timer = { ...(h?.timer ?? {}), mode: tm, ...(tm === "down" ? { min } : {}) }; }
-      const onDays = kind === "check" || kind === "amount" || kind === "steps", goalOn = onDays && $<HTMLInputElement>(s, "hbGoalOn").checked;
+      const onDays = kind === "check" || kind === "amount" || kind === "steps", some = !h?.slots?.length && long === "days", goalOn = onDays && some && miss === "add";
+      if (some) { const n = whole(val("hbgoal")); if (n < 2 || n > 1000) return toast("Number of days: 2 to 1000."); if (!goalOn) o.ends = lastOf(n, o.start); }
+      if (!h?.slots?.length && long === "date") { const x = val("hbends"); if (!/^\d{4}-\d\d-\d\d$/.test(x) || x < o.start) return toast("Pick its last day, on or after the day it starts."); o.ends = x; }
+      if (o.ends && o.ends < t && o.ends !== h?.ends) return toast("That last day has already gone by. Pick a later one.");
       if (goalOn) { const n = whole(val("hbgoal")); if (n < 2 || n > 1000) return toast("Number of days: 2 to 1000."); o.goal = n; if (h?.completed && n !== h.goal) delete o.completed; }
       else {
-        delete o.completed;
-        if (onDays) {
+        if (!h?.ends || o.ends !== h.ends) delete o.completed;
+        if (onDays && !some) {
           const x = ow.rule();
           if (typeof x === "string") return toast(x);
           Object.assign(o, x);
           if ((o.repeat || o.days) && $<HTMLInputElement>(s, "hbLate").checked) o.late = true;
         }
       }
-      const keep = (x: Habit): void => { closeModal(); hbWrite([{ c: HABITS, r: x }, ...stepFix(x)]); toast(h ? "Saved" : "Habit added"); };
+      // its last day had passed and it goes on: the days in between aren't missed ones
+      const back = (x: Habit): Habit => (h?.ends && h.ends < t && !h.stopped && (!x.ends || x.ends >= t) ? goOn(x, h.ends, t) : x);
+      const keep = (y: Habit): void => { const x = back(y); closeModal(); hbWrite([{ c: HABITS, r: x }, ...stepFix(x)]); toast(h ? "Saved" : "Habit added"); };
       // a checklist's changed steps: earlier days always stay as they were (approved screen 11)
       if (h && kind === "steps" && h.start < t && sameRule({ ...h, target: 1 }, { ...o, target: 1 })) return keep(fromToday(h, o, t));
       // a changed rule on a habit with days behind it: from today, or for all days (approved screen 13, 24 Dec 2026)
       if (h && h.start < t && (h.per ?? "") === (o.per ?? "") && !sameRule(h, o) && reader().all<{ id: string; h: string; d: Day; deleted?: boolean }>(LOG).some((l) => l.h === h.id && !l.deleted && l.d < t)) return ruleSheet(h, o, keep);
       keep(h && (h.per ?? "") === (o.per ?? "") && sameRule(h, o) ? o : forAllDays(o));
     };
-    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${h!.name}" and all its ticks? To keep its history, use Stop habit instead.`, "Delete", () => {
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${h!.name}" and all its ticks? To keep its history, use Stop instead.`, "Delete", () => {
       const logs = reader().all<{ id: string; h: string }>(LOG).filter((l) => l.h === h!.id);
       hbWrite([{ c: HABITS, id: h!.id, r: null }, ...logs.map((l) => ({ c: LOG, id: l.id, r: null }))]);
       location.hash = "#/habits";
@@ -440,7 +473,7 @@ export function dayMenu(h: Habit, d: Day): void {
   const own = why && !WHY_OFF.includes(why) ? [why] : [], till = off ? offTill(L, h, d) : d;
   const names: [DayPick["as"], string][] = coming ? [["not", "As usual"], ["off", "Day off"]] : avoid ? [["not", "Kept away"], ["done", "Slipped"], ["off", "Day off"]] : steps ? [["done", "Steps"], ["off", "Day off"], ["not", "None"]] : amount ? [["done", "Count"], ["off", "Day off"], ["not", "None"]] : [["done", "Done"], ["off", "Day off"], ["not", "Not done"]];
   const chip = (a: string, x: string, l: string): string => html`<button type="button" class="btn" data-${raw(a)}="${x}">${l}</button>`;
-  openSheet(`${h.name} · ${DN[dow(d)]!} ${dayLabel(d, t)}`, html`<p class="note" id="dNow" style="margin-top:0">Now: ${off ? `day off${till > d ? ` till ${dayLabel(till, t)}` : ""}` : coming ? "still to come" : steps ? `${v} of ${steps.length} steps` : amount ? `${v} of ${tg} ${h.unit ?? ""}` : names.find(([a]) => a === as)![1]}.${!avoid && st ? ` ${st} ${h.kind === "weekly" ? h.per ?? "week" : "day"}${st === 1 ? "" : "s"} in a row.` : ""}</p>
+  openSheet(`${h.name} · ${DN[dow(d)]!} ${dayLabel(d, t)}`, html`<p class="note" id="dNow" style="margin-top:0">Now: ${!off && isOff(L, h, d) ? "paused" : off ? `day off${till > d ? ` till ${dayLabel(till, t)}` : ""}` : coming ? "still to come" : steps ? `${v} of ${steps.length} steps` : amount ? `${v} of ${tg} ${h.unit ?? ""}` : names.find(([a]) => a === as)![1]}.${!avoid && st ? ` ${st} ${h.kind === "weekly" ? h.per ?? "week" : "day"}${st === 1 ? "" : "s"} in a row.` : ""}</p>
     <div class="hbpick" role="group" aria-label="This day" id="dAs">${raw(names.map(([a, l]) => chip("as", a, l)).join(""))}</div>
     <div id="dCount" hidden>${raw(field(["amt", `How many ${h.unit ?? ""} (target ${tg})`, "number", { value: v || "" }]))}</div>
     ${raw(steps ? html`<div id="dSteps" class="hbsteps" hidden>${raw(steps.map((x) => html`<div class="hbstp"><button type="button" class="hbsq ${onS.has(x.id) ? "on" : ""}" data-stp="${x.id}" aria-pressed="${String(onS.has(x.id))}" aria-label="${x.t}">${onS.has(x.id) ? "✓" : ""}</button><span>${x.t}</span></div>`).join(""))}</div>` : "")}
@@ -451,6 +484,7 @@ export function dayMenu(h: Habit, d: Day): void {
     <div id="dBack" hidden><label class="opt hbopt"><input type="checkbox" id="dEnd" checked><div><b>End the days off after this one too</b><span>They go on till ${dayLabel(till, t)}.</span></div></label>
       <label class="opt hbopt"><input type="checkbox" id="dEndAll"><div><b>For all my habits</b><span>Back early from a trip</span></div></label></div>
     ${raw(field(["dnote", "Note (only if you want)", "text", { value: was?.note ?? "", ph: "A few words about the day" }]))}
+    ${raw(d === t && canPause(h, t) ? html`<button type="button" class="lnk" id="dPause">${pausedOn(h, t) ? "Paused: change or resume" : "Pause it for some days…"}</button>` : "")}
     <p class="note" id="dSay" hidden>A day off keeps your days in a row and isn't counted in the score. It isn't counted as done either.</p>
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
     $<HTMLInputElement>(s, "f_dnote").maxLength = 200;
@@ -470,11 +504,12 @@ export function dayMenu(h: Habit, d: Day): void {
       paint();
     });
     paint();
+    s.querySelector<HTMLElement>("#dPause")?.addEventListener("click", () => { closeModal(); pauseSheet(h); });
     $(s, "cx").onclick = closeModal;
     $(s, "sv").onclick = () => {
       const last = until === "pick" ? val("offtill") : d;
       if (as === "off" && (!/^\d{4}-\d\d-\d\d$/.test(last) || last < d)) return toast(`Pick a day from ${dayLabel(d, t)} on.`);
-      if (as === "off" && last > addDays(d, OFF_MAX)) return toast(`Up to ${OFF_MAX} days at a time. For longer, use Stop habit.`);
+      if (as === "off" && last > addDays(d, OFF_MAX)) return toast(`Up to ${OFF_MAX} days at a time. For longer, use Pause.`);
       let n = 1;
       if (amount && as === "done") { n = whole(val("amt")); if (n < 0) return toast("A number from 0 up."); if (!n) as = "not"; }
       if (steps && as === "done" && !onS.size) as = "not";
@@ -487,10 +522,14 @@ export function dayMenu(h: Habit, d: Day): void {
 }
 
 /* ---------- a set number of days, done ---------- */
+/** Its days are done, or its last day has passed: what next (approved screen 10, 26 Dec 2026). */
 export function goalDoneSheet(h: Habit): void {
-  openSheet(`🎉 ${h.goal} days`, html`<p>You've done <b>${h.name}</b> for ${String(h.goal)} days.</p><p class="note">Carry on as a daily habit (its days so far count towards the streak), or finish it here; it stays under Stopped or finished.</p>
-    <div class="btns"><button class="btn pri" id="goOn" type="button">Carry on daily</button><button class="btn" id="goEnd" type="button">Finish</button></div>`, (s) => {
-    $(s, "goOn").onclick = () => { const o: Habit = { ...h }; delete o.goal; delete o.completed; closeModal(); hbWrite([{ c: HABITS, r: o }]); toast(`${h.name} carries on every day`); };
-    $(s, "goEnd").onclick = () => { closeModal(); hbWrite([{ c: HABITS, r: { ...h, completed: today() } }]); toast("Finished. Well done!"); };
+  const t = today(), L = logsOf(reader()), n = h.goal ?? 0, last = h.goal ? goalReached(L, h, t) ?? t : h.ends ?? t, y = tally(L, h, h.start, last, addDays(last, 1));
+  openSheet(h.goal ? `🎉 ${n} days` : h.name, html`<p>${h.goal ? html`You've done <b>${h.name}</b> for ${String(n)} days.` : html`Its last day was ${dayLabel(last, t)}.${y.due ? ` Done ${y.done} of ${y.due}.` : ""}`}</p><p class="note">Its history stays either way. If you go on, the days so far count towards your days in a row.</p>
+    <div class="btns"><button class="btn pri" id="goOn" type="button">${h.goal ? "Carry on daily" : "Carry on"}</button><button class="btn" id="goMore" type="button">10 more days</button><button class="btn" id="goEnd" type="button">Finish</button></div>`, (s) => {
+    const save = (r: Habit, say: string): void => { closeModal(); hbWrite([{ c: HABITS, r }]); toast(say); };
+    $(s, "goOn").onclick = () => { const o: Habit = { ...h }; delete o.goal; delete o.ends; delete o.completed; save(goOn(o, last, t), `${h.name} carries on${h.goal ? " every day" : ""}`); };
+    $(s, "goMore").onclick = () => { const o: Habit = { ...h, ...(h.goal ? { goal: n + 10 } : { ends: addDays(t, 9) }) }; delete o.completed; save(goOn(o, last, t), h.goal ? `Now ${n + 10} days` : `Till ${dayLabel(addDays(t, 9), t)}`); };
+    $(s, "goEnd").onclick = () => save({ ...h, completed: h.goal ? t : last }, "Finished. Well done!");
   });
 }

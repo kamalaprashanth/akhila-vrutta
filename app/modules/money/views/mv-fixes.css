@@ -731,3 +731,20 @@ body.kb .mv .txsum{top:55px;z-index:1}   /* under Save and Cancel, which are at 
 /* This year's tax (26 Dec 2026) */
 .mv .g2 .tbest{outline:2px solid var(--good);outline-offset:-1px}.mv .g2 .tile .pill{margin-top:6px}
 .mv .gpage .list+.card,.mv .gpage .btns+.card{margin-top:12px}.mv .gpage .kv+.cnote{margin-top:10px}
+/* Documents: your own headings, papers by date, the page icon (approved 26 Dec 2026) */
+.mv .dvw{width:44px;height:44px;flex:none;display:grid;place-items:center;padding:0;border:1px solid var(--line2);border-radius:50%;background:var(--surface);color:var(--accent);cursor:pointer;margin-left:10px}
+.mv .dvw svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mv .ddt{flex:none;width:46px;margin-right:12px;padding:5px 0;border-radius:12px;background:var(--sunk);text-align:center;font:600 12.5px/1.2 var(--body);color:var(--muted)}
+.mv .ddt b{display:block;font:750 19px/1.15 var(--body);color:var(--ink)}
+.mv .dhl{border:0;background:none;padding:8px 0;margin:-8px 0;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;text-align:left}
+.mv .dpaper .btn.sm{flex:none;min-height:44px;margin-left:10px}
+.mv .main>.dnumb{margin-top:8px;flex-wrap:wrap}.mv .dnb.tx{width:auto;height:auto;min-height:44px;display:inline-flex;align-items:center;gap:6px;padding:0 14px;border-radius:22px;font:700 13px var(--body)}
+.dused:empty{display:none}.dused{margin:8px 0 0}.mv .dmv{flex:none;width:48px;min-height:44px;padding:0;margin-left:8px}
+.dpview .pvfstage canvas{max-width:100%;max-height:100%;display:block;transform-origin:center;transition:transform .12s ease-out}.dpview .pvfnote{padding:0 24px;text-align:center}
+.dpview .pvfwho b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dpnav{display:flex;align-items:center;justify-content:center;gap:14px;min-height:48px;font:600 14px var(--sans)}.dpnav.one{visibility:hidden}
+.dpview button:disabled{opacity:.35}
+/* Habits: pausing, and how long (approved 26 Dec 2026) */
+.mv .hbacts{display:flex;gap:10px;margin:0 0 12px}.mv .hbacts .btn{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 8px}.mv .hbacts svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.mv .hbgrid.wide{grid-template-columns:repeat(5,1fr);gap:8px}.mv .hbgrid.wide i{aspect-ratio:auto;height:46px;border-radius:14px;font-size:14px}.mv .hbdonet,.mv .hbresall{width:100%;margin-top:12px;min-height:46px}
+.hbpause{margin:12px 0}.hbpause[hidden]{display:none}.hbpause b,.hbpause span{display:block}#dPause{min-height:44px}
+.mv .hblegend{flex-wrap:wrap}.onsky .mv .hbacts{margin:12px 0 0}

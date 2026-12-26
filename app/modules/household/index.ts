@@ -167,7 +167,7 @@ function onTap(e: Event): void {
   if (el.id === "clearDone") hhWrite(live<Item>(r, "hhItems").filter((i) => i.list === view.list && i.doneOn).map((i) => ({ c: "hhItems", id: i.id, r: null })));
 }
 function onKey(e: KeyboardEvent): void {
-  const el = (e.target as HTMLElement).closest<HTMLElement>('[role="button"]');
+  const t = e.target as HTMLElement, el = e.defaultPrevented || t.closest("button,a,input,select,textarea") ? null : t.closest<HTMLElement>('[role="button"]');   // a button in a row does its own thing, and one page's listener is enough
   if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); el.click(); }
 }
 function onSubmit(e: Event): void {

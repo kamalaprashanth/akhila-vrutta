@@ -3,7 +3,9 @@
  * vault (Drive, encrypted), owned by the document record.
  *   docs       { owner: { c, id }, type, year?, validTo?, num4?, note?, na?, added }
  *              na: marked "Not needed" for this owner (a property's checklist)
- *   docOwners  people, insurance policies and anything else that isn't elsewhere in the app
+ *   docOwners  people, insurance policies, and your own headings (group "other"; approved 26 Dec 2026)
+ * A paper under a heading has what it is (title), the date on it (date: it never expires) and whose it is (who: a
+ * person's id); it shows on that person's page too, kept once.
  * Owners: Money's properties (props), accounts and loans; Household's appliances (hhAppliances) and vehicles
  * (hhVehicles); docOwners.
  */
@@ -13,8 +15,11 @@ import "../../core/features.ts";   // __HEALTH__: is the Health area in this cop
 export type Day = string;
 export type Kind = "property" | "vehicle" | "person" | "appliance" | "insurance" | "account" | "other";
 export interface Owner { c: string; id: string }
-export interface Doc extends Rec { owner: Owner; type: string; year?: string; validTo?: Day; num?: string; num4?: string; note?: string; na?: boolean; added: Day; deleted?: boolean }
-export interface DocOwner extends Rec { group: "people" | "insurance" | "other"; name: string; rel?: string; kind?: string; insurer?: string; deleted?: boolean }
+export interface Doc extends Rec { owner: Owner; type: string; year?: string; validTo?: Day; num?: string; num4?: string; note?: string; na?: boolean; added: Day; deleted?: boolean; title?: string; date?: Day; who?: string }
+export interface DocOwner extends Rec { group: "people" | "insurance" | "other"; name: string; rel?: string; kind?: string; insurer?: string; deleted?: boolean; /** a heading: its papers' dates, whether each is somebody's, its place on the page */ dates?: Dates; noWho?: true; order?: number }
+/** The date on the paper; that and a valid till; or none. */
+export type Dates = "date" | "both" | "none";
+export const datesOf = (h: DocOwner | undefined): Dates => h?.dates ?? "date";
 export interface Reader { all<T extends Rec = Rec>(c: string): T[]; get<T extends Rec = Rec>(c: string, id: string): T | undefined }
 const live = <T extends Rec>(r: Reader, c: string): T[] => r.all<T>(c).filter((x) => !(x as { deleted?: boolean }).deleted);
 
@@ -127,6 +132,41 @@ export const typeOf = (kind: Kind, k: string): DocType => {
   return m ? asType(m) : OTHER;
 };
 
+/** What a paper is called: its own words, or its type. */
+export const labelOf = (kind: Kind, d: Doc): string => d.title || typeOf(kind, d.type).label;
+
+/* ---------- your own headings (approved 26 Dec 2026) ---------- */
+/** Your headings, in the order you put them. */
+export const headingsOf = (r: Reader): DocOwner[] => live<DocOwner>(r, "docOwners").filter((x) => x.group === "other").sort((a, b) => (a.order ?? 1e6) - (b.order ?? 1e6) || a.name.localeCompare(b.name));
+/** The day a paper goes by: the one on it, else (nothing on it) none. */
+const byDate = (a: Doc, b: Doc): number => (b.date ?? "").localeCompare(a.date ?? "") || b.added.localeCompare(a.added) || b.id.localeCompare(a.id);
+/** A heading's papers, newest first; the ones without a date last. */
+export const papersOf = (r: Reader, headingId: string): Doc[] => docsOf(r, { c: "docOwners", id: headingId }).filter((d) => !d.na).sort(byDate);
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** Papers gathered by month, in the order given; "No date" for the rest. */
+export function byMonth(l: Doc[]): [string, Doc[]][] {
+  const m = new Map<string, Doc[]>();
+  for (const d of l) { const k = d.date ? `${MONTHS[+d.date.slice(5, 7) - 1]!} ${d.date.slice(0, 4)}` : "No date"; m.set(k, [...(m.get(k) ?? []), d]); }
+  return [...m];
+}
+/** The papers under your headings that are this person's, by heading. */
+export function papersFor(r: Reader, personId: string): { h: DocOwner; l: Doc[] }[] {
+  return headingsOf(r).map((h) => ({ h, l: papersOf(r, h.id).filter((d) => d.who === personId) })).filter((x) => x.l.length);
+}
+/** What papers under a heading were called before, the most used first. */
+export function usedTitles(r: Reader, headingId: string, n = 4): string[] {
+  const m = new Map<string, number>();
+  for (const d of papersOf(r, headingId)) if (d.title) m.set(d.title, (m.get(d.title) ?? 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([t]) => t);
+}
+/** A heading moved up or down: every heading's place, as changes to save. */
+export function moveHeading(r: Reader, id: string, by: 1 | -1): DocOwner[] {
+  const l = headingsOf(r), i = l.findIndex((x) => x.id === id), j = i + by;
+  if (i < 0 || j < 0 || j >= l.length) return [];
+  [l[i], l[j]] = [l[j]!, l[i]!];
+  return l.flatMap((x, n) => (x.order === n ? [] : [{ ...x, order: n }]));
+}
+
 /* ---------- owners ---------- */
 export interface OwnerInfo { owner: Owner; kind: Kind; name: string; icon: string; sub?: string }
 const OWNER_KIND: Record<string, Kind> = { props: "property", hhVehicles: "vehicle", hhAppliances: "appliance", accounts: "account", loans: "account" };
@@ -164,7 +204,7 @@ export function groups(r: Reader): [string, OwnerInfo[]][] {
     ["Insurance", of("docOwners", grp("insurance"))],
     // only the ones with a document (Documents › + adds the first)
     ["Loans and accounts", [...of("loans"), ...of("accounts", (x) => (x as { type?: string }).type !== "cash" && !(x as { hidden?: boolean }).hidden)].filter((o) => docsOf(r, o.owner).some((d) => !d.na))],
-    ["Other", of("docOwners", grp("other"))],
+    ["Your headings", headingsOf(r).map((x) => ownerInfo(r, { c: "docOwners", id: x.id })).filter((x): x is OwnerInfo => !!x)],
   ];
 }
 
@@ -208,9 +248,9 @@ export function attention(r: Reader, today: Day): Attention[] {
     const info = ownerInfo(r, d.owner); if (!info || !d.validTo || d.na) continue;
     const t = typeOf(info.kind, d.type), warnFrom = Math.max(t.expires ?? 30, 30), left = days(today, d.validTo);
     // superseded: a newer one of the same type for the same owner
-    if (live<Doc>(r, "docs").some((x) => x.id !== d.id && sameOwner(x.owner, d.owner) && x.type === d.type && (x.validTo ?? "") > d.validTo!)) continue;
+    if (live<Doc>(r, "docs").some((x) => x.id !== d.id && sameOwner(x.owner, d.owner) && x.type === d.type && (x.title ?? "") === (d.title ?? "") && (x.who ?? "") === (d.who ?? "") && (x.validTo ?? "") > d.validTo!)) continue;
     if (left > warnFrom || left < -90) continue;
-    out.push({ title: `${t.label} · ${info.name}`, sub: left < 0 ? `Expired ${-left} days ago` : left === 0 ? "Expires today" : `Expires in ${left} days`, date: d.validTo, owner: d.owner, docId: d.id, level: left <= 15 ? "bad" : "warn" });
+    out.push({ title: `${labelOf(info.kind, d)} · ${info.name}`, sub: left < 0 ? `Expired ${-left} days ago` : left === 0 ? "Expires today" : `Expires in ${left} days`, date: d.validTo, owner: d.owner, docId: d.id, level: left <= 15 ? "bad" : "warn" });
   }
   // this year's property tax receipt, from April (only where its April reminder is on)
   const fy = fyOf(today);
@@ -236,8 +276,8 @@ export function docNotes(r: Reader, now: Date, horizon = 45): { title: string; a
     // vehicle renewals have their own reminders in Household
     if (info.kind === "vehicle" && ["insurance", "puc", "rc", "fastag", "permit"].includes(d.type)) continue;
     const t = typeOf(info.kind, d.type), before = t.expires ?? 30;
-    add(`${t.label} (${info.name}) expires in ${before} days`, nine(d.validTo, before));
-    add(`${t.label} (${info.name}) expires today`, nine(d.validTo));
+    add(`${labelOf(info.kind, d)} (${info.name}) expires in ${before} days`, nine(d.validTo, before));
+    add(`${labelOf(info.kind, d)} (${info.name}) expires today`, nine(d.validTo));
   }
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const y = +today.slice(0, 4);
@@ -254,6 +294,7 @@ export function docNotes(r: Reader, now: Date, horizon = 45): { title: string; a
 }
 
 /* ---------- search ---------- */
+const dateWords = (d: Day): string => `${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1] ?? ""} ${d.slice(0, 4)}`;
 export interface Hit { doc: Doc; info: OwnerInfo; label: string }
 export function search(r: Reader, q: string, fileNames: (docId: string) => string[]): Hit[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -262,8 +303,8 @@ export function search(r: Reader, q: string, fileNames: (docId: string) => strin
   for (const d of live<Doc>(r, "docs")) {
     if (d.na) continue;
     const info = ownerInfo(r, d.owner); if (!info) continue;
-    const label = typeOf(info.kind, d.type).label;
-    const hay = [label, info.name, info.sub, d.note, d.year ? fyLabel(d.year) : "", d.num, d.num ? d.num.replace(/\s/g, "") : "", d.num4, ...fileNames(d.id)].filter(Boolean).join(" ").toLowerCase();
+    const label = labelOf(info.kind, d), who = d.who ? r.get<DocOwner>("docOwners", d.who) : undefined;
+    const hay = [label, d.title ? typeOf(info.kind, d.type).label : "", who && !who.deleted ? who.name : "", d.date ? dateWords(d.date) : "", info.name, info.sub, d.note, d.year ? fyLabel(d.year) : "", d.num, d.num ? d.num.replace(/\s/g, "") : "", d.num4, ...fileNames(d.id)].filter(Boolean).join(" ").toLowerCase();
     if (words.every((w) => hay.includes(w))) out.push({ doc: d, info, label });
   }
   return out.sort((a, b) => a.info.name.localeCompare(b.info.name) || a.label.localeCompare(b.label));
@@ -288,6 +329,7 @@ export function mergePlan(r: Reader, from: string, to: string): { c: string; id:
   const ops: { c: string; id: string; r: Rec | null }[] = [];
   const is = (o: unknown): boolean => !!o && (o as Owner).c === "docOwners" && (o as Owner).id === from;
   for (const d of live<Rec & { owner?: Owner }>("docs")) if (is(d.owner)) ops.push({ c: "docs", id: d.id, r: { ...d, owner: { c: "docOwners", id: to } } });
+  for (const d of live<Doc>("docs")) if (d.who === from && !is(d.owner)) ops.push({ c: "docs", id: d.id, r: { ...d, who: to } });
   for (const f of live<Rec & { owner?: Owner }>("files")) if (is(f.owner)) ops.push({ c: "files", id: f.id, r: { ...f, owner: { c: "docOwners", id: to } } });
   for (const c of PERSON_COLLECTIONS) for (const x of live<Rec & { person?: string }>(c)) if (x.person === from) ops.push({ c, id: x.id, r: { ...x, person: to } });
   // a height kept for the one going over, when the kept one has none

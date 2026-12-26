@@ -5,6 +5,8 @@
  *               or for "avoid" habits a slip (1). No record: not done (or, for "avoid", a clean day).
  *               off = a day off, with why (v is 0): neither done nor missed. note = a few words about the day.
  * When a habit's rule changes "from today", the old one is kept in `past` and still judges the days before.
+ * pauses (26 Dec 2026): stretches a habit is paused; neither done nor missed, like days off, but a day it was done on
+ * still counts. No `to`: until it's resumed. ends: the last day of one that goes on till a date.
  *   habitPrefs  the evening nudge's time ("" = off)
  * Days are local "YYYY-MM-DD"; weeks run Monday to Sunday.
  */
@@ -37,6 +39,9 @@ export interface Habit extends Rec, Rule {
   start: Day;
   /** a set number of done days (missed days move the finish on); completed when reached */
   goal?: number; completed?: Day;
+  /** its last day, when it goes on till a date (approved screen 9, 26 Dec 2026) */
+  ends?: Day;
+  pauses?: Pause[];
   stopped?: Day; order?: number; deleted?: boolean;
   /** times in the day, each ticked on its own (a Records routine item's, approved mockup 12 Dec 2026); target = how many */
   slots?: string[];
@@ -49,6 +54,8 @@ export interface Habit extends Rec, Rule {
   /** filled in from Money (approved screen 4, 25 Dec 2026): a spend in this category from `from` on is a slip, or a tick */
   fill?: Fill;
 }
+/** The first and the last day paused; no `to`: until it's resumed (approved screens 7 and 8, 26 Dec 2026). */
+export interface Pause { from: Day; to?: Day }
 /** Times "HH:MM"; on these weekdays only (none = all); loud = an alarm. `before`: a to-do's days before as well. */
 export interface Remind { times: string[]; days?: number[]; loud?: true; before?: number }
 export interface Fill { cat: string; from: Day }
@@ -81,7 +88,11 @@ export const monthName = (d: Day): string => MN[+d.slice(5, 7) - 1]!;
 /* ---------- the store, read ---------- */
 export const habitsOf = (r: Reader): Habit[] => live<Habit>(r, HABITS).sort((a, b) => Number(!!b.imp) - Number(!!a.imp) || (a.order ?? 0) - (b.order ?? 0) || a.start.localeCompare(b.start) || a.name.localeCompare(b.name));
 /** Is it going on: started, not stopped, not a finished set of days. */
-export const active = (h: Habit, d: Day): boolean => d >= h.start && (!h.stopped || d < h.stopped) && (!h.completed || d <= h.completed);
+export const active = (h: Habit, d: Day): boolean => d >= h.start && (!h.stopped || d < h.stopped) && (!h.completed || d <= h.completed) && (!h.ends || d <= h.ends);
+/** Its last day has passed, and nothing was chosen for it yet. */
+export const ended = (h: Habit, today: Day): boolean => !!h.ends && h.ends < today && !h.completed && !(h.stopped && h.stopped <= h.ends);
+/** Is it paused on this day. */
+export const pausedOn = (h: Habit, d: Day): boolean => !!h.pauses?.some((p) => d >= p.from && (!p.to || d <= p.to));
 /** Each habit's days with something on them; `off`: its days off. */
 export type Logs = Map<string, Map<Day, number>> & { off?: Map<string, Set<Day>> };
 export function logsOf(r: Reader): Logs {
@@ -93,7 +104,7 @@ export function logsOf(r: Reader): Logs {
   }
   for (const h of live<Habit>(r, HABITS)) if (h.fill && canFill(h.kind)) {
     const mine = m.get(h.id) ?? new Map<Day, number>();
-    for (const d of spentOn(r, h.fill.cat)) if (d >= h.fill.from && !(mine.get(d) ?? 0) && !off.get(h.id)?.has(d) && !logOn(r, h, d)?.set) mine.set(d, 1);
+    for (const d of spentOn(r, h.fill.cat)) if (d >= h.fill.from && !(mine.get(d) ?? 0) && !off.get(h.id)?.has(d) && !pausedOn(h, d) && !logOn(r, h, d)?.set) mine.set(d, 1);
     if (mine.size) m.set(h.id, mine);
   }
   m.off = off;
@@ -107,7 +118,8 @@ export function spentOn(r: Reader, cat: string): Day[] {
   for (const t of live<Rec & { type?: string; date?: Day; categoryId?: string }>(r, "txns")) if (t.type === "expense" && t.date && under.has(t.categoryId ?? "")) out.add(t.date);
   return [...out].sort();
 }
-export const isOff = (L: Logs, h: Habit, d: Day): boolean => !!L.off?.get(h.id)?.has(d);
+/** Neither asked for nor missed: a day off, or paused (a day it was done on while paused still counts). */
+export const isOff = (L: Logs, h: Habit, d: Day): boolean => !!L.off?.get(h.id)?.has(d) || (!!h.pauses?.length && pausedOn(h, d) && (h.kind === "avoid" ? valueOn(L, h, d) < 1 : !doneOn(L, h, d)));
 export const valueOn = (L: Logs, h: Habit, d: Day): number => L.get(h.id)?.get(d) ?? 0;
 /** A habit with times: which were ticked that day. A day ticked before times were kept counts its first ones. */
 export function slotsOn(r: Reader, h: Habit, d: Day): string[] {
@@ -217,7 +229,7 @@ export function weekCount(L: Logs, h: Habit, d: Day, upto: Day): number {
 /** What that week (month, year) asks for: the target, or fewer when days off leave fewer days than that; 0: all of it off. */
 export function periodAsk(L: Logs, h: Habit, d: Day): number {
   const end = periodEnd(h, d), t = ruleOn(h, end).target ?? 1;
-  if (!L.off?.get(h.id)?.size) return t;
+  if (!L.off?.get(h.id)?.size && !h.pauses?.length) return t;
   let free = 0;
   for (let x = periodStart(h, d); x <= end && free < t; x = addDays(x, 1)) if (!isOff(L, h, x)) free++;
   return Math.min(t, free);
@@ -263,7 +275,9 @@ export function best(L: Logs, h: Habit, today: Day): number {
 /* ---------- a set number of days ---------- */
 export interface GoalState { done: number; left: number; day: number; ends: Day; todayDone: boolean; complete: boolean }
 /** Counted in done days: a missed day (or a day off) moves the finish on by a day. */
-export function goalState(L: Logs, h: Habit, today: Day): GoalState {
+export function goalState(L: Logs, h0: Habit, today: Day): GoalState {
+  // paused until it's resumed: the finish is worked out as if it's resumed tomorrow
+  const h: Habit = h0.pauses?.some((p) => !p.to) ? { ...h0, pauses: h0.pauses.map((p) => (p.to ? p : { ...p, to: p.from > today ? p.from : today })) } : h0;
   const goal = h.goal ?? 0, end = h.completed ?? today;
   let done = 0;
   for (let d = h.start; d <= end; d = addDays(d, 1)) if (active(h, d) && doneOn(L, h, d)) done++;
@@ -271,6 +285,37 @@ export function goalState(L: Logs, h: Habit, today: Day): GoalState {
   let ends = end;
   if (left) { ends = todayDone ? today : addDays(today, -1); for (let n = left; n > 0;) { ends = addDays(ends, 1); if (!isOff(L, h, ends)) n--; } }
   return { done, left, day: Math.min(goal, done + (todayDone || !left ? 0 : 1)), ends, todayDone, complete: done >= goal };
+}
+
+/** The day the last of a set number of days was done; null: not there yet. */
+export function goalReached(L: Logs, h: Habit, today: Day): Day | null {
+  let n = 0;
+  for (let d = h.start; d <= today; d = addDays(d, 1)) if (active(h, d) && doneOn(L, h, d) && ++n >= (h.goal ?? 0)) return d;
+  return null;
+}
+/** One that goes on till a date: which day of it this is, of how many. */
+export const spanState = (h: Habit, today: Day): { day: number; of: number } => { const of = daysBetween(h.start, h.ends ?? today) + 1; return { day: Math.max(1, Math.min(of, daysBetween(h.start, today) + 1)), of }; };
+
+/* ---------- pausing (approved screens 7 and 8, 26 Dec 2026) ---------- */
+/** Paused from `from` to `to` (none: until it's resumed); what an earlier pause had on those days or after goes. */
+export function withPause(h: Habit, from: Day, to?: Day): Habit {
+  const kept = (h.pauses ?? []).flatMap((p): Pause[] => (p.to && p.to < from ? [p] : p.from < from ? [{ from: p.from, to: addDays(from, -1) }] : []));
+  return { ...h, pauses: [...kept, { from, ...(to ? { to } : {}) }] };
+}
+/** Going again from today; a pause still to come is dropped too. */
+export function resumed(h: Habit, today: Day): Habit {
+  const l = (h.pauses ?? []).flatMap((p): Pause[] => (p.from >= today ? [] : !p.to || p.to >= today ? [{ from: p.from, to: addDays(today, -1) }] : [p])), o: Habit = { ...h };
+  if (l.length) o.pauses = l; else delete o.pauses;
+  return o;
+}
+/** The pause going on, or the next one to come. */
+export const pauseNow = (h: Habit, today: Day): Pause | undefined => (h.pauses ?? []).filter((p) => !p.to || p.to >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
+/** Which habits can be paused now: going on, and not one with times from Records (a tablet has no pause). */
+export const canPause = (h: Habit, today: Day): boolean => !h.slots?.length && !(h.stopped && h.stopped <= today) && !h.completed && !ended(h, today);
+/** One that ended (or reached its days) goes on: the days in between aren't missed ones. */
+export function goOn(h: Habit, last: Day, today: Day): Habit {
+  const from = addDays(last, 1), to = addDays(today, -1);
+  return from <= to ? { ...h, pauses: [...(h.pauses ?? []).filter((p) => p.to && p.to < from), { from, to }] } : h;
 }
 
 /* ---------- today and the week's score ---------- */

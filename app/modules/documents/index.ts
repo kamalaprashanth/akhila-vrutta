@@ -17,8 +17,9 @@ import { askConfirm, closeModal, ensureLayer, field, openSheet, toast, val } fro
 import { startMoney } from "../money/index.ts";
 import { setVehicleDocs } from "../household/vehforms.ts";
 import { docLimit } from "../../core/plan.ts";
-import { attention, checklist, docCount, loadMyTypes, maskNum, myTypes, TYPES_PREF, typesOf, type MyType, type TypePref, docNotes, docsOf, fyLabel, groups, keyScore, ownerInfo, prefId, recentFys, search, taxRemind, typeOf, TYPES, type Doc, type DocOwner, type DocPref, type Owner, type OwnerInfo, type Reader } from "./data.ts";
-import { addPicker, docForm, ICONS, ownerForm, setNotNeeded } from "./forms.ts";
+import { attention, checklist, docCount, loadMyTypes, maskNum, myTypes, TYPES_PREF, typesOf, type MyType, type TypePref, docNotes, docsOf, fyLabel, groups, keyScore, ownerInfo, prefId, recentFys, search, taxRemind, typeOf, TYPES, byMonth, headingsOf, labelOf, papersFor, papersOf, type Doc, type DocOwner, type DocPref, type Owner, type OwnerInfo, type Reader } from "./data.ts";
+import { addPicker, canAdd, docForm, ICONS, orderSheet, ownerForm, setNotNeeded } from "./forms.ts";
+import { openPaper } from "./paper.ts";
 
 /** Line icons in copper tiles, by what the papers belong to (approved mockup, 10 Dec 2026; was emoji). */
 function kindIcon(info: { kind: string; owner: { c: string } }): string {
@@ -60,11 +61,14 @@ const dayLbl = (d: string): string => new Date(+d.slice(0, 4), +d.slice(5, 7) - 
 const shown = new Map<string, number>();
 const numText = (d: Doc): string => (d.num ? ((shown.get(d.id) ?? 0) > Date.now() ? d.num : maskNum(d.num)) : d.num4 ? `…${d.num4}` : "");
 const fileWord = (id: string): string => { const fs = filesOf({ c: "docs", id }); if (!fs.length) return "no file"; const named = fs.map((f) => (f as { label?: string }).label).filter(Boolean); return `${fs.length} file${fs.length === 1 ? "" : "s"}${named.length ? `: ${named.join(", ")}` : ""}`; };
-const docLine = (d: Doc, kind: OwnerInfo["kind"]): string => [numText(d), d.year ? fyLabel(d.year) : "", d.validTo ? `valid till ${dayLbl(d.validTo)}` : "", fileWord(d.id), d.note ?? ""].filter(Boolean).join(" · ") || typeOf(kind, d.type).label;
+const docLine = (d: Doc, kind: OwnerInfo["kind"]): string => [numText(d), d.date ? dayLbl(d.date) : "", d.year ? fyLabel(d.year) : "", d.validTo ? `valid till ${dayLbl(d.validTo)}` : "", fileWord(d.id), d.note ?? ""].filter(Boolean).join(" · ") || typeOf(kind, d.type).label;
+const VIEW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h4"/></svg>';
+/** The page icon next to a paper: opens its files straight away (approved 26 Dec 2026). None when it has no file. */
+const viewBtn = (d: Doc, name: string): string => nFiles(d.id) ? html`<button type="button" class="dvw" data-view="${d.id}" aria-label="View ${name}">${raw(VIEW)}</button>` : "";
 const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>';
 const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v12H9zM5 15V3h10"/></svg>';
 /** 👁 and copy for a document's number (copy works without showing it). */
-const numBtns = (d: Doc): string => d.num ? html`<span class="dnumb">${raw(maskNum(d.num) !== d.num ? html`<button type="button" class="dnb" data-shownum="${d.id}" aria-label="Show the number">${raw(EYE)}</button>` : "")}<button type="button" class="dnb" data-cpnum="${d.id}" aria-label="Copy the number">${raw(COPY)}</button></span>` : "";
+const numBtns = (d: Doc): string => d.num ? html`<span class="dnumb">${raw(maskNum(d.num) !== d.num ? html`<button type="button" class="dnb tx" data-shownum="${d.id}" aria-label="Show the number">${raw(EYE)}Number</button>` : "")}<button type="button" class="dnb tx" data-cpnum="${d.id}" aria-label="Copy the number">${raw(COPY)}Copy</button></span>` : "";
 
 /* ---------- the Documents page ---------- */
 function mainPage(r: Reader, t: string): string {
@@ -74,8 +78,9 @@ function mainPage(r: Reader, t: string): string {
     const ds = docsOf(r, o.owner).filter((d) => !d.na);
     if (o.kind === "property") { const k = keyScore(checklist(r, o.owner, t)); return [ds.length ? [...new Set(ds.map((d) => typeOf(o.kind, d.type).label.split(" (")[0]!.split(" /")[0]!))].slice(0, 4).join(", ") : "No documents yet", html`<span class="dpill ${k.have < k.of ? "w" : ""}">${String(k.have)} of ${String(k.of)}</span>`]; }
     const appl = o.kind === "appliance" ? filesOf(o.owner).length : 0;
-    const labels = [...new Set(ds.map((d) => typeOf(o.kind, d.type).label))];
-    const n = ds.length + appl;
+    const theirs = o.kind === "person" ? papersFor(r, o.owner.id) : [];   // under your headings, for this person
+    const labels = [...new Set([...ds.map((d) => labelOf(o.kind, d)), ...theirs.map((x) => x.h.name)])];
+    const n = ds.length + appl + theirs.reduce((a, x) => a + x.l.length, 0);
     return [labels.length ? labels.slice(0, 4).join(", ") + (appl ? ` + ${appl} file${appl === 1 ? "" : "s"}` : "") : appl ? `${appl} file${appl === 1 ? "" : "s"} from Household` : "No documents yet", n ? html`<span class="dpill">${String(n)}</span>` : ""];
   };
   const ownerRow = (o: OwnerInfo, eduOnly = false): string => {
@@ -83,9 +88,9 @@ function mainPage(r: Reader, t: string): string {
     if (eduOnly) { const e = docsOf(r, o.owner).filter((d) => typeOf("person", d.type).edu && !d.na); s = [...new Set(e.map((d) => typeOf("person", d.type).label))].join(", "); side = html`<span class="dpill">${String(e.length)}</span>`; }
     return html`<div class="row tap" data-owner="${o.owner.c}/${o.owner.id}" role="button" tabindex="0">${raw(dico(o))}<div class="main"><div class="t">${o.name}${raw(o.sub ? html` <span class="downsub">· ${o.sub}</span>` : "")}</div><div class="s">${s}</div>${raw(o.kind === "property" ? (() => { const k = keyScore(checklist(r, o.owner, t)); return html`<div class="dbar"><i style="width:${String(k.of ? Math.round((k.have / k.of) * 100) : 0)}%"></i></div>`; })() : "")}</div>${raw(side)}</div>`;
   };
-  const adds: Record<string, string> = { People: "people", Insurance: "insurance", Other: "other" };
-  const groupHtml = groups(r).map(([g, l]) => {
-    const add = adds[g] ? html`<button class="btn sm" type="button" data-addowner="${adds[g]!}">+ ${g === "People" ? "Person" : g === "Insurance" ? "Policy" : "Other"}</button>` : "";
+  const adds: Record<string, string> = { People: "people", Insurance: "insurance" };
+  const groupHtml = groups(r).filter(([g]) => g !== "Your headings").map(([g, l]) => {
+    const add = adds[g] ? html`<button class="btn sm" type="button" data-addowner="${adds[g]!}">+ ${g === "People" ? "Person" : "Policy"}</button>` : "";
     if (!l.length && !add) return "";
     return html`<div class="sh"><h3 aria-level="2">${g}</h3><span class="sp"></span>${raw(add)}</div>${raw(l.length ? html`<div class="list">${raw(l.map((o) => ownerRow(o, g === "Education & work")).join(""))}</div>` : html`<div class="empty dempty">${g === "People" ? "Add yourself and family to keep Aadhaar, PAN, passport, licence and certificates." : g === "Insurance" ? "Add health, term or other policies to keep the policy and premium receipts, with renewal reminders." : "Anything else: bank lockers, pets, memberships…"}</div>`)}`;
   }).join("");
@@ -93,10 +98,39 @@ function mainPage(r: Reader, t: string): string {
   const lim = docLimit(), used = lim === null ? 0 : docCount(r);
   const quota = lim === null ? "" : html`<a class="dquota" href="#/plans"><span class="r"><b>${String(Math.min(used, lim))} of ${String(lim)} free documents</b><span>Unlimited with Web ›</span></span><span class="dbar"><i style="width:${String(Math.min(100, Math.round((used / lim) * 100)))}%"></i></span></a>`;
   return html`${raw(quota)}<div class="dsearch"><input id="dq" type="search" placeholder="Search: khata, passport, RC, 2025…" value="${query}" aria-label="Search documents" autocomplete="off"></div>
-    ${raw(query ? html`<div class="sh"><h3 aria-level="2">${hits.length ? `${hits.length} found` : "Nothing found"}</h3></div>${raw(hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}" role="button" tabindex="0">${raw(dico(h.info))}<div class="main"><div class="t">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div></div>`).join(""))}</div>` : "")}` : html`
+    ${raw(query ? html`<div class="sh"><h3 aria-level="2">${hits.length ? `${hits.length} found` : "Nothing found"}</h3></div>${raw(hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}">${raw(dico(h.info))}<div class="main"><div class="t" role="button" tabindex="0">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div>${raw(viewBtn(h.doc, h.label))}</div>`).join(""))}</div>` : "")}` : html`
     ${raw(att.length ? html`<div class="sh"><h3 aria-level="2">Needs attention</h3></div><div class="datt">${raw(att.map((a) => html`<button type="button" class="card" ${raw(a.docId ? `data-doc="${a.docId}"` : `data-owner="${a.owner.c}/${a.owner.id}"`)}><b>${a.title}</b><span class="${a.level}">${a.sub}</span></button>`).join(""))}</div>` : "")}
+    ${raw(headingsHtml(r))}
     ${raw(groupHtml)}
+    ${raw(html`<div class="sh"><h3 aria-level="2">Your headings</h3></div><p class="note">Make a heading for any papers you like. It gets its own place at the top of this page.</p><div class="btns"><button class="btn pri" type="button" data-addowner="other">+ Heading</button>${raw(headingsOf(r).length > 1 ? '<button class="btn" type="button" id="dOrder">Change order</button>' : "")}</div>`)}
     ${raw(myTypesHtml(r))}`)}`;
+}
+const dayTile = (d: Doc): string => d.date ? html`<span class="ddt" aria-hidden="true"><b>${String(+d.date.slice(8, 10))}</b>${new Date(`${d.date}T00:00:00`).toLocaleDateString("en-IN", { month: "short" }).slice(0, 3)}</span>` : "";
+const whoOf = (r: Reader, d: Doc): string => { const x = d.who ? r.get<DocOwner>("docOwners", d.who) : undefined; return x && !x.deleted ? x.name : ""; };
+/** A paper under a heading: its day (or its picture), what it is, whose; the page icon, or adding the file it lacks. */
+function paperRow(r: Reader, d: Doc, o: { tile?: boolean; who?: boolean; file?: boolean } = {}): string {
+  const name = labelOf("other", d), n = nFiles(d.id);
+  const sub = [o.tile && d.date ? dayLbl(d.date) : "", o.who === false ? "" : whoOf(r, d), o.tile ? "" : n ? `${n} file${n === 1 ? "" : "s"}` : "no file yet", numText(d), d.validTo ? `valid till ${dayLbl(d.validTo)}` : "", o.tile ? "" : d.note ?? ""].filter(Boolean).join(" · ");
+  return html`<div class="row tap dpaper" data-doc="${d.id}">${raw(o.tile ? (sunOn() ? ownTile(d as Doc & OwnLook, guess(name)) : html`<span class="dico" aria-hidden="true">${raw(kindIcon({ kind: "tax", owner: d.owner }))}</span>`) : dayTile(d))}<div class="main"><div class="t" role="button" tabindex="0" aria-label="${name}${d.date ? `, ${dayLbl(d.date)}` : ""}">${name}</div>${raw(sub ? html`<div class="s">${sub}</div>` : "")}</div>${raw(n ? viewBtn(d, name) : o.file ? html`<button type="button" class="btn sm" data-doc="${d.id}">+ File</button>` : "")}</div>`;
+}
+/** Your headings, each with its two newest papers. */
+function headingsHtml(r: Reader): string {
+  return headingsOf(r).map((h) => { const l = papersOf(r, h.id); return html`<div class="sh"><h3 aria-level="2"><button type="button" class="dhl" data-owner="docOwners/${h.id}">${h.name}</button></h3><span class="sp"></span><button class="btn sm" type="button" data-paper="${h.id}" aria-label="Add a paper to ${h.name}">+ Paper</button></div>${raw(l.length ? html`<div class="list">${raw(l.slice(0, 2).map((d) => paperRow(r, d, { tile: true })).join(""))}</div>` : html`<div class="empty dempty">No papers yet.</div>`)}<button type="button" class="lnk dkmore" data-owner="docOwners/${h.id}">${l.length > 2 ? `See all ${l.length}` : `Open ${h.name}`}</button>`; }).join("");
+}
+/** A heading's page: its papers by month, newest first, for everybody or one person (approved 26 Dec 2026). */
+let forWho = "", olderOf = "";
+const FIRST_PAPERS = 12;
+function headingPage(r: Reader, h: DocOwner, info: OwnerInfo, share: string): string {
+  const all = papersOf(r, h.id), names = new Map<string, { name: string; n: number }>();
+  for (const d of all) { const w = whoOf(r, d); if (w) names.set(d.who!, { name: w, n: (names.get(d.who!)?.n ?? 0) + 1 }); }
+  if (forWho && !names.has(forWho)) forWho = "";
+  const mine = forWho ? all.filter((d) => d.who === forWho) : all, l = olderOf === h.id ? mine : mine.slice(0, FIRST_PAPERS), more = mine.length - l.length;
+  const chips = names.size && (names.size > 1 || all.some((d) => !whoOf(r, d))) ? html`<div class="hbpick s-keep" role="group" aria-label="Whose">${raw([["", "All", all.length] as const, ...[...names].map(([k, x]) => [k, x.name, x.n] as const)].map(([k, x, n]) => html`<button type="button" class="btn ${k === forWho ? "on" : ""}" data-forwho="${k}" aria-pressed="${String(k === forWho)}">${x} ${String(n)}</button>`).join(""))}</div>` : "";
+  return html`<div class="card dsum"><div class="dhead">${raw(dico(info, true))}<div><h2>${h.name}</h2><div class="s">${`${all.length} paper${all.length === 1 ? "" : "s"}`}</div></div></div></div>${raw(chips)}
+    ${raw(byMonth(l).map(([m, x]) => html`<div class="sh"><h3 aria-level="2">${h.dates === "none" && m === "No date" ? "Papers" : m}</h3></div><div class="list">${raw(x.map((d) => paperRow(r, d, { file: true })).join(""))}</div>`).join("") || html`<div class="empty dempty">No papers yet. Add the first with + Paper.</div>`)}
+    ${raw(more > 0 ? html`<button type="button" class="lnk dkmore" id="dOlder">Show older, ${String(more)}</button>` : "")}
+    <div class="btns" style="margin-top:16px"><button class="btn pri" type="button" data-paper="${h.id}">+ Paper</button><button class="btn" type="button" id="dEditOwner">Edit heading</button><button class="btn" type="button" id="dBack">Back</button></div>
+    ${raw(share)}`;
 }
 /** Your own document types: rename, or remove one no document uses. */
 function myTypesHtml(r: Reader): string {
@@ -126,12 +160,12 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
     const sub = x.na ? "Not needed" : x.years ? "" : x.docs.length ? docLine(x.docs[0]!, info.kind) + (x.docs.length > 1 ? ` · +${x.docs.length - 1} more` : "") : "Not added yet";
     const years = x.years && !x.na ? html`<div class="dyears">${raw(x.years.map((y) => { const d = x.docs.find((z) => z.year === y.fy); return html`<button type="button" class="${y.have ? "" : "no"}" ${raw(d ? `data-doc="${d.id}"` : `data-add="${x.type.k}" data-year="${y.fy}"`)}>${fyLabel(y.fy)}${y.have ? "" : " ＋"}</button>`; }).join(""))}</div>` : "";
     const act = x.na ? html`<button type="button" class="btn sm" data-need="${x.type.k}">Needed</button>` : ok || x.years ? "" : html`<button type="button" class="btn sm ghost" data-na="${x.type.k}">Not needed</button>`;
-    return html`<div class="row dchk ${ok || x.years ? "tap" : ""}" ${raw(folded && i >= FIRST ? "hidden " : "")}${raw(!x.years && x.docs[0] ? `data-doc="${x.docs[0].id}"` : !x.years && !x.na ? `data-add="${x.type.k}"` : "")}>${raw(dot)}<div class="main"><div class="t" ${raw(!x.years && !x.na ? 'role="button" tabindex="0"' : "")}>${x.type.label}</div>${raw(sub ? html`<div class="s">${sub}</div>` : "")}${raw(years)}</div>${raw(!x.years && !x.na && x.docs[0] ? numBtns(x.docs[0]) : "")}${raw(act)}</div>`;
+    return html`<div class="row dchk ${ok || x.years ? "tap" : ""}" ${raw(folded && i >= FIRST ? "hidden " : "")}${raw(!x.years && x.docs[0] ? `data-doc="${x.docs[0].id}"` : !x.years && !x.na ? `data-add="${x.type.k}"` : "")}>${raw(dot)}<div class="main"><div class="t" ${raw(!x.years && !x.na ? 'role="button" tabindex="0"' : "")}>${x.type.label}</div>${raw(sub ? html`<div class="s">${sub}</div>` : "")}${raw(years)}${raw(!x.years && !x.na && x.docs[0] ? numBtns(x.docs[0]) : "")}</div>${raw(!x.years && !x.na && x.docs[0] ? viewBtn(x.docs[0], x.type.label) : "")}${raw(act)}</div>`;
   }).join(""))}</div>${raw(folded ? html`<button type="button" class="lnk dkmore" id="dKeyMore">Show ${String(rows.length - FIRST)} more</button>` : "")}` : "";
   const nNa = rows.filter((x) => x.na).length;
   const keyTypes = new Set(rows.map((x) => x.type.k));
   const rest = ds.filter((d) => !keyTypes.has(d.type)).sort((a, b) => (b.year ?? b.validTo ?? b.added).localeCompare(a.year ?? a.validTo ?? a.added));
-  const list = (l: Doc[]): string => html`<div class="list">${raw(l.map((d) => html`<div class="row tap" data-doc="${d.id}" role="button" tabindex="0">${raw(sunOn() ? ownTile(d as Doc & OwnLook, guess(typeOf(info.kind, d.type).label), 44) : "")}<div class="main"><div class="t">${typeOf(info.kind, d.type).label}</div><div class="s">${docLine(d, info.kind)}</div></div>${raw(numBtns(d))}</div>`).join(""))}</div>`;
+  const list = (l: Doc[]): string => html`<div class="list">${raw(l.map((d) => html`<div class="row tap" data-doc="${d.id}">${raw(sunOn() ? ownTile(d as Doc & OwnLook, guess(labelOf(info.kind, d)), 44) : "")}<div class="main"><div class="t" role="button" tabindex="0">${labelOf(info.kind, d)}</div><div class="s">${docLine(d, info.kind)}</div>${raw(numBtns(d))}</div>${raw(viewBtn(d, labelOf(info.kind, d)))}</div>`).join(""))}</div>`;
   const pt = (d: Doc) => (info.kind === "person" ? typeOf("person", d.type) : null);
   const edu = rest.filter((d) => pt(d)?.edu), tax = rest.filter((d) => pt(d)?.tax), med = rest.filter((d) => pt(d)?.med);
   const id = rest.filter((d) => !pt(d)?.edu && !pt(d)?.tax && !pt(d)?.med && !(info.kind === "property" && d.type === "tax"));
@@ -146,12 +180,17 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
   const by = familyOpen() ? sharerOf(o) : undefined;
   const share = !familyOpen() ? "" : by && by !== myUid() ? html`<div class="list"><div class="row"><div class="main"><div class="t">Shared by ${memberName(by)}</div><div class="s">You can see it and add papers; only they can stop sharing it.</div></div></div></div>`
     : html`<div class="list"><label class="row dchk"><div class="main"><div class="t">Share with family</div><div class="s" id="dShareSt">${by ? "Shared: your family sees it and its papers and files, and can add to them. Turn off to take it back." : "Your family will see it, its papers and their files, and can add to them."}</div></div><input type="checkbox" id="dShare" ${by ? "checked" : ""} aria-label="Share with family"></label></div>`;
-  return html`<div class="card dsum"><div class="dhead">${raw(dico(info, true))}<div><h2>${info.name}</h2><div class="s">${[info.sub, info.kind === "property" ? "" : `${ds.length} document${ds.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</div></div></div>
+  const head = o.c === "docOwners" ? headingsOf(r).find((h) => h.id === o.id) : undefined;
+  if (head) return headingPage(r, head, info, share);
+  // their papers from under your headings (kept once, there)
+  const theirs = info.kind === "person" ? papersFor(r, o.id) : [], nTheirs = theirs.reduce((n, x) => n + x.l.length, 0), nDocs = ds.length + nTheirs;
+  return html`<div class="card dsum"><div class="dhead">${raw(dico(info, true))}<div><h2>${info.name}</h2><div class="s">${[info.sub, info.kind === "property" ? "" : `${nDocs} document${nDocs === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</div></div></div>
     ${raw(info.kind === "property" ? html`<div class="dsumr"><span>${String(k.have)} of ${String(k.of)} key documents</span>${raw(nNa ? html`<span class="mut">${String(nNa)} not needed</span>` : "")}</div><span class="dbar"><i style="width:${String(k.of ? Math.round((k.have / k.of) * 100) : 0)}%"></i></span>` : "")}</div>
     ${raw(share)}
     ${raw(check ? html`<div class="sh"><h3 aria-level="2">${info.kind === "property" ? "Key documents" : "Main documents"}</h3></div>${raw(check)}` : "")}
     ${raw(id.length ? html`<div class="sh"><h3 aria-level="2">${info.kind === "person" ? "ID and certificates" : rows.length ? "Other documents" : "Documents"}</h3></div>${raw(list(id))}` : "")}
     ${raw(yearly)}
+    ${raw(theirs.map(({ h, l }) => html`<div class="sh"><h3 aria-level="2">${h.name}</h3></div><div class="list">${raw(l.slice(0, 3).map((d) => paperRow(r, d, { who: false, file: true })).join(""))}</div>${raw(l.length > 3 ? html`<button type="button" class="lnk dkmore" data-theirs="${h.id}">See all ${String(l.length)}</button>` : "")}`).join(""))}
     ${raw(tax.length ? html`<div class="sh"><h3 aria-level="2">Tax</h3></div>${raw(list(tax))}` : "")}
     ${raw(med.length ? html`<div class="sh"><h3 aria-level="2">Medical</h3></div>${raw(list(med))}` : "")}
     ${raw(edu.length ? html`<div class="sh"><h3 aria-level="2">Education & work</h3></div>${raw(list(edu))}` : "")}
@@ -188,12 +227,23 @@ function onTap(e: Event): void {
       sh.querySelector<HTMLElement>("#sv")!.onclick = () => { const n = val("mtname"); if (!n) return toast("Give it a name."); closeModal(); setMyType(k, (y) => ({ ...y, label: n })); };
     });
   }
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-owner],[data-doc],[data-add],[data-na],[data-need],[data-addowner],[data-appl],#addDoc,#dBack,#dAddHere,#dEditOwner,#dKeyMore");
+  const vw = (e.target as HTMLElement).closest<HTMLElement>("[data-view]");
+  if (vw && rootEl?.contains(vw)) {
+    e.stopPropagation();
+    const r = reader(), x = r.get<Doc>("docs", vw.dataset.view!), info = x && ownerInfo(r, x.owner); if (!x || !info) return;
+    return openPaper(filesOf({ c: "docs", id: x.id }), labelOf(info.kind, x), [x.date ? dayLbl(x.date) : "", whoOf(r, x) || info.name].filter(Boolean).join(" · "), () => docForm(x.id));
+  }
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-paper],[data-forwho],[data-theirs],#dOrder,#dOlder,[data-owner],[data-doc],[data-add],[data-na],[data-need],[data-addowner],[data-appl],#addDoc,#dBack,#dAddHere,#dEditOwner,#dKeyMore");
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "docs") return;
   const d = el.dataset, o = pageOwner();
   if (d.na && o) { e.stopPropagation(); return setNotNeeded(o, d.na, true); }
   if (d.need && o) { e.stopPropagation(); return setNotNeeded(o, d.need, false); }
-  if (d.owner) { const i = d.owner.indexOf("/"); location.hash = ownerHash({ c: d.owner.slice(0, i), id: d.owner.slice(i + 1) }); return; }
+  if (d.paper) { if (canAdd()) docForm(undefined, { owner: { c: "docOwners", id: d.paper }, type: "other" }); return; }
+  if (d.forwho !== undefined) { forWho = d.forwho; return redraw(); }
+  if (d.theirs && o) { forWho = o.id; location.hash = ownerHash({ c: "docOwners", id: d.theirs }); return; }
+  if (el.id === "dOrder") return orderSheet();
+  if (el.id === "dOlder" && o) { olderOf = o.id; return redraw(); }
+  if (d.owner) { forWho = ""; const i = d.owner.indexOf("/"); location.hash = ownerHash({ c: d.owner.slice(0, i), id: d.owner.slice(i + 1) }); return; }
   if (d.doc) return docForm(d.doc);
   if (d.add && o) return docForm(undefined, { owner: o, type: d.add, ...(d.year ? { year: d.year } : {}) });
   if (d.addowner) return ownerForm(d.addowner as DocOwner["group"], undefined, (ow) => { location.hash = ownerHash(ow); });
@@ -234,7 +284,7 @@ function onInput(e: Event): void {
   redraw();
 }
 function onKey(e: KeyboardEvent): void {
-  const el = (e.target as HTMLElement).closest<HTMLElement>('[role="button"]');
+  const t = e.target as HTMLElement, el = e.defaultPrevented || t.closest("button,a,input,select,textarea") ? null : t.closest<HTMLElement>('[role="button"]');   // a button in a row does its own thing, and one page's listener is enough
   if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); el.click(); }
 }
 

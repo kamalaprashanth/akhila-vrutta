@@ -6,7 +6,7 @@ import { addFile, connectDrive, fileSize, filesOf, isPopupBlocked, needsDriveTap
 import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
 import { viewFile } from "../household/forms.ts";
 import { docLimit } from "../../core/plan.ts";
-import { cleanNum, docCount, mergePlan, fyLabel, fyOf, groups, myTypes, ownerInfo, ownerKind, recentFys, TYPES, TYPES_PREF, typeOf, typesOf, type Doc, type DocOwner, type DocType, type Owner, type TypePref } from "./data.ts";
+import { cleanNum, datesOf, docCount, headingsOf, labelOf, mergePlan, moveHeading, papersOf, usedTitles, fyLabel, fyOf, groups, myTypes, ownerInfo, ownerKind, recentFys, TYPES, TYPES_PREF, typeOf, typesOf, type Doc, type Dates, type DocOwner, type DocType, type Owner, type TypePref } from "./data.ts";
 import { ctx } from "../../core/app.ts";
 import { FILES } from "../../core/store.ts";
 import { docWrite, reader, today } from "./index.ts";
@@ -33,17 +33,23 @@ export function docForm(id?: string, preset?: Partial<Doc>, again?: DocDraft): v
   if (!d0 && !preset?.owner && !first) { toast("Add a property, a person or a vehicle first."); return; }
   const doc: Doc = d0 ?? ({ id: uid(), owner: preset?.owner ?? first!.owner, type: preset?.type ?? "other", ...(preset?.year ? { year: preset.year } : {}), added: t } as Doc);
   const fileOwner = { c: "docs", id: doc.id };
-  const info = ownerInfo(r, doc.owner);
-  openSheet(isNew ? "Add document" : `${typeOf(ownerKind(r, doc.owner), doc.type).label}${info ? ` · ${info.name}` : ""}`, html`${raw(ownLine("docs", isNew ? undefined : doc, typeOf(ownerKind(r, doc.owner), doc.type).label, guess(typeOf(ownerKind(r, doc.owner), doc.type).label)))}
-    <div class="f"><label for="f_downer">Belongs to</label><select id="f_downer">${raw(ownerOptions(oKey(doc.owner)))}</select></div>
-    <div class="f"><label for="f_dtype">Type</label><select id="f_dtype"></select></div>
+  const info = ownerInfo(r, doc.owner), kind0 = ownerKind(r, doc.owner), name0 = labelOf(kind0, doc);
+  const under = (o: Owner): DocOwner | undefined => (o.c === "docOwners" ? headingsOf(reader()).find((h) => h.id === o.id) : undefined), h0 = under(doc.owner), folk = people();
+  let who = doc.who && folk.some((x) => x.owner.id === doc.who) ? doc.who : "", till = !!doc.validTo;
+  openSheet(isNew ? (h0 ? `Add to ${h0.name}` : "Add document") : `${name0}${info ? ` · ${info.name}` : ""}`, html`${raw(ownLine("docs", isNew ? undefined : doc, name0, guess(name0)))}
+    <div class="f" id="w_downer" ${isNew && h0 ? "hidden" : ""}><label for="f_downer">Belongs to</label><select id="f_downer">${raw(ownerOptions(oKey(doc.owner)))}</select></div>
+    <div class="f" id="w_dtype"><label for="f_dtype">Type</label><select id="f_dtype"></select></div>
+    <div class="f" id="w_dtitle"><label for="f_dtitle" id="l_dtitle">What is it</label><input id="f_dtitle" type="text" autocomplete="off" maxlength="80" value="${doc.title ?? (h0 && !isNew && doc.type !== "other" ? name0 : "")}" placeholder="e.g. Bill, Certificate, Receipt"><div class="hbpick dused" id="dUsed"></div></div>
+    ${raw(field(["ddate", "Date on the paper", "date", { value: doc.date ?? (isNew && h0 && datesOf(h0) !== "none" ? t : "") }]))}
+    <div class="f" id="w_dwho"><label>Whose</label><div class="hbpick" role="group" aria-label="Whose">${raw([...folk.map((x): [string, string] => [x.owner.id, x.name]), ["", "Nobody"]].map(([k, l]) => html`<button type="button" class="btn" data-who="${k!}">${l!}</button>`).join(""))}</div></div>
     <div class="grid2"><div class="f" id="w_dyear"><label for="f_dyear">Year</label><select id="f_dyear">${raw(recentFys(t, 8).map((fy) => html`<option value="${fy}" ${fy === (doc.year ?? fyOf(t)) ? "selected" : ""}>${fyLabel(fy)}</option>`).join(""))}</select></div>
       ${raw(field(["dvalid", "Valid till (optional)", "date", { value: doc.validTo ?? "" }]))}</div>
     <div class="f" id="w_dtnew" hidden><label for="f_dtnew">New type</label><input id="f_dtnew" type="text" autocomplete="off" placeholder="e.g. Builder–buyer agreement"><span class="note" id="dtNewNote"></span></div>
     <div class="f" id="w_dnum"><label for="f_dnum" id="l_dnum">Number</label><div class="dnumw"><input id="f_dnum" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${doc.num ?? ""}" placeholder="${doc.num4 && !doc.num ? `ends in ${doc.num4}: type the full number to keep it` : ""}"><button type="button" class="dnb" id="dCopy" aria-label="Copy the number"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v12H9zM5 15V3h10"/></svg></button></div></div>
     <div class="f"><label>Files <span class="hhenc">encrypted, in your Google Drive</span></label><div class="hhfiles" id="dFiles"></div>
       <input type="file" id="dPick" accept="image/*,application/pdf" multiple hidden><input type="file" id="dCam" accept="image/*" capture="environment" hidden></div>
-    ${raw(field(["dnote", "Note (optional)", "text", { value: doc.note ?? "", ph: "e.g. registered at Sub-Registrar, Town Hall" }]))}
+    ${raw(field(["dnote", "Note (optional)", "text", { value: doc.note ?? "", ph: h0 ? "" : "e.g. registered at Sub-Registrar, Town Hall" }]))}
+    <button type="button" class="lnk" id="dTill">+ Add a valid till date</button>
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button>${raw(isNew ? "" : '<button class="btn danger" id="dl" type="button">Delete</button>')}</div>`, (s) => {
     const added: FileRec[] = again?.added ?? [];
     const typeSel = $<HTMLSelectElement>(s, "f_dtype"), ownSel = $<HTMLSelectElement>(s, "f_downer");
@@ -60,6 +66,22 @@ export function docForm(id?: string, preset?: Partial<Doc>, again?: DocDraft): v
     // papers that expire, a Year for yearly ones, a Note except on ID cards; your own types get them all, optional
     const showYear = (): void => {
       const kind = ownerKind(reader(), parseKey(ownSel.value)), nw = typeSel.value === "__new", t = nw ? { k: "", label: "", custom: true } as DocType : typeOf(kind, typeSel.value);
+      // under a heading of yours: what it is, the date on it, whose (approved 26 Dec 2026)
+      const h = under(parseKey(ownSel.value)), dates = datesOf(h), both = dates === "both";
+      $(s, "w_dtype").hidden = !!h;
+      $(s, "w_dtitle").hidden = !(h || t.k === "other"); $(s, "l_dtitle").textContent = h ? "What is it" : "What is it (optional)";
+      $(s, "w_ddate").hidden = !(h ? dates !== "none" || doc.date : t.custom || t.k === "other" || t.med || doc.date);
+      s.querySelector("#w_ddate label")!.textContent = h ? "Date on the paper" : "Date on the paper (optional)";
+      $(s, "w_dwho").hidden = !h || !folk.length || (!!h.noWho && !doc.who);
+      s.querySelectorAll<HTMLElement>("[data-who]").forEach((b) => { const on = b.dataset.who === who; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+      const used = h ? usedTitles(reader(), h.id).filter((x) => x !== doc.title) : [];
+      $(s, "dUsed").innerHTML = used.map((x) => html`<button type="button" class="btn" data-used="${x}">${x}</button>`).join("");
+      $(s, "dTill").hidden = !h || both || till;
+      if (h) {
+        for (const w of ["w_dtnew", "w_dyear"]) $(s, w).hidden = true;
+        $(s, "w_dnum").hidden = !(doc.num || doc.num4); $(s, "w_dvalid").hidden = !(both || till); $(s, "w_dnote").hidden = false;
+        return;
+      }
       $(s, "w_dtnew").hidden = !nw;
       if (nw) { $(s, "dtNewNote").textContent = `Kept for every ${kind === "other" ? "other item" : kind}; search finds it by this name.`; setTimeout(() => $<HTMLInputElement>(s, "f_dtnew").focus(), 30); }
       $(s, "w_dyear").hidden = !t.yearly;
@@ -70,6 +92,9 @@ export function docForm(id?: string, preset?: Partial<Doc>, again?: DocDraft): v
       const lv = s.querySelector<HTMLElement>("#w_dvalid label"); if (lv) lv.textContent = t.expires ? "Valid till" : "Valid till (optional)";
     };
     ownSel.onchange = () => fillTypes(typeSel.value);
+    $(s, "w_dtitle").addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-used]"); if (b) $<HTMLInputElement>(s, "f_dtitle").value = b.dataset.used!; });
+    $(s, "w_dwho").addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-who]"); if (b) { who = b.dataset.who!; showYear(); } });
+    $(s, "dTill").onclick = () => { till = true; showYear(); $<HTMLInputElement>(s, "f_dvalid").focus(); };
     typeSel.onchange = showYear;
     fillTypes(doc.type);
     $(s, "dCopy").onclick = () => { const n = val("dnum").replace(/\s/g, ""); if (!n) return; void navigator.clipboard.writeText(n).then(() => toast("Number copied"), () => toast("Couldn't copy here.")); };
@@ -77,6 +102,11 @@ export function docForm(id?: string, preset?: Partial<Doc>, again?: DocDraft): v
     const draft = (): Doc => {
       const o: Doc = { ...doc, owner: parseKey(ownSel.value), type: typeSel.value };
       if (typeOf(ownerKind(reader(), o.owner), o.type).yearly) o.year = val("dyear"); else delete o.year;
+      const seen = (id: string): boolean => !$(s, id).hidden;
+      if (seen("w_dtitle") && val("dtitle").trim()) o.title = val("dtitle").trim(); else delete o.title;
+      if (seen("w_ddate") && val("ddate")) o.date = val("ddate"); else delete o.date;
+      if (seen("w_dwho") && who) o.who = who; else delete o.who;
+      if (under(o.owner) && typeOf("other", o.type).k !== o.type) o.type = "other";
       if (val("dvalid")) o.validTo = val("dvalid"); else delete o.validTo;
       const n = cleanNum(val("dnum"));
       if (n) { o.num = n; delete o.num4; } else delete o.num;   // an older document keeps its last 4 until the full number is typed
@@ -139,8 +169,9 @@ export function docForm(id?: string, preset?: Partial<Doc>, again?: DocDraft): v
     $(s, "cx").onclick = () => { closeModal(); if (isNew) for (const f of added) void removeFile(f); };
     $(s, "sv").onclick = () => {
       const o = draft();
+      if (under(o.owner) && !o.title) { toast("Say what it is, like Bill or Certificate."); return; }
       // a new type of your own: kept for every owner of that kind
-      if (typeSel.value === "__new") {
+      if (typeSel.value === "__new" && !under(o.owner)) {
         const name = val("dtnew").trim();
         if (!name) { toast("Give the new type a name."); return; }
         const kind = ownerKind(reader(), o.owner), same = typesOf(kind).find((x) => x.label.toLowerCase() === name.toLowerCase());
@@ -174,24 +205,58 @@ export function setNotNeeded(owner: Owner, type: string, na: boolean): void {
 }
 
 /* ---------- people, policies, other ---------- */
-const GROUP_LABEL: Record<DocOwner["group"], [string, string]> = { people: ["Person", "e.g. KP, Amma"], insurance: ["Policy", "e.g. Family health cover"], other: ["Other", "e.g. Bank locker, Pet"] };
+const GROUP_LABEL: Record<DocOwner["group"], [string, string]> = { people: ["Person", "e.g. KP, Amma"], insurance: ["Policy", "e.g. Family health cover"], other: ["Heading", "e.g. Bank locker, Pet, Bills"] };
 const POLICY_KINDS: [string, string][] = [["health", "Health"], ["term", "Term life"], ["life", "Life / endowment"], ["vehicle", "Vehicle"], ["home", "Home"], ["travel", "Travel"], ["other", "Other"]];
 export function ownerForm(group: DocOwner["group"], id?: string, then?: (o: Owner) => void): void {
   const r = reader(), o0 = id ? r.get<DocOwner>("docOwners", id) : undefined, [what, ph] = GROUP_LABEL[group];
-  openSheet(o0 ? o0.name : `Add ${what.toLowerCase()}`, html`${raw(field(["oname", "Name", "text", { value: o0?.name, ph }]))}
+  let dates: Dates = datesOf(o0), ask = !o0?.noWho; const head = group === "other";
+  openSheet(o0 ? o0.name : head ? "New heading" : `Add ${what.toLowerCase()}`, html`${raw(ownLine("docOwners", head ? o0 : undefined, o0?.name ?? "", guess(o0?.name ?? "", "📁")))}${raw(field(["oname", "Name", "text", { value: o0?.name, ph }]))}
     ${raw(group === "people" ? field(["orel", "Who (optional)", "text", { value: o0?.rel, ph: "e.g. me, wife, mother, son" }]) : "")}
     ${raw(group === "insurance" ? html`<div class="grid2">${raw(field(["okind", "Kind", "select", { value: o0?.kind ?? "health", options: POLICY_KINDS }]))}${raw(field(["oins", "Insurer", "text", { value: o0?.insurer, ph: "e.g. Star Health" }]))}</div>` : "")}
+    ${raw(head ? html`<div class="f"><label>Its papers have</label><div class="hbpick" role="group" aria-label="Its papers have">${raw(DATE_KINDS.map(([k, l]) => html`<button type="button" class="btn" data-dates="${k}">${l}</button>`).join(""))}</div><p class="note" id="hdSay"></p></div>
+      ${raw(people().length ? html`<div class="f"><label>Whose papers</label><div class="hbpick" role="group" aria-label="Whose papers"><button type="button" class="btn" data-ask="1">Ask for each paper</button><button type="button" class="btn" data-ask="0">Don't ask</button></div></div>` : "")}` : "")}
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button>${raw(o0 && group === "people" && people().some((x) => x.owner.id !== o0.id) ? '<button class="btn" id="mg" type="button">Merge into…</button>' : "")}${raw(o0 ? '<button class="btn danger" id="dl" type="button">Delete</button>' : "")}</div>`, (s) => {
+    if (head) {
+      const paint = (): void => {
+        const on = (b: HTMLElement, x: boolean): void => { b.classList.toggle("on", x); b.setAttribute("aria-pressed", String(x)); };
+        s.querySelectorAll<HTMLElement>("[data-dates]").forEach((b) => on(b, b.dataset.dates === dates)); s.querySelectorAll<HTMLElement>("[data-ask]").forEach((b) => on(b, (b.dataset.ask === "1") === ask));
+        $(s, "hdSay").textContent = { date: "The day on the paper, like the day of a visit or a bill. It never expires and never shows under Needs attention.", both: "The day on the paper, and the day it runs out. You're reminded before it does.", none: "Only what it is, its files and a note." }[dates];
+      };
+      s.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-dates],[data-ask]"); if (!b) return; if (b.dataset.dates) dates = b.dataset.dates as Dates; if (b.dataset.ask) ask = b.dataset.ask === "1"; paint(); });
+      paint();
+    }
     s.querySelector<HTMLElement>("#mg")?.addEventListener("click", () => mergeSheet(o0!));
     $(s, "cx").onclick = closeModal;
     $(s, "sv").onclick = () => {
       const name = val("oname"); if (!name) return toast("Give it a name.");
       const o: DocOwner = { ...(o0 ?? { id: uid(), group }), name } as DocOwner;
       for (const [k, f] of [["rel", "orel"], ["kind", "okind"], ["insurer", "oins"]] as const) { if (s.querySelector(`#f_${f}`) && val(f)) o[k] = val(f); else delete o[k]; }
+      if (head) {
+        if (headingsOf(reader()).some((x) => x.id !== o.id && x.name.toLowerCase() === name.toLowerCase())) return toast(`You already have ${name}.`);
+        o.dates = dates; if (ask) delete o.noWho; else o.noWho = true;
+        if (!o0) { const l = headingsOf(reader()); o.order = Math.max(-1, ...l.map((x, i) => x.order ?? i)) + 1; }
+      }
       closeModal(); docWrite([{ c: "docOwners", r: o }]); toast(o0 ? "Saved" : `${what} added`);
       then?.({ c: "docOwners", id: o.id });
     };
-    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${o0!.name}"? Its documents stay, without an owner, until you delete them.`, "Delete", () => { docWrite([{ c: "docOwners", id: o0!.id, r: null }]); location.hash = "#/docs"; }));
+    s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => { const n = head ? papersOf(reader(), o0!.id).length : 0; if (n) return toast(`${o0!.name} has ${n} paper${n === 1 ? "" : "s"}. Move or delete ${n === 1 ? "it" : "them"} first.`); askConfirm(`Delete "${o0!.name}"?${head ? "" : " Its documents stay, without an owner, until you delete them."}`, "Delete", () => { docWrite([{ c: "docOwners", id: o0!.id, r: null }]); location.hash = "#/docs"; }); });
+  });
+}
+
+const DATE_KINDS: [Dates, string][] = [["date", "A date"], ["both", "A date and valid till"], ["none", "No dates"]];
+/** The order of your headings on the Documents page. */
+export function orderSheet(): void {
+  openSheet("Order of your headings", html`<div class="list" id="hdOrd"></div><div class="btns"><button class="btn pri" id="cx" type="button">Done</button></div>`, (s) => {
+    const paint = (): void => {
+      const l = headingsOf(reader());
+      $(s, "hdOrd").innerHTML = l.map((h, i) => html`<div class="row"><div class="main"><div class="t">${h.name}</div></div><button type="button" class="btn dmv" data-mv="${h.id}" data-by="-1" aria-label="${h.name}: up" ${i ? "" : "disabled"}>↑</button><button type="button" class="btn dmv" data-mv="${h.id}" data-by="1" aria-label="${h.name}: down" ${i < l.length - 1 ? "" : "disabled"}>↓</button></div>`).join("");
+    };
+    $(s, "hdOrd").addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-mv]"); if (!b || b.disabled) return;
+      const by = b.dataset.by === "1" ? 1 : -1, id = b.dataset.mv!; docWrite(moveHeading(reader(), id, by).map((r) => ({ c: "docOwners", r }))); paint();
+      const same = s.querySelector<HTMLButtonElement>(`[data-mv="${CSS.escape(id)}"][data-by="${String(by)}"]`); (same?.disabled ? s.querySelector<HTMLElement>(`[data-mv="${CSS.escape(id)}"]:not(:disabled)`) : same)?.focus();
+    });
+    $(s, "cx").onclick = closeModal; paint();
   });
 }
 
@@ -235,10 +300,10 @@ const CATS: Cat[] = [
   { k: "tax", label: "Tax", icon: ICONS.tax!, list: people, type: "itr", group: "people", empty: "" },
   { k: "medical", label: "Medical", icon: ICONS.medical!, list: people, type: "rx", group: "people", empty: "" },
   { k: "edu", label: "Education & work", icon: ICONS.edu!, list: people, type: "degree", group: "people", empty: "" },
-  { k: "other", label: "Other", icon: ICONS.other!, list: () => named("docOwners", (x) => x.group === "other"), type: "other", group: "other", empty: "" },
+  { k: "other", label: "Your headings", icon: ICONS.other!, list: () => named("docOwners", (x) => x.group === "other"), type: "other", group: "other", empty: "" },
 ];
 const ico = (d: string): string => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-const WHO: Record<string, string> = { people: "Whose?", insurance: "Which policy?", other: "Which one?" };
+const WHO: Record<string, string> = { people: "Whose?", insurance: "Which policy?", other: "Under which heading?" };
 
 /** Step 1: what the document is for. */
 /** The free app keeps 10 documents (approved design Q-DocsFull, 3 Dec 2026): at 10, adding opens this instead. */

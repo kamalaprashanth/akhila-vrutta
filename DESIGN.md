@@ -213,6 +213,9 @@ device; someone who had switched the new one off stays there. Everything above s
 - **Unlocking and the private space (Part 5):** the living sky comes up between the app and the lock, solid, so nothing of the app shows; one glass card.
   Private: each PIN digit lights a petal; messages are light glass (theirs) and the app's colour (yours, 4.5 to 1 or more).
 - **Habits:** a flower with a petal for each habit, lit in the habit's own colour.
+  Paused ones are a card of their own under the list, each with Resume. A habit's page has Pause, Edit and Stop in one row under its numbers (26 Dec 2026).
+- **Documents:** your own headings come first, each a card with its two newest papers. A paper has a day tile (18 over Dec) on its heading's
+  page and a round page icon at the end that opens it full screen; the eye stays for hidden numbers only (26 Dec 2026).
 - **On a laptop (Part 6):** the side list has the glass pictures; Search and Add sit at the top right of every page; Money's tabs have
   Pay by Tuesday; cards stand in two columns, left, right, left (`columns()` in `sun/group.ts`), and never change sides when one opens;
   the lock has the name at the left and its card at the right; the private space keeps your chats beside the open one.

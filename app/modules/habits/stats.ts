@@ -3,7 +3,7 @@
  * their days; nothing is stored but the streak challenge, the monthly notes and a "No thanks" (habitPrefs).
  */
 import {
-  active, addDays, asked, best, daysBetween, doneOn, dow, habitsOf, isOff, logsOf, periodAsk, periodEnd, periodStart, ruleOn, stands, streak, weekCount, weekStart, dayShare,
+  active, addDays, asked, best, daysBetween, doneOn, dow, habitsOf, isOff, logsOf, pausedOn, periodAsk, periodEnd, periodStart, ruleOn, stands, streak, weekCount, weekStart, dayShare,
   type Day, type Habit, type Logs, type Reader,
 } from "./data.ts";
 import { groupsOf } from "./todos.ts";
@@ -86,7 +86,7 @@ export function weekOf(r: Reader, any: Day, today: Day): Week {
   const habits = all.filter((h) => !h.per).flatMap((h): WeekHabit[] => {
     const t = tally(L, h, from, to, today), days = seven.map((i) => addDays(from, i)).filter((d) => d <= upto && active(h, d)), offs = days.filter((d) => isOff(L, h, d));
     if (!t.due && !offs.length) return [];
-    const why = offs.map((d) => r.get<{ id: string; off?: string }>("habitLog", `${h.id}_${d}`)?.off ?? ""), one = why.every((x) => x === why[0]) ? why[0] ?? "" : "";
+    const why = offs.map((d) => r.get<{ id: string; off?: string }>("habitLog", `${h.id}_${d}`)?.off ?? (pausedOn(h, d) ? "Paused" : "")), one = why.every((x) => x === why[0]) ? why[0] ?? "" : "";
     return [{ h, ...t, off: offs.length, why: one, missed: h.kind === "weekly" ? [] : days.filter((d) => { if (!asked(L, h, d)) return false; const s = stands(L, h, d, today); return !s.done && !s.open && d !== today; }) }];
   }).sort((x, y) => y.done / (y.due || 1) - x.done / (x.due || 1));
   const can = habits.filter((x) => x.missed.length >= 2 && active(x.h, today) && !x.h.slots?.length), tip = can.length ? can.reduce((m, x) => (x.missed.length > m.missed.length ? x : m)) : null;

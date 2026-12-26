@@ -75,3 +75,10 @@ Not tested by CI: a real phone (its battery saver, its sound, after a restart).
 - `fill` on a habit to avoid, a tick or so many times: {cat, from}. `logsOf` adds a slip or tick for each day from `from` with a spend
   (`txns`, type expense) in that category of Money's or one under it. It's read, not written, so a deleted entry undoes it. A day set
   by hand to nothing keeps a record with `set`, which wins over Money. Amounts are never read.
+
+## Pausing, and how long (approved 26 Dec 2026)
+- `pauses: [{ from, to? }]` on the habit; no `to` = until it's resumed. Paused days are read like days off (`isOff`), so the days in a row, scores,
+  statistics, reminders, nudge and widgets all leave them out; a day it was done on while paused still counts. Money fills nothing in on them.
+- Paused habits leave the day's list and count and show under "Paused"; they come back by themselves. Never for ones with times from Records.
+- `ends`: its last day (Till a date, or Some days that keep their end date). `goal`: a set number of done days, a missed one adds a day.
+- After the last day (or the goal) it asks What next: carry on, 10 more days, finish. The gap until you choose is kept as a pause, so nothing is missed.

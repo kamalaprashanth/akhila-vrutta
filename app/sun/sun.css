@@ -412,3 +412,6 @@ html.sun .s-pickf .btn.pri{width:100%;min-height:54px;margin:0;border:0;border-r
 }
 @media (prefers-reduced-motion:reduce){#sky *{animation:none!important}html.sun .nav .tab .s-pic,#sky i,.s-petals path{transition:none}}
 .onsky .mv .hbtick.hbsq{border-radius:14px}.onsky .mv .hbh{padding:4px 0 2px;font-size:16px;font-weight:750}.onsky .mv .hbmoreb{padding:0}.onsky .mv .hblift{background:#FFF6F0!important;padding:10px 12px;margin:0 -12px}
+/* Documents: papers by date and the page icon (approved 26 Dec 2026) */
+.onsky .mv .ddt{background:rgba(255,255,255,.75);border-radius:14px;margin-right:4px}.onsky .mv .dvw{width:46px;height:46px;margin-left:0;background:rgba(255,253,251,.92);border:1.5px solid var(--line2)}.onsky .mv .dnb.tx{background:rgba(255,253,251,.92);border:1.5px solid var(--line2);color:var(--ink)}.onsky .mv .dpaper .btn.sm{margin-left:0}
+html.big .onsky .mv .row:is(.dpaper,:has(>.dvw)){flex-wrap:nowrap}
