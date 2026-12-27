@@ -18,6 +18,7 @@ import { accOpts, askConfirm, catOpts, closeModal, field, openSheet, toast, val 
 import { E, uid } from "../ui/env.ts";
 import { moneyP } from "./txlist.ts";
 import type { Page, PageHost } from "./pages.ts";
+import { helpLine } from "./claude.ts";
 
 export const BANK_UP: Record<string, string> = { bank: "accounts", bankcols: "bank", banksum: "bank", banksplit: "banksum", bankfix: "banksum", bankadd: "banksum", bankonly: "banksum", bankloan: "banksum", banksave: "banksum" };
 export const BANK_NAMES: Record<string, string> = { bank: "Match with bank", bankcols: "Check the columns", banksplit: "Added as one", bankfix: "Rounded", bankadd: "Missing in the app", bankonly: "Only in the app", bankloan: "Loans and transfers", banksave: "Check and save" };
@@ -71,7 +72,7 @@ function banksHtml(d: MoneyData, S: St): string {
   // the chosen bank comes first: under a long list its button was off the screen (27 Dec 2026)
   const one = a ? `<div class="card" id="bkCard"><b>${esc(a.name)}'s statement</b><p class="cnote">PDF, Excel or CSV, from ${fmtD(d, start(d))}. More than one file is fine. If two files overlap, the same line is counted once.</p><div class="btns"><label class="btn pri" for="bkFile" tabindex="0" role="button">${has ? "Add another file" : "Choose a file"}</label><input type="file" id="bkFile" accept=".pdf,.xls,.xlsx,.csv,.txt,.tsv,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>${has ? '<button class="btn" type="button" data-go="banksum">Go on checking</button><button class="btn danger" type="button" data-bk="drop">Start again</button>' : ""}${done && !done.deleted && done.was ? '<button class="btn" type="button" data-bk="undo">Undo the last save</button>' : ""}</div></div>` : "";
   return `${one}${head(a ? "All your banks" : "Your banks")}<div class="list">${list}</div>${a ? "" : '<p class="note">Tap a bank to add its statement. Had an account that\'s closed? Add it under Accounts first, so its interest is counted.</p>'}
-    <div class="card"><b>The file stays on your phone</b><p class="cnote">It's read here and isn't uploaded. While you're checking, its lines are kept with your other records, encrypted, and removed once you save.</p></div>`;
+    <div class="card"><b>The file stays on your phone</b><p class="cnote">It's read here and isn't uploaded. While you're checking, its lines are kept with your other records, encrypted, and removed once you save.</p></div>${helpLine()}`;
 }
 const work2 = (d: MoneyData, acc: string): ReturnType<typeof work> => { const k = memo, r = work(d, acc); if (k) memo = k; return r; };
 

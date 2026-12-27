@@ -137,7 +137,7 @@ export function joinLines(files: Line[][]): { lines: Line[]; gaps: Day[] } {
 }
 
 /* ---------- who a line is for ---------- */
-const STOP = new Set("upi neft imps rtgs ach nach ecs pos atm the and for from ref txn payment paid pay sent received transfer trf tfr bank ltd limited pvt private india mumbai bangalore bengaluru inb mmt vps ips bil onl inft dep wdl debit credit card merchant collect request okhdfcbank okicici oksbi okaxis ybl ibl axl paytm phonepe gpay razorpay mandate autopay hdfc icic icici sbin sbi utib slice null not applicable remarks being".split(" "));
+export const STOP = new Set("upi neft imps rtgs ach nach ecs pos atm the and for from ref txn payment paid pay sent received transfer trf tfr bank ltd limited pvt private india mumbai bangalore bengaluru inb mmt vps ips bil onl inft dep wdl debit credit card merchant collect request okhdfcbank okicici oksbi okaxis ybl ibl axl paytm phonepe gpay razorpay mandate autopay hdfc icic icici sbin sbi utib slice null not applicable remarks being".split(" "));
 /** The names in a line's text: "UPI-SRI GROCERY-shop@ybl-…" → ["sri", "grocery"]. */
 export function names(text: string): string[] {
   return text.toLowerCase().replace(/[^\s/-]*@[^\s/-]*/g, " ").split(/[^a-z0-9&]+/).filter((w) => w.length > 2 && !/\d/.test(w) && !STOP.has(w));

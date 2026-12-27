@@ -763,3 +763,10 @@ body.kb .mv .txsum{top:55px;z-index:1}   /* under Save and Cancel, which are at 
 .mv .bkpage .btns{flex-wrap:wrap}.mv .bkpage .f select{width:100%}
 #mvLayer .bkpick{max-height:46vh;overflow:auto}
 .mv .gpage .card+.list{margin-top:12px}.mv .bksub+.cnote{margin-top:12px}
+/* Get help from Claude (27 Dec 2026) */
+.mv .clw.f{display:flex;flex-direction:row;gap:8px;flex-wrap:wrap;margin:0 0 10px}.mv .clw input{flex:1 1 170px;width:auto;min-width:0}.mv .clv{overflow-wrap:anywhere}
+.mv .clchips{display:flex;flex-wrap:wrap;gap:0 8px}.mv .clchips .bkchip{max-width:100%;overflow-wrap:anywhere}.mv .bkchip.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.mv .clline{padding:8px 16px 12px;overflow-wrap:anywhere}.mv .clline+.clline{border-top:1px solid var(--line)}.mv .clline .bkl{padding:4px 0}.mv .clo{margin-top:4px;font-weight:600}
+.mv .clo mark{background:var(--sunk);color:var(--ink);border-radius:7px;padding:1px 6px}.mv .clt{cursor:pointer;text-decoration:underline dotted;text-underline-offset:4px}
+.mv .clwas{color:var(--muted)}
+html.sun .mv .clline{padding-left:0;padding-right:0}

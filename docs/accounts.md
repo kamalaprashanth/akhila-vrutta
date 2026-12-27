@@ -35,3 +35,14 @@
 - `settings`: `bankdraft:<account>` { lines, ch } while checking (dropped on save), `bankdone:<account>` { to, stamp, was, add } for Undo, `bankcats` { cats } the category
   remembered for each shop.
 - Lines before the account's starting balance are added as `hist`, so today's balance never moves. Nothing is saved unless the balance on the statement's last day is the bank's.
+
+## Get help from Claude (27 Dec 2026)
+
+- Website only, for the owner: Match with bank › Get help from Claude. `views/claude.ts` draws it, `calc/hidewords.ts` hides, `calc/claudefile.ts` makes the Money copy and reads
+  what comes back. Nothing is sent: the statement is read in the browser and both files are downloads.
+- What's typed is kept in memory only and becomes "Hidden". UPI IDs, phones, references and long codes are taken out. A name not known as a shop is a person ("Person 1"); the page
+  lists everyone hidden and every word still readable, so a wrong guess is a tap to put right.
+- The Money copy is built from a short list of fields (entries of this tax year, names of accounts, categories and loans, balances) and tells Claude the format to answer in.
+- `settings`: `claudehelp` { v } who the numbers stand for and each statement's last balance, `claudedone` { stamp, was, add } for Undo. Both, and bank checks, stay out of the check-up copy.
+- The answer is a list of changes (edit, split, add, remove), never a whole backup. An entry changed since the copy was made is left alone; an account that wouldn't equal its bank is
+  held back with everything that touches it; new entries have fixed ids, so the same file twice adds nothing.

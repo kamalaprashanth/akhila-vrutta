@@ -83,7 +83,8 @@ export function checkupCols(cols: Cols): Cols {
   const order = ["categories", ...Object.keys(cols).filter((c) => c !== "categories")];
   for (const c of order) {
     if (!Array.isArray(cols[c])) continue;
-    res[c] = cols[c].map((r) => {
+    // a bank check's lines, its undo, remembered shops and Claude's name list are names inside one text (found 27 Dec 2026)
+    res[c] = cols[c].filter((r) => c !== "settings" || !/^(bankdraft:|bankdone:|bankcats$|claude)/.test(r.id)).map((r) => {
       const o = walk(r, c) as Rec & { cat?: string };
       const cat = (r as Rec & { cat?: unknown }).cat;
       if (typeof cat === "string") o.cat = catNames.get(cat) ?? "Category";
