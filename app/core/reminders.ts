@@ -26,8 +26,15 @@ let asked = false;
 /** Replaces the phone's scheduled reminders (debounced: called after every change). */
 export function scheduleReminders(wait = 3000): void {
   if (!isNative()) return;
-  clearTimeout(timer);
-  timer = window.setTimeout(() => void (async () => {
+  clearTimeout(timer); waiting = run;
+  timer = window.setTimeout(run, wait);
+}
+/** Leaving the app before the wait is over: replace them now, or a bill just paid or skipped would still be reminded (27 Dec 2026). */
+export const flushReminders = (): void => { if (!waiting) return; clearTimeout(timer); waiting(); };
+let waiting: (() => void) | null = null;
+function run(): void {
+  waiting = null;
+  void (async () => {
     try {
       // Android 13+ asks once whether the app may show notifications
       const perm = await nativeCall<{ display: string }>("LocalNotifications", "checkPermissions");
@@ -43,5 +50,6 @@ export function scheduleReminders(wait = 3000): void {
       // and asking for them sends you to the "Alarms & reminders" settings screen
       if (list.length) await nativeCall("LocalNotifications", "schedule", { notifications: list.map((r) => ({ id: r.id, title: r.title, body: r.body ?? "Open Akhila Vrutta to see it.", ...(r.route ? { extra: { route: r.route, ...(r.find ? { find: r.find } : {}) } } : {}), schedule: { at: r.at.toISOString(), allowWhileIdle: true }, isExactNotification: false })) });
     } catch (e) { console.warn("reminders", e); }
-  })(), wait);
+  })();
 }
+if (typeof document !== "undefined") document.addEventListener?.("visibilitychange", () => { if (document.visibilityState === "hidden") flushReminders(); });

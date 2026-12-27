@@ -10,7 +10,8 @@ import { addM, dayIn, dLabel, lastDay, mShort, ymOf, type Day } from "../calc/da
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { cardInfo, countsAcc, dueOf, type Account } from "../calc/accounts.ts";
 import { cardBills, catName, fmtD, FREQ, NSE_HOL, recurs, type Recurring } from "../calc/plan.ts";
-import { bigBills } from "../calc/reserve.ts";
+import { bigBills, itemDate } from "../calc/reserve.ts";
+import { forecast } from "../calc/forecast.ts";
 import { propList, reserveAcc, type Property } from "../calc/properties.ts";
 import { bankOf, kindOf, loanSum, schedule } from "../calc/loans.ts";
 import { allTags, money, payers } from "./txlist.ts";
@@ -66,7 +67,7 @@ export function reminderItems(d: MoneyData): { t: string; d: Day; rr: string; s:
   const firstDue = (r: Recurring): Day | null => {
     for (let ym = now < r.start ? r.start : now, i = 0; i < 61; i++, ym = addM(ym, 1)) {
       if (r.end && ym > r.end) return null;
-      if (!recurs(r, ym)) continue;
+      if (!recurs(r, ym) || (r.ov?.[ym] !== undefined && num(r.ov[ym]) === 0)) continue;   // skipped that month
       const x = dayIn(+ym.slice(0, 4), +ym.slice(5), +r.day!);
       if (x >= d.today) return x;
     }
@@ -82,18 +83,20 @@ export function reminderItems(d: MoneyData): { t: string; d: Day; rr: string; s:
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
 
-/** The phone's reminders: as above, but a card only when it has a bill to pay. A card's every-month rule
- *  (right for a calendar file) is replaced by this month's and next month's actual bills: none when nothing is
- *  owed or the bill is already paid. */
+/** The phone's reminders: what this month and the next two really still ask for, from the same plan as Cash flow. So
+ *  nothing for a bill already paid, skipped or missed that month, a budget with nothing left, or a card with no bill
+ *  (27 Dec 2026: they came from the every-month rule, right for a calendar file, which knows none of that). */
 export function phoneItems(d: MoneyData): { t: string; d: Day; rr: string; s: string }[] {
-  const out = reminderItems(d).filter((x) => !x.t.endsWith(" bill due"));
-  const cards = new Map(d.live<Account>("accounts").map((a) => [a.id, a]));
-  const seen = new Set<string>();
-  for (const ym of [ymOf(d.today), addM(ymOf(d.today), 1)]) for (const b of cardBills(d, ym)) {
+  const out: { t: string; d: Day; rr: string; s: string }[] = [];
+  const add = (t: string, day: Day, s: string): void => { if (day >= d.today) out.push({ t, d: day, rr: `FREQ=MONTHLY;UNTIL=${day.replace(/-/g, "")}`, s }); };   // that day only
+  for (const m of forecast(d, 3).months) for (const r of m.rows) {
+    if (!["r", "b", "l"].includes(r.src) || r.type === "income" || r.paid || r.missed || !(r.amount > 0)) continue;
+    const day = itemDate(r, m.ym); if (day) add(r.src === "l" ? r.name : `${r.name} due`, day, "");
+  }
+  const cards = new Map(d.live<Account>("accounts").map((a) => [a.id, a])), seen = new Set<string>(), now = ymOf(d.today);
+  for (const ym of [now, addM(now, 1)]) for (const b of cardBills(d, ym)) {
     const a = cards.get(b.id); if (!a || b.paidC || b.amount < 50 || seen.has(b.key)) continue;
-    seen.add(b.key);
-    const due = dueOf(a, b.key.split("|")[1]!);
-    out.push({ t: `${a.name} bill due`, d: due, rr: `FREQ=MONTHLY;UNTIL=${due.replace(/-/g, "")}`, s: "Credit card bill" });
+    seen.add(b.key); add(`${a.name} bill due`, dueOf(a, b.key.split("|")[1]!), "Credit card bill");
   }
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }

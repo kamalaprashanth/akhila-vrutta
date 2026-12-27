@@ -75,6 +75,17 @@ if (mode === "test") {
   ok(pend.length > 0, `bill reminders are scheduled on the phone (${pend.length})`);
   ok(pend.every((n) => !/₹|\d{3}/.test(`${n.title} ${n.body}`)), `…naming the bill only, no amounts (e.g. "${pend[0]?.title}")`);
   ok(pend.every((n) => new Date(n.schedule?.at).getHours() === 9), "…at 9 AM");
+  // a bill skipped that month loses its reminder (27 Dec 2026)
+  const list = async () => (await ev(() => window.Capacitor.Plugins.LocalNotifications.getPending())).notifications.map((n) => `${n.title} ${new Date(n.schedule?.at).toDateString()}`);
+  const bill = await ev(() => { const x = window.dueItems().find((i) => / due$/.test(i.t) && window.live("recurring").some((r) => `${r.name} due` === i.t && !r.budget) && new Date(`${i.d}T09:00`) > new Date()); return x && { d: x.d, r: window.live("recurring").find((r) => `${r.name} due` === x.t) }; });
+  const mark = bill && `${bill.r.name} due today ${new Date(`${bill.d}T09:00`).toDateString()}`;
+  ok(!!bill && (await list()).includes(mark), `the phone holds a reminder for a bill (${mark})`);
+  if (bill) {
+    await ev(({ r, d }) => window.upsert("recurring", { ...r, ov: { ...(r.ov ?? {}), [d.slice(0, 7)]: 0 } }), bill);
+    ok(await (async () => { for (let i = 0; i < 24; i++) { if (!(await list()).includes(mark)) return true; await sleep(500); } return false; })(), "…skipped that month, it's gone from the phone");
+    await ev(({ r }) => window.upsert("recurring", r), bill);
+    ok(await (async () => { for (let i = 0; i < 24; i++) { if ((await list()).includes(mark)) return true; await sleep(500); } return false; })(), "…and back when it isn't skipped any more");
+  }
 
   const until = async (fn, ms = 10000) => { for (let t = 0; t < ms; t += 250) { if (await fn().catch(() => false)) return true; await sleep(250); } return false; };
 
