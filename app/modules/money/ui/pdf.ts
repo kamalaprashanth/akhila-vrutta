@@ -21,9 +21,10 @@ const load = (): Promise<PdfJs> => (lib ??= (async () => {
   return m;
 })());
 
-export async function pdfLines(file: Blob, password?: string): Promise<string[]> {
+/** Each row of the text, its pieces left to right with where they start. */
+export async function pdfRows(file: Blob, password?: string): Promise<{ x: number; v: string }[][]> {
   const pdfjs = await load();
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), verbosity: 0, isEvalSupported: false, ...(password ? { password } : {}) }), doc = await task.promise, out: string[] = [];
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), verbosity: 0, isEvalSupported: false, ...(password ? { password } : {}) }), doc = await task.promise, out: { x: number; v: string }[][] = [];
   for (let p = 1; p <= doc.numPages; p++) {
     const tc = await (await doc.getPage(p)).getTextContent(), rows: { y: number; its: [number, string][] }[] = [];
     for (const it of tc.items) {
@@ -32,11 +33,12 @@ export async function pdfLines(file: Blob, password?: string): Promise<string[]>
       if (!r) { r = { y, its: [] }; rows.push(r); }
       r.its.push([it.transform[4]!, it.str]);
     }
-    rows.sort((a, b) => b.y - a.y).forEach((r) => out.push(r.its.sort((a, b) => a[0] - b[0]).map((x) => x[1].trim()).join(" | ")));
+    rows.sort((a, b) => b.y - a.y).forEach((r) => out.push(r.its.sort((a, b) => a[0] - b[0]).map(([x, v]) => ({ x, v: v.trim() }))));
   }
   try { await task.destroy(); } catch { /* already gone */ }
   return out;
 }
+export const pdfLines = async (file: Blob, password?: string): Promise<string[]> => (await pdfRows(file, password)).map((r) => r.map((c) => c.v).join(" | "));
 
 /** Draws a PDF's pages (up to `max`) as canvases `width` CSS pixels wide, for viewing a bill on this device. */
 export async function pdfCanvases(data: Uint8Array, width: number, max = 20): Promise<HTMLCanvasElement[]> {

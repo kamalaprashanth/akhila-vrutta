@@ -22,6 +22,7 @@ import { money } from "./txlist.ts";
 import { AX, chartCard, donutChart, fmtMoney, legendHtml, lineChart, barChart, mTick, mTicks, tableHtml, tipRows, topN, VC } from "./charts.ts";
 import { field } from "../ui/kit.ts";
 import { importTradebooks } from "../ui/trades.ts";
+import { bankLine } from "./bank.ts";
 import { gainsLine } from "./gains.ts";
 import type { Page } from "./pages.ts";
 import { sunOn } from "../../../core/look.ts";
@@ -238,7 +239,7 @@ const ACC_LBL: Record<string, string> = { bank: "Bank", card: "Credit card", cas
 function accBanks(d: MoneyData, bal: Map<string, Paise>, st: AccState): string {
   const accs = d.live<Acc>("accounts"), banks = accs.filter((a) => a.type !== "card" && !a.hidden), tot = banks.filter(countsAcc).reduce((x, a) => x + (bal.get(a.id) || 0), 0);
   const arow = (a: Acc): string => `<div class="row tap" ${a.type === "card" && !a.hidden ? `data-card="${esc(a.id)}"` : `data-acc="${esc(a.id)}"`} role="button" tabindex="0"><div class="main"><div class="t">${esc(a.name)}${a.hidden ? ' <span class="chip mute">Hidden</span>' : a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}</div><div class="s">${ACC_LBL[String(a.type)]} · started at ${money(num(a.opening))}${a.type === "card" ? (a.stmtDay ? ` · statement day ${a.stmtDay}${a.dueDay ? `, due day ${a.dueDay}` : ""}` : " · add statement and due day") : ""}</div></div><div class="amt ${(bal.get(a.id) || 0) < 0 ? "neg" : ""}">${money(bal.get(a.id) ?? 0)}</div></div>`;
-  return `<div class="btns" style="margin-top:12px"><button class="btn addw" type="button" id="addAcc">+ Add account or card</button></div>
+  return `<div class="btns" style="margin-top:12px"><button class="btn addw" type="button" id="addAcc">+ Add account or card</button></div>${bankLine(d)}
     <div class="sh"><h3 aria-level="2">Bank accounts · ${money(tot)}</h3></div>
     <div class="list">${banks.map((a, i) => { const v = bal.get(a.id) || 0; return `<div class="row tap" data-acc="${esc(a.id)}" role="button" tabindex="0"><span class="cdot" style="background:${CC[i % 5]}"></span><div class="main"><div class="t">${esc(a.name)}${a.main ? ' <span class="chip mute">Main</span>' : ""}${a.noTotal ? ' <span class="chip mute">Not in totals</span>' : ""}${a.reserve ? ' <span class="chip mute">Reserve</span>' : ""}</div>${intLine(d, a)}</div><div class="amt ${v < -50 ? "neg" : ""}">${money(v)}</div></div>${a.reserve || atomsOf(a as AtomAcc).length ? insideAcc(d, a as AtomAcc, v) : ""}`; }).join("") || '<div class="empty">No bank accounts yet.</div>'}</div>
     <p class="note">Balances as of today. Net worth uses ${esc(mainAcc(d)?.name || "your main account")}'s month-end balance instead. Tap an account to edit it.</p>

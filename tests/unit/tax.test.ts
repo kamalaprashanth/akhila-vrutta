@@ -57,6 +57,11 @@ test("interest: only this tax year's, by account", () => {
   const d = D({ accounts: [{ id: "a", type: "bank" }, { id: "b", type: "bank" }], categories: [{ id: "i", name: "Interest", kind: "income" }], txns: [t("1", "2026-04-01", "a"), t("2", "2026-05-01", "a"), t("3", "2026-03-31", "a"), t("4", "2026-06-01", "b")] });
   assert.deepEqual(interestYear(d, 2026).map((r) => [r.acc, r.got]), [["a", 200], ["b", 100]]);
 });
+test("one category for interest and dividends: each entry counts once", () => {
+  const t = (id: string, note: string, more = {}) => ({ id, type: "income", categoryId: "m", amount: 10000, date: "2026-06-01", accountId: "a", note, ...more });
+  const d = D({ accounts: [{ id: "a", type: "bank" }], holdings: [{ id: "h", type: "Stock", name: "ITC" }], categories: [{ id: "m", name: "Interest & dividend", kind: "income" }], txns: [t("1", "Slice interest"), t("2", ""), t("3", "ITC dividend"), t("4", "", { divOf: "h" }), t("5", "ITC")] }), T = taxYear(d, 2026, () => 0);
+  assert.equal(T.interest, 20000); assert.equal(T.indDiv, 30000);
+});
 test("advance tax dates", () => { assert.deepEqual(advanceDue(D({}), 2026), { date: "2027-03-15", share: 1 }); assert.equal(advanceDue(D({}, "2026-06-16"), 2026).date, "2026-09-15"); assert.equal(advanceDue(D({}, "2027-03-16"), 2026).date, ""); });
 
 const want = { ym: "2026-11", gross: 14300000, epf: 720000, pt: 20000, tds: 1111100, net: 12448900, other: 0, sure: true };
