@@ -2,7 +2,7 @@
 import { startActivity } from "./core/activity.ts";
 import { startLoanShare } from "./modules/loanshare/index.ts";
 import { startRequests } from "./core/requests.ts";
-import { markDone, markStart } from "./core/startup.ts";
+import { mark, markDone, markStart } from "./core/startup.ts";
 import { installTextSize } from "./core/textsize.ts";
 import { installLook, sunOn } from "./core/look.ts";
 import { BAR_PIC, pic } from "./sun/parts.ts";
@@ -36,7 +36,7 @@ import { startRecords } from "./modules/records/index.ts";
 import { startDocs } from "./modules/documents/index.ts";
 import { startHealth } from "./modules/health/index.ts";
 import { startCalendar } from "./modules/calendar/index.ts";
-import { startFamily } from "./core/family.ts";
+import { famStore, joinSaved, startFamily } from "./core/family.ts";
 import { startFamilyFiles } from "./core/famfiles.ts";
 import { userName } from "./core/firebase.ts";
 import { startBackups } from "./core/backup-auto.ts";
@@ -167,6 +167,8 @@ function installShell(): void {
 
 /** Takes the start-up screen away (the lock screen, or the app, is showing). */
 const hideBoot = (): void => { document.getElementById("boot")?.remove(); };
+/** How long the first page waits for the latest amounts. */
+const HOLD_MS = 1500;
 async function boot(): Promise<void> {
   installErrorReports();
   installTextSize();
@@ -201,6 +203,12 @@ async function boot(): Promise<void> {
     lockProgress(`Couldn't open your data: ${e instanceof Error ? e.message : String(e)}. Reload to try again.`);
     return;
   }
+  // The first amounts are the latest ones (28 Dec 2026): the family space's saved copy joins before the first page, and the
+  // page waits a moment for what's newer, mostly fetched already. A slower cloud doesn't hold it: it opens on what's here
+  // and the line under the header says "Updating…".
+  const held = Date.now(), st0 = ctx.store;
+  await Promise.race([joinSaved(st0).then(() => Promise.all([st0.whenAnswered, famStore()?.whenAnswered])), new Promise((r) => setTimeout(r, navigator.onLine ? HOLD_MS : 300))]);
+  mark(st0.answered ? "latest" : "not-latest");
   ctx.session = session;
   if (session.fresh) newAccountTips();
   // a save the cloud refused stays on this device only until the app closes: say so
@@ -223,7 +231,7 @@ async function boot(): Promise<void> {
   closeLock();
   requestAnimationFrame(() => markDone());
   document.body.classList.add("unlocked");
-  installSyncLine();
+  installSyncLine(held);
   { const r = takePendingRoute(); if (r) { location.hash = r; focusSoon(); } }   // a reminder tapped while locked
 
   // Claude (Advisor, Read with Claude): on for this account? Redraw if that changed.

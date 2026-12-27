@@ -18,7 +18,7 @@ import { closeRequest, sendRequest, type Incoming, type Person } from "./request
 import { aesKey, argon2Raw, fromB64, open, rnd, seal, TD, TE, toB64 } from "./crypto.ts";
 import { callable, initFirebase, type Fb } from "./firebase.ts";
 import { toast } from "./dom.ts";
-import { FAMILY, FAMILY_COLLECTIONS, Store, type Overlay, type Rec, type WriteOp } from "./store.ts";
+import { FAM_HOME, FAMILY, FAMILY_COLLECTIONS, Store, type Overlay, type Rec, type WriteOp } from "./store.ts";
 
 export interface Space extends Rec { home: string; key: string; role: "owner" | "member" }
 export interface Member extends Rec { name: string }
@@ -149,12 +149,42 @@ const overlay: Overlay = {
   },
 };
 
+/** The family space as this device last had it, joined to your data before the first page (28 Dec 2026: it joined a second or
+ *  two later, so every start first showed totals without the shared entries). Only reads; startFamily does the rest. */
+let opening: Promise<void> | null = null;
+export function joinSaved(store: Store): Promise<void> {
+  return (opening ??= (async () => {
+    mine = store; me = store.uid;
+    const sp = space(); if (!sp || fam) return;
+    if (!(await Store.hasSaved(sp.home, me))) return;
+    try {
+      const st = await Store.open(sp.home, me, await aesKey(fromB64(sp.key)), undefined, FAMILY_COLLECTIONS, false, true);
+      if (fam) { st.close(); return; }
+      current = sp; fam = st; joined(store);
+    } catch (e) { console.warn("family", e); }
+  })());
+}
+function joined(store: Store): void {
+  const f = fam!;
+  f.onWriteError((e) => toast(`Couldn't save a change to the family space${(e as { code?: string })?.code ? ` (${(e as { code?: string }).code})` : ""}. Check your connection and try again.`));
+  f.subscribe((ch) => { if (!ch.local && ch.keys.some((k) => k.c === "famRules")) localRules = null; mine?.overlayChanged(ch.keys); changed(); });
+  // carried balances wait for it (familyShown): told when it has caught up, or waited long enough
+  void f.whenCaughtUp.then(() => { if (fam === f) mine?.overlayChanged([]); });
+  shown = true;
+  store.attach(overlay);
+  try { localStorage.setItem(FAM_HOME, f.home); } catch { /* private mode */ }
+}
 /** Opens the family space (when this account has one) and shows it with your own data. */
 export async function startFamily(store: Store, name: string, given?: Space): Promise<void> {
+  await opening;
   mine = store; me = store.uid; myName = name || myName;
+  // what the cloud sent since may say you left it, or are in another one
+  const now = store.own<Space>(FAMILY).find((x) => x.id === "space" && !x.deleted);
+  const early = fam && !given ? fam : null;
+  if (early && now?.home !== early.home) stopFamily();
   // a space just saved is sealed in the background, so it may not be in the store yet: it's passed in
   const sp = given ?? space();
-  if (!sp || fam) return;
+  if (!sp || (fam && !early)) return;
   current = sp;
   // who you are in it now (an owner can hand over), or that you were taken out of it
   try {
@@ -165,22 +195,26 @@ export async function startFamily(store: Store, name: string, given?: Space): Pr
   } catch (e) {
     // "permission denied" also comes from an App Check or connection hiccup: nothing is deleted on its own;
     // the Family page says it can't be opened and lets the person forget it (review #1)
-    if ((e as { code?: string }).code === "permission-denied") { lost = true; current = sp; changed(); return; }
+    if ((e as { code?: string }).code === "permission-denied") { if (fam) stopFamily(); lost = true; current = sp; changed(); return; }
   }
-  try {
-    const key = await aesKey(fromB64(sp.key));
-    fam = await Store.open(sp.home, me, key, undefined, FAMILY_COLLECTIONS);
-  } catch (e) { console.warn("family", e); fam = null; return; }
-  fam.onWriteError((e) => toast(`Couldn't save a change to the family space${(e as { code?: string })?.code ? ` (${(e as { code?: string }).code})` : ""}. Check your connection and try again.`));
-  fam.subscribe((ch) => { if (!ch.local && ch.keys.some((k) => k.c === "famRules")) localRules = null; mine?.overlayChanged(ch.keys); changed(); });
-  store.attach(overlay);
-  shown = true;
+  if (!fam) {
+    try {
+      const key = await aesKey(fromB64(sp.key));
+      fam = await Store.open(sp.home, me, key, undefined, FAMILY_COLLECTIONS);
+    } catch (e) { console.warn("family", e); fam = null; return; }
+    joined(store);
+  }
+  const f = fam;
+  await f.whenCaughtUp;   // what's written below goes by what the cloud has
+  if (fam !== f) return;
   // always on the member list (the copier counts copies against it), with a first name when there is one
   const meRec = members().find((m) => m.id === me);
   if (!meRec || (myName && meRec.name !== myName)) fam.writeMany([{ c: "famMembers", id: me, r: { id: me, name: myName || meRec?.name || "" } }]);
   await moveForTags();   // a switch the other member changed: your own records follow it
   changed();
 }
+/** Open, and compared with the cloud: what writes or deletes by itself waits for this. */
+export const familyReady = (): boolean => !!fam && fam.caughtUp !== false;
 let lost = false, shown = false;
 /**
  * Whether what you see includes the family space's shared items: true with no family space, or once it has been
@@ -190,7 +224,7 @@ let lost = false, shown = false;
 export function familyShown(store: Store): boolean {
   const own = typeof store.own === "function" ? store.own<Space>(FAMILY) : (store as unknown as { all(c: string): Space[] }).all(FAMILY);
   const sp = own.find((x) => x.id === "space" && !x.deleted);
-  return !sp || (shown && !!fam);
+  return !sp || (shown && !!fam && fam.caughtUp !== false);
 }
 /** The family space couldn't be opened (removed, or App Check / connection trouble). */
 export const lostAccess = (): boolean => lost;
@@ -220,7 +254,7 @@ export function sharedByMe(c: string): Rec[] {
 /** What the files side does when you leave or were taken out (deletes your Family folder in Drive). */
 const hooks: { removed?: () => Promise<void>; leaving?: () => Promise<void> } = {};
 export const setFamilyHooks = (h: typeof hooks): void => { Object.assign(hooks, h); };
-function stopFamily(): void { shown = false; fam?.close(); fam = null; current = null; localRules = null; mine?.attach(null); changed(); }
+function stopFamily(): void { try { localStorage.removeItem(FAM_HOME); } catch { /* private mode */ } shown = false; fam?.close(); fam = null; current = null; localRules = null; mine?.attach(null); changed(); }
 export const setMyName = (n: string): void => { myName = n; };
 
 /** Starts a family space with you as its owner. */

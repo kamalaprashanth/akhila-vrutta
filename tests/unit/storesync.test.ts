@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 Object.assign(globalThis, { window: globalThis, document: { addEventListener() {}, removeEventListener() {}, visibilityState: "visible" }, localStorage: { getItem: () => null, setItem() {} } });
 Object.defineProperty(globalThis, "navigator", { value: { onLine: true }, configurable: true });
-const { Store } = await import("../../app/core/store.ts");
+const { Store, fetchEarly } = await import("../../app/core/store.ts");
 const { aesKey, sealJSON, rnd } = await import("../../app/core/crypto.ts");
 
 type Any = any; // eslint-disable-line
@@ -89,3 +89,25 @@ test("opening at once: the device's own data is there before the cloud answers, 
   } finally { fs.onSnapshot = quiet; }
 });
 const late = await change("b", 7000, "late");
+
+test("what's newer, asked for while the lock is on screen, is there when the store opens (28 Dec 2026)", async () => {
+  const quiet = fs.onSnapshot, ls = (globalThis as Any).localStorage, asked: { from: number; f: Any; off: boolean }[] = [];
+  let from = 0; fs.where = (_a: Any, _b: Any, n: number) => { from = n; return 0; };
+  fs.onSnapshot = (_: unknown, _o: Any, f: Any) => { const x = { from, f, off: false }; asked.push(x); return () => { x.off = true; }; };
+  const kept = new Map<string, string>(); (globalThis as Any).localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  const make = (cur: number): Any => { const s: Any = new (Store as Any)({ fs, db: {} }, "home", "u", dek, ["txns"]); s.loadSnap = async () => ({ v: 1, colls: { txns: [{ id: "a", amount: 1 }] }, cur: { txns: cur } }); return s; };
+  try {
+    await fetchEarly("home", { fs, db: {} } as Any); assert.equal(asked.length, 0, "nothing known yet: nothing asked");
+    kept.set("av.cur.home", JSON.stringify({ txns: 1000 }));
+    await fetchEarly("home", { fs, db: {} } as Any); await fetchEarly("home", { fs, db: {} } as Any); assert.equal(asked.length, 1, "asked once"); assert.equal(asked[0]!.from, 1000);
+    asked[0]!.f({ metadata: { fromCache: false }, docChanges: () => [late] });   // answered before the fingerprint
+    const s = make(1000); await s.start(undefined, true); await s.whenAnswered; clearTimeout(s.snapTimer);
+    assert.equal(asked.length, 1, "not asked again"); assert.equal(s.get("txns", "b").note, "late"); assert.equal(s.answered, true); assert.equal(saved(s).cur.txns, 7000);
+    asked[0]!.f({ metadata: { fromCache: false }, docChanges: () => [again] }); await settle(); assert.equal(s.get("txns", "c").note, "again", "it goes on from there");
+    s.close(); assert.equal(asked[0]!.off, true, "and stops when the store closes");
+    // asked from later than the saved copy has: it could miss something, so it's asked again
+    kept.set("av.cur.home", JSON.stringify({ txns: 9000 })); await fetchEarly("home", { fs, db: {} } as Any);
+    const t = make(1000); await t.start(undefined, true); clearTimeout(t.snapTimer); assert.equal(asked.length, 3); assert.deepEqual([asked[1]!.off, asked[2]!.from], [true, 1000]); t.close();
+  } finally { fs.onSnapshot = quiet; fs.where = () => 0; (globalThis as Any).localStorage = ls; }
+});
+const again = await change("c", 8000, "again");

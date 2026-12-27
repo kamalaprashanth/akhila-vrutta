@@ -13,6 +13,7 @@ import {
 } from "./vault.ts";
 import { config, signOutNow, warmAppCheck, type SignedInUser } from "./firebase.ts";
 import { isNative } from "./native.ts";
+import { FAM_HOME, fetchEarly } from "./store.ts";
 import { cachedPlan, fetchPlan } from "./plan.ts";
 import "./features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
@@ -187,6 +188,8 @@ export async function unlock(): Promise<Session> {
       await signOutNow(); user = await signedOut();
     }
     await webGate(dev.uid);
+    // what's newer is fetched, still locked, while the fingerprint is asked for (28 Dec 2026)
+    void fetchEarly(dev.home); try { void fetchEarly(localStorage.getItem(FAM_HOME)); } catch { /* private mode */ }
     return unlockDevice(dev);
   }
   return setup();

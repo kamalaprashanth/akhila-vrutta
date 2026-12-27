@@ -22,6 +22,9 @@
 ## Start-up (23 Dec 2026)
 - `Store.open(…, atOnce)`: with data on the device the app opens on it; `caughtUp` / `whenCaughtUp` say when the cloud has
   answered (or 15 seconds have passed; 1.5 offline), `answered` when it really has. A device with no data waits, as before.
+- The first page shows the latest amounts (28 Dec 2026): `fetchEarly` asks for what's newer while the lock is on screen (still locked; from
+  `av.cur.<home>`, the newest server times the saved copy has), `joinSaved` joins the family space's saved copy before the first page, and the
+  page waits up to 1.5 seconds (`HOLD_MS`) for both. A slower cloud doesn't hold it: it opens on what's here, with "Updating…".
 - Anything that writes, asks or shares by itself (automatic Money entries, prices, the agreement, backups, moving names,
   family, requests) starts from `whenCaughtUp` in `app/main.ts`. Something new of that kind goes there too.
 - Money's data and totals are kept until a record, the day or the hidden loans change (`dataNow` in `money/index.ts`, by

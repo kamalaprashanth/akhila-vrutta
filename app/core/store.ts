@@ -115,7 +115,32 @@ async function snapIO<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => ID
 }
 /** Forgetting the device: the bundles go too. */
 export function dropSnapshots(): Promise<void> {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith("av.cur.") || k === FAM_HOME) localStorage.removeItem(k); } catch { /* private mode */ }
   return new Promise((res) => { try { const q = indexedDB.deleteDatabase(SNAP_DB); q.onsuccess = q.onerror = q.onblocked = () => res(); } catch { res(); } });
+}
+
+/* ---------- what's newer, fetched while the lock is on screen (28 Dec 2026) ----------
+   It used to be asked for only after the fingerprint, so the first page showed old amounts for a second or two. What comes
+   is locked like everything else and waits in memory until the store opens. Only where to start from is kept on the
+   device, unlocked: the server time of the newest change its bundle has, per collection. */
+export const FAM_HOME = "av.famhome";
+type Snapped = { metadata?: { fromCache: boolean }; docChanges(): { type: string; doc: { id: string; data(): Doc; metadata?: { hasPendingWrites: boolean } } }[] };
+interface Early { since: number; got: Snapped[]; failed?: unknown; to?: (s: Snapped) => void; fail?: (e: unknown) => void; off: () => void }
+const early = new Map<string, Early>();
+const newer = (fb: Fb, home: string, c: string, since: number): unknown => fb.fs.query!(fb.fs.collection!(fb.db, "homes", home, c), fb.fs.where!("at", ">", (fb.fs.Timestamp as unknown as { fromMillis(ms: number): unknown }).fromMillis(since)));
+/** Test servers only: a cloud that answers late. */
+const lateBy = (): number => (config().emulators ? Number((window as unknown as { AV_SLOW?: number }).AV_SLOW) || 0 : 0);
+export async function fetchEarly(home: string | null | undefined, fb0?: Fb): Promise<void> {
+  if (!home) return;
+  let cur: Record<string, number>;
+  try { cur = JSON.parse(localStorage.getItem(`av.cur.${home}`) ?? "{}") as Record<string, number>; } catch { return; }
+  const fb = fb0 ?? await initFirebase(); if (!fb) return;
+  for (const [c, since] of Object.entries(cur)) {
+    const k = `${home}/${c}`; if (early.has(k) || !(since >= 0)) continue;
+    const e: Early = { since, got: [], off: () => { /* set below */ } }; early.set(k, e);
+    const listen = (): void => { if (early.get(k) !== e && !e.to) return; e.off = fb.fs.onSnapshot!(newer(fb, home, c, since), { includeMetadataChanges: true }, (s: Snapped) => { if (e.to) e.to(s); else e.got.push(s); }, (x: unknown) => { if (e.fail) e.fail(x); else e.failed = x; }) as () => void; };
+    const late = lateBy(); if (late) setTimeout(listen, late); else listen();
+  }
 }
 
 export class Store {
@@ -147,6 +172,9 @@ export class Store {
   private catchUp: () => void = () => { /* set below */ };
   /** Resolves when caughtUp. */
   readonly whenCaughtUp = new Promise<void>((res) => { this.catchUp = () => { this.caughtUp = true; res(); }; });
+  private heardAll: () => void = () => { /* set below */ };
+  /** Resolves when answered. */
+  readonly whenAnswered = new Promise<void>((res) => { this.heardAll = res; });
   /** When what was opened had last been compared with the cloud (0: not known). */
   openedFrom = 0;
   readonly home: string;
@@ -167,6 +195,8 @@ export class Store {
     for (const c of colls) this.data.set(c, new Map());
   }
 
+  /** Is there a saved copy of this home on the device? */
+  static async hasSaved(home: string, uid: string): Promise<boolean> { return !!(await snapIO<unknown>("readonly", (s) => s.count(`${home}|${uid}`)).catch(() => 0)); }
   static async open(home: string, uid: string, dek: CryptoKey, onProgress?: (msg: string) => void, colls: readonly string[] = COLLECTIONS, hashNames = false, atOnce = false): Promise<Store> {
     const fb = await initFirebase();
     if (!fb) throw new Error("Firebase isn't configured for this build.");
@@ -326,7 +356,9 @@ export class Store {
     if (!this.started || !this.unsubs.length) return;
     const x = this.bundle();
     const sealed = await sealJSON(this.dek, x, `snap/${this.home}`).catch(() => null);
-    if (sealed) await snapIO("readwrite", (s) => s.put(sealed, this.snapKey())).catch(() => {});
+    const kept = !!sealed && await snapIO("readwrite", (s) => s.put(sealed, this.snapKey())).then(() => true, () => false);
+    // where the lock screen starts asking from next time (your own home and the family space only)
+    if (kept && (this.colls === COLLECTIONS || this.colls === FAMILY_COLLECTIONS)) try { localStorage.setItem(`av.cur.${this.home}`, JSON.stringify(x.cur)); } catch { /* private mode */ }
   }
   private readonly onHide = (): void => { if (document.visibilityState === "hidden") this.snapSoon(true); };
 
@@ -369,17 +401,14 @@ export class Store {
     mark("data-cached");
     // 2. Anything newer from the cloud, now and as it happens.
     const first: Promise<void>[] = [], live: Promise<void>[] = [];
-    // test servers only: a cloud that answers late
-    const late = config().emulators ? Number((window as unknown as { AV_SLOW?: number }).AV_SLOW) || 0 : 0;
+    const late = lateBy();
     for (const c of this.colls) {
-      const since = (fs.Timestamp as unknown as { fromMillis(ms: number): unknown }).fromMillis(cursors.get(c) ?? 0);
-      const q = fs.query!(this.col(c), fs.where!("at", ">", since));
       let heard: () => void, server = false, busy = 0;   // heard once the cloud answered and all it sent is in memory
       live.push(new Promise((r) => { heard = r; }));
       first.push(new Promise((res) => {
         let done = false;
         // with metadata changes, so that "nothing new" is heard too when the first answer came from this device
-        const listen = (): void => void this.unsubs.push(fs.onSnapshot!(q, { includeMetadataChanges: true }, async (snap: { metadata?: { fromCache: boolean }; docChanges(): { type: string; doc: { id: string; data(): Doc; metadata?: { hasPendingWrites: boolean } } }[] }) => {
+        const take = async (snap: Snapped): Promise<void> => {
           busy++;
           const keys: { c: string; id: string }[] = [];
           const all = snap.docChanges(), now = this.opening.get(c) ?? []; this.opening.set(c, now);
@@ -404,13 +433,19 @@ export class Store {
           if (!done) { done = true; res(); }
           if (!snap.metadata?.fromCache) { server = true; this.markSynced(c); }
           if (!--busy && server) heard();
-        }, (e: unknown) => { console.warn(`listen ${c}`, (e as { code?: string })?.code ?? e); heard(); if (!done) { done = true; res(); } }));
+        };
+        const fail = (e: unknown): void => { console.warn(`listen ${c}`, (e as { code?: string })?.code ?? e); heard(); if (!done) { done = true; res(); } };
+        const k = `${this.home}/${c}`, e = early.get(k); early.delete(k);
+        // asked while the lock was on screen, from no later than what's here: what came is taken, and it goes on from there
+        if (e && !e.failed && e.since <= (cursors.get(c) ?? 0)) { e.to = (s) => void take(s); e.fail = fail; this.unsubs.push(() => e.off()); for (const s of e.got.splice(0)) void take(s); return; }
+        e?.off();
+        const listen = (): void => void this.unsubs.push(fs.onSnapshot!(newer(this.fb, this.home, c, cursors.get(c) ?? 0), { includeMetadataChanges: true }, take, fail));
         if (late) setTimeout(listen, late); else listen();
       }));
     }
     // Wait for the first answer, but don't hang forever when offline.
     const enough = new Promise<void>((r) => setTimeout(r, navigator.onLine ? 15000 : 1500));
-    void Promise.all(live).then(() => { this.answered = true; this.catchUp(); this.emit({ keys: [], local: false }); });
+    void Promise.all(live).then(() => { this.answered = true; this.heardAll(); this.catchUp(); this.emit({ keys: [], local: false }); });
     void enough.then(() => this.catchUp());
     if (!atOnce || !this.count()) { await Promise.race([Promise.all(first), enough]); mark("data-live"); }
     this.started = true;

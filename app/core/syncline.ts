@@ -53,7 +53,7 @@ function draw(): void {
   if (s) { el.className = `syncline ${s.kind}`; el.innerHTML = html`<span class="sldot" aria-hidden="true"></span><span>${s.text}</span>`; }
 }
 /** Once, after unlocking. */
-export function installSyncLine(): void {
+export function installSyncLine(since = Date.now()): void {
   if (el) return;
   el = document.createElement("div");
   el.id = "syncLine"; el.hidden = true;
@@ -62,7 +62,7 @@ export function installSyncLine(): void {
   unsub?.(); unsub = ctx.store?.subscribe(() => draw()) ?? null;
   window.addEventListener("online", draw); window.addEventListener("offline", draw);
   timer = window.setInterval(draw, 5000);
-  opened = Date.now(); window.setTimeout(draw, 1050);
+  opened = since; window.setTimeout(draw, 1050);
   el.addEventListener("click", (e) => {
     if (!(e.target as HTMLElement).closest("#slSignIn")) return;
     // the same account catches up; another one is handled by the unlock screen after the reload

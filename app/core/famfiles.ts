@@ -18,7 +18,7 @@
 import { ctx } from "./app.ts";
 import { fromB64, toB64, type Sealed } from "./crypto.ts";
 import { famDrive, linkDrive, LinkError, plainOf, ownFrom, dropOwn, setFamFiles, whenDriveReady, type FileRec } from "./files.ts";
-import { familyOpen, famOwn, famStore, famWrite, memberName, members, myUid, onFamily, ownerShared, setFamilyHooks, space } from "./family.ts";
+import { familyOpen, familyReady, famOwn, famStore, famWrite, memberName, members, myUid, onFamily, ownerShared, setFamilyHooks, space } from "./family.ts";
 import { FILES, type Rec } from "./store.ts";
 
 type Copy = Rec & { file: string; uid: string; drive: string; made: number };
@@ -130,7 +130,7 @@ export { dropOwn };
 let running = false, again = false, timer = 0;
 /** Catches up: copies, sends again, empties the relay, deletes your copies of files that are gone. */
 export async function syncFamilyFiles(): Promise<void> {
-  if (!familyOpen()) return;
+  if (!familyReady()) return;
   if (running) { again = true; return; }
   running = true;
   try {
