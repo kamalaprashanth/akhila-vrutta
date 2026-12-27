@@ -11,7 +11,8 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
   fingerprint opens (never the phone's PIN) and that Android deletes when a fingerprint is added. It wraps the
   data key exactly as the WebAuthn secret does on the web. A deleted key: the app asks for the passphrase, then
   offers fingerprint again. Plugin: `mobile/android/app/src/main/java/in/kp/akhilavrutta/AkhilaNativePlugin.java`.
-- **Bill reminders** (`app/modules/money/ui/phone.ts`): 9 AM the day before and on the due day, for bills,
+- **Bill reminders** (`app/modules/money/ui/phone.ts`): only for what's still to pay in the plan (not paid, skipped, missed or used up;
+  27 Dec 2026). They're replaced 3 seconds after a change, or at once when the app is left. 9 AM the day before and on the due day, for bills,
   card dues, EMIs and SIPs, names only (no amounts), the next 45 days, rescheduled after every change.
 - **Back**: closes an open sheet, then goes back a page; at Overview, twice within 2 seconds closes the app.
 - **Auto-lock** after a minute away (choosing a file also leaves the app briefly).
