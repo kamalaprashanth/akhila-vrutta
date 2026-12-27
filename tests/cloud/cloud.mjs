@@ -968,6 +968,16 @@ await part("family", () => ({ A, home, allowed, owner, intr, X, denied, xHome })
     linkOff = linkLog.some((l) => l.op === "del" && l.id === famLink?.id);
   }
   check(notes.length >= 2 && linkOff && linkLog.some((l) => l.op === "get" && l.id === famLink?.id && l.who === "device 1") && (await relayPieces()) === 0, `…the other member's app fetches it by the link into their own Drive, then the link is switched off; Firebase never held it (${notes.length} copies)`);
+  /* the shared entries are in the first page's amounts (28 Dec 2026), with a cloud that answers 6 seconds late: the family
+     space's saved copy joins before the first page */
+  await A.ctx.addInitScript(() => { try { window.AV_SLOW = Number(localStorage.getItem("t.slow")) || 0; } catch { /* about:blank */ } });
+  await A.page.goto(`${BASE}/#/money/activity`); await A.page.waitForFunction(() => typeof S === "object" && S.data?.txns.some((t) => t.id === "famtx1"), null, { timeout: 40000 }).catch(() => {});
+  await A.page.waitForTimeout(6000);   // its saved copy is written
+  await A.page.evaluate(() => localStorage.setItem("t.slow", "6000")); await A.page.goto("about:blank");
+  await A.page.goto(`${BASE}/#/money/activity`); await unlockWithPass(A.page, PASS2);
+  const f1 = await A.page.waitForFunction(() => document.querySelector("#lock") || typeof S !== "object" || !S.data ? null : { fam: S.data.txns.some((t) => t.id === "famtx1"), line: document.querySelector("#syncLine")?.innerText ?? "" }, null, { timeout: 30000, polling: 20 }).then((h) => h.jsonValue());
+  check(f1.fam, `a shared entry is on the first page, before the cloud answers (the line: "${f1.line}")`);
+  await A.page.evaluate(() => localStorage.removeItem("t.slow")); await A.page.waitForTimeout(8000);
   await X.page.goto(`${BASE}/#/family`); await X.page.waitForSelector("#fmLeave", { timeout: 20000 });
   await X.page.click("#fmLeave"); await X.page.click("#mvLayer #cy");
   let left = false;
@@ -1678,19 +1688,16 @@ await part("opening at once", () => ({ A, B }), async () => {
   await B.page.waitForFunction(() => S.data.txns.some((t) => t.id === "whileaway"), null, { timeout: 30000 });
   await B.page.waitForFunction(() => document.querySelector("#syncLine")?.hidden, null, { timeout: 15000 }).then(() => ok("…then what was added elsewhere arrives and the line goes"), () => bad("the Updating line stayed"));
   /* the first page has the latest amounts (28 Dec 2026). The cloud here answers 2.5 seconds late, longer than the first page
-     waits: what was added elsewhere is there from the start only because it's asked for while the lock is on screen, and
-     the family space's entries only because its saved copy joins before the first page. */
+     waits: what was added elsewhere is there from the start only because it's asked for while the lock is on screen. */
   await A.page.waitForTimeout(6000);
-  const famHas = await A.page.evaluate(() => S.data.txns.filter((t) => t.owner).map((t) => t.id));
-  await A.ctx.addInitScript(() => { window.AV_SLOW = 2500; });
+  await A.page.evaluate(() => localStorage.setItem("t.slow", "2500"));
   await A.page.goto("about:blank");
   await B.page.evaluate(() => window.__avPut("txns", { id: "whilelocked", type: "expense", amount: 1234, date: "2026-12-02", note: "added while device 1 was locked" }));
   await B.page.waitForTimeout(1500);
   const asked = await (async () => { await A.page.goto(`${BASE}/#/money/activity`); await A.page.waitForSelector("#lk_p", { timeout: 30000 }); await A.page.waitForTimeout(5000); return Date.now(); })();
   await unlockWithPass(A.page, PASS2);
-  const first = await A.page.waitForFunction(() => document.querySelector("#lock") || typeof S !== "object" || !S.data ? null : { got: S.data.txns.some((t) => t.id === "whilelocked"), fam: S.data.txns.filter((t) => t.owner).map((t) => t.id) }, null, { timeout: 30000, polling: 20 }).then((h) => h.jsonValue());
+  const first = await A.page.waitForFunction(() => document.querySelector("#lock") || typeof S !== "object" || !S.data ? null : { got: S.data.txns.some((t) => t.id === "whilelocked") }, null, { timeout: 30000, polling: 20 }).then((h) => h.jsonValue());
   check(first.got, `what was added on another device is on the first page (${Date.now() - asked} ms after unlocking began)`);
-  check(famHas.length > 0 && famHas.every((id) => first.fam.includes(id)), `the family space's shared entries are on the first page (${first.fam.length} of ${famHas.length})`);
 });
 
 await part("signing out empties the device", () => ({ A, B, X, C }), async () => {
