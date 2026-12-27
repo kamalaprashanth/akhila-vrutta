@@ -750,3 +750,16 @@ body.kb .mv .txsum{top:55px;z-index:1}   /* under Save and Cancel, which are at 
 .mv .hblegend{flex-wrap:wrap}.onsky .mv .hbacts{margin:12px 0 0}
 /* A fund or stock's form: the way to its purchases, dividends and tax (27 Dec 2026) */
 #mvLayer .btn.hgains{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:56px;padding:8px 18px;margin:0 0 14px;text-align:left}.hgains b,.hgains small{display:block}.hgains small{font-weight:500;opacity:.85}
+
+/* Match with bank (27 Dec 2026) */
+.mv .bkl,#mvLayer .bkl{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0}.mv .bkl>b:last-child,#mvLayer .bkl>b:last-child{white-space:nowrap}
+.mv .bkl.bkh{padding:2px 0}
+.mv .bksub,#mvLayer .bksub{margin:10px 0 0;padding:2px 14px;border:1px solid var(--line2);border-radius:16px;background:var(--surface)}
+.mv .bksub .bkl+.bkl,#mvLayer .bksub .bkl+.bkl{border-top:1px solid var(--line)}
+.mv .bkchip{min-height:44px;padding:0 14px;margin:6px 0 0;border:1px solid var(--line2);border-radius:22px;background:var(--sunk);color:var(--ink);font:600 13.5px/1.2 var(--body);text-align:left;cursor:pointer}
+.mv .bkck{width:26px;height:26px;flex:none;display:grid;place-items:center;border:2px solid var(--line2);border-radius:9px;font:800 15px/1 var(--body);color:var(--surface)}
+.mv .bkck.on{background:var(--good);border-color:var(--good)}
+.mv .bkpage .row .bkck{margin-right:12px}.mv .bkt{border:0;background:none;padding:9px 0;cursor:pointer;align-self:flex-start}
+.mv .bkpage .btns{flex-wrap:wrap}.mv .bkpage .f select{width:100%}
+#mvLayer .bkpick{max-height:46vh;overflow:auto}
+.mv .gpage .card+.list{margin-top:12px}.mv .bksub+.cnote{margin-top:12px}

@@ -6,7 +6,7 @@
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { ymOf } from "./dates.ts";
 import { catName, paidMap, planFor } from "./plan.ts";
-import { dividends, LT_FREE, netOf as netGains, yearGains, type Buckets, type GHold } from "./gains.ts";
+import { dividends, isDividend, LT_FREE, netOf as netGains, yearGains, type Buckets, type GHold } from "./gains.ts";
 import { fyOf } from "./invest.ts";
 import { fyMonths, NEW_SLABS, NEW_STD, payYear } from "./salary.ts";
 
@@ -35,7 +35,7 @@ export interface IntRow { acc: string; got: Paise; due: Paise }
 /** Savings interest by account: recorded this tax year, and still planned until March. */
 export function interestYear(d: MoneyData, fy: number): IntRow[] {
   const R = new Map<string, IntRow>(), at = (a: string): IntRow => { if (!R.has(a)) R.set(a, { acc: a, got: 0, due: 0 }); return R.get(a)!; };
-  for (const t of d.live<Txn & { categoryId?: string; paidBy?: string }>("txns")) if (t.type === "income" && !t.paidBy && fyOf(t.date ?? "") === fy && isInterest(d, t.categoryId)) at(t.accountId ?? "").got += num(t.amount);
+  for (const t of d.live<Txn & { categoryId?: string; paidBy?: string }>("txns")) if (t.type === "income" && !t.paidBy && fyOf(t.date ?? "") === fy && isInterest(d, t.categoryId) && !isDividend(d, t)) at(t.accountId ?? "").got += num(t.amount);
   const paid = paidMap(d), now = ymOf(d.today);
   for (const ym of fyMonths(fy)) if (ym >= now) for (const it of planFor(d, ym)) if (it.type === "income" && !paid.has(it.key) && isInterest(d, it.categoryId ?? undefined)) at((it as { accountId?: string }).accountId ?? "").due += num(it.amount);
   return [...R.values()].filter((r) => r.got + r.due > 0).sort((a, b) => b.got + b.due - a.got - a.due);

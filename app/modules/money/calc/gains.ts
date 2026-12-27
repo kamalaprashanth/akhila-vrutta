@@ -239,9 +239,16 @@ export const isDivCat = (d: MoneyData, id: string | undefined): boolean => {
   const c = id ? d.byId<Rec & { name?: string; parentId?: string }>("categories", id) : undefined;
   return !!c && (/dividend/i.test(String(c.name)) || (!!c.parentId && /dividend/i.test(String(d.byId<Rec & { name?: string }>("categories", c.parentId)?.name))));
 };
+/** One category for both ("Interest & dividend"): an entry in it is a dividend only when it says so, or has a stock. */
+export function isDividend(d: MoneyData, t: { categoryId?: string; note?: string; divOf?: string }): boolean {
+  if (!isDivCat(d, t.categoryId)) return false;
+  const c = d.byId<Rec & { name?: string; parentId?: string }>("categories", t.categoryId!), own = String(c?.name), both = /interest/i.test(own) ? /dividend/i.test(own) : !/dividend/i.test(own) && /interest/i.test(String(d.byId<Rec & { name?: string }>("categories", c?.parentId ?? "")?.name));
+  if (/interest/i.test(own) && !/dividend/i.test(own)) return false;
+  return !both || !!t.divOf || /\bdiv(idend)?s?\b/i.test(String(t.note ?? "")) || (!/\bint(erest)?\b/i.test(String(t.note ?? "")) && !!clearMatch(d, String(t.note ?? "")));
+}
 /** Every dividend entered as income, newest first, with its stock: the one you chose, else a clear match on the note. */
 export function dividends(d: MoneyData): Div[] {
-  return d.memo("gainsdivs", () => d.live<Div["t"]>("txns").filter((t) => t.type === "income" && isDivCat(d, t.categoryId)).map((t) => {
+  return d.memo("gainsdivs", () => d.live<Div["t"]>("txns").filter((t) => t.type === "income" && isDividend(d, t)).map((t) => {
     if (t.divOf !== undefined) return { t, hid: t.divOf && d.byId<GHold>("holdings", t.divOf) && !d.byId<GHold>("holdings", t.divOf)!.deleted ? t.divOf : "", auto: false };
     const m = clearMatch(d, String(t.note ?? "")); return { t, hid: m, auto: !!m };
   }).sort((a, b) => String(b.t.date).localeCompare(String(a.t.date))));

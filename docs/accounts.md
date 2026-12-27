@@ -26,3 +26,12 @@
 - A US one kept in dollars: `settings` `udiv:<id>` { hold, date, usd, usTax, rate }; no balance changes. Tax counts usd × rate, with credit for the US tax.
 - Both show on the stock's page (`stockDivs`), under Dividends and their stocks, and in Tax › Interest and dividends. The stock's form under Invest links there.
 - Insights › Tax (`taxHub`) is the way in to all of it; search finds the pages by name.
+
+## Match with bank (27 Dec 2026)
+
+- Accounts › Banks › Match with bank statement. `ui/bankfile.ts` opens the file on the device (PDF, .xlsx, old .xls, CSV or text), `calc/bankread.ts`
+  turns it into lines (money in or out comes from the running balance), `calc/bankmatch.ts` matches and works out the writes, `views/bank.ts` draws it.
+- A matched entry carries `bank: { [accountId]: line key }` (several keys on lines of their own when a loan or SIP entry covers several).
+- `settings`: `bankdraft:<account>` { lines, ch } while checking (dropped on save), `bankdone:<account>` { to, stamp, was, add } for Undo, `bankcats` { cats } the category
+  remembered for each shop.
+- Lines before the account's starting balance are added as `hist`, so today's balance never moves. Nothing is saved unless the balance on the statement's last day is the bank's.
