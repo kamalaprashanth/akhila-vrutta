@@ -18,10 +18,13 @@ await build({
   entryPoints: { app: "app/main.ts", help: "app/help-public.ts" },
   bundle: true, format: "esm", target: "es2022", minify: true, sourcemap: true,
   outdir: out, logLevel: "info", define: { __HEALTH__: String(health) },
+  // Get help from Claude is for the website (27 Dec 2026): the Android app gets its empty stand-in.
   // with Health off, imports of the Health area from elsewhere get its empty stand-in: none of its code ships
-  plugins: health ? [] : [{ name: "no-health", setup(b) {
+  plugins: [...(process.env.AV_MOBILE === "1" ? [{ name: "no-claude-files", setup(b) {
+    b.onResolve({ filter: /\/claude\.ts$/ }, (a) => (a.importer.includes("/modules/money/") ? { path: resolve("app/modules/money/views/claude.off.ts") } : undefined));
+  } }] : []), ...(health ? [] : [{ name: "no-health", setup(b) {
     b.onResolve({ filter: /health\/(index|data)\.ts$/ }, (a) => (a.importer.includes("/modules/health/") ? undefined : { path: resolve("app/modules/health/off.ts") }));
-  } }],
+  } }])],
 });
 console.log(`health: ${health ? "on" : "off (the Play Store app)"}`);
 await build({ entryPoints: { app: "app/styles.css", sun: "app/sun/sun.css" }, bundle: true, external: ["/fonts/*", "/sun/*", "/icons/*"], minify: true, outdir: out, logLevel: "info" });

@@ -38,7 +38,7 @@
 
 ## Get help from Claude (27 Dec 2026)
 
-- Website only, for the owner: Match with bank › Get help from Claude. `views/claude.ts` draws it, `calc/hidewords.ts` hides, `calc/claudefile.ts` makes the Money copy and reads
+- Website only, for the owner: Match with bank › Get help from Claude. The Android build gets `views/claude.off.ts` instead (scripts/build.mjs). `views/claude.ts` draws it, `calc/hidewords.ts` hides, `calc/claudefile.ts` makes the Money copy and reads
   what comes back. Nothing is sent: the statement is read in the browser and both files are downloads.
 - What's typed is kept in memory only and becomes "Hidden". UPI IDs, phones, references and long codes are taken out. A name not known as a shop is a person ("Person 1"); the page
   lists everyone hidden and every word still readable, so a wrong guess is a tap to put right.
