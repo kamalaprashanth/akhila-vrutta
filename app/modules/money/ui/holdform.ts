@@ -14,6 +14,7 @@ import { ONE_OF, short } from "../views/accounts.ts";
 import { INV_TYPES, instOptions, instruments } from "./txform.ts";
 import { askConfirm, attachInstPicker, closeModal, field, openSheet, toast, val } from "./kit.ts";
 import { pxAfterSave, pxKey, pxKind, pxNames, pxPrice, pxSearch, pxSet, pxTable } from "./prices.ts";
+import { canFetch, epfoGet } from "./epfofetch.ts";
 import { epfLoadFiles, epfMerge, type Book } from "./epfpdf.ts";
 import { tradesBlock } from "./trades.ts";
 import { GAIN_TYPES } from "../calc/gains.ts";
@@ -82,7 +83,7 @@ export function holdingForm(h0: Partial<HH> = {}): void {
     <div class="grid2">${field(["name", "Name", "text", { value: h.name, ph: "e.g. Navi Nifty 50" }])}${field(["platform", "Platform (optional)", "text", { value: h.platform, ph: "e.g. Groww, Zerodha, INDmoney" }])}</div>
     ${field(["instrument", "Matches entries named", "text", { value: h.instrument || h.name || "", list: "instl2", hint: "SIPs and investment entries with this name add to this holding." }])}<datalist id="instl2">${instruments(d).map((i) => `<option value="${esc(i)}">`).join("")}</datalist>
     <div id="g_epfb"><p class="sect">EPF passbook</p><div class="note" id="epfSt" style="margin-top:0"></div>
-      <div class="btns epfbtns"><label class="btn" for="f_epfPdf" tabindex="0" role="button">Load passbook PDFs</label><input type="file" id="f_epfPdf" accept="application/pdf,.pdf" multiple hidden><button type="button" class="btn" id="epfOpen">Open EPF page</button></div>
+      ${canFetch() && !E0?.books ? '<button class="btn pri epget" type="button" id="epfGet" style="margin:10px 0">Save and get from EPFO</button>' : ""}<div class="btns epfbtns"><label class="btn" for="f_epfPdf" tabindex="0" role="button">Load passbook PDFs</label><input type="file" id="f_epfPdf" accept="application/pdf,.pdf" multiple hidden><button type="button" class="btn" id="epfOpen">Open EPF page</button></div>
       <div id="g_epfset"><p class="sect">Projection</p><div class="grid2">${field(["epfRate", "Interest rate (%)", "number", { value: E0?.rate ?? 8.25, step: "0.01", hint: "8.25% for FY 2025-26" }])}${field(["epfRaise", "Yearly raise in contribution (%)", "number", { value: E0?.raise ?? 0, step: "0.5" }])}</div>
         <div class="grid2">${field(["epfAge", "Retire at age", "number", { value: E0?.retireAge ?? 58, step: "1" }])}${field(["epfDob", "Date of birth", "date", { value: E0?.dob || "", hint: "From your passbook" }])}</div>
         <label class="opt"><input type="checkbox" id="f_epfExp" ${E0 && E0.expected === false ? "" : "checked"}><div><b>Add expected months</b><span>Until a newer passbook is loaded, each month adds your usual contribution, marked expected.</span></div></label>
@@ -238,6 +239,7 @@ export function holdingForm(h0: Partial<HH> = {}): void {
     $s(s, "f_name").addEventListener("input", () => { if (isNew) { $s<HTMLInputElement>(s, "f_instrument").value = val("name"); sync(); } });
     $s(s, "cx").onclick = closeModal;
     const dl = opt(s, "dl"); if (dl) dl.onclick = () => askConfirm(`Remove "${h.name}" from investments? Your investment entries stay.`, "Remove", () => { const r: Record<string, unknown> = { ...E().data().byId("holdings", h.id)!, deleted: true, updatedAt: Date.now() }; delete r.seed; E().write([{ c: "holdings", r: r as Rec }]); });
+    let thenGet = false; const eg = g$("epfGet"); if (eg) eg.onclick = () => { if (!val("name")) $s<HTMLInputElement>(s, "f_name").value = "EPF"; thenGet = true; $s(s, "sv").click(); };
     $s(s, "sv").onclick = () => {
       const name = holdName(val("name"), val("type")); if (!name) { toast("Give it a name, e.g. the fund or stock."); return; }
       const type = val("type"), u = UNIT_TYPES.includes(type), price = parseFloat(val("price")), value = parseFloat(val("value"));
@@ -266,7 +268,7 @@ export function holdingForm(h0: Partial<HH> = {}): void {
       if (u || npsLines(o as Holding)) { const ua = val("unitsAsOf"); if (ua) o.unitsAsOf = ua; else delete o.unitsAsOf; } else delete o.unitsAsOf;
       const nv = holdingSum(d, o as Holding).value;
       o.history = ((h.history || []) as { date?: string }[]).filter((p) => p.date !== d.today).concat({ date: d.today, value: Math.round(nv) } as never).slice(-60);
-      closeModal(); E().write([{ c: "holdings", r: { ...(o as Rec), updatedAt: Date.now() } }]); toast(isNew ? "Investment added" : "Updated");
+      closeModal(); E().write([{ c: "holdings", r: { ...(o as Rec), updatedAt: Date.now() } }]); if (thenGet) { thenGet = false; void epfoGet(String(o.id)); } else toast(isNew ? "Investment added" : "Updated");
       pxAfterSave();
     };
   });

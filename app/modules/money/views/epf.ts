@@ -48,10 +48,10 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
   const e = epfCalc(d, h), tab = S.epfTab || "overview";
   const head = `<div class="inkind"><span class="chip">Provident fund</span></div>`;
   const X = h.epf!, last = X.got ? `Last fetched ${dLabel(X.got)}` : "";
-  // on the owner's phone the passbooks come straight from EPFO (approved mockup 15, 28 Dec 2026)
+  // in the Android app the passbooks come straight from EPFO (approved mockup 15, 28 Dec 2026)
   const acts = canFetch() ? `<button class="btn pri epget" type="button" data-ea="get">${DOWN}Get from EPFO</button><div class="btns epfacts"><button class="btn sm" type="button" data-ea="pdf">Load PDFs</button><button class="btn sm" type="button" data-ea="add">Add entry</button><button class="btn sm" type="button" data-ea="set">Settings</button><input type="file" id="epfPdfV" accept="application/pdf,.pdf" multiple hidden></div>`
     : `<div class="btns epfacts"><button class="btn sm pri" type="button" data-ea="add">Add entry</button><button class="btn sm" type="button" data-ea="pdf">Load passbooks</button><button class="btn sm" type="button" data-ea="edit">Assumptions</button><input type="file" id="epfPdfV" accept="application/pdf,.pdf" multiple hidden></div>`;
-  if (!e) return head + `<div class="list"><div class="empty">Load your EPF passbooks (PDFs from the EPFO member passbook site) or add entries by hand to see your EPF here.</div></div>` + acts;
+  if (!e) return head + `<div class="list"><div class="empty">${canFetch() ? "Get your passbooks from EPFO, load their PDFs" : "Load your EPF passbooks (PDFs from the EPFO member passbook site)"} or add entries by hand to see your EPF here.</div></div>` + acts;
   const E = h.epf!, acc = e.accs[e.accs.length - 1], gain = e.value - e.inv;
   const manual = e.manual as Row[], expected = e.expected as Row[];
   const hero = `<div class="hero epfh">

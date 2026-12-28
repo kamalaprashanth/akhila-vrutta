@@ -472,7 +472,12 @@ public class AkhilaNativePlugin extends Plugin {
     static final int SMS_REQ = 4712;
     private PluginCall smsCall;
     private BroadcastReceiver smsEar;
+    /* `hold` (28 Dec 2026): the keyboard offers the OTP, so the box waits until he asks for it (epfoOtpShow). Android only offers a message
+       that came while the app was listening, so listening starts before EPFO sends it. */
+    private boolean smsHold;
+    private Intent smsAsk;
     private void smsStop() {
+        smsAsk = null;
         if (smsEar != null) try { getContext().unregisterReceiver(smsEar); } catch (Exception ignored) { }
         smsEar = null;
         PluginCall c = smsCall;
@@ -483,6 +488,7 @@ public class AkhilaNativePlugin extends Plugin {
     public void epfoOtp(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             smsStop();
+            smsHold = Boolean.TRUE.equals(call.getBoolean("hold", false));
             smsCall = call;
             smsEar = new BroadcastReceiver() {
                 @Override public void onReceive(Context c, Intent i) {
@@ -490,12 +496,26 @@ public class AkhilaNativePlugin extends Plugin {
                     Status st = (Status) i.getExtras().get(SmsRetriever.EXTRA_STATUS);
                     if (st == null || st.getStatusCode() != CommonStatusCodes.SUCCESS) { smsStop(); return; }
                     Intent ask = i.getExtras().getParcelable(SmsRetriever.EXTRA_CONSENT_INTENT);
+                    if (smsHold) { smsAsk = ask; return; }
                     try { getActivity().startActivityForResult(ask, SMS_REQ); } catch (Exception e) { smsStop(); }
                 }
             };
             // only Google Play services may send this
             ContextCompat.registerReceiver(getContext(), smsEar, new IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION), SmsRetriever.SEND_PERMISSION, null, ContextCompat.RECEIVER_EXPORTED);
             SmsRetriever.getClient(getActivity()).startSmsUserConsent(null).addOnFailureListener((e) -> smsStop());
+        });
+    }
+    /** Android's box now, for the message that came; or as soon as one comes ("waiting"). "none": it isn't listening any more. */
+    @PluginMethod
+    public void epfoOtpShow(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            JSObject o = new JSObject();
+            Intent ask = smsAsk;
+            smsAsk = null;
+            smsHold = false;
+            o.put("r", smsCall == null ? "none" : ask == null ? "waiting" : "shown");
+            if (smsCall != null && ask != null) try { getActivity().startActivityForResult(ask, SMS_REQ); } catch (Exception e) { smsStop(); o.put("r", "none"); }
+            call.resolve(o);
         });
     }
     private void smsCame(int resultCode, Intent data) {

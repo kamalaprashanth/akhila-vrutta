@@ -1,22 +1,21 @@
 /**
- * "Get from EPFO" (approved mockups 15 to 22, 28 Dec 2026; the Android app, only the owner): EPFO's own passbook site, worked behind
- * the app's screens. The sign-in is kept only on the phone, under a fingerprint; the person reads and types the captcha; the OTP comes
- * from Android's own box or is typed. Only the years that can have something new are fetched. The native side is AkhilaNativePlugin's
+ * "Get from EPFO" (approved mockups 15 to 22, 36 and 37, 28 Dec 2026; the Android app, everyone): EPFO's own passbook site, worked behind
+ * the app's screens. The sign-in is kept only on the phone, under a fingerprint; the person reads and types the captcha; the OTP is
+ * taken from above the keyboard, typed, or read once from Android's own box. Only the years that can have something new are fetched. The native side is AkhilaNativePlugin's
  * epfo* and epfo_drive.js; `Port` is all this file needs of it, so the tests can give a made-up EPFO.
  */
 import { esc } from "../../../core/dom.ts";
-import { isOwner } from "../../../core/ai.ts";
 import { expectAway, isNative, nativeCall } from "../../../core/native.ts";
 import type { MoneyData, Rec } from "../calc/data.ts";
 import { mLabel } from "../calc/dates.ts";
 import { epfCalc, type Holding } from "../calc/invest.ts";
 import { rs0 } from "../views/accounts.ts";
 import { E } from "./env.ts";
-import { epfParse, epfSave, type Book } from "./epfpdf.ts";
+import { epfParse, epfPdfToHolding, epfSave, type Book } from "./epfpdf.ts";
 import { $, closeModal, openSheet, sheetOpen, toast } from "./kit.ts";
 import { pdfLines } from "./pdf.ts";
 
-export const canFetch = (): boolean => isNative() && isOwner();
+export const canFetch = (): boolean => isNative();
 const call = <T,>(m: string, o: object = {}): Promise<T> => nativeCall<T>("AkhilaNative", m, o);
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 export const fyLbl = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
@@ -80,11 +79,18 @@ export async function epfoGet(hid: string, all = false): Promise<void> {
   if (!saved.saved) { setup(all); return; }
   await begin({}, all);
 }
+/** The passbook PDFs he has: works with or without the EPF page behind it. */
+function pickPdfs(): void {
+  const i = document.createElement("input"); Object.assign(i, { type: "file", accept: "application/pdf,.pdf", multiple: true, hidden: true }); document.body.append(i);
+  i.onchange = () => { void epfPdfToHolding(hold, [...(i.files ?? [])]); i.remove(); }; i.addEventListener("cancel", () => i.remove()); i.click();
+}
 function setup(all: boolean, why = ""): void {
   sheet("Your EPFO sign-in", `${why ? `<div class="banner">${esc(why)}</div>` : ""}<p class="note" style="margin-top:0">Type it once. After this the app fills it in for you.</p>
     ${field("epU", "UAN", 'type="text" inputmode="numeric" maxlength="12" autocomplete="off"')}${field("epP", "EPFO password", 'type="password" autocomplete="off"')}
     ${note("Kept only on this phone, locked by your fingerprint", "It is never sent to our server, never in the backup or on your other devices, and never shown on screen. You can delete it any time in EPF settings.")}
-    <div class="btns"><button class="btn" type="button" id="epX">Cancel</button><button class="btn pri" type="button" id="epGo">Save and continue</button></div><div class="eplinks"><button class="lnk" type="button" id="epNo">Don't save, I'll type it each time</button></div>`, (s) => {
+    ${note("This app is not part of EPFO or the government", "It opens EPFO's own site, passbook.epfindia.gov.in, and reads your passbook for you.")}
+    <div class="btns"><button class="btn" type="button" id="epX">Cancel</button><button class="btn pri" type="button" id="epGo">Save and continue</button></div><div class="eplinks"><button class="lnk" type="button" id="epNo">Don't save, I'll type it each time</button><button class="lnk" type="button" id="epPd">Load the PDFs myself</button></div>`, (s) => {
+    s.querySelector<HTMLElement>("#epPd")!.onclick = () => { closeModal(); pickPdfs(); };
     const go = (save: boolean): void => {
       const uan = s.querySelector<HTMLInputElement>("#epU")!.value.replace(/\D/g, ""), password = s.querySelector<HTMLInputElement>("#epP")!.value;
       if (uan.length !== 12) { toast("The UAN has 12 digits."); return; }
@@ -133,6 +139,7 @@ async function signIn(id: number): Promise<void> {
     if (typed === null) { why = ""; waiting(0); await doIt("again"); await wait(900); continue; }
     if (++tries > 6) throw new Stop("other", why);
     waiting(2); const n0 = (await until(id, (s) => s)).n;
+    listen();
     if (await doIt("login", typed) !== "ok") throw new Stop("changed");
     let heard = 0, alert = "";
     const end = await until(id, (s) => {
@@ -163,14 +170,21 @@ function askCaptcha(id: number, why: string): Promise<string | null> {
     const over = done; done = (v) => { clearInterval(t); over(v); };
   }, bad); });
 }
+/** The OTP's message, listened for from before EPFO sends it: Android offers only what came while listening. Nothing is asked until he taps. */
+let sms: Promise<string> = Promise.resolve("");
+function listen(): void { sms = call<{ code: string }>("epfoOtp", { hold: true }).then((r) => r.code ?? "", () => ""); }
 async function otp(id: number): Promise<void> {
   for (let why = "", n = 0; n < 3; n++) {
     const code = await new Promise<string>((done, bad) => {
-      sheet("Getting your passbook", `${stepsHtml(2, "EPFO sent an OTP by SMS. Tap Allow when Android asks, or type it.")}${why ? `<div class="banner" role="alert">${esc(why)}</div>` : ""}<div class="f"><label for="epO">OTP</label><input id="epO" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 digits"></div><div class="btns"><button class="btn" type="button" id="epX">Cancel</button><button class="btn pri" type="button" id="epGo">Continue</button></div>`, (s) => {
+      sheet("Type the OTP", `<p class="note" style="margin-top:0">EPFO sent it by SMS. Tap it above your keyboard when it appears.</p>${why ? `<div class="banner" role="alert">${esc(why)}</div>` : ""}<div class="f"><label for="epO">OTP</label><input id="epO" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 digits"></div><p class="note" style="margin-top:6px">It goes on by itself after the sixth digit.</p>
+        <div class="btns"><button class="btn" type="button" id="epX">Cancel</button><button class="btn pri" type="button" id="epGo">Continue</button></div><div class="eplinks"><button class="lnk" type="button" id="epSms">It isn't showing. Read the SMS once</button></div>`, (s) => {
         const o = s.querySelector<HTMLInputElement>("#epO")!, go = (): void => { const v = o.value.replace(/\D/g, ""); if (v.length !== 6) { toast("The OTP has 6 digits."); return; } done(v); };
         s.querySelector<HTMLElement>("#epGo")!.onclick = go; s.querySelector<HTMLElement>("#epX")!.onclick = () => closeModal();
         o.oninput = () => { if (o.value.replace(/\D/g, "").length === 6) go(); };
-        void call<{ code: string }>("epfoOtp").then((r) => { if (o.isConnected && !o.value && r.code) { o.value = r.code; go(); } }, () => { /* he types it */ });
+        const b = s.querySelector<HTMLElement>("#epSms"); if (b) b.onclick = () => {
+          void sms.then((c) => { if (o.isConnected && !o.value && c) { o.value = c; go(); } else if (o.isConnected && !c) toast("Type the OTP from the SMS."); });
+          void call<{ r: string }>("epfoOtpShow").then((x) => { if (x.r === "waiting") toast("No SMS yet. Android will ask as soon as it comes."); }, () => { /* he types it */ });
+        };
       });
       const t = setInterval(() => { if (id !== run) { clearInterval(t); bad(new Stop("closed")); } else void doIt("state").catch(() => { clearInterval(t); bad(new Stop("slow")); }); }, 5000), over = done; done = (v) => { clearInterval(t); over(v); };
     });
@@ -235,7 +249,7 @@ function finish(got: Book[], part: boolean): void {
     <div class="row"><div class="main"><div class="t">Last year's interest</div><div class="s">${fyLbl(e.fyNow - 1)}${li ? "" : ", not added by EPFO yet"}</div></div><div class="amt">${li ? rs0(li) : "—"}</div></div></div>
     <div class="btns"><button class="btn" type="button" id="epSee">See entries</button><button class="btn pri" type="button" id="epOk">Done</button></div>`, (s) => {
     s.querySelector<HTMLElement>("#epOk")!.onclick = () => closeModal();
-    s.querySelector<HTMLElement>("#epSee")!.onclick = () => { closeModal(); const S = E().state() as unknown as { epfTab?: string; epfFy?: number } | null; if (S) { S.epfTab = "passbook"; S.epfFy = undefined; } E().refresh(); };
+    s.querySelector<HTMLElement>("#epSee")!.onclick = () => { closeModal(); const S = E().state() as unknown as { view?: string; epfId?: string; epfTab?: string; epfFy?: number } | null; if (S) { S.epfId = hold; S.epfTab = "passbook"; S.epfFy = undefined; } if (S?.view === "epf") E().refresh(); else E().planner("go", "epf"); };
   });
 }
 const WHY: Record<string, [string, string]> = {
@@ -262,7 +276,7 @@ function failed(s: Stop, all: boolean, had: number): void {
     x.querySelector<HTMLElement>("#epX")!.onclick = () => closeModal();
     x.querySelector<HTMLElement>("#epGo")!.onclick = () => { closeModal(); void epfoGet(hold, all); };
     x.querySelector<HTMLElement>("#epBy")!.onclick = () => { closeModal(); void byHand(); };
-    x.querySelector<HTMLElement>("#epPd")!.onclick = () => { closeModal(); document.querySelector<HTMLInputElement>("#epfPdfV")?.click(); };
+    x.querySelector<HTMLElement>("#epPd")!.onclick = () => { closeModal(); pickPdfs(); };
   });
 }
 /** EPFO's page in a window of its own: he signs in and downloads, the app takes the passbooks. */

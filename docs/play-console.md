@@ -22,7 +22,7 @@ Google changes the forms from time to time.
 | Content rating | Utility / productivity; no violence, gambling, user-generated public content. The private chat is between invited people only (not public). |
 | Financial features declaration | The app is a personal finance tracker: the user records their own transactions, budgets, loans and investments. It does not move money, give loans, hold deposits, trade, or offer crypto. Choose the option for apps without these financial services (personal budgeting/tracking only). |
 | Health | The Play build has no Health area (it's website-only). |
-| Government apps, news, COVID | Not applicable. |
+| Government apps, news, COVID | Not a government app, and not affiliated with one. "Get from EPFO" opens EPFO's own site for the user's own passbook: say so in the listing (section 5). |
 
 ## 3. Data safety (draft)
 
@@ -40,6 +40,7 @@ it can't read. Google's help page says how end-to-end encrypted data is to be de
 | Crash logs, diagnostics | Yes | No | Analytics (app stability) | The message and code location only; no personal data. |
 | Device or other IDs | Yes | No | App functionality | Push notification token, only if notifications are on. |
 | Approximate/precise location, contacts, SMS, call logs | No | | | |
+| UAN and EPFO password (Get from EPFO) | No | No | | Typed by the user, kept only on the phone, sent only to EPFO's site at the user's request. Never to the developer, so not "collected". SMS stays "No": the app has no SMS permission. |
 
 - Data is encrypted in transit: **Yes**.
 - Users can request deletion: **Yes** (in the app and the web link above).
@@ -59,6 +60,9 @@ it can't read. Google's help page says how end-to-end encrypted data is to be de
 ## 5. Store listing
 
 - App name, short description (80 characters), full description.
+- At the end of the full description (Google asks apps that show government information to name the source and say they aren't the government):
+  "Your EPF passbook comes from EPFO's own website, https://passbook.epfindia.gov.in, when you sign in to it. Akhila Vrutta is an
+  independent app. It is not affiliated with, or approved by, EPFO or any government body."
 - Icon 512×512, feature graphic 1024×500, at least 2 phone screenshots (new look: Home, Money, Habits, Documents).
 - Category: Finance. Contact email: akhilavrutta.support@gmail.com. Website: kp-akhila-vrutta.web.app.
 

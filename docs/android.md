@@ -27,7 +27,7 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
   - The Google Cloud project needs the Gmail API on. The app isn't verified for this permission (it is for one person), so Google warns.
     Never offer it to other users without Google's verification.
   - A layout it doesn't know changes nothing and gives a report with the figures and names masked (`masked`).
-- **Get from EPFO** (approved 28 Dec 2026, mockups 15 to 22; only the owner, only this app: Money › Accounts › EPF): EPFO's own passbook
+- **Get from EPFO** (approved 28 Dec 2026, mockups 15 to 22, 36 and 37; everyone from 28 Dec 2026, only this app: Money › Accounts › EPF): EPFO's own passbook
   site, worked behind the app's screens. `ui/epfofetch.ts` has the steps and sheets, `res/raw/epfo_drive.js` works the page (its names and
   addresses are EPFO's as of 28 Dec 2026: when it stops working, look there first), `EpfoWeb` and the plugin's `epfo*` hold it.
   - The UAN and password are kept only on the phone, under a Keystore key that a strong fingerprint opens and a new fingerprint wipes;
