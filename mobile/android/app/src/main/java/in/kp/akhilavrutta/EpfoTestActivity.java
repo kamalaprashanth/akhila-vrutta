@@ -53,6 +53,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
  * The EPFO test (owner's yes, 28 Dec 2026; only he sees its button, Settings › Admin): EPFO's own passbook site in a window
@@ -177,7 +178,12 @@ public class EpfoTestActivity extends Activity {
                     if (ours(u)) { if (methods.size() > 400) methods.clear(); methods.put(u, r.getMethod()); }
                     else if (u.startsWith("http") && otherHosts.size() < 20) otherHosts.add(String.valueOf(r.getUrl().getHost()));
                 }
-                String[] m = madeUp == null ? null : madeUp.get(r.getUrl().getPath());
+                if (ours(u)) asked(r.getMethod(), u);
+                if (ours(u) && "GET".equals(r.getMethod()) && FILE.matcher(String.valueOf(r.getUrl().getPath())).find()) {
+                    WebResourceResponse w = once(u, r.getRequestHeaders());
+                    if (w != null) return w;
+                }
+                String[] m = made(r.getUrl().getPath());
                 if (m != null) return new WebResourceResponse(m[0], "utf-8", new ByteArrayInputStream(Base64.decode(m[1], Base64.DEFAULT)));
                 return madeUp == null ? null : new WebResourceResponse("text/plain", "utf-8", 404, "Not found", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
             }
@@ -247,8 +253,9 @@ public class EpfoTestActivity extends Activity {
         new Thread(() -> {
             byte[] d = null; String why = "";
             try {
-                String[] m = madeUp == null ? null : madeUp.get(Uri.parse(url).getPath());
-                if (m != null) d = Base64.decode(m[1], Base64.DEFAULT);
+                String[] m = made(Uri.parse(url).getPath());
+                if (madeUp != null && m == null) why = "status 404";
+                else if (m != null) d = Base64.decode(m[1], Base64.DEFAULT);
                 else {
                     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                     c.setInstanceFollowRedirects(false);   // the sign-in's cookie goes nowhere else
@@ -263,6 +270,77 @@ public class EpfoTestActivity extends Activity {
             final byte[] f = d; final String w = why;
             ui.post(() -> { if (f != null) keep(f); else step("not collected: " + w); });
         }).start();
+    }
+    /** Where a passbook's file is. EPFO gives each one out once only (his test, 28 Dec 2026: the second ask got 404), so the app
+        makes that one request itself, in the page's place, and the page gets what's left. */
+    private static final Pattern FILE = Pattern.compile("/downloads?/|download-file", Pattern.CASE_INSENSITIVE);
+    private String lastFile = "";
+    private WebResourceResponse once(String url, Map<String, String> headers) {
+        try {
+            byte[] d; int code; String type, named = "";
+            String[] m = made(Uri.parse(url).getPath());
+            if (madeUp != null) { d = m == null ? new byte[0] : Base64.decode(m[1], Base64.DEFAULT); code = m == null ? 404 : 200; type = m == null ? "text/html" : m[0]; }
+            else {
+                HttpURLConnection c = null; String at = url;
+                for (int hop = 0; ; hop++) {
+                    c = (HttpURLConnection) new URL(at).openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(30000); c.setReadTimeout(60000);
+                    for (Map.Entry<String, String> h : headers.entrySet()) if (!"accept-encoding".equalsIgnoreCase(h.getKey()) && !"cookie".equalsIgnoreCase(h.getKey())) c.setRequestProperty(h.getKey(), h.getValue());
+                    String cookie = CookieManager.getInstance().getCookie(at);
+                    if (cookie != null) c.setRequestProperty("Cookie", cookie);
+                    code = c.getResponseCode();
+                    for (Map.Entry<String, List<String>> h : c.getHeaderFields().entrySet()) if ("set-cookie".equalsIgnoreCase(h.getKey())) for (String v : h.getValue()) CookieManager.getInstance().setCookie(at, v);
+                    String to = c.getHeaderField("Location");
+                    if (code < 300 || code > 399 || to == null || hop > 3) break;
+                    at = new URL(new URL(at), to).toString();
+                    c.disconnect();
+                    if (!ours(at)) { final String x = at; ui.post(() -> step("the file's request was sent to another site: " + bare(x))); return nothing(); }
+                }
+                InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                d = in == null ? new byte[0] : all(in);
+                type = c.getContentType() == null ? "" : c.getContentType();
+                String cd = c.getHeaderField("Content-Disposition"); int dot = cd == null ? -1 : cd.lastIndexOf('.');
+                if (dot >= 0) named = ", named ." + cd.substring(dot + 1).replaceAll("[^A-Za-z]", "");
+                c.disconnect();
+            }
+            final byte[] f = d; final int n = code; final boolean same = url.equals(lastFile); lastFile = url;
+            final String says = "file asked for" + (same ? " (same address as before)" : "") + ": status " + n + ", " + type + named + ", " + d.length + " bytes, with " + String.join("+", Uri.parse(url).getQueryParameterNames());
+            byte[] p = n == 200 ? pdfIn(d) : null;
+            ui.post(() -> { step(says); if (n == 200) keep(f); });
+            String mime = type.split(";")[0].trim();
+            if (p != null || mime.isEmpty()) return nothing();
+            return new WebResourceResponse(mime, "utf-8", n, n == 200 ? "OK" : "Error", new HashMap<>(), new ByteArrayInputStream(d));
+        } catch (Exception e) {
+            // asking again could only get 404, so the page gets nothing
+            ui.post(() -> step("the file's request failed: " + e.getClass().getSimpleName()));
+            return nothing();
+        }
+    }
+    /** "No content": the page stays where it is. */
+    private static WebResourceResponse nothing() { return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", new HashMap<>(), new ByteArrayInputStream(new byte[0])); }
+    /** A made-up page; one marked "once" is given a single time, as EPFO does. */
+    private static String[] made(String path) {
+        if (madeUp == null) return null;
+        synchronized (madeUp) { String[] m = madeUp.get(path); if (m != null && m[2].equals("once")) madeUp.remove(path); return m; }
+    }
+    /** What the page asks EPFO for, in order: addresses only, without pictures and styles. */
+    private final List<String> asks = new ArrayList<>();
+    private void asked(String how, String url) {
+        String p = String.valueOf(Uri.parse(url).getPath());
+        if (p.matches("(?i).*\\.(png|jpe?g|gif|svg|ico|css|js|woff2?|ttf|map)$")) return;
+        synchronized (methods) { if (asks.size() < 60) asks.add(how + " " + bare(url)); }
+    }
+    /** The PDF in what came: as it is, or written as text (base64). */
+    private static byte[] pdfIn(byte[] d) {
+        String s = new String(d, StandardCharsets.ISO_8859_1);
+        int i = s.substring(0, Math.min(s.length(), 1024)).indexOf("%PDF");
+        if (i >= 0) return i == 0 ? d : java.util.Arrays.copyOfRange(d, i, d.length);
+        int j = s.indexOf("JVBERi0");
+        if (j < 0) return null;
+        int k = j;
+        while (k < s.length() && (Character.isLetterOrDigit(s.charAt(k)) || "+/=\\\r\n".indexOf(s.charAt(k)) >= 0)) k++;
+        try { return Base64.decode(s.substring(j, k).replace("\\/", "/").replaceAll("\\\\[rn]?|\\s", ""), Base64.DEFAULT); } catch (Exception e) { return null; }
     }
     /** A PDF the page made itself, or one it asks for with a form: read inside the page, with the page's own sign-in. */
     private void inPage(WebView v, String url, boolean post) {
@@ -287,10 +365,11 @@ public class EpfoTestActivity extends Activity {
     }
     private void keep(byte[] d) {
         if (ended) return;
-        boolean pdf = d.length > 4 && d[0] == '%' && d[1] == 'P' && d[2] == 'D' && d[3] == 'F';
-        step(pdf ? "collected a PDF, " + d.length + " bytes" : "not a PDF, " + d.length + " bytes");
-        if (!pdf) return;
-        files.add(d);
+        byte[] p = pdfIn(d);
+        // not a PDF: how it starts, with every letter and digit masked
+        step(p != null ? "collected a PDF, " + p.length + " bytes" : "not a PDF, " + d.length + " bytes, starts " + new String(d, 0, Math.min(d.length, 80), StandardCharsets.ISO_8859_1).replaceAll("[A-Za-z]", "a").replaceAll("[0-9]", "0").replaceAll("[^ -~]", "~"));
+        if (p == null || files.size() >= FILES) return;
+        files.add(p);
         say();
     }
     private static byte[] all(InputStream in) throws Exception {
@@ -322,7 +401,7 @@ public class EpfoTestActivity extends Activity {
             step(why);
             o.put("steps", new JSArray(steps));
             o.put("shapes", new JSArray(shapes));
-            synchronized (methods) { o.put("hosts", new JSArray(otherHosts)); }
+            synchronized (methods) { o.put("hosts", new JSArray(otherHosts)); o.put("asks", new JSArray(asks)); }
             JSArray f = new JSArray();
             for (byte[] d : files) f.put(Base64.encodeToString(d, Base64.NO_WRAP));
             o.put("files", f);

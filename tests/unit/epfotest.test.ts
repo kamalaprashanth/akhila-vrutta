@@ -14,8 +14,9 @@ test("a passbook the EPF page reads: its year, months, and that it adds up", () 
 test("one that doesn't add up, or can't be read, gives its shape without anything personal", () => {
   const bad = judge(BOOK.map((l) => l.replace("1,18,000", "1,19,000")));
   assert.equal(bad.adds, false);
-  const rep = epfoReport({ steps: ["1s opened passbook.epfindia.gov.in"], shapes: [], hosts: [], files: [] }, [bad, judge(["Name | SAMPLE PERSON 9876"])]);
+  const rep = epfoReport({ steps: ["1s opened passbook.epfindia.gov.in"], shapes: [], hosts: [], asks: ["GET passbook.epfindia.gov.in/x"], files: [] }, [bad, judge(["Name | SAMPLE PERSON 9876"])]);
   for (const x of ["SAMPLE", "PERSON", "MADE", "COMPANY", "9876", "1,19,000", "ABCDE", "1990"]) assert.ok(!rep.includes(x), x);
+  assert.match(rep, /What the pages ask for\nGET passbook/);
   assert.match(rep, /couldn't read it/);
   assert.match(rep, /Closing Balance as on 00\/00\/0000/);
 });

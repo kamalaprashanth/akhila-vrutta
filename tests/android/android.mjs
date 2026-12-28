@@ -186,12 +186,12 @@ if (mode === "test") {
   await ev((m) => { window.__epfo = null; void window.Capacitor.Plugins.AkhilaNative.epfoTest({ madeUp: m }).then((r) => { window.__epfo = r; }, (e) => { window.__epfo = { err: e.message }; }); }, site(true));
   await sleep(4000); ok(/EpfoTestActivity/.test(focus()), "EPFO's site opens in a window of its own");
   const ew = adb("shell", "dumpsys", "window", "windows").split(/\n(?=\s*Window #)/).find((x) => /EpfoTestActivity/.test(x)) ?? ""; ok(/\bSECURE\b/.test(ew), "…with no screenshots");
-  ok(await until(async () => /3 passbooks collected/.test(nodes()), 60000), "…and the passbooks are counted on it");
+  ok(await until(async () => /4 passbooks collected/.test(nodes()), 60000), "…and the passbooks are counted on it");
   ok(await press("Finish"), "Finish is on it"); await sleep(2500);
   const ef = await ev(() => window.__epfo), kinds = (ef?.files ?? []).map((x) => { const s = Buffer.from(x, "base64").toString("latin1"); return s.startsWith("%PDF") ? (s.match(/Financial Year - (\d{4})/) ?? [])[1] : "?"; }).sort();
-  ok(kinds.join() === "2024,2025,2026", `a file, one the page makes, and one asked for with a form: all collected (${kinds.join() || JSON.stringify(ef).slice(0, 300)})`);
-  const said = JSON.stringify({ s: ef?.steps, p: ef?.shapes, h: ef?.hosts }); ok(!/TOPSECRET|100200300400|SAMPLE|ABCDE|12345/.test(said) && /can be shown in our own box: yes/.test(said), "what it tells has nothing typed and nothing personal, and says the captcha can be shown apart");
-  if (kinds.length !== 3) console.log("  steps:", (ef?.steps ?? []).join(" | "));
+  ok(kinds.join() === "2023,2024,2025,2026", `a file, one the page makes, one given only once, and one asked for with a form: all collected (${kinds.join() || JSON.stringify(ef).slice(0, 300)})`);
+  const said = JSON.stringify({ s: ef?.steps, p: ef?.shapes, h: ef?.hosts, a: ef?.asks }); ok(!/TOPSECRET|SECRETTOKEN|100200300400|SAMPLE|ABCDE|12345/.test(said) && /can be shown in our own box: yes/.test(said), "what it tells has nothing typed and nothing personal, and says the captcha can be shown apart");
+  if (kinds.length !== 4) console.log("  steps:", (ef?.steps ?? []).join(" | "));
 
   adb("shell", "input", "keyevent", "3"); await sleep(65000);
   adb("shell", "am", "start", "-n", `${PKG}/.MainActivity`); await sleep(3000);

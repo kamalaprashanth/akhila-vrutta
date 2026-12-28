@@ -296,7 +296,7 @@ public class AkhilaNativePlugin extends Plugin {
         JSObject m = call.getObject("madeUp");
         if (m != null && (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             pages = new HashMap<>();
-            for (java.util.Iterator<String> i = m.keys(); i.hasNext(); ) { String k = i.next(); org.json.JSONArray a = m.optJSONArray(k); if (a != null) pages.put(k, new String[] { a.optString(0), a.optString(1) }); }
+            for (java.util.Iterator<String> i = m.keys(); i.hasNext(); ) { String k = i.next(); org.json.JSONArray a = m.optJSONArray(k); if (a != null) pages.put(k, new String[] { a.optString(0), a.optString(1), a.optString(2) }); }
         }
         EpfoTestActivity.madeUp = pages;
         EpfoTestActivity.done = call::resolve;

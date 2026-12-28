@@ -22,7 +22,16 @@
   var docs = [document]; Array.prototype.forEach.call(document.querySelectorAll("iframe"), function (f) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) { /* another site's */ } });
   var r = { p: location.pathname.split("/").map(mask).join("/") + (location.hash ? "#…" : ""), fields: [], buttons: [], selects: [], captcha: [], tables: [], frames: docs.length - 1, lib: (document.querySelector("[ng-version]") ? "angular " : "") + (W.jQuery ? "jquery " : "") + (document.querySelector("#root,#app") ? "app " : "") };
   var each = function (d, q, n, f) { Array.prototype.slice.call(d.querySelectorAll(q), 0, n).forEach(f); }, seen = function (e) { return !!(e.offsetWidth || e.offsetHeight); };
+  // words of a passbook's own form stay; any other word is "a", any digit "0"
+  var FORM = /^(epf|eps|passbook|member|id|financial|year|date|of|wages?|month|transaction|type|particulars|contributions?|employee|employer|pension|share|balance|opening|closing|ob|int|interest|updated|upto|total|withdrawals?|transfers?|for|the|cont|cr|dr|due|taxable|non|and|as|on|credit|debit|download|view|print|pdf|excel|file|click|here|select|show|yearly|all|new|old|back|get|details|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$/i;
+  var form = function (t) { return String(t || "").trim().replace(/\s+/g, " ").replace(/[A-Za-z]+|\d/g, function (w) { return /\d/.test(w) ? "0" : FORM.test(w) ? w : "a"; }).replace(/[^ -~]+/g, "~").slice(0, 70); };
+  r.gets = [];
   docs.forEach(function (d) {
+    each(d, "a,button,input,i,span,img,div[onclick],[onclick]", 3000, function (e) {
+      if (r.gets.length > 11) return;
+      var own = [e.id, typeof e.className === "string" ? e.className : "", e.title, e.getAttribute("onclick"), e.getAttribute("href"), e.children.length < 3 ? e.innerText : ""].join(" ");
+      if (/download|pdf|print/i.test(own)) r.gets.push([e.tagName.toLowerCase(), mask(e.id), mask(typeof e.className === "string" ? e.className : ""), mask(String(e.getAttribute("onclick") || "").replace(/\(.*/, "()")), form(e.innerText || e.title), seen(e) ? "" : "hidden"].join("|"));
+    });
     each(d, "input,textarea", 25, function (e) { if (e.type !== "hidden") r.fields.push([e.type, mask(e.id), mask(e.name), mask(e.placeholder), seen(e) ? "" : "hidden"].join("|")); });
     each(d, "button,a,input[type=button],input[type=submit]", 200, function (e) { var t = String(e.innerText || e.value || "").trim().replace(/\s+/g, " "); if (WORD.test(t) && r.buttons.length < 25) r.buttons.push([e.tagName.toLowerCase(), mask(e.id), t, seen(e) ? "" : "hidden"].join("|")); });
     each(d, "select", 8, function (e) { var o = e.options[e.options.length - 1]; r.selects.push([mask(e.id), mask(e.name), e.options.length, o ? o.text.replace(/[A-Za-z]/g, "A").replace(/\d/g, "0").slice(0, 30) : ""].join("|")); });
@@ -32,7 +41,7 @@
       try { var c = document.createElement("canvas"); c.width = e.naturalWidth || e.width; c.height = e.naturalHeight || e.height; if (c.width && c.height) { c.getContext("2d").drawImage(e, 0, 0); c.toDataURL(); can = "yes " + c.width + "x" + c.height; } } catch (x) { can = "blocked"; }
       r.captcha.push([e.tagName.toLowerCase(), mask(e.id), /^data:/.test(e.src || "") ? "in the page" : /^blob:/.test(e.src || "") ? "blob" : "a file", "can be shown in our own box: " + can].join("|"));
     });
-    each(d, "table", 8, function (e) { r.tables.push([e.rows.length + " rows", Array.prototype.slice.call(e.querySelectorAll("th"), 0, 14).map(function (h) { return String(h.innerText).trim(); }).filter(function (t) { return HEAD.test(t); }).map(mask).join(", ")].join("|")); });
+    each(d, "table", 8, function (e) { r.tables.push([e.rows.length + " rows", Array.prototype.slice.call(e.querySelectorAll("th"), 0, 14).map(function (h) { return String(h.innerText).trim(); }).filter(function (t) { return HEAD.test(t); }).map(mask).join(", "), Array.prototype.slice.call(e.rows, 0, 5).map(function (w) { return Array.prototype.slice.call(w.cells, 0, 12).map(function (c) { return form(c.innerText); }).join(" ; "); }).join(" / ")].join("|")); });
   });
   return JSON.stringify(r);
 })()
