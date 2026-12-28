@@ -186,8 +186,10 @@ async function otp(id: number): Promise<void> {
 
 /** Every year worth having, one by one. */
 async function books(id: number, got: Book[], all: boolean): Promise<void> {
-  waiting(3); await quiet(id); await doIt("passbook");
-  await until(id, (s) => s.ready && s.mids.length && s.fys.length);
+  // EPFO's first page after signing in loads itself again about three seconds later (his report, 28 Dec 2026): that comes first
+  waiting(3); await quiet(id, 3500); await doIt("passbook");
+  const there = (s: Shown): unknown => s.ready && s.mids.length && s.fys.length;
+  try { await until(id, there, 25000); } catch (e) { if (!(e instanceof Stop) || e.why !== "slow") throw e; await doIt("passbook"); await until(id, there, 45000); }
   const d = E().data(), h = d.byId<Holding>("holdings", hold), have = h?.epf?.books, fyNow = fyOf(d.today);
   const mids = (await quiet(id)).mids.map(([v, t]) => ({ v: v!, acc: (t!.match(/[A-Z]{5}\d{10,17}/) ?? v!.match(/[A-Z]{5}\d{10,17}/) ?? [""])[0]! })).filter((m) => m.acc);
   if (!mids.length) throw new Stop("changed");
