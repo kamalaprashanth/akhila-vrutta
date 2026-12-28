@@ -33,6 +33,7 @@ const fake = new FakeStore();
 for (const [c, list] of Object.entries(p.records)) fake.data.set(c, new Map(list.map((r) => [r.id, r])));
 (window as unknown as { FAKE: FakeStore }).FAKE = fake;
 (ctx as unknown as { store: FakeStore }).store = fake;
+(window as unknown as { CTXT: typeof ctx }).CTXT = ctx;
 (window as unknown as { AV_TEST: boolean }).AV_TEST = true;   // the planner's names (S, go, upsert…) as test hooks
 // #/profile shows the Profile page (About you moved there from Money settings); everything else is Money
 const render = () => { const m = location.hash.startsWith("#/profile") ? profile : money; document.body.dataset.mod = m.id; m.render(document.getElementById("main")!); };

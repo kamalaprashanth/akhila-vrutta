@@ -2,10 +2,12 @@ package in.kp.akhilavrutta;
 
 import android.accounts.Account;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -17,10 +19,16 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.WebView;
 
 import androidx.annotation.NonNull;
 import androidx.biometric.BiometricManager;
@@ -55,13 +63,19 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
 import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.auth.api.phone.SmsRetriever;
+import com.google.android.gms.common.api.CommonStatusCodes;
 import com.google.android.gms.common.api.Scope;
+import com.google.android.gms.common.api.Status;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 import com.google.firebase.appcheck.FirebaseAppCheck;
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+
+import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -93,10 +107,11 @@ import javax.crypto.spec.GCMParameterSpec;
  *  appCheckToken a Firebase App Check token from Google Play Integrity, for the web code's Firebase calls.
  *  billing*     Google Play purchases (Settings › Web & family): prices, buying, and what this Google account
  *                already bought. The functions check every purchase with Google Play and acknowledge it.
+ *  epfo*         EPFO's own passbook site, hidden, for "Get from EPFO"; its sign-in is kept under a fingerprint key.
  *  shareFile     Android's share sheet for a decrypted copy, kept in the app's cache only until the next share
  *                or the next start.
  */
-@CapacitorPlugin(name = "AkhilaNative", requestCodes = { AkhilaNativePlugin.AUTH_REQ })
+@CapacitorPlugin(name = "AkhilaNative", requestCodes = { AkhilaNativePlugin.AUTH_REQ, AkhilaNativePlugin.SMS_REQ })
 public class AkhilaNativePlugin extends Plugin {
     private static final String KEY = "akhila_bio_v1";
     private static final String PREFS = "akhila_bio";
@@ -157,6 +172,7 @@ public class AkhilaNativePlugin extends Plugin {
     @Override
     protected void handleOnActivityResult(int requestCode, int resultCode, Intent data) {
         super.handleOnActivityResult(requestCode, resultCode, data);
+        if (requestCode == SMS_REQ) { smsCame(resultCode, data); return; }
         if (requestCode != AUTH_REQ || authCall == null) return;
         PluginCall call = authCall;
         authCall = null;
@@ -228,8 +244,8 @@ public class AkhilaNativePlugin extends Plugin {
                 }
             });
             BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
-                .setTitle(slot.isEmpty() ? "Unlock Akhila Vrutta" : "Open").setSubtitle(subtitle)
-                .setNegativeButtonText(slot.isEmpty() ? "Use passphrase" : "Use PIN").setAllowedAuthenticators(STRONG).build();
+                .setTitle(slot.isEmpty() ? "Unlock Akhila Vrutta" : slot.equals("epfo") ? "Get from EPFO" : "Open").setSubtitle(subtitle)
+                .setNegativeButtonText(slot.isEmpty() ? "Use passphrase" : slot.equals("epfo") ? "Cancel" : "Use PIN").setAllowedAuthenticators(STRONG).build();
             bp.authenticate(info, new BiometricPrompt.CryptoObject(cipher));
         } catch (Exception e) {
             // e.g. the app was still coming back from the background: the page offers the passphrase instead
@@ -285,22 +301,204 @@ public class AkhilaNativePlugin extends Plugin {
     private static String b64(byte[] b) { return Base64.encodeToString(b, Base64.NO_WRAP); }
     private static byte[] unb64(String s) { return Base64.decode(s, Base64.NO_WRAP); }
 
-    /* ---------- the EPFO test (28 Dec 2026; EpfoTestActivity) ---------- */
+    /* ---------- Get from EPFO (28 Dec 2026; EpfoWeb, res/raw/epfo_drive.js) ---------- */
+    /* The sign-in is kept only on this phone, under a Keystore key that only a strong fingerprint opens (slot "epfo"), and goes from
+       here straight into EPFO's page: the app's own page never gets it back. EPFO's page is hidden behind the app's while it works. */
 
-    /** Opens EPFO's site; answers when it's closed, with what was found. `madeUp`: pages for the emulator test, taken
-        only by a debuggable build. */
-    @PluginMethod
-    public void epfoTest(PluginCall call) {
-        if (EpfoTestActivity.done != null) { call.reject("It's already open", "busy"); return; }
-        Map<String, String[]> pages = null;
+    private WebView epfoWeb;
+    private String epfoDrive = "", epfoTrouble = "", epfoSays = "", epfoU = "", epfoP = "";
+    private long epfoSeen;
+    private final ArrayList<byte[]> epfoFiles = new ArrayList<>();
+    private final Handler epfoClock = new Handler(Looper.getMainLooper());
+    private final EpfoWeb.Host epfoHost = new EpfoWeb.Host() {
+        @Override public void file(byte[] pdf) { if (epfoFiles.size() < 24) epfoFiles.add(pdf); }
+        @Override public void trouble(String what) { epfoTrouble = what; }
+        @Override public void says(String text) { epfoSays = text == null ? "" : text.length() > 200 ? text.substring(0, 200) : text; }
+    };
+    /** Nobody has asked for three minutes (the app was locked or left): EPFO is signed out and everything goes. */
+    private final Runnable epfoWatch = new Runnable() { @Override public void run() {
+        if (epfoWeb == null) return;
+        if (SystemClock.elapsedRealtime() - epfoSeen > 180000) epfoEnd(); else epfoClock.postDelayed(this, 15000);
+    } };
+    private void epfoEnd() {
+        epfoClock.removeCallbacks(epfoWatch);
+        WebView w = epfoWeb;
+        epfoWeb = null;
+        epfoU = epfoP = epfoTrouble = epfoSays = "";
+        epfoFiles.clear();
+        smsStop();
+        if (w != null) EpfoWeb.close(w);
+    }
+    private Map<String, String[]> madeUp(PluginCall call) {
         JSObject m = call.getObject("madeUp");
-        if (m != null && (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-            pages = new HashMap<>();
-            for (java.util.Iterator<String> i = m.keys(); i.hasNext(); ) { String k = i.next(); org.json.JSONArray a = m.optJSONArray(k); if (a != null) pages.put(k, new String[] { a.optString(0), a.optString(1), a.optString(2) }); }
+        if (m == null || (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return null;
+        Map<String, String[]> pages = new HashMap<>();
+        for (java.util.Iterator<String> i = m.keys(); i.hasNext(); ) { String k = i.next(); org.json.JSONArray a = m.optJSONArray(k); if (a != null) pages.put(k, new String[] { a.optString(0), a.optString(1), a.optString(2) }); }
+        return pages;
+    }
+    private void epfoOpen(PluginCall call) {
+        final Map<String, String[]> pages = madeUp(call);
+        final String u = epfoU, p = epfoP;
+        getActivity().runOnUiThread(() -> { try {
+            epfoEnd();
+            epfoU = u; epfoP = p;
+            EpfoWeb.wipe();
+            EpfoWeb.madeUp = pages;
+            if (epfoDrive.isEmpty()) try (java.io.InputStream in = getContext().getResources().openRawResource(R.raw.epfo_drive)) { epfoDrive = new String(EpfoWeb.all(in), java.nio.charset.StandardCharsets.UTF_8); }
+            WebView w = EpfoWeb.open(getActivity(), epfoHost);
+            // behind the app's own page and unseen, but the full size, so EPFO's page lays itself out as usual
+            w.setAlpha(0f);
+            w.setFocusable(false);
+            w.setOnTouchListener((v, e) -> true);
+            w.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            ((ViewGroup) getActivity().findViewById(android.R.id.content)).addView(w, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            epfoWeb = w;
+            epfoSeen = SystemClock.elapsedRealtime();
+            epfoClock.postDelayed(epfoWatch, 15000);
+            w.loadUrl(EpfoWeb.START);
+            call.resolve();
+        } catch (Exception e) { epfoEnd(); call.reject("EPFO's page couldn't open", "error", e); } });
+    }
+    /** What is saved: whether, and the last four digits of the UAN (nothing else can be read without the fingerprint). */
+    @PluginMethod
+    public void epfoSaved(PluginCall call) {
+        slot = "epfo";
+        JSObject o = new JSObject();
+        o.put("saved", prefs().getString("ct", null) != null);
+        o.put("ends", prefs().getString("ends", ""));
+        call.resolve(o);
+    }
+    @PluginMethod
+    public void epfoForget(PluginCall call) { slot = "epfo"; forget(); call.resolve(); }
+    /** Opens EPFO's page. With uan and password (typed just now; `save` keeps them after a fingerprint), or with the saved ones
+        (after a fingerprint). "changed": a fingerprint was added to the phone, so the saved ones are gone. */
+    @PluginMethod
+    public void epfoStart(PluginCall call) {
+        String u = call.getString("uan"), p = call.getString("password");
+        // a new password for the UAN used a moment ago
+        if ((u == null || u.isEmpty()) && p != null && !epfoU.isEmpty()) u = epfoU;
+        slot = "epfo";
+        if (p != null && !p.isEmpty()) {
+            if (u == null || u.isEmpty()) { call.reject("No UAN", "missing"); return; }
+            epfoU = u; epfoP = p;
+            if (!Boolean.TRUE.equals(call.getBoolean("save", false))) { epfoOpen(call); return; }
+            final String ends = u.length() > 4 ? u.substring(u.length() - 4) : "";
+            final SharedPreferences sp = prefs();
+            try {
+                Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(Cipher.ENCRYPT_MODE, newKey());
+                prompt(call, c, "Touch the sensor to keep your EPFO sign-in on this phone", (ci) -> {
+                    byte[] ct = ci.doFinal(new JSObject().put("u", epfoU).put("p", epfoP).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    sp.edit().putString("iv", b64(ci.getIV())).putString("ct", b64(ct)).putString("ends", ends).apply();
+                    epfoOpen(call);
+                });
+            } catch (Exception e) { call.reject("It can't be kept on this phone. Turn on a fingerprint in the phone's settings, or don't save it.", "nofinger", e); }
+            return;
         }
-        EpfoTestActivity.madeUp = pages;
-        EpfoTestActivity.done = call::resolve;
-        getActivity().startActivity(new Intent(getContext(), EpfoTestActivity.class));
+        String iv = prefs().getString("iv", null), ct = prefs().getString("ct", null);
+        try {
+            SecretKey k = (SecretKey) keystore().getKey(alias(), null);
+            if (k == null || iv == null || ct == null) { forget(); call.reject("No EPFO sign-in is saved", "missing"); return; }
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE, k, new GCMParameterSpec(128, unb64(iv)));
+            prompt(call, c, "Touch the sensor to use your saved EPFO sign-in", (ci) -> {
+                JSObject o = new JSObject(new String(ci.doFinal(unb64(ct)), java.nio.charset.StandardCharsets.UTF_8));
+                epfoU = o.getString("u", ""); epfoP = o.getString("p", "");
+                epfoOpen(call);
+            });
+        } catch (KeyPermanentlyInvalidatedException e) {
+            forget();
+            call.reject("A fingerprint was added to this phone", "changed");
+        } catch (Exception e) { call.reject("Fingerprint didn't work", "error", e); }
+    }
+    /** One step: "state" (what the page shows, and what has come), or an action named in epfo_drive.js. */
+    @PluginMethod
+    public void epfoDo(PluginCall call) {
+        String what = call.getString("what", "state"), arg = call.getString("arg", "");
+        if (!what.matches("state|captcha|login|otp|passbook|mid|fy|make|get|out|again")) { call.reject("No such step", "error"); return; }
+        getActivity().runOnUiThread(() -> {
+            WebView w = epfoWeb;
+            if (w == null) { call.reject("EPFO's page has closed", "closed"); return; }
+            epfoSeen = SystemClock.elapsedRealtime();
+            JSObject o = new JSObject();
+            if (what.equals("again")) { epfoTrouble = ""; epfoSays = ""; w.loadUrl(EpfoWeb.START); call.resolve(o); return; }
+            if (what.equals("state")) { o.put("trouble", epfoTrouble); o.put("alert", epfoSays); o.put("files", epfoFiles.size()); epfoTrouble = ""; epfoSays = ""; }
+            // only on EPFO's own passbook site is anything filled in
+            if (!EpfoWeb.ours(w.getUrl())) { o.put("r", ""); call.resolve(o); return; }
+            String a = JSONObject.quote(arg), go = what.equals("login") ? "login(" + JSONObject.quote(epfoU) + "," + JSONObject.quote(epfoP) + "," + a + ")" : what + "(" + a + ")";
+            w.evaluateJavascript(epfoDrive + ";window.__avD?window.__avD." + go + ":''", (r) -> {
+                String t = "";
+                try { Object x = new JSONTokener(r).nextValue(); if (x instanceof String) t = (String) x; } catch (Exception e) { /* the page was changing */ }
+                o.put("r", t);
+                call.resolve(o);
+            });
+        });
+    }
+    /** The next passbook that came (base64), or nothing. */
+    @PluginMethod
+    public void epfoFile(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            JSObject o = new JSObject();
+            if (!epfoFiles.isEmpty()) o.put("pdf", b64(epfoFiles.remove(0)));
+            call.resolve(o);
+        });
+    }
+    @PluginMethod
+    public void epfoStop(PluginCall call) { getActivity().runOnUiThread(() -> { epfoEnd(); call.resolve(); }); }
+    /** The way round: EPFO's page in a window of its own, where he does it himself. Answers with the passbooks when it's closed. */
+    @PluginMethod
+    public void epfoPage(PluginCall call) {
+        if (EpfoActivity.done != null) { call.reject("It's already open", "busy"); return; }
+        final Map<String, String[]> pages = madeUp(call);
+        getActivity().runOnUiThread(() -> {
+            epfoEnd();
+            EpfoWeb.madeUp = pages;
+            EpfoActivity.done = call::resolve;
+            getActivity().startActivity(new Intent(getContext(), EpfoActivity.class));
+        });
+    }
+
+    /* The OTP's message: Android's own box asks "Allow … to read the message below?", for that one message. No SMS permission. */
+    static final int SMS_REQ = 4712;
+    private PluginCall smsCall;
+    private BroadcastReceiver smsEar;
+    private void smsStop() {
+        if (smsEar != null) try { getContext().unregisterReceiver(smsEar); } catch (Exception ignored) { }
+        smsEar = null;
+        PluginCall c = smsCall;
+        smsCall = null;
+        if (c != null) c.reject("No message", "none");
+    }
+    @PluginMethod
+    public void epfoOtp(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            smsStop();
+            smsCall = call;
+            smsEar = new BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent i) {
+                    if (smsCall == null || !SmsRetriever.SMS_RETRIEVED_ACTION.equals(i.getAction()) || i.getExtras() == null) return;
+                    Status st = (Status) i.getExtras().get(SmsRetriever.EXTRA_STATUS);
+                    if (st == null || st.getStatusCode() != CommonStatusCodes.SUCCESS) { smsStop(); return; }
+                    Intent ask = i.getExtras().getParcelable(SmsRetriever.EXTRA_CONSENT_INTENT);
+                    try { getActivity().startActivityForResult(ask, SMS_REQ); } catch (Exception e) { smsStop(); }
+                }
+            };
+            // only Google Play services may send this
+            ContextCompat.registerReceiver(getContext(), smsEar, new IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION), SmsRetriever.SEND_PERMISSION, null, ContextCompat.RECEIVER_EXPORTED);
+            SmsRetriever.getClient(getActivity()).startSmsUserConsent(null).addOnFailureListener((e) -> smsStop());
+        });
+    }
+    private void smsCame(int resultCode, Intent data) {
+        PluginCall c = smsCall;
+        smsCall = null;
+        smsStop();
+        String m = resultCode == Activity.RESULT_OK && data != null ? data.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE) : null;
+        java.util.regex.Matcher f = java.util.regex.Pattern.compile("(?<!\\d)\\d{6}(?!\\d)").matcher(m == null ? "" : m);
+        if (c == null) return;
+        if (!f.find()) { c.reject("No code", "none"); return; }
+        JSObject o = new JSObject();
+        o.put("code", f.group());
+        c.resolve(o);
     }
 
     /* ---------- a vault file out of the app: saved to Downloads, or shared ---------- */
@@ -322,7 +520,7 @@ public class AkhilaNativePlugin extends Plugin {
         live = this;
         if (waitingRoute != null) { openedAt(waitingRoute); }
     }
-    @Override protected void handleOnDestroy() { if (live == this) live = null; super.handleOnDestroy(); }
+    @Override protected void handleOnDestroy() { epfoEnd(); if (live == this) live = null; super.handleOnDestroy(); }
 
     /* ---------- habits on the phone: reminders, alarms, the timer's end, widgets (25 Dec 2026; HabitPhone) ---------- */
 

@@ -26,7 +26,7 @@ export interface Holding extends Rec {
   value?: Paise; valueDate?: Day; price?: number; priceDate?: Day; unitsAsOf?: Day; ccy?: string; fx?: number;
   npsMode?: string; npsLines?: NpsLine[];
   rate?: number; yearly?: Paise; epfEmp?: Paise; epfEr?: Paise; joined?: YM; opened?: Day;
-  epf?: { books?: Record<string, { est?: string; fys?: Record<string, EpfYear> }>; manual?: EpfManual[]; rate?: number; raise?: number; retireAge?: number; dob?: Day; expected?: boolean };
+  epf?: { books?: Record<string, { est?: string; fys?: Record<string, EpfYear> }>; manual?: EpfManual[]; rate?: number; raise?: number; retireAge?: number; dob?: Day; expected?: boolean; got?: Day; remind?: boolean };
   ppf?: { rows?: PpfRow[]; manual?: PpfRow[]; stmtDate?: Day; opened?: Day };
   nps?: { alloc?: Record<string, number>; dob?: Day; retireAge?: number; ret?: Record<string, number>; stmtDate?: Day; contrib?: Paise; charges?: Paise; xirr?: number; pfm?: string; choice?: string };
 }
@@ -222,6 +222,9 @@ export function epfCalc(d: MoneyData, h: Holding, opt: { today?: Day; noProj?: b
     value: epfBal + expAmt, inv: invested + expAmt, accrued, rate, raise, fyNow, retYm, age, corpus, proj, svcNow, svcAt58, svcYrs, bonus, pYrs, sal, pension, pensionLow,
     epsLeft, fyEnd, dob, lastCredit: rows.filter((r) => r.d).reduce((m, r) => (r.d! > m ? r.d! : m), ""), partial: epfBal * 0.75 };
 }
+
+/** When to remind to fetch the passbooks: six months after EPFO's last ones (28 Dec 2026). */
+export const remindOn = (got: Day): Day => `${addM(got.slice(0, 7), 6)}-${String(Math.min(+got.slice(8, 10), 28)).padStart(2, "0")}`;
 
 /* ---------- a holding's value ---------- */
 

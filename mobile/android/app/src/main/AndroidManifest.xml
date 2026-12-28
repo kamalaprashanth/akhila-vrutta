@@ -25,9 +25,9 @@
 
         </activity>
 
-        <!-- the EPFO test (28 Dec 2026): EPFO's own site in a window of its own; opened only by the app -->
+        <!-- Get from EPFO, done by hand (28 Dec 2026): EPFO's own site in a window of its own; opened only by the app -->
         <activity
-            android:name=".EpfoTestActivity"
+            android:name=".EpfoActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale"
             android:excludeFromRecents="true"
             android:exported="false"

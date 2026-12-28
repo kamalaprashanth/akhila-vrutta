@@ -763,3 +763,12 @@ body.kb .mv .txsum{top:55px;z-index:1}   /* under Save and Cancel, which are at 
 .mv .bkpage .btns{flex-wrap:wrap}.mv .bkpage .f select{width:100%}
 #mvLayer .bkpick{max-height:46vh;overflow:auto}
 .mv .gpage .card+.list{margin-top:12px}.mv .bksub+.cnote{margin-top:12px}
+
+/* Get from EPFO (approved mockups 15 to 22, 28 Dec 2026) */
+.mv .epget{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px}
+.mv .eps{list-style:none;margin:0 0 12px;padding:0}.mv .eps li{display:flex;align-items:center;gap:12px;min-height:40px;color:var(--muted)}.mv .eps li.ok,.mv .eps li.now{color:var(--ink)}.mv .eps li.now{font-weight:700}.mv .eps small{display:block;font-weight:400;color:var(--muted);font-size:.86em}
+.mv .sp1{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none;box-sizing:border-box}.mv .eps .ok .sp1,.mv .sp1.ok{background:var(--good,#2f7d4f);border-color:transparent;color:#fff}.mv .eps .now .sp1{border:3px solid var(--line);border-top-color:var(--accent);animation:epspin 1s linear infinite}
+@keyframes epspin{to{transform:rotate(1turn)}}@media (prefers-reduced-motion:reduce){.mv .eps .now .sp1{animation:none}}
+.mv .epcap{display:block;width:100%;max-height:120px;object-fit:contain;background:#fff;border-radius:16px;border:1.5px solid var(--line);margin:4px 0 12px;image-rendering:auto}
+.mv .epn{margin:12px 0}.mv .epn .cnote{margin:4px 0 0}
+.mv .eplinks{display:grid;justify-items:start;margin-top:6px}.mv .eplinks .lnk{min-height:44px;margin:0}.mv .epsw{display:grid;gap:8px;margin-top:12px}.mv .epstill,.mv .epstill .sheet{animation:none!important}

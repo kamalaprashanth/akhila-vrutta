@@ -182,17 +182,27 @@ if (mode === "test") {
   adb("shell", "input", "keyevent", "3"); await sleep(5000);
   adb("shell", "am", "start", "-n", `${PKG}/.MainActivity`); await sleep(2000);
   ok(await ev(() => window.__still === 1), "5 seconds away: still open");
-  // the EPFO test (28 Dec 2026): EPFO's address in a window of its own, here with made-up pages; a passbook offered three ways is collected
-  await ev((m) => { window.__epfo = null; void window.Capacitor.Plugins.AkhilaNative.epfoTest({ madeUp: m }).then((r) => { window.__epfo = r; }, (e) => { window.__epfo = { err: e.message }; }); }, site(true));
-  await sleep(4000); ok(/EpfoTestActivity/.test(focus()), "EPFO's site opens in a window of its own");
-  const ew = adb("shell", "dumpsys", "window", "windows").split(/\n(?=\s*Window #)/).find((x) => /EpfoTestActivity/.test(x)) ?? ""; ok(/\bSECURE\b/.test(ew), "…with no screenshots");
-  const t4 = Date.now(); let seen4 = ""; while (Date.now() - t4 < 60000 && !/^4 /.test(seen4)) { seen4 = (nodes().match(/\d+ passbooks? collected/) ?? [seen4])[0]; await sleep(500); }
-  ok(/^4 /.test(seen4), `…and the passbooks are counted on it (${seen4 || "none"})`);
-  ok(await press("Finish"), "Finish is on it"); await sleep(2500);
-  const ef = await ev(() => window.__epfo), kinds = (ef?.files ?? []).map((x) => { const s = Buffer.from(x, "base64").toString("latin1"); return s.startsWith("%PDF") ? (s.match(/Financial Year - (\d{4})/) ?? [])[1] : "?"; }).sort();
-  ok(kinds.join() === "2023,2024,2025,2026", `a file, one the page makes, one given only once, and one asked for with a form: all collected (${kinds.join() || String(JSON.stringify(ef)).slice(0, 300)})`);
-  const said = JSON.stringify({ s: ef?.steps, p: ef?.shapes, h: ef?.hosts, a: ef?.asks }); ok(!/TOPSECRET|SECRETTOKEN|100200300400|SAMPLE|ABCDE|12345/.test(said) && /can be shown in our own box: yes/.test(said), "what it tells has nothing typed and nothing personal, and says the captcha can be shown apart");
-  if (kinds.length !== 4) console.log("  steps:", (ef?.steps ?? []).join(" | "));
+  // Get from EPFO (28 Dec 2026): EPFO's address hidden behind the app, here with made-up pages: signed in, a year picked, its once-only file taken
+  {
+    const N = (m, o = {}) => ev(([m, o]) => window.Capacitor.Plugins.AkhilaNative[m](o).then((r) => r ?? {}, (e) => ({ err: e.code || e.message })), [m, o]);
+    const st = async () => { const r = await N("epfoDo", { what: "state" }); return { ...r, ...(r.r ? JSON.parse(r.r) : {}) }; }, act = async (what, arg = "") => (await N("epfoDo", { what, arg })).r;
+    const till = async (f, ms = 30000) => { let s = {}; for (const t = Date.now(); Date.now() - t < ms; await sleep(400)) { s = await st(); if (f(s)) return s; } console.log("  epfo:", JSON.stringify(s).slice(0, 500)); return null; };
+    ok((await N("epfoSaved")).saved === false && (await N("epfoStart")).err === "missing", "no EPFO sign-in is saved to begin with");
+    await N("epfoStart", { uan: "100200300400", password: "TOPSECRET9", save: false, madeUp: site() });
+    ok(!!(await till((s) => s.form && s.cap)), "EPFO's sign-in page opens behind the app"); ok(/MainActivity/.test(focus()) && !/UAN Number/.test(nodes()), "…and isn't seen");
+    ok(/^data:image\/png;base64,/.test(await act("captcha")), "its captcha comes as a picture");
+    ok(await act("login", "7K4PX") === "ok" && !!(await till((s) => s.otp === 6)), "signed in as far as the OTP's six boxes");
+    await act("otp", "123456"); ok(!!(await till((s) => s.at === "home2")), "the OTP is accepted");
+    await act("passbook"); ok(!!(await till((s) => s.mids?.length === 1 && s.fys?.length === 2 && s.pdf && !s.busy)), "the passbook page, with its member ID and years");
+    await act("make"); await till((s) => s.file && !s.busy); await act("get"); ok(!!(await till((s) => s.files === 1)), "a file given only once is taken");
+    const f = (await N("epfoFile")).pdf ?? ""; ok(Buffer.from(f, "base64").toString("latin1").includes("Financial Year - 2026-2027"), "…and it's the passbook");
+    await N("epfoStop"); ok((await N("epfoDo", { what: "state" })).err === "closed", "then EPFO's page is gone");
+    // the way round: the same site in a window of its own
+    await ev((m) => { window.__epfo = null; void window.Capacitor.Plugins.AkhilaNative.epfoPage({ madeUp: m }).then((r) => { window.__epfo = r; }, (e) => { window.__epfo = { err: e.message }; }); }, site());
+    await sleep(4000); ok(/EpfoActivity/.test(focus()), "or in a window of its own");
+    const ew = adb("shell", "dumpsys", "window", "windows").split(/\n(?=\s*Window #)/).find((x) => /EpfoActivity/.test(x)) ?? ""; ok(/\bSECURE\b/.test(ew), "…with no screenshots");
+    ok(await press("Finish"), "…closed with Finish"); await sleep(2500); ok((await ev(() => window.__epfo))?.files?.length === 0, "…which gives back what was downloaded");
+  }
 
   adb("shell", "input", "keyevent", "3"); await sleep(65000);
   adb("shell", "am", "start", "-n", `${PKG}/.MainActivity`); await sleep(3000);

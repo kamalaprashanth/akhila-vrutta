@@ -20,7 +20,6 @@ import { count, FREE, summarise, usd, CALLS_FREE, type UsageReply } from "../cor
 import { FILES } from "../core/store.ts";
 import { appCheckSeen, isOwner } from "../core/ai.ts";
 import { famOwn, familyOpen, members, space } from "../core/family.ts";
-import { epfoCard, wireEpfo } from "./epfotest.ts";
 import { askConfirm, closeModal, openSheet, toast } from "../core/ui.ts";
 
 const short = (uid: string): string => (uid.length > 10 ? `${uid.slice(0, 4)}…${uid.slice(-4)}` : uid);
@@ -116,11 +115,10 @@ const ADMIN_PARTS: [string, string, string, string][] = [
   ["pv", "Private space", "Your hidden chats", "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3"], ["act", "Activity log", "Each open of the app on this phone", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2"],
   ["drive", "Drive copies", "Your files against what's in your Drive", "M4 15a4 4 0 0 1 2-7.5A6 6 0 0 1 17.5 9 4 4 0 0 1 18 17H6a2 2 0 0 1-2-2zM12 11v5M9.5 13.5L12 16l2.5-2.5"], ["err", "Errors", "When the app breaks for someone", "M12 3l10 18H2zM12 10v5M12 18v.01"], ["health", "App Check, trash and speed", "Is this device genuine; the daily clean-up; start-up time", "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8 12l3 3 5-5"],
   ["use", "Firebase usage", "Cost so far and this month's forecast", "M4 20V10M10 20V4M16 20v-7M22 20H2"],
-  ["epfo", "EPFO test", "Can your passbook come straight from EPFO's site?", "M12 3v12M7 10l5 5 5-5M5 21h14"],
   ["key", "Secret key", "Hides Admin and the loans you mark hidden", "M15 7a4 4 0 1 1-3.9 5H4v3H2v-5h9.1A4 4 0 0 1 15 7z"],
 ];
 /** The glass picture for each part (the new look). */
-const AD_PIC: Record<string, string> = { acct: "people", claude: "bulb", free: "star", pv: "lock", act: "records", drive: "cloud", err: "hammer", health: "shield", use: "bars", epfo: "cloud", key: "key" };
+const AD_PIC: Record<string, string> = { acct: "people", claude: "bulb", free: "star", pv: "lock", act: "records", drive: "cloud", err: "hammer", health: "shield", use: "bars", key: "key" };
 /** Private space stays out of Admin's list until the version in About is tapped 7 times (owner, 11 Dec 2026); its page still
     opens by its address. The Activity log is always in the list on the phone (24 Dec 2026: he couldn't find it). */
 const MORE_KEY = "av.admin.more";
@@ -135,7 +133,7 @@ export function adminCard(): string {
   const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d, ic] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}>${raw(sunOn() ? pic(AD_PIC[k] ?? "gear", 44) : html`<span class="setic adic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ic}"/></svg></span>`)}<span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
   return html`<section class="adpage" id="adCard">
     <div class="adstats" id="adStats" ${part ? "hidden" : ""}><span><span class="note">Accounts</span><b>…</b></span><span><span class="note">Active this week</span><b>…</b></span><span><span class="note">Claude today</span><b>…</b></span></div>
-    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3 aria-level="2">People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(prv.length ? html`<div class="sh setsh"><h3 aria-level="2">Private</h3></div>${raw(rows(prv))}` : "")}<div class="sh setsh"><h3 aria-level="2">Health of the app</h3></div>${raw(rows(["drive", "use", "err", "health"]))}${raw(isNative() ? html`<div class="sh setsh"><h3 aria-level="2">Being tried out</h3></div>${raw(rows(["epfo"]))}` : "")}<div class="sh setsh"><h3 aria-level="2">Privacy</h3></div>${raw(rows(["key"]))}</div>
+    <div ${part ? "hidden" : ""}><div class="sh setsh"><h3 aria-level="2">People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(prv.length ? html`<div class="sh setsh"><h3 aria-level="2">Private</h3></div>${raw(rows(prv))}` : "")}<div class="sh setsh"><h3 aria-level="2">Health of the app</h3></div>${raw(rows(["drive", "use", "err", "health"]))}<div class="sh setsh"><h3 aria-level="2">Privacy</h3></div>${raw(rows(["key"]))}</div>
     ${raw(sec("acct", html`<section class="card"><div class="list" id="auList"><p class="note">Loading…</p></div>
       <p class="note">The name and email each person signed up with. Tap someone to switch Claude on or give a free plan.</p></section>`))}
     ${raw(sec("claude", html`<section class="card"><div id="adList"><p class="note">Loading…</p></div>
@@ -154,7 +152,6 @@ export function adminCard(): string {
       <section class="card"><div class="list" id="lkList"></div>
       <div class="btns"><button type="button" class="btn" id="lkTest">Test Drive link</button></div>
       <p class="note">Chat and family files go from the sender's Drive to the others' by a link (the files are encrypted). The test puts a small file in your Drive, reads it back the way the other phones do, and removes it.</p></section>`))}
-    ${raw(isNative() ? sec("epfo", epfoCard()) : "")}
     ${raw(sec("use", html`<section class="card" id="useBox"><p class="note">Reading this month's usage…</p></section>`))}
     ${raw(sec("key", html`<section class="card"><p class="note">${keySet() ? "A secret key is set. Admin is hidden everywhere until you type the key in Search, and shows until you leave it. Loans you mark hidden show as \u201cOther loans\u201d until then, and until you leave Money." : "Set a secret key and Admin disappears from Settings. Type the key in Search to open it again. Loans you mark hidden (on each loan) stay as \u201cOther loans\u201d until you type it."}</p>
       <form class="gfadd" id="akForm"><input class="skin" id="akWord" type="password" placeholder="${keySet() ? "New secret key" : "Secret key (at least 4 characters)"}" aria-label="Secret key" autocomplete="off"><button class="btn pri" type="submit">${keySet() ? "Change key" : "Set key"}</button></form>
@@ -171,7 +168,6 @@ export function adminCard(): string {
 export function wireAdmin(root: HTMLElement): void {
   const card = root.querySelector<HTMLElement>("#adCard");
   if (!card) return;
-  wireEpfo(card);
   // the secret key (21 Dec 2026)
   card.querySelector<HTMLFormElement>("#akForm")?.addEventListener("submit", (e) => {
     e.preventDefault();

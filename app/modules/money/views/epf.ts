@@ -12,11 +12,13 @@ import { barChart, chartCard, fmtMoney, legendHtml, lineChart, tableHtml, type S
 import type { Page } from "./pages.ts";
 import { accountsPage } from "./accounts.ts";
 import { epfPdfToHolding } from "../ui/epfpdf.ts";
+import { canFetch, epfoGet } from "../ui/epfofetch.ts";
 
 type Epf = NonNullable<ReturnType<typeof epfCalc>>;
 type Row = Epf["rows"][number] & { k: string; wm?: string; d?: string; from?: string; note?: string; manual?: boolean; mid?: string; internal?: boolean; fy: number };
 export interface EpfState { epfId?: string; epfTab?: string; epfFy?: number }
 
+const DOWN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>';
 const fyLbl = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
 const fyShort = (fy: number): string => `FY${String(fy + 1).slice(2)}`;
 const svcTxt = (m: number): string => { const y = Math.floor(m / 12), r = m % 12; return `${y} yr${y === 1 ? "" : "s"}${r ? ` ${r} mo` : ""}`; };
@@ -43,14 +45,17 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
   S.epfId = h.id;
   const e = epfCalc(d, h), tab = S.epfTab || "overview";
   const head = `<div class="inkind"><span class="chip">Provident fund</span></div>`;
-  const acts = `<div class="btns epfacts"><button class="btn sm pri" type="button" data-ea="add">Add entry</button><button class="btn sm" type="button" data-ea="pdf">Load passbooks</button><button class="btn sm" type="button" data-ea="edit">Assumptions</button><input type="file" id="epfPdfV" accept="application/pdf,.pdf" multiple hidden></div>`;
+  const X = h.epf!, last = X.got ? `Last fetched ${dLabel(X.got)}` : "";
+  // on the owner's phone the passbooks come straight from EPFO (approved mockup 15, 28 Dec 2026)
+  const acts = canFetch() ? `<button class="btn pri epget" type="button" data-ea="get">${DOWN}Get from EPFO</button><div class="btns epfacts"><button class="btn sm" type="button" data-ea="pdf">Load PDFs</button><button class="btn sm" type="button" data-ea="add">Add entry</button><button class="btn sm" type="button" data-ea="set">Settings</button><input type="file" id="epfPdfV" accept="application/pdf,.pdf" multiple hidden></div>`
+    : `<div class="btns epfacts"><button class="btn sm pri" type="button" data-ea="add">Add entry</button><button class="btn sm" type="button" data-ea="pdf">Load passbooks</button><button class="btn sm" type="button" data-ea="edit">Assumptions</button><input type="file" id="epfPdfV" accept="application/pdf,.pdf" multiple hidden></div>`;
   if (!e) return head + `<div class="list"><div class="empty">Load your EPF passbooks (PDFs from the EPFO member passbook site) or add entries by hand to see your EPF here.</div></div>` + acts;
   const E = h.epf!, acc = e.accs[e.accs.length - 1], gain = e.value - e.inv;
   const manual = e.manual as Row[], expected = e.expected as Row[];
   const hero = `<div class="hero epfh">
     <div class="lbl">EPF balance</div>
     <div class="big">${rs0(e.value)}</div>
-    <div class="epfsub">${expected.length ? `Includes ${expected.length} expected month${expected.length > 1 ? "s" : ""} · ` : ""}last credit ${e.lastWm ? mLabel(e.lastWm) : "—"}${acc ? ` · ${esc(titleCase(acc.est.split(" ").slice(0, 3).join(" ")))}` : ""}</div>
+    <div class="epfsub">${expected.length ? `Includes ${expected.length} expected month${expected.length > 1 ? "s" : ""} · ` : ""}last credit ${e.lastWm ? mLabel(e.lastWm) : "—"}${last ? ` · ${last}` : ""}${acc ? ` · ${esc(titleCase(acc.est.split(" ").slice(0, 3).join(" ")))}` : ""}</div>
     <div class="hrow epfsplit">
       <div><div class="k">Your share</div><div class="hv">${shortR(e.accs.reduce((a, x) => a + x.emp, 0) + manual.reduce((a, r) => a + (r.k === "wd" ? -1 : 1) * r.emp, 0) + expected.reduce((a, r) => a + r.emp, 0))}</div></div>
       <div><div class="k">Employer's share</div><div class="hv">${shortR(e.accs.reduce((a, x) => a + x.er, 0) + manual.reduce((a, r) => a + (r.k === "wd" ? -1 : 1) * r.er, 0) + expected.reduce((a, r) => a + r.er, 0))}</div></div>
@@ -125,7 +130,7 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
       <h2>Pension balance by account</h2><div class="list">${e.accs.map((a) => `<div class="row"><div class="main"><div class="t">${esc(titleCase(a.est))}</div><div class="s">${esc(a.acc)}</div></div><div class="amt">${rs0(a.eps)}</div></div>`).join("")}</div>
       <p class="note">Estimate: average pensionable salary of the last 60 months × years of service ÷ 70, with service capped at 35 years (2 bonus years after 20). Only months with a pension contribution count. The ₹25,000 ceiling started on 17 Sep 2026; how it applies to earlier service isn't settled yet.</p>`;
   }
-  return head + hero + tiles + acts + seg + `<div class="epfb">${body}</div>`;
+  return head + hero + (canFetch() ? acts + tiles : tiles + acts) + seg + `<div class="epfb">${body}</div>`;
 }
 
 export const epfPage: Page = {
@@ -141,6 +146,7 @@ export const epfPage: Page = {
     if (el.dataset.efy) { S.epfFy = +el.dataset.efy; redraw(); return; }
     if (el.dataset.go) { h.go(el.dataset.go); return; }
     if (el.dataset.ea === "pdf") { el.closest("#view")?.querySelector<HTMLInputElement>("#epfPdfV")?.click(); return; }
+    if (el.dataset.ea === "get") { const hh = epfHold(h.data(), S); if (hh) void epfoGet(hh.id); return; }
     return false;   // add entry, assumptions, an entry you added: the planner's forms for now
   },
   change(el, h) {

@@ -61,16 +61,21 @@ export async function epfLoadFiles(files: File[]): Promise<{ list: Book[]; bad: 
   }
   return { list, bad };
 }
+/** Passbooks into the holding, saved in paise. `got`: the day they came from EPFO (Get from EPFO). */
+export function epfSave(hid: string, list: Book[], got?: string): boolean {
+  const cur = E().data().byId("holdings", hid); if (!cur) return false;
+  const h = fromStored("holdings", cur) as Rec & { epf?: Epf & { manual?: unknown[] } };
+  const r = epfMerge(h.epf || { rate: 8.25, raise: 0, retireAge: 58 }, list);
+  E().write([{ c: "holdings", r: { ...toStored("holdings", { ...h, epf: { ...r.E, manual: (h.epf && h.epf.manual) || [], ...(got ? { got } : {}) } }), updatedAt: Date.now() } }]);
+  return true;
+}
 /** The EPF page's "Load passbooks": read, merge into the holding, save (in paise). */
 export async function epfPdfToHolding(hid: string, files: File[]): Promise<void> {
   if (!files.length) return; toast(`Reading ${files.length} PDF${files.length > 1 ? "s" : ""}…`);
   try {
     const { list, bad } = await epfLoadFiles(files);
     if (!list.length) { toast("Couldn't read these as EPF passbooks."); return; }
-    const cur = E().data().byId("holdings", hid); if (!cur) return;
-    const h = fromStored("holdings", cur) as Rec & { epf?: Epf & { manual?: unknown[] } };
-    const r = epfMerge(h.epf || { rate: 8.25, raise: 0, retireAge: 58 }, list);
-    E().write([{ c: "holdings", r: { ...toStored("holdings", { ...h, epf: { ...r.E, manual: (h.epf && h.epf.manual) || [] } }), updatedAt: Date.now() } }]);
+    if (!epfSave(hid, list)) return;
     toast(`${list.length} passbook${list.length > 1 ? "s" : ""} loaded${bad.length ? `, ${bad.length} couldn't be read` : ""}`);
   } catch (e) { console.warn(e); toast("Couldn't open the PDF reader. Try again."); }
 }

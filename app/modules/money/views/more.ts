@@ -2,6 +2,8 @@
  * Money settings, as in KP Money Planner (inside Akhila Vrutta): the setup checklist, the profile for the
  * advisor, people who pay without a balance, reminders, tags, categories, security and backups.
  */
+import { remindOn } from "../calc/invest.ts";
+import type { Holding } from "../calc/invest.ts";
 import { sunOn } from "../../../core/look.ts";
 import { pic } from "../../../sun/parts.ts";
 import { isNative } from "../../../core/native.ts";
@@ -98,6 +100,8 @@ export function phoneItems(d: MoneyData): { t: string; d: Day; rr: string; s: st
     const a = cards.get(b.id); if (!a || b.paidC || b.amount < 50 || seen.has(b.key)) continue;
     seen.add(b.key); add(`${a.name} bill due`, dueOf(a, b.key.split("|")[1]!), "Credit card bill");
   }
+  // six months after the passbooks last came from EPFO (28 Dec 2026)
+  for (const h of d.live<Holding>("holdings")) if (h.type === "EPF" && h.epf?.got && h.epf.remind !== false) add("Get your EPF passbook from EPFO", remindOn(h.epf.got), "EPF page, Get from EPFO");
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
 function remindersCard(d: MoneyData, nOn: boolean): string {

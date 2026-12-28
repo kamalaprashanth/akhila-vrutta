@@ -67,6 +67,8 @@ dependencies {
     implementation "com.android.billingclient:billing:8.0.0"
     // access to Google Drive (files this app made), for the encrypted vault
     implementation "com.google.android.gms:play-services-auth:21.3.0"
+    // the OTP message for Get from EPFO, one at a time and only after a yes on Android's own box (28 Dec 2026)
+    implementation "com.google.android.gms:play-services-auth-api-phone:18.1.0"
     // Firebase App Check with Play Integrity (the web code gets its tokens through our plugin)
     implementation platform("com.google.firebase:firebase-bom:33.7.0")
     implementation "com.google.firebase:firebase-appcheck-playintegrity"

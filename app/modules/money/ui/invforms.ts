@@ -2,6 +2,7 @@
  * EPF, PPF and NPS entry forms, as in KP Money Planner: a month's EPF contribution, interest or withdrawal;
  * a PPF deposit, interest or withdrawal; an NPS contribution; NPS units from a statement. Saved in paise.
  */
+import { epfSettings } from "./epfofetch.ts";
 import { holdingForm } from "./holdform.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, ymOf } from "../calc/dates.ts";
@@ -136,6 +137,7 @@ export function invAct(d: MoneyData, x: DOMStringMap): boolean {
   const S = (E().state() ?? {}) as Record<string, string>;
   if (x.epfm !== undefined || x.ea === "add") { const h = epfHold(d, S) as H | undefined; if (!h) return true; if (x.ea === "add") { epfEntryForm(h); return true; } const m = (h.epf?.manual || []).find((y) => y.id === x.epfm); if (m) epfEntryForm(h, { ...m }); return true; }
   if (x.ppfm !== undefined || x.pa === "add") { const h = ppfHold(d, S) as H | undefined; if (!h) return true; if (x.pa === "add") { ppfEntryForm(h); return true; } const m = (h.ppf?.manual || []).find((y) => y.id === x.ppfm); if (m) ppfEntryForm(h, { ...m }); return true; }
+  if (x.ea === "set") { const h = epfHold(d, S) as H | undefined; if (h) void epfSettings(h as never, () => holdingForm({ ...h } as never)); return true; }
   if (x.ea === "edit" || x.pa === "edit" || x.na === "edit") { const h = (x.ea ? epfHold(d, S) : x.pa ? ppfHold(d, S) : npsHold(d, S)) as H | undefined; if (h) holdingForm({ ...h } as never); return true; }
   if (x.hold !== undefined) {
     const h = d.byId<H & { type?: string; ppf?: unknown; nps?: unknown; epf?: unknown }>("holdings", x.hold), go = (p: string): void => { E().planner("go", p); };
