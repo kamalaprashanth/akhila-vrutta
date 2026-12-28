@@ -18,6 +18,13 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
 - **Auto-lock** after a minute away (choosing a file also leaves the app briefly).
 - **Offline start**: the app carries the pinned Firebase SDK in `/firebase` (`mobile/prepare.mjs`).
 
+- **EPFO test** (28 Dec 2026, only the owner: Settings › Admin › EPFO test): EPFO's own passbook site in a window of its own
+  (`EpfoTestActivity`), where he signs in himself, to learn whether it opens in the app and whether a passbook can be collected.
+  Only `*.epfindia.gov.in` over https can be opened; certificates are always checked; nothing typed is read (`res/raw/epfo_probe.js`
+  gives the page's shape, masked); cookies and storage go at both ends; passbooks stay in memory and nothing is written to Money. The
+  captcha is always typed by a person: the app never solves it (it may show the picture in its own box). Remove the test once the
+  real thing (mockups 15 to 22) is built, or if EPFO's site can't be used.
+
 ## Build and release (CI, `.github/workflows/ci.yml`, job `android`)
 1. The site built with `AV_MOBILE=1` (config gets `sdkBase` and `googleClientId`).
 2. `mobile/prepare.mjs` copies it into `mobile/www`, adds the SDK, draws the icon and splash from the logo

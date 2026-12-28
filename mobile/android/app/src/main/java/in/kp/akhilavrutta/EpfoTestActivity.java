@@ -1,0 +1,346 @@
+package in.kp.akhilavrutta;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.net.Uri;
+import android.net.http.SslError;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Message;
+import android.os.SystemClock;
+import android.util.Base64;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.SslErrorHandler;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebStorage;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+
+import org.json.JSONObject;
+import org.json.JSONTokener;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+
+/**
+ * The EPFO test (owner's yes, 28 Dec 2026; only he sees its button, Settings › Admin): EPFO's own passbook site in a window
+ * of its own. He signs in there himself. It finds out whether the site opens inside the app and whether a passbook can be
+ * collected. Nothing typed is read and nothing is kept: the site's cookies and storage go when it opens and when it closes,
+ * and the passbooks stay in memory until the page has read them. Only EPFO's own addresses can be opened in it.
+ */
+public class EpfoTestActivity extends Activity {
+    static final String START = "https://passbook.epfindia.gov.in/";
+    private static final int MAX = 8 * 1024 * 1024, FILES = 12;
+    /** Set by the plugin: who to tell when it closes, and (debuggable builds only) made-up pages in place of the site. */
+    interface Done { void run(JSObject result); }
+    static Done done;
+    static Map<String, String[]> madeUp;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final List<String> steps = new ArrayList<>();
+    private final TreeSet<String> otherHosts = new TreeSet<>();
+    private final Map<String, String> methods = new HashMap<>();
+    private final List<byte[]> files = new ArrayList<>();
+    private final List<String> shapes = new ArrayList<>();
+    private String probe = "", lastShape = "";
+    private FrameLayout stage;
+    private WebView main;
+    private TextView where, status;
+    private long t0, left;
+    private boolean ended;
+
+    static boolean ours(String url) {
+        Uri u = Uri.parse(url == null ? "" : url);
+        String h = u.getHost();
+        return "https".equals(u.getScheme()) && h != null && (h.equals("epfindia.gov.in") || h.endsWith(".epfindia.gov.in"));
+    }
+    /** An address without what could be personal: no query, and no part with a number in it. */
+    static String bare(String url) {
+        Uri u = Uri.parse(url == null ? "" : url);
+        if (!"https".equals(u.getScheme()) && !"http".equals(u.getScheme())) return u.getScheme() + ":";
+        StringBuilder b = new StringBuilder(String.valueOf(u.getHost()));
+        for (String s : u.getPathSegments()) b.append('/').append(s.matches(".*\\d{3,}.*") || s.length() > 40 ? "#" : s);
+        return b.toString();
+    }
+    private void step(String s) { if (steps.size() < 80) steps.add(((SystemClock.elapsedRealtime() - t0) / 1000) + "s " + s); }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        if (done == null) { finish(); return; }   // Android restarted it by itself
+        t0 = SystemClock.elapsedRealtime();
+        try (InputStream in = getResources().openRawResource(R.raw.epfo_probe)) { probe = new String(all(in), StandardCharsets.UTF_8); } catch (Exception e) { step("probe missing"); }
+        wipe();
+
+        int pad = Math.round(12 * getResources().getDisplayMetrics().density);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.rgb(59, 15, 58));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(pad, pad / 2, pad, pad / 2);
+        where = new TextView(this);
+        where.setTextColor(Color.WHITE);
+        where.setTextSize(15);
+        where.setText("Opening EPFO's site…");
+        top.addView(where, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button fin = new Button(this);
+        fin.setAllCaps(false);
+        fin.setText("Finish");
+        fin.setOnClickListener((v) -> end("finished"));
+        top.addView(fin);
+        root.addView(top);
+        stage = new FrameLayout(this);
+        // the phone's password saver stays out of it
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) stage.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        root.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        status = new TextView(this);
+        status.setTextColor(Color.WHITE);
+        status.setTextSize(14);
+        status.setPadding(pad, pad / 2, pad, pad / 2);
+        root.addView(status);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, w) -> {
+            Insets i = w.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
+        setContentView(root);
+        say();
+        main = view();
+        stage.addView(main);
+        main.loadUrl(START);
+        ui.postDelayed(tick, 2000);
+    }
+
+    private void say() { status.setText(files.isEmpty() ? "Sign in, open a passbook and download it. Then tap Finish." : files.size() + (files.size() == 1 ? " passbook" : " passbooks") + " collected. Download another, or tap Finish."); }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private WebView view() {
+        WebView w = new WebView(this);
+        w.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        w.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                String u = r.getUrl().toString();
+                if (ours(u) || u.startsWith("blob:https://") || u.equals("about:blank")) return false;
+                step("not opened (another site): " + bare(u));
+                return true;
+            }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                String u = r.getUrl().toString();
+                synchronized (methods) {
+                    if (ours(u)) { if (methods.size() > 400) methods.clear(); methods.put(u, r.getMethod()); }
+                    else if (u.startsWith("http") && otherHosts.size() < 20) otherHosts.add(String.valueOf(r.getUrl().getHost()));
+                }
+                String[] m = madeUp == null ? null : madeUp.get(r.getUrl().getPath());
+                if (m != null) return new WebResourceResponse(m[0], "utf-8", new ByteArrayInputStream(Base64.decode(m[1], Base64.DEFAULT)));
+                return madeUp == null ? null : new WebResourceResponse("text/plain", "utf-8", 404, "Not found", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
+            }
+            @Override public void onPageStarted(WebView v, String u, Bitmap f) { v.evaluateJavascript(probe, null); }
+            @Override public void onPageFinished(WebView v, String u) { step("opened " + bare(u)); where.setText(Uri.parse(u).getHost()); look(v); }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) step("didn't open " + bare(r.getUrl().toString()) + ": " + e.getDescription()); }
+            @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) { if (r.isForMainFrame() || ours(r.getUrl().toString())) step("status " + e.getStatusCode() + " " + bare(r.getUrl().toString())); }
+            // never opened past a bad certificate
+            @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { step("certificate problem " + e.getPrimaryError() + " at " + bare(e.getUrl())); h.cancel(); }
+        });
+        w.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onCreateWindow(WebView v, boolean dialog, boolean gesture, Message out) {
+                if (stage.getChildCount() > 3) return false;
+                step("the site opened a new window");
+                WebView n = view();
+                stage.addView(n);
+                ((WebView.WebViewTransport) out.obj).setWebView(n);
+                out.sendToTarget();
+                return true;
+            }
+            @Override public void onCloseWindow(WebView v) { close(v); }
+        });
+        w.setDownloadListener((url, ua, cd, mime, len) -> got(w, url, ua, mime, len));
+        return w;
+    }
+
+    private void close(WebView v) { if (v != main) { stage.removeView(v); v.destroy(); } }
+
+    /* ---------- the shape of the page, whenever it changes ---------- */
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (ended) return;
+            for (int i = 0; i < stage.getChildCount(); i++) look((WebView) stage.getChildAt(i));
+            ui.postDelayed(this, 2000);
+        }
+    };
+    private void look(WebView v) {
+        if (ended || !ours(v.getUrl())) return;
+        v.evaluateJavascript(probe, (r) -> {
+            String s = str(r);
+            if (s == null || s.equals(lastShape) || shapes.contains(s) || shapes.size() >= 30) return;
+            lastShape = s;
+            shapes.add(s);
+        });
+    }
+    /** What evaluateJavascript gives for a string. */
+    private static String str(String r) {
+        try { Object o = new JSONTokener(r).nextValue(); return o instanceof String ? (String) o : null; } catch (Exception e) { return null; }
+    }
+
+    /* ---------- a passbook ---------- */
+
+    private void got(WebView v, String url, String ua, String mime, long len) {
+        String how; synchronized (methods) { how = methods.get(url); }
+        step("download offered: " + mime + ", " + (url.startsWith("blob:") ? "made in the page" : url.startsWith("data:") ? "in the address" : bare(url) + " by " + how) + ", " + len + " bytes");
+        if (files.size() >= FILES) return;
+        if (url.startsWith("data:")) {
+            int c = url.indexOf(',');
+            try { if (c > 0 && url.substring(0, c).endsWith("base64")) keep(Base64.decode(Uri.decode(url.substring(c + 1)), Base64.DEFAULT)); else step("not collected: an unusual data address"); } catch (Exception e) { step("not collected: " + e.getClass().getSimpleName()); }
+            return;
+        }
+        if (url.startsWith("blob:")) { inPage(v, url, false); return; }
+        if (!ours(url)) { step("not collected: another site"); return; }
+        if ("POST".equals(how)) { inPage(main, url, true); return; }
+        String cookie = CookieManager.getInstance().getCookie(url), ref = v.getUrl();
+        new Thread(() -> {
+            byte[] d = null; String why = "";
+            try {
+                String[] m = madeUp == null ? null : madeUp.get(Uri.parse(url).getPath());
+                if (m != null) d = Base64.decode(m[1], Base64.DEFAULT);
+                else {
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setInstanceFollowRedirects(false);   // the sign-in's cookie goes nowhere else
+                    c.setConnectTimeout(30000); c.setReadTimeout(60000);
+                    if (cookie != null) c.setRequestProperty("Cookie", cookie);
+                    c.setRequestProperty("User-Agent", ua);
+                    if (ours(ref)) c.setRequestProperty("Referer", ref);
+                    if (c.getResponseCode() == 200) d = all(c.getInputStream()); else why = "status " + c.getResponseCode();
+                    c.disconnect();
+                }
+            } catch (Exception e) { why = e.getClass().getSimpleName(); }
+            final byte[] f = d; final String w = why;
+            ui.post(() -> { if (f != null) keep(f); else step("not collected: " + w); });
+        }).start();
+    }
+    /** A PDF the page made itself, or one it asks for with a form: read inside the page, with the page's own sign-in. */
+    private void inPage(WebView v, String url, boolean post) {
+        String u = JSONObject.quote(url), id = "f" + SystemClock.elapsedRealtime();
+        String src = post
+            ? "var q=P.posts.filter(function(x){return x.u===" + u + "}).pop();if(!q){P.out." + id + "='!no form';return}var g=fetch(q.u,{method:'POST',credentials:'include',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:q.d}).then(function(r){return r.blob()});"
+            : "var q=P.blobs.filter(function(x){return x.u===" + u + "}).pop();var g=q?Promise.resolve(q.b):fetch(" + u + ").then(function(r){return r.blob()});";
+        v.evaluateJavascript("(function(){var P=window.__avP;if(!P)return;" + src
+            + "g.then(function(b){if(b.size>" + MAX + ")throw new Error('too big');var f=new FileReader();f.onload=function(){P.out." + id + "=String(f.result).split(',')[1]||'!empty'};f.readAsDataURL(b)}).catch(function(e){P.out." + id + "='!'+e.name})})()", null);
+        poll(v, id, 0);
+    }
+    private void poll(WebView v, String id, int n) {
+        ui.postDelayed(() -> {
+            if (ended || v.getParent() == null) return;
+            v.evaluateJavascript("(function(){var P=window.__avP,x=P&&P.out." + id + ";if(x)delete P.out." + id + ";return x||''})()", (r) -> {
+                String s = str(r);
+                if (s == null || s.isEmpty()) { if (n < 60) poll(v, id, n + 1); else step("not collected: the page didn't hand it over"); }
+                else if (s.startsWith("!")) step("not collected: " + s.substring(1));
+                else keep(Base64.decode(s, Base64.DEFAULT));
+            });
+        }, 500);
+    }
+    private void keep(byte[] d) {
+        if (ended) return;
+        boolean pdf = d.length > 4 && d[0] == '%' && d[1] == 'P' && d[2] == 'D' && d[3] == 'F';
+        step(pdf ? "collected a PDF, " + d.length + " bytes" : "not a PDF, " + d.length + " bytes");
+        if (!pdf) return;
+        files.add(d);
+        say();
+    }
+    private static byte[] all(InputStream in) throws Exception {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        byte[] b = new byte[16384];
+        for (int n; (n = in.read(b)) > 0; ) { o.write(b, 0, n); if (o.size() > MAX) throw new Exception("too big"); }
+        return o.toByteArray();
+    }
+
+    /* ---------- closing ---------- */
+
+    @Override @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        int n = stage == null ? 0 : stage.getChildCount();
+        if (n > 1) { close((WebView) stage.getChildAt(n - 1)); return; }
+        if (main != null && main.canGoBack()) { main.goBack(); return; }
+        end("back");
+    }
+    @Override protected void onStop() { super.onStop(); left = SystemClock.elapsedRealtime(); }
+    @Override protected void onStart() { super.onStart(); if (left > 0 && SystemClock.elapsedRealtime() - left > 5 * 60000) end("left for over five minutes"); left = 0; }
+    @Override protected void onDestroy() { if (isFinishing() || !isChangingConfigurations()) end("closed"); super.onDestroy(); }
+
+    private void end(String why) {
+        if (ended) return;
+        ended = true;
+        ui.removeCallbacksAndMessages(null);
+        JSObject o = new JSObject();
+        try {
+            step(why);
+            o.put("steps", new JSArray(steps));
+            o.put("shapes", new JSArray(shapes));
+            synchronized (methods) { o.put("hosts", new JSArray(otherHosts)); }
+            JSArray f = new JSArray();
+            for (byte[] d : files) f.put(Base64.encodeToString(d, Base64.NO_WRAP));
+            o.put("files", f);
+        } catch (Exception e) { /* what there is */ }
+        files.clear();
+        if (stage != null) for (int i = stage.getChildCount() - 1; i >= 0; i--) { WebView v = (WebView) stage.getChildAt(i); v.stopLoading(); v.clearHistory(); v.clearFormData(); stage.removeViewAt(i); v.destroy(); }
+        wipe();
+        Done d = done;
+        done = null;
+        madeUp = null;
+        if (d != null) d.run(o);
+        finish();
+    }
+    /** The site's cookies and storage. (The app's own pages keep nothing in cookies.) */
+    private void wipe() {
+        CookieManager c = CookieManager.getInstance();
+        c.removeAllCookies(null);
+        c.flush();
+        for (String h : new String[] { "passbook.epfindia.gov.in", "unifiedportal-mem.epfindia.gov.in", "www.epfindia.gov.in" }) WebStorage.getInstance().deleteOrigin("https://" + h);
+    }
+}

@@ -285,6 +285,24 @@ public class AkhilaNativePlugin extends Plugin {
     private static String b64(byte[] b) { return Base64.encodeToString(b, Base64.NO_WRAP); }
     private static byte[] unb64(String s) { return Base64.decode(s, Base64.NO_WRAP); }
 
+    /* ---------- the EPFO test (28 Dec 2026; EpfoTestActivity) ---------- */
+
+    /** Opens EPFO's site; answers when it's closed, with what was found. `madeUp`: pages for the emulator test, taken
+        only by a debuggable build. */
+    @PluginMethod
+    public void epfoTest(PluginCall call) {
+        if (EpfoTestActivity.done != null) { call.reject("It's already open", "busy"); return; }
+        Map<String, String[]> pages = null;
+        JSObject m = call.getObject("madeUp");
+        if (m != null && (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            pages = new HashMap<>();
+            for (java.util.Iterator<String> i = m.keys(); i.hasNext(); ) { String k = i.next(); org.json.JSONArray a = m.optJSONArray(k); if (a != null) pages.put(k, new String[] { a.optString(0), a.optString(1) }); }
+        }
+        EpfoTestActivity.madeUp = pages;
+        EpfoTestActivity.done = call::resolve;
+        getActivity().startActivity(new Intent(getContext(), EpfoTestActivity.class));
+    }
+
     /* ---------- a vault file out of the app: saved to Downloads, or shared ---------- */
 
     static final String FOLDER = "Akhila Vrutta";
