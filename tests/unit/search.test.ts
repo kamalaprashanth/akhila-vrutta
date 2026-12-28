@@ -46,5 +46,5 @@ test("grouped by area, newest first", () => {
 });
 test("money pages are found by name: tax, LTCG, dividends (27 Dec 2026)", () => {
   const f = (q: string): string[] => searchAll(r, q).filter((x) => x.key.startsWith("p:")).map((x) => x.key);
-  assert.deepEqual(f("tax"), ["p:tax", "p:gains", "p:taxint"]); assert.deepEqual(f("LTCG"), ["p:gains"]); assert.deepEqual(f("stcg"), ["p:gains"]); assert.deepEqual(f("us dividend"), ["p:taxint"]); assert.deepEqual(f("dividends"), ["p:taxint"]); assert.deepEqual(f("ta"), []);
+  assert.deepEqual(f("tax"), ["p:tax", "p:gains", "p:epftax", "p:taxint"]); assert.deepEqual(f("LTCG"), ["p:gains"]); assert.deepEqual(f("stcg"), ["p:gains"]); assert.deepEqual(f("us dividend"), ["p:taxint"]); assert.deepEqual(f("dividends"), ["p:taxint"]); assert.deepEqual(f("ta"), []); assert.ok(f("epf").includes("p:epftax") && f("epf").includes("p:epfslip"));
 });

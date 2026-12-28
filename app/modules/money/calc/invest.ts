@@ -17,7 +17,7 @@ export const UNIT_TYPES = ["Mutual Fund", "Stock", "US Stocks", "Gold"];
 interface NpsLine { k?: string; px?: string; nm?: string; n?: string; units?: number; price?: number; priceDate?: Day; priceSrc?: string }
 interface EpfRow { k: string; wm?: string | null; d?: Day; wage?: Paise; epsw?: Paise; emp: Paise; er: Paise; eps: Paise; from?: string; note?: string; [x: string]: unknown }
 interface EpfYear { ob?: Paise[]; int?: Paise[]; close?: Paise[]; rows: EpfRow[] }
-interface EpfManual { id?: string; k: string; fy?: number; wm?: string; d?: Day; emp?: Paise; er?: Paise; eps?: Paise; epsw?: Paise; note?: string }
+interface EpfManual { id?: string; k: string; fy?: number; wm?: string; d?: Day; emp?: Paise; er?: Paise; eps?: Paise; epsw?: Paise; note?: string; same?: string }
 interface PpfRow { k: string; d: Day; amt: Paise; id?: string; via?: string }
 
 export interface Holding extends Rec {
@@ -26,7 +26,7 @@ export interface Holding extends Rec {
   value?: Paise; valueDate?: Day; price?: number; priceDate?: Day; unitsAsOf?: Day; ccy?: string; fx?: number;
   npsMode?: string; npsLines?: NpsLine[];
   rate?: number; yearly?: Paise; epfEmp?: Paise; epfEr?: Paise; joined?: YM; opened?: Day;
-  epf?: { books?: Record<string, { est?: string; fys?: Record<string, EpfYear> }>; manual?: EpfManual[]; rate?: number; raise?: number; retireAge?: number; dob?: Day; expected?: boolean; got?: Day; remind?: boolean };
+  epf?: { books?: Record<string, { est?: string; fys?: Record<string, EpfYear> }>; manual?: EpfManual[]; rate?: number; raise?: number; retireAge?: number; dob?: Day; expected?: boolean; got?: Day; remind?: boolean; joined?: Day };
   ppf?: { rows?: PpfRow[]; manual?: PpfRow[]; stmtDate?: Day; opened?: Day };
   nps?: { alloc?: Record<string, number>; dob?: Day; retireAge?: number; ret?: Record<string, number>; stmtDate?: Day; contrib?: Paise; charges?: Paise; xirr?: number; pfm?: string; choice?: string };
 }
@@ -135,11 +135,16 @@ export function epfCalc(d: MoneyData, h: Holding, opt: { today?: Day; noProj?: b
   accs.sort((a, b) => a.first - b.first);
   // Entries added by hand: used until a passbook covering them is loaded.
   const pbWm = new Set(rows.filter((r) => r.k === "cont" && r.wm).map((r) => r.wm)), pbIntFy = new Set(ints.map((x) => x.fy));
-  const manual: Row[] = [], manualOld: EpfManual[] = [];
+  const manual: Row[] = [], manualOld: EpfManual[] = [], twins: { m: EpfManual; r: Row }[] = [], taken = new Set<Row>();
+  // a claim in the passbook (money moved to another member ID isn't one)
+  const claims = rows.filter((r) => r.k === "dr" && !rows.some((t) => t.k === "tin" && t.from === r.acc && Math.abs(t.emp + t.er - r.emp - r.er) <= Math.max(1000, (r.emp + r.er) * 0.02)));
+  // one typed by hand that is close to it: he says whether it's the same; until then only the passbook's counts (28 Dec 2026)
+  const near = (m: EpfManual): Row | undefined => claims.find((r) => !taken.has(r) && Math.abs(r.emp + r.er - num(m.emp) - num(m.er)) <= Math.max(10000, (r.emp + r.er) * 0.02) && Math.abs(Date.parse(r.d ?? "") - Date.parse(m.d ?? "")) <= 45 * 864e5);
   for (const m of E.manual ?? []) {
     const fy = m.k === "int" ? num(m.fy) : fyOfD(m.d ?? "");
     const sup = m.k === "cont" ? pbWm.has(m.wm) : m.k === "int" ? pbIntFy.has(fy) : rows.some((r) => r.k === "dr" && r.d === m.d && r.emp === num(m.emp) && r.er === num(m.er));
     if (sup) { manualOld.push(m); continue; }
+    if (m.k === "wd" && m.same !== "no") { const t = near(m); if (t || m.same) { if (t) { taken.add(t); if (!m.same) twins.push({ m, r: t }); else if (m.note) t.note = `${t.note || "Claim"}: ${m.note}`; manualOld.push(m); continue; } } }
     const r: Row = { k: m.k === "wd" ? "wd" : m.k, wm: m.wm || null, d: m.k === "int" ? `${fy + 1}-03-31` : m.d, wage: 0, epsw: num(m.epsw), emp: num(m.emp), er: num(m.er), eps: num(m.eps),
       note: m.note || "", acc: "manual", fy, manual: true, mid: m.id };
     if (m.k === "int") ints.push(r); else rows.push(r);
@@ -218,7 +223,9 @@ export function epfCalc(d: MoneyData, h: Holding, opt: { today?: Day; noProj?: b
   const epsLeft = accs.filter((a, i) => a.eps > 0 && i < accs.length - 1);
   const fyEnd = new Map<number, Paise>();
   for (const bk of Object.values(books)) for (const [fy, Y] of Object.entries(bk.fys ?? {})) { if (!Y.close) continue; fyEnd.set(Number(fy), (fyEnd.get(Number(fy)) ?? 0) + Y.close[0]! + Y.close[1]!); }
-  return { accs, rows, ints, issues, manual, manualOld, epfBal, epsBal, contEmp, contEr, contEps, wd, tinExt, interest, invested, expected, expAmt, expEps, mon, lastWm,
+  // your own share: what's in it now, and how much of it you paid in
+  const ownBal = accs.reduce((a, x) => a + x.emp, 0) + manual.reduce((a, r) => a + (r.k === "wd" ? -1 : 1) * r.emp, 0), ownCont = contEmp + sum(isX, "emp") - sum(isW, "emp");
+  return { accs, rows, ints, issues, manual, manualOld, twins, ownBal, ownCont, expects: E.expected !== false, epfBal, epsBal, contEmp, contEr, contEps, wd, tinExt, interest, invested, expected, expAmt, expEps, mon, lastWm,
     value: epfBal + expAmt, inv: invested + expAmt, accrued, rate, raise, fyNow, retYm, age, corpus, proj, svcNow, svcAt58, svcYrs, bonus, pYrs, sal, pension, pensionLow,
     epsLeft, fyEnd, dob, lastCredit: rows.filter((r) => r.d).reduce((m, r) => (r.d! > m ? r.d! : m), ""), partial: epfBal * 0.75 };
 }

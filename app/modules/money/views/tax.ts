@@ -12,6 +12,7 @@ import { divSheet, signed } from "../ui/gainforms.ts";
 import { txnForm } from "../ui/txform.ts";
 import { oldDeductions } from "./insights.ts";
 import { money } from "./txlist.ts";
+import { epfHubRow, slipHubRow } from "./epftax.ts";
 import type { Page } from "./pages.ts";
 
 export const TAX_UP: Record<string, string> = { tax: "insights", taxpay: "tax", taxint: "tax" };
@@ -29,17 +30,18 @@ export function taxHub(d: MoneyData): string {
   const row = (t: string, s: string, at: string): string => `<div class="row tap" ${at} role="button" tabindex="0"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${chev}</div>`;
   const nDiv = usDivs(d).filter((x) => fyOf(x.date ?? "") === fy).length + dividends(d).filter((x) => fyOf(x.t.date ?? "") === fy).length;
   return head(`Tax year ${fyL(fy)}`) + `<div class="list ginv">${row("This year's tax", has ? `Still to pay, estimated: ${r0(Math.max(0, calc(d, fy).left))}` : "Salary, interest, dividends and gains. New and old regime side by side", 'data-taxgo="tax"')}
+      ${epfHubRow(d)}
       ${row("Tax if you sell", H.length ? `LTCG and STCG for each fund and stock · ${r0(yearGains(d).freeLeft)} of tax-free gain left` : "LTCG and STCG, once you add funds or stocks under Accounts, Invest", 'data-taxgo="gains"')}
-      ${H.length ? row("If I withdraw", "Pick a fund or stock, then try an amount", 'data-taxgo="gains"') : ""}
+      ${H.length ? row("If I withdraw", `Pick a fund${epfHubRow(d) ? ", a stock or your EPF" : " or stock"}, then try an amount`, 'data-taxgo="gains"') : ""}
       ${row("Interest and dividends", `${nDiv ? `${nDiv} dividend${nDiv === 1 ? "" : "s"} this year. ` : ""}Indian ones, and US ones in dollars`, 'data-taxgo="taxint"')}
       ${row("Deductions", "80C, NPS, health insurance, home loan", 'data-taxded="1"')}</div>`
-    + head("To make it exact") + `<div class="list ginv">${row("Payslips", has ? "Add the newest one, or a month by hand" : "None yet. One is enough to estimate the year", 'data-taxgo="taxpay"')}${H.length ? row("Purchase dates", un ? `${un} holding${un === 1 ? " has" : "s have"} units without a date` : "Every unit has its date", 'data-taxgo="gaindates"') : ""}</div>`;
+    + head("To make it exact") + `<div class="list ginv">${row("Payslips", has ? "Add the newest one, or a month by hand" : "None yet. One is enough to estimate the year", 'data-taxgo="taxpay"')}${H.length ? row("Purchase dates", un ? `${un} holding${un === 1 ? " has" : "s have"} units without a date` : "Every unit has its date", 'data-taxgo="gaindates"') : ""}${slipHubRow(d)}</div>`;
 }
 
 function mainHtml(d: MoneyData): string {
   const fy = fyOf(d.today), T = calc(d, fy), has = payYear(d, fy).length > 0, gain = T.gains;
   const row = (t: string, s: string, v: string, go = ""): string => `<div class="row ${go ? "tap" : ""}" ${go ? `data-go="${go}" role="button" tabindex="0"` : ""}><div class="main"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ""}</div><div class="amt">${v}</div>${go ? chev : ""}</div>`;
-  const inc = head("Your income this year") + `<div class="list">${row("Salary and bonus", has ? `${T.slips} month${T.slips === 1 ? "" : "s"} from payslips or by hand, ${T.est} estimated` : "No payslip yet", has ? r0(T.salary) : "—", "taxpay")}${row("Savings interest", "Recorded, plus what's planned until March", r0(T.interest), "taxint")}${row("US dividends", "Before US tax", r0(T.usDiv), "taxint")}${row("Indian dividends", "", r0(T.indDiv), "taxint")}${row("Short-term gains", "STCG on what you've sold", r0(gain.st20 + gain.slab), "gains")}${row("Long-term gains", "LTCG on what you've sold", r0(gain.ltFree + gain.lt), "gains")}</div>`;
+  const inc = head("Your income this year") + `<div class="list">${row("Salary and bonus", has ? `${T.slips} month${T.slips === 1 ? "" : "s"} from payslips or by hand, ${T.est} estimated` : "No payslip yet", has ? r0(T.salary) : "—", "taxpay")}${row("Savings interest", "Recorded, plus what's planned until March", r0(T.interest), "taxint")}${T.epfInt > 50 ? row("EPF interest, taxable part", "Only what is over the limit", r0(T.epfInt), "epftax") : ""}${row("US dividends", "Before US tax", r0(T.usDiv), "taxint")}${row("Indian dividends", "", r0(T.indDiv), "taxint")}${row("Short-term gains", "STCG on what you've sold", r0(gain.st20 + gain.slab), "gains")}${row("Long-term gains", "LTCG on what you've sold", r0(gain.ltFree + gain.lt), "gains")}</div>`;
   if (!has) return `<div class="card"><b>Start with one payslip</b><p class="cnote">Your bank only shows take-home pay. A payslip has the gross pay, EPF and the tax your company has cut. One is enough to estimate the year.</p><div class="btns">${slipIn("Add a payslip")}<button class="btn" type="button" data-tact="hand">Enter by hand</button></div><p class="note">It's read on this phone and never uploaded.</p></div>${inc}`;
   const A = advanceDue(d, fy), pay = T.tax - T.tds - T.other - T.credit, due = Math.max(0, pay * A.share - T.advance), left = T.left;
   const hero = `<div class="card"><div class="k">${left < -50 ? "Refund, estimated" : "Still to pay, estimated"}</div><div class="big gbig">${r0(Math.abs(left))}</div><div class="s">${left < -50 ? "More tax was cut than you owe. You get it back after filing." : pay < 1000000 ? "Below ₹10,000 after TDS, so no advance tax. Pay it when you file." : A.date ? due > 50 ? `Pay ${r0(due)} of it as advance tax by ${fmtD(d, A.date)}.` : `Nothing more is due by ${fmtD(d, A.date)}.` : left > 50 ? "The last advance tax date has passed. Pay it soon to keep the interest low." : "All paid."}</div></div>`;

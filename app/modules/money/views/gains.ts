@@ -4,6 +4,7 @@
  */
 import { esc } from "../../../core/dom.ts";
 import { num, type MoneyData, type Paise } from "../calc/data.ts";
+import { epfOf } from "../calc/epftax.ts";
 import { fyOf } from "../calc/invest.ts";
 import { fmtD } from "../calc/plan.ts";
 import { payYear } from "../calc/salary.ts";
@@ -67,6 +68,7 @@ function listHtml(d: MoneyData): string {
     + (H.length ? `<p class="note">If you sold each one today. Every row is on its own: selling several together uses up the tax-free amount sooner.</p>` : "")
     + grp("Mutual funds", by("Mutual Fund")) + grp("Indian stocks", by("Stock")) + grp("Gold", by("Gold")) + grp("US stocks", by("US Stocks"), `<p class="note">Long-term after 24 months, with no ₹1.25 lakh free.</p>${usNote}`) + sold + unk
     + head("More") + `<div class="list">
+      ${epfOf(d) ? `<div class="row tap" data-go="epfwd" role="button" tabindex="0"><div class="main"><div class="t">EPF: if I withdraw</div><div class="s">The tax, what's left, and what it costs you later</div></div><span class="chev" aria-hidden="true"></span></div>` : ""}
       ${D.length + nUs ? `<div class="row tap" data-go="gaindivs" role="button" tabindex="0"><div class="main"><div class="t">Dividends and their stocks</div><div class="s">${D.length - un2 + nUs} linked${un2 ? ` · ${un2} not linked` : ""}</div></div><span class="chev" aria-hidden="true"></span></div>` : ""}
       <div class="row tap" data-go="gaindates" role="button" tabindex="0"><div class="main"><div class="t">Purchase dates</div><div class="s">Add purchases and sales, or import a statement</div></div><span class="chev" aria-hidden="true"></span></div>
       <div class="row tap" data-go="tax" role="button" tabindex="0"><div class="main"><div class="t">This year's tax</div><div class="s">Salary, interest, dividends and gains together</div></div><span class="chev" aria-hidden="true"></span></div>

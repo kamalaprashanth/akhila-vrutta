@@ -12,6 +12,8 @@ import { barChart, chartCard, fmtMoney, legendHtml, lineChart, tableHtml, type S
 import type { Page } from "./pages.ts";
 import { accountsPage } from "./accounts.ts";
 import { epfPdfToHolding } from "../ui/epfpdf.ts";
+import { service } from "../calc/epftax.ts";
+import { twinSheet } from "../ui/epfforms.ts";
 import { canFetch, epfoGet } from "../ui/epfofetch.ts";
 
 type Epf = NonNullable<ReturnType<typeof epfCalc>>;
@@ -22,7 +24,7 @@ const DOWN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke
 const fyLbl = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
 const fyShort = (fy: number): string => `FY${String(fy + 1).slice(2)}`;
 const svcTxt = (m: number): string => { const y = Math.floor(m / 12), r = m % 12; return `${y} yr${y === 1 ? "" : "s"}${r ? ` ${r} mo` : ""}`; };
-export function titleCase(s: unknown): string { return String(s || "").split(/\s+/).map((w) => (/^[A-Z]{2,3}$/.test(w) && !/^(OF|AND|THE|FOR)$/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase())).join(" ").replace(/\b(Of|And|The|For)\b/g, (w) => w.toLowerCase()).replace(/^./, (c) => c.toUpperCase()); }
+export function titleCase(s: unknown): string { return String(s || "").split(/\s+/).map((w) => (/^[A-Z]{2,3}$/.test(w) && !/^(OF|AND|THE|FOR|LTD|PVT|CO|INC|UP|NEW|OLD|ONE|AIR|BIG|RED|SUN|TOP|WE)$/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase())).join(" ").replace(/\b(Of|And|The|For)\b/g, (w) => w.toLowerCase()).replace(/^./, (c) => c.toUpperCase()); }
 const EPF_KIND: Record<string, string> = { cont: "Contribution", ipr: "Back-period credit", tin: "Transfer in", tout: "Moved to new account", wd: "Withdrawal", exp: "Expected", int: "Interest" };
 export const epfHold = (d: MoneyData, S: EpfState): Holding | undefined => (S.epfId ? d.byId<Holding>("holdings", S.epfId) : undefined) || d.live<Holding>("holdings").find((h) => h.type === "EPF" && h.epf);
 
@@ -111,6 +113,7 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
     const ser: Series[] = [{ name: "Passbook", color: "var(--v1)", values: R(act) }, { name: "Projected", color: "var(--v2)", values: R(prj), dash: true }];
     const alt = (o: Record<string, number>): number | null | undefined => { const c = epfCalc(d, { epf: { ...E, ...o } } as Holding); return c && c.corpus; };
     const sc = ([["Interest falls to 7.5%", alt({ rate: 7.5 })], [`Contribution grows ${(+(E.raise ?? 0) || 0) + 5}% a year`, alt({ raise: (+(E.raise ?? 0) || 0) + 5 })], [`Retire at ${(+(E.retireAge ?? 0) || 58) - 3}`, alt({ retireAge: (+(E.retireAge ?? 0) || 58) - 3 })]] as [string, number | null | undefined][]).filter(([, v]) => v);
+    const V = service(d, h, e);
     const yrs = e.retYm ? diffM(ymOf(d.today), e.retYm) / 12 : 0;
     body = e.corpus ? `<div class="card epfcorp"><div class="k">Tentative EPF at ${e.age} · ${mLabel(e.retYm!)}</div><div class="big">≈ ${shortR(e.corpus)}</div><div class="s">≈ ${shortR(e.corpus / Math.pow(1.06, yrs))} in today's money (6% inflation) · ${yrs.toFixed(0)} years away</div></div>
       ${chartCard("Balance by year", "", lineChart({ labels: fys.map(fyShort), ticks: fys.map(fyShort), full: fys.map((y) => `FY ${fyLbl(y)}`), series: ser, h: 220, mark: fys.indexOf(nowFy), markLabel: "Now", fmt: (v) => short(v * 100), aria: "EPF balance at the end of each financial year, from your passbooks and projected to retirement" }), legendHtml(ser))}
@@ -118,8 +121,8 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
       <div class="card"><b>Assumptions</b><div class="kv"><span>Interest rate</span><b>${(e.rate * 100).toFixed(2)}% a year</b><span>Going in each month</span><b>${rs0(e.mon.emp + e.mon.er)}${E.raise ? `, +${E.raise}% a year` : ", no raises"}</b><span>Retire at</span><b>${e.age}</b></div>
         <p class="cnote">No withdrawals or job gaps. Interest is worked out the way EPFO does it: on each month's opening balance, credited every 31 March.</p>
         <div class="btns" style="margin-top:8px"><button class="btn sm" type="button" data-ea="edit">Change assumptions</button></div></div>
-      <div class="card"><b>Taking money out</b><div class="kv"><span>Partial withdrawal now (75%)</span><b>up to ${rs0(e.partial)}</b><span>After leaving a job: at once</span><b>up to ${rs0(e.epfBal * .75)}</b><span>…the rest after 12 months without work</span><b>${rs0(e.epfBal * .25)}</b><span>At ${e.age}</span><b>all of it, tax-free</b></div>
-        <p class="cnote">EPFO's rules from October 2025: with 12 months of service you can take out up to 75% of the balance; 25% stays. Tax-free because your service has been continuous for more than 5 years. Check the EPFO portal before you apply.</p></div>`
+      <div class="card"><b>Taking money out</b><div class="kv"><span>Partial withdrawal now (75%)</span><b>up to ${rs0(e.partial)}</b><span>After leaving a job: at once</span><b>up to ${rs0(e.epfBal * .75)}</b><span>…the rest after 12 months without work</span><b>${rs0(e.epfBal * .25)}</b><span>At ${e.age}</span><b>all of it${V.past || !V.five || V.five <= (e.retYm ?? "") ? ", tax-free" : ""}</b></div>
+        <p class="cnote">EPFO's rules from October 2025: with 12 months of service you can take out up to 75% of the balance; 25% stays. ${V.past ? `Tax-free: your passbooks show more than 5 years of service without a break, reached in ${mLabel(V.five!)}.` : V.five ? `Taxed until ${mLabel(V.five)}, when you complete 5 years of service.` : ""} Check the EPFO portal before you apply.</p><div class="btns" style="margin-top:8px"><button class="btn sm" type="button" data-go="epfwd">If I withdraw</button></div></div>`
       : `<div class="list"><div class="empty">Add your date of birth under Assumptions to see the projection.</div></div>`;
   }
   if (tab === "pension") {
@@ -130,7 +133,9 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
       <h2>Pension balance by account</h2><div class="list">${e.accs.map((a) => `<div class="row"><div class="main"><div class="t">${esc(titleCase(a.est))}</div><div class="s">${esc(a.acc)}</div></div><div class="amt">${rs0(a.eps)}</div></div>`).join("")}</div>
       <p class="note">Estimate: average pensionable salary of the last 60 months × years of service ÷ 70, with service capped at 35 years (2 bonus years after 20). Only months with a pension contribution count. The ₹25,000 ceiling started on 17 Sep 2026; how it applies to earlier service isn't settled yet.</p>`;
   }
-  return head + hero + (canFetch() ? acts + tiles : tiles + acts) + seg + `<div class="epfb">${body}</div>`;
+  // a withdrawal typed by hand that the passbook has too (approved mockup 29, 28 Dec 2026)
+  const twin = e.twins.length ? `<div class="card gflag"><b>Is this the same withdrawal?</b><p class="cnote">You typed ${rs0((e.twins[0]!.m.emp ?? 0) + (e.twins[0]!.m.er ?? 0))}, and your passbook has one close to it. Only the passbook's is counted for now.</p><div class="btns"><button class="btn sm pri" type="button" data-eptwin="${esc(e.twins[0]!.m.id)}">Check</button></div></div>` : "";
+  return head + hero + twin + (canFetch() ? acts + tiles : tiles + acts) + seg + `<div class="epfb">${body}</div>`;
 }
 
 export const epfPage: Page = {
@@ -146,6 +151,7 @@ export const epfPage: Page = {
     if (el.dataset.efy) { S.epfFy = +el.dataset.efy; redraw(); return; }
     if (el.dataset.go) { h.go(el.dataset.go); return; }
     if (el.dataset.ea === "pdf") { el.closest("#view")?.querySelector<HTMLInputElement>("#epfPdfV")?.click(); return; }
+    if (el.dataset.eptwin) { const d = h.data(), hh = epfHold(d, S), t = hh && epfCalc(d, hh, { noProj: true })?.twins.find((x) => x.m.id === el.dataset.eptwin); if (hh && t) twinSheet(hh, t); return; }
     if (el.dataset.ea === "get") { const hh = epfHold(h.data(), S); if (hh) void epfoGet(hh.id); return; }
     return false;   // add entry, assumptions, an entry you added: the planner's forms for now
   },

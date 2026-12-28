@@ -7,6 +7,7 @@ import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { ymOf } from "./dates.ts";
 import { catName, paidMap, planFor } from "./plan.ts";
 import { dividends, isDividend, LT_FREE, netOf as netGains, yearGains, type Buckets, type GHold } from "./gains.ts";
+import { epfTaxable } from "./epftax.ts";
 import { fyOf } from "./invest.ts";
 import { fyMonths, NEW_SLABS, NEW_STD, payYear } from "./salary.ts";
 
@@ -42,7 +43,7 @@ export function interestYear(d: MoneyData, fy: number): IntRow[] {
 }
 
 export interface TaxYear {
-  fy: number; salary: Paise; slips: number; est: number; epf: Paise; pt: Paise; interest: Paise; indDiv: Paise; usDiv: Paise; usTax: Paise; gains: Buckets; lt: Paise; st: Paise;
+  fy: number; salary: Paise; slips: number; est: number; epf: Paise; pt: Paise; interest: Paise; indDiv: Paise; usDiv: Paise; usTax: Paise; epfInt: Paise; gains: Buckets; lt: Paise; st: Paise;
   newTax: Paise; oldTax: Paise; oldDed: Paise; best: "new" | "old"; tax: Paise; tds: Paise; tdsDone: Paise; other: Paise; advance: Paise; credit: Paise; left: Paise;
 }
 /** `ded`: the old regime's deductions besides EPF and professional tax, as Insights › Year › Tax finds them (EPF under 80C is in it). */
@@ -52,14 +53,19 @@ export function taxYear(d: MoneyData, fy: number, ded: (epf: Paise) => Paise): T
   let indDiv = 0, usDiv = 0, usTax = 0;
   for (const x of dividends(d)) if (fyOf(x.t.date ?? "") === fy) { if (x.hid && d.byId<GHold>("holdings", x.hid)?.type === "US Stocks") usDiv += num(x.t.amount); else indDiv += num(x.t.amount); }
   for (const x of usDivs(d)) if (fyOf(x.date ?? "") === fy) { usDiv += usInr(x); usTax += usInr(x, num(x.usTax)); }
-  const g = yearGains(d, fy), rest = interest + indDiv + usDiv, net = netGains(g.b, 0.3);
+  const g = yearGains(d, fy), epfInt = epfTaxable(d, fy), rest = interest + indDiv + usDiv + epfInt, net = netGains(g.b, 0.3);
   const nw = regimeTax(Math.max(0, salary - NEW_STD) + rest, g.b, false), oldDed = Math.round(Math.min(salary, 5000000 + pt) + ded(epf) + num(Y.hra) + Math.min(1000000, interest)), od = regimeTax(Math.max(0, salary + rest - oldDed), g.b, true);
   const best = od.tax < nw.tax ? "old" : "new", tax = Math.min(nw.tax, od.tax), total = (best === "old" ? od : nw).total;
   // the tax of a bonus still to come is taken as cut from it by the employer
   const due = sum((m) => m.bonusDue), bonusTax = due > 0 ? nw.tax - regimeTax(Math.max(0, salary - due - NEW_STD) + rest, g.b, false).tax : 0;
   const tds = sum((m) => m.tds) + bonusTax, credit = total > 0 ? Math.round(Math.min(usTax, (usDiv * tax) / total)) : 0, other = num(Y.tds), advance = num(Y.advance);
-  return { fy, salary, slips: M.filter((m) => m.kind === "payslip" || m.kind === "hand").length, est: M.filter((m) => m.kind === "estimate").length, epf, pt, interest, indDiv, usDiv, usTax, gains: g.b, lt: net.ltFree + net.lt, st: net.st20 + net.slab,
+  return { fy, salary, slips: M.filter((m) => m.kind === "payslip" || m.kind === "hand").length, est: M.filter((m) => m.kind === "estimate").length, epf, pt, interest, indDiv, usDiv, usTax, epfInt, gains: g.b, lt: net.ltFree + net.lt, st: net.st20 + net.slab,
     newTax: nw.tax, oldTax: od.tax, oldDed, best, tax, tds, tdsDone: M.filter((m) => m.kind !== "estimate" && m.ym <= now).reduce((a, m) => a + m.tds, 0), other, advance, credit, left: tax - tds - other - advance - credit };
+}
+/** The extra tax of `x` more income in the year (new regime); undefined with no salary known. */
+export function extraTax(d: MoneyData, fy: number, x: Paise): Paise | undefined {
+  const T = taxYear(d, fy, () => 0); if (!(T.salary > 0)) return undefined;
+  const inc = Math.max(0, T.salary - NEW_STD) + T.interest + T.indDiv + T.usDiv + T.epfInt; return Math.max(0, regimeTax(inc + x, T.gains, false).tax - T.newTax);
 }
 /** The next advance-tax date and the share due by then; "" once the year's last one (15 March) has passed. */
 export function advanceDue(d: MoneyData, fy: number): { date: string; share: number } {
