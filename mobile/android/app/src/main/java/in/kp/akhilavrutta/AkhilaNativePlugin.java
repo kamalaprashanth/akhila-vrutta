@@ -99,7 +99,7 @@ import javax.crypto.spec.GCMParameterSpec;
  * Akhila Vrutta's own native side.
  *  googleSignIn  Android's Google account picker (Credential Manager) gives a Google ID token, which the web
  *                code turns into a Firebase sign-in. Google doesn't allow its sign-in page inside an app.
- *  googleAccess  a Google access token for one more permission (Drive's "files this app made").
+ *  googleAccess  a Google access token for one more permission (Drive's "files this app made"; for the owner's NPS, reading Gmail).
  *  bio*          a 32-byte secret kept encrypted under an Android Keystore key that only a strong fingerprint
  *                opens (never the phone's PIN), and that Android deletes when a fingerprint is added. The web
  *                code wraps the data key with this secret; the secret itself never leaves memory unencrypted.
@@ -160,6 +160,8 @@ public class AkhilaNativePlugin extends Plugin {
         Identity.getAuthorizationClient(getActivity()).authorize(b.build())
             .addOnSuccessListener((AuthorizationResult r) -> {
                 if (r.hasResolution() && r.getPendingIntent() != null) {
+                    // `quiet` (the daily look for an NPS statement): nothing is asked when nobody tapped anything
+                    if (Boolean.TRUE.equals(call.getBoolean("quiet", false))) { call.reject("Google wants to ask first", "ask"); return; }
                     authCall = call;
                     try {
                         getActivity().startIntentSenderForResult(r.getPendingIntent().getIntentSender(), AUTH_REQ, null, 0, 0, 0);
@@ -179,6 +181,14 @@ public class AkhilaNativePlugin extends Plugin {
         if (resultCode != Activity.RESULT_OK) { call.reject("Cancelled", "cancelled"); return; }
         try { token(call, Identity.getAuthorizationClient(getActivity()).getAuthorizationResultFromIntent(data)); }
         catch (Exception e) { call.reject("Google didn't give access", "error", e); }
+    }
+
+    /** Google said this token has ended: Android forgets its copy too, so the next googleAccess brings a new one. */
+    @PluginMethod
+    public void googleStale(PluginCall call) {
+        final String t = call.getString("token", "");
+        final Context c = getContext().getApplicationContext();
+        new Thread(() -> { try { if (t != null && !t.isEmpty()) com.google.android.gms.auth.GoogleAuthUtil.clearToken(c, t); } catch (Exception ignored) { } call.resolve(); }).start();
     }
 
     private static void token(PluginCall call, AuthorizationResult r) {

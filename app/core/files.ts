@@ -7,7 +7,7 @@
  */
 import { ctx } from "./app.ts";
 import { fromB64, open, seal, toB64 } from "./crypto.ts";
-import { config, googleAccess } from "./firebase.ts";
+import { config, googleAccess, googleStale } from "./firebase.ts";
 import { isNative, nativeCall } from "./native.ts";
 import { FILES, type Rec } from "./store.ts";
 import type { BackupDrive } from "./backup.ts";
@@ -68,7 +68,7 @@ async function driveError(r: Response): Promise<string> {
 async function call(url: string, init: RequestInit = {}): Promise<Response> {
   for (let i = 0; i < 2; i++) {
     const r = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${await auth()}` } });
-    if (r.status === 401 && i === 0) { token = null; continue; }   // expired: ask again once
+    if (r.status === 401 && i === 0) { const old = token?.v; token = null; if (old) await googleStale(old); continue; }   // expired: ask again once
     if (!r.ok) throw new Error(await driveError(r));
     return r;
   }

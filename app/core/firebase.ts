@@ -248,15 +248,19 @@ export async function signOutNow(): Promise<void> {
  * A short-lived Google access token for one more permission (Google Drive's "files this app made"), for the
  * signed-in account. Web: Google's consent popup through Firebase. Android: Android's own consent screen.
  */
-export async function googleAccess(scope: string): Promise<string> {
+/** Google refused this token (401): Android drops its copy, so the next googleAccess brings a new one. */
+export const googleStale = async (token: string): Promise<void> => { if (isNative()) await nativeCall("AkhilaNative", "googleStale", { token }).catch(() => { /* an older app */ }); };
+/** `quiet`: never shows Google's screen; it fails with the code "ask" when that would be needed (the Android app only). */
+export async function googleAccess(scope: string, quiet = false): Promise<string> {
   const fb = await initFirebase();
   if (!fb) throw new Error("Firebase isn't configured for this build.");
   const user = (fb.auth as { currentUser: { email?: string } | null }).currentUser;
   if (!user) throw new Error("Not signed in.");
   if (isNative()) {
-    const r = await nativeCall<{ accessToken: string }>("AkhilaNative", "googleAccess", { scope, account: user.email ?? "" });
+    const r = await nativeCall<{ accessToken: string }>("AkhilaNative", "googleAccess", { scope, account: user.email ?? "", ...(quiet ? { quiet } : {}) });
     return r.accessToken;
   }
+  if (quiet) throw Object.assign(new Error("Google wants to ask first"), { code: "ask" });
   const p = new fb.authMod.GoogleAuthProvider() as { setCustomParameters(o: object): void; addScope(s: string): void };
   p.addScope(scope);
   p.setCustomParameters({ login_hint: user.email ?? "" });

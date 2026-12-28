@@ -30,6 +30,7 @@ import { loanPage } from "./views/loan.ts";
 import { epfPage } from "./views/epf.ts";
 import { ppfPage } from "./views/ppf.ts";
 import { npsPage } from "./views/nps.ts";
+import { npsDaily } from "./ui/npsmail.ts";
 import { GAIN_NAMES, GAIN_UP, gainsPage } from "./views/gains.ts";
 import { TAX_NAMES, TAX_UP, taxPage } from "./views/tax.ts";
 import { EPFTAX_NAMES, EPFTAX_UP, epfTaxPage } from "./views/epftax.ts";
@@ -269,7 +270,7 @@ function start(): void {
   // Carry-overs, card EMIs due by today and this month's snapshot, made once when Money opens (then after each change).
   const firstWrites = (): void => { const ops = [...repairNames((c) => ctx.store!.all(c)), ...autoNow()]; if (ops.length) ctx.store!.writeMany(ops.map(({ c, r }) => ({ c, id: r.id, r }))); };
   // Today's official prices onto the linked holdings (at most every 3 hours), and today's due reminders on this device.
-  const prices = (): void => { if (ctx.session) window.setTimeout(() => { void pxRefresh(); void maybeNotify(); }, 1500); };
+  const prices = (): void => { if (ctx.session) window.setTimeout(() => { void pxRefresh(); void maybeNotify(); void npsDaily(); }, 1500); };
   // both save records by themselves, so they wait until the cloud has answered (23 Dec 2026)
   if (ctx.store!.caughtUp === false) void ctx.store!.whenCaughtUp.then(() => { firstWrites(); refresh(); prices(); }); else { firstWrites(); prices(); }
   onSheet((open) => { document.body.classList.toggle("msheet", open); });

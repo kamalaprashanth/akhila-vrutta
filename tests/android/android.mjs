@@ -187,6 +187,7 @@ if (mode === "test") {
     const N = (m, o = {}) => ev(([m, o]) => window.Capacitor.Plugins.AkhilaNative[m](o).then((r) => r ?? {}, (e) => ({ err: e.code || e.message })), [m, o]);
     const st = async () => { const r = await N("epfoDo", { what: "state" }); return { ...r, ...(r.r ? JSON.parse(r.r) : {}) }; }, act = async (what, arg = "") => (await N("epfoDo", { what, arg })).r;
     const till = async (f, ms = 30000) => { let s = {}; for (const t = Date.now(); Date.now() - t < ms; await sleep(400)) { s = await st(); if (f(s)) return s; } console.log("  epfo:", JSON.stringify(s).slice(0, 500)); return null; };
+    ok(!(await N("googleStale", { token: "made-up" })).err, "a Google token that ended can be dropped"); const q = await N("googleAccess", { scope: "https://www.googleapis.com/auth/gmail.readonly", quiet: true }); ok(!!q.err, `with no Google account, the daily look for NPS gives up without asking (${q.err})`);
     ok((await N("epfoSaved")).saved === false && (await N("epfoStart")).err === "missing", "no EPFO sign-in is saved to begin with");
     await N("epfoStart", { uan: "100200300400", password: "TOPSECRET9", save: false, madeUp: site() });
     ok(!!(await till((s) => s.form && s.cap)), "EPFO's sign-in page opens behind the app"); ok(/MainActivity/.test(focus()) && !/UAN Number/.test(nodes()), "…and isn't seen");

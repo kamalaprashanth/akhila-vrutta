@@ -11,6 +11,7 @@ import { accName, fmtD } from "../calc/plan.ts";
 import { accountsPage, rs0, shortR } from "./accounts.ts";
 import { chartCard, lineChart, type Series } from "./charts.ts";
 import type { Page } from "./pages.ts";
+import { canMail, long, mailState, newsSheet, npsMail, problem, WHY } from "../ui/npsmail.ts";
 
 export interface NpsState { npsId?: string; npsTab?: string }
 const NPS_RET: Record<string, number> = { E: 10, C: 8, G: 7.5, A: 8 };
@@ -27,8 +28,13 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
   const lines = n.lines as Line[];
   const head = `<div class="inkind"><span class="chip">Tier I</span></div>`;
   const acts = `<div class="btns epfacts"><button class="btn sm pri" type="button" data-na="add">Add contribution</button><button class="btn sm" type="button" data-na="units">Update from statement</button><button class="btn sm" type="button" data-na="edit">Assumptions</button></div>`;
+  // his phone: from the emailed statement (mockup 31)
+  const mail = canMail(), K = mail ? mailState() : null, ready = !!K?.pw && !K.trouble, upTo = n.unitsAsOf || N.stmtDate || "";
+  const from = mail ? `${upTo ? `Statement up to ${long(upTo)}` : "No statement yet"}${ready && K!.checked ? `. Email checked ${K!.checked === d.today ? "today" : `on ${fmtD(d, K!.checked)}`}` : ""}` : "";
+  const bad = K?.trouble ? `<div class="banner epget1" role="status"><b>${esc(K.trouble === "password" ? "The statement's password didn't work" : (WHY[K.trouble] ?? WHY.app!)[0])}</b><button class="btn sm" type="button" data-nm="why">See</button></div>` : "";
+  const mbtn = `${bad}<button class="btn pri epget" type="button" data-nm="get"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg>${ready ? "Check my email now" : "Update from my email"}</button><div class="btns epfacts"><button class="btn sm" type="button" data-na="add">Add</button><button class="btn sm" type="button" data-na="units">By hand</button><button class="btn sm" type="button" data-na="set">Settings</button></div>`;
   const hero = `<div class="hero epfh"><div class="lbl">NPS value</div><div class="big">${rs0(x.value)}</div>
-    <div class="epfsub">${esc(N.pfm || "")}${N.choice ? ` · ${esc(N.choice)}` : ""}${N.pran ? ` · PRAN ${esc(N.pran)}` : ""}</div>
+    <div class="epfsub">${esc(N.pfm || "")}${N.choice ? ` · ${esc(N.choice)}` : ""}${N.pran ? ` · PRAN ${esc(N.pran)}` : ""}</div>${from ? `<div class="epfsub">${from}</div>` : ""}
     <div class="hrow epfsplit">${lines.map((l) => `<div><div class="k">${esc(NPS_LBL[l.key] || l.key)}</div><div class="hv">${shortR(l.value)}</div></div>`).join("")}</div></div>`;
   const tile = (k: string, v: string, s = ""): string => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="ts">${s}</div>` : ""}</div>`;
   const tiles = `<div class="tiles t4 epft">${tile("Invested", shortR(x.inv), `${rs0(n.fyIn)} this year`)}${tile("Gain", (x.gain >= 0 ? "+" : "") + shortR(x.gain), `${x.pct.toFixed(1)}% on invested`)}${tile("Return (XIRR)", N.xirr ? N.xirr + "%" : "—", N.stmtDate ? `per statement, ${fmtD(d, N.stmtDate)}` : "")}${tile(`At ${n.at}`, n.corpus ? "≈ " + shortR(n.corpus) : "—", n.retYm ? mLabel(n.retYm) : "add date of birth")}</div>`;
@@ -61,18 +67,19 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
         <p class="cnote">A tentative figure. Returns assumed: E ${NPS_RET.E}%, C ${NPS_RET.C}%, G ${NPS_RET.G}% a year, weighted by your ${Object.entries(alloc).map(([k, p]) => `${p}% ${k}`).join(" / ")} split; the life-cycle shift to bonds later isn't modelled. Annuity rates vary.</p></div>`
       : `<div class="list"><div class="empty">Add your date of birth under Assumptions to see the projection.</div></div>`;
   }
-  return head + hero + tiles + acts + seg + `<div class="epfb">${body}</div>`;
+  return head + hero + (mail ? mbtn + tiles : tiles + acts) + seg + `<div class="epfb">${body}</div>`;
 }
 
 export const npsPage: Page = {
   html(d, h) {
     const x = npsHtml(d, h.state() as NpsState);
-    if (x != null) return x;
+    if (x != null) { if (canMail() && mailState()?.news) setTimeout(newsSheet, 0); return x; }
     (h.state() as { view: string }).view = "accounts";   // no NPS: Accounts, as the planner does
     return accountsPage.html(d, h);
   },
   act(el, h, redraw) {
     const S = h.state() as unknown as NpsState;
+    if (el.dataset.nm) { const hh = npsHold(h.data(), S), t = mailState()?.trouble; if (hh) { if (el.dataset.nm === "why" && t) problem(hh, t); else void npsMail(hh); } return; }
     if (el.dataset.nt) { S.npsTab = el.dataset.nt; redraw(); return; }
     if (el.dataset.go) { h.go(el.dataset.go); return; }
     return false;   // add contribution, update from statement, assumptions, an entry: the planner's forms for now

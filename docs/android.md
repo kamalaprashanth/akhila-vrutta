@@ -18,6 +18,15 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
 - **Auto-lock** after a minute away (choosing a file also leaves the app briefly).
 - **Offline start**: the app carries the pinned Firebase SDK in `/firebase` (`mobile/prepare.mjs`).
 
+- **NPS from his email** (approved 28 Dec 2026, mockups 31 to 35; only the owner, only this app: Money › Accounts › NPS). Protean emails a
+  locked statement each month. `ui/npsmail.ts` finds it in Gmail (`gmail.readonly`: Google has nothing smaller), opens it here and
+  `calc/npsstmt.ts` reads it; units count only when units × NAV makes the value printed beside them.
+  - Gmail is asked for one sender's emails and nothing else, straight from the phone; no email or statement is kept or sent on.
+  - The statement's password is in this device's store, sealed with the data key; "remove from this device" deletes it.
+  - Once a day it looks by itself, `quiet`: Android gives a token only if Google wouldn't have to ask. Any problem waits on the NPS page.
+  - The Google Cloud project needs the Gmail API on. The app isn't verified for this permission (it is for one person), so Google warns.
+    Never offer it to other users without Google's verification.
+  - A layout it doesn't know changes nothing and gives a report with the figures and names masked (`masked`).
 - **Get from EPFO** (approved 28 Dec 2026, mockups 15 to 22; only the owner, only this app: Money › Accounts › EPF): EPFO's own passbook
   site, worked behind the app's screens. `ui/epfofetch.ts` has the steps and sheets, `res/raw/epfo_drive.js` works the page (its names and
   addresses are EPFO's as of 28 Dec 2026: when it stops working, look there first), `EpfoWeb` and the plugin's `epfo*` hold it.

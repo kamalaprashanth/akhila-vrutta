@@ -3,6 +3,7 @@
  * a PPF deposit, interest or withdrawal; an NPS contribution; NPS units from a statement. Saved in paise.
  */
 import { epfSettings } from "./epfofetch.ts";
+import { npsSettings, setContribForm } from "./npsmail.ts";
 import { holdingForm } from "./holdform.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, ymOf } from "../calc/dates.ts";
@@ -117,20 +118,21 @@ export function npsUnitsForm(h: H): void {
     };
   });
 }
-export function npsContribForm(h: H): void {
+export function npsContribForm(h: H, preset?: { amt: Paise; d: string }, then?: () => void): void {
   const d = E().data(), banks = d.live<Rec & { type?: string; hidden?: boolean; name?: string }>("accounts").filter((a) => a.type !== "card" && !a.hidden), inst = h.instrument || "NPS";
   const last = d.live<Rec & { type?: string; instrument?: string; date?: string; amount?: Paise; accountId?: string }>("txns").filter((t) => t.type === "investment" && lc(t.instrument) === lc(inst)).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || {};
-  openSheet("Add NPS contribution", `<div class="grid2">${field(["amt", "Amount (₹)", "number", { value: rs((last as { amount?: Paise }).amount) || "", step: "1" }])}${field(["d", "Date", "date", { value: d.today }])}</div>
+  openSheet("Add NPS contribution", `<div class="grid2">${field(["amt", "Amount (₹)", "number", { value: rs(preset?.amt ?? (last as { amount?: Paise }).amount) || "", step: "1" }])}${field(["d", "Date", "date", { value: preset?.d ?? d.today }])}</div>
     ${field(["acc", "Paid from", "select", { value: (last as { accountId?: string }).accountId || mainAcc(d)?.id || "", options: banks.map((a) => [a.id, String(a.name)] as [string, string]) }])}
     <p class="note">Saved as an NPS investment entry from this account, so it shows in Transactions and comes off that account. It counts at the amount paid until you update the units from your next statement.</p>
     <div class="btns"><button class="btn pri" id="sv" type="button">Add contribution</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
     $s(s, "cx").onclick = closeModal;
     $s(s, "sv").onclick = () => {
       const a = P(val("amt")), dt = val("d"), acc = val("acc"); if (!(a > 0) || !dt) { toast("Enter the amount and date."); return; }
-      closeModal(); E().write([W("txns", { id: uid(), type: "investment", amount: a, date: dt, accountId: acc, instrument: inst, invType: "NPS" } as Rec)]); toast("Contribution added");
+      closeModal(); E().write([W("txns", { id: uid(), type: "investment", amount: a, date: dt, accountId: acc, instrument: inst, invType: "NPS" } as Rec)]); toast("Contribution added"); then?.();
     };
   });
 }
+setContribForm((h, p, then) => npsContribForm(h as H, p, then));
 
 /** The EPF, PPF and NPS pages' buttons and rows. false: the holding form (still the planner's). */
 export function invAct(d: MoneyData, x: DOMStringMap): boolean {
@@ -138,6 +140,7 @@ export function invAct(d: MoneyData, x: DOMStringMap): boolean {
   if (x.epfm !== undefined || x.ea === "add") { const h = epfHold(d, S) as H | undefined; if (!h) return true; if (x.ea === "add") { epfEntryForm(h); return true; } const m = (h.epf?.manual || []).find((y) => y.id === x.epfm); if (m) epfEntryForm(h, { ...m }); return true; }
   if (x.ppfm !== undefined || x.pa === "add") { const h = ppfHold(d, S) as H | undefined; if (!h) return true; if (x.pa === "add") { ppfEntryForm(h); return true; } const m = (h.ppf?.manual || []).find((y) => y.id === x.ppfm); if (m) ppfEntryForm(h, { ...m }); return true; }
   if (x.ea === "set") { const h = epfHold(d, S) as H | undefined; if (h) void epfSettings(h as never, () => holdingForm({ ...h } as never)); return true; }
+  if (x.na === "set") { const h = npsHold(d, S) as H | undefined; if (h) void npsSettings(h, () => holdingForm({ ...h } as never)); return true; }
   if (x.ea === "edit" || x.pa === "edit" || x.na === "edit") { const h = (x.ea ? epfHold(d, S) : x.pa ? ppfHold(d, S) : npsHold(d, S)) as H | undefined; if (h) holdingForm({ ...h } as never); return true; }
   if (x.hold !== undefined) {
     const h = d.byId<H & { type?: string; ppf?: unknown; nps?: unknown; epf?: unknown }>("holdings", x.hold), go = (p: string): void => { E().planner("go", p); };
