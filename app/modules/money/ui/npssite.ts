@@ -1,9 +1,10 @@
 /**
- * "Get from Protean" (approved mockups 49 to 54, 29 Dec 2026; the Android app, everyone): Protean's own NPS site, worked behind the app's
+ * "Get from Protean" (approved mockups 49 to 54, 29 Dec 2026; the Android app, only the owner from that afternoon): Protean's own NPS site, worked behind the app's
  * screens, as EPFO's is (epfofetch.ts). The PRAN and password are kept only on the phone, under a fingerprint; the person reads and types
  * the captcha. A year's statement is read from the page itself, every year the first time and then only what can have changed. The native
  * side is AkhilaNativePlugin's epfo* with site "nps", and nps_drive.js.
  */
+import { isOwner, notOwner } from "../../../core/ai.ts";
 import { esc } from "../../../core/dom.ts";
 import { expectAway, isNative, nativeCall } from "../../../core/native.ts";
 import type { Rec } from "../calc/data.ts";
@@ -13,7 +14,9 @@ import { E } from "./env.ts";
 import { fyLbl, yearIn } from "./epfofetch.ts";
 import { $, closeModal, openSheet, sheetOpen, toast } from "./kit.ts";
 
-export const canSite = (): boolean => isNative();
+export const canSite = (): boolean => isNative() && isOwner();
+/** Both were everyone's for a day: a sign-in someone else saved then is deleted, as they have no button left to do it. */
+export function forgetOthers(): void { if (!isNative() || !notOwner()) return; for (const o of [{}, { site: "nps" }]) void nativeCall("AkhilaNative", "epfoForget", o).catch(() => {}); }
 const call = <T,>(m: string, o: object = {}): Promise<T> => nativeCall<T>("AkhilaNative", m, { ...o, site: "nps" });
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const esq = (n: number): string => n.toLocaleString("en-IN", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
