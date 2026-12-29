@@ -8,12 +8,17 @@ import { html, raw, toast } from "../core/dom.ts";
 import { sunOn } from "../core/look.ts";
 import { onBackClose } from "../core/native.ts";
 import type { Rec } from "../core/store.ts";
+import "../core/features.ts";   // __ICONS__
 
 export interface OwnLook { icon?: string; pic?: string; tint?: string }
 export const TINTS: [string, string, string][] = [["rose", "Rose", "#C21F63"], ["coral", "Coral", "#C93A24"], ["amber", "Amber", "#9A5B00"], ["leaf", "Leaf", "#2E7324"], ["teal", "Teal", "#0A7470"], ["ocean", "Ocean", "#0B66B0"], ["indigo", "Indigo", "#4A45C4"], ["grape", "Grape", "#8433B8"], ["plum", "Plum", "#6B2A5E"], ["slate", "Slate", "#4A5670"]];
 export const tintOf = (t?: string): string => (TINTS.find((x) => x[0] === t) ?? TINTS[0]!)[2];
 /** An emoji's name in /sun/f: its code points, without the "shown as a picture" mark. */
 export const emojiFile = (e: string): string => [...e].map((c) => c.codePointAt(0)!.toString(16)).filter((c) => c !== "fe0f").join("-");
+/* Where an icon loads from: here, or (in the Android app, for one it doesn't carry) the website, once; the phone keeps it. */
+const carried = __ICONS__ ? new Set(__ICONS__.here) : null;
+export const fUrl = (code: string): string => `${carried && !carried.has(code) ? __ICONS__!.host : ""}/sun/f/${code}.webp`;
+export const pUrl = (name: string): string => `${carried ? __ICONS__!.host : ""}/sun/p/${name}.svg`;
 const twoTone = (pic?: string): string => /^p:([a-z0-9-]+)$/.exec(pic ?? "")?.[1] ?? "";
 
 /** What fits a thing nobody has picked an icon for, by its name. First match wins. */
@@ -31,8 +36,8 @@ export const guess = (name: string, otherwise = "📄"): string => GUESS.find(([
 /** The tile: a thing's own icon on its own colour. Decoration: the words beside it name the thing. */
 export function ownTile(x: OwnLook, otherwise: string, size = 46): string {
   const p = twoTone(x.pic), s = `--z:${String(size)}px;--t:${tintOf(x.tint)}`;
-  if (p) return html`<span class="s-own two" aria-hidden="true" style="${s}"><i style="-webkit-mask-image:url(/sun/p/${p}.svg);mask-image:url(/sun/p/${p}.svg)"></i></span>`;
-  return html`<span class="s-own${x.tint ? "" : " plain"}" aria-hidden="true" style="${s}"><img src="/sun/f/${emojiFile(x.icon || otherwise)}.webp" alt="" loading="lazy" decoding="async"></span>`;
+  if (p) return html`<span class="s-own two" aria-hidden="true" style="${s}"><i style="-webkit-mask-image:url(${pUrl(p)});mask-image:url(${pUrl(p)})"></i></span>`;
+  return html`<span class="s-own${x.tint ? "" : " plain"}" aria-hidden="true" style="${s}"><img src="${fUrl(emojiFile(x.icon || otherwise))}" alt="" loading="lazy" decoding="async"></span>`;
 }
 /** The tile as a button on the thing's own page: a tap picks another icon or colour. */
 export const ownButton = (c: string, x: OwnLook & { id: string }, name: string, otherwise: string, size = 60): string =>
@@ -67,7 +72,7 @@ export async function pickLook(name: string, now: OwnLook, otherwise: string, do
     const a = all.filter((x) => hit(x, (t, k) => t === k)), c = all.filter((x) => !a.includes(x) && hit(x, (t, k) => t.startsWith(k))); return [...a, ...c]; };
   const more = (): void => {
     const L = found(), part = L.slice(n, n + 120); n += part.length;
-    list.insertAdjacentHTML("beforeend", part.map((x) => html`<button type="button" data-i="${x[0]}" aria-label="${x[1]}" title="${x[1]}">${raw(two ? html`<i style="-webkit-mask-image:url(/sun/p/${x[0]}.svg);mask-image:url(/sun/p/${x[0]}.svg)"></i>` : html`<img src="/sun/f/${x[0]}.webp" alt="" loading="lazy" decoding="async">`)}</button>`).join(""));
+    list.insertAdjacentHTML("beforeend", part.map((x) => html`<button type="button" data-i="${x[0]}" aria-label="${x[1]}" title="${x[1]}">${raw(two ? html`<i style="-webkit-mask-image:url(${pUrl(x[0])});mask-image:url(${pUrl(x[0])})"></i>` : html`<img src="${fUrl(x[0])}" alt="" loading="lazy" decoding="async">`)}</button>`).join(""));
     $("#pkNo").textContent = L.length ? "" : "No icon with that word. Try another."; mark();
   };
   const mark = (): void => {
