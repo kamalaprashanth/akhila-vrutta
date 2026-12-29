@@ -112,7 +112,8 @@ function renderNav(mod: Module): string {
 }
 /** A section's own pages, as tabs at the top. */
 function renderTabs(mod: Module): string {
-    if (mod.place?.() === "more" || (mod.id === "money" && !["", "#/money/home"].includes(mod.back?.() ?? ""))) return "";   // a loan or card page has the back arrow instead
+    // a loan or card page has the back arrow instead; a level inside a tab's page (its arrow back to that page) keeps the tabs
+    if (mod.place?.() === "more" || (mod.id === "money" && !["", "#/money/home", location.hash].includes(mod.back?.() ?? ""))) return "";
   const subs = [...(mod.subs?.() ?? []), ...(mod.more?.() ?? [])].filter((x) => x.href !== "#menu"), cur = mod.sub?.() ?? "";
   return subs.map((x) => html`<a href="${x.href}" data-sub="${mod.id}:${x.id}" class="stab${x.id === cur ? " on" : ""}" ${raw(x.id === cur ? 'aria-current="page"' : "")}>${raw(mod.id === "money" ? svg(x.icon) : "")}<span>${x.label}</span></a>`).join("");
 }
@@ -148,7 +149,7 @@ function chrome(mod: Module): void {
     if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft + on.offsetWidth / 2 - tabs.clientWidth / 2); }
   document.body.classList.toggle("hastabs", !!tabHtml); document.body.classList.toggle("hasback", !!backOf(mod));
   const back = $("#backBtn"), to = backOf(mod);
-  if (back) { back.hidden = !to; back.dataset.to = to; back.setAttribute("aria-label", ({ "#/settings": "Back to Settings", "#/more": "Back to More", "#/money/accounts": "Back to Accounts", "#/money/home": "Back to Money", "#/money/props": "Back to Properties" } as Record<string, string>)[to] ?? "Back"); }
+  if (back) { back.hidden = !to; back.dataset.to = to; back.setAttribute("aria-label", ({ "#/settings": "Back to Settings", "#/more": "Back to More", "#/money/accounts": "Back to Accounts", "#/money/home": "Back to Money", "#/money/props": "Back to Properties", "#/money/insights": "Back to Insights", "#/money/plan": "Back to Plan", "#/money/activity": "Back to Entries", "#/money/tax": "Back to Tax", "#/money/epftax": "Back to EPF", "#/money/nps": "Back to NPS", "#/money/gains": "Back to Gains", "#/money/bank": "Back to Match with bank" } as Record<string, string>)[to] ?? "Back"); }
   if (drawer) drawer.innerHTML = renderDrawer(mod);
   const name = mod.title?.() ?? mod.label;
   if (title) { title.textContent = name; const note = mod.note?.() ?? ""; if (note) title.dataset.note = note; else delete title.dataset.note; }
@@ -161,7 +162,10 @@ function installShell(): void {
   // the laptop side list's Lock now (on a phone it's on More)
   $("#drawer")?.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("#lockNow")) location.reload(); });
   // the header's back arrow on a section under More
-  $("#backBtn")?.addEventListener("click", (e) => { location.hash = (e.currentTarget as HTMLElement).dataset.to || "#/more"; });
+  $("#backBtn")?.addEventListener("click", (e) => {
+    if (MODULES.find((m) => m.id === routeId())?.up?.()) return;   // Money: a level inside a page, or a step back in the history
+    location.hash = (e.currentTarget as HTMLElement).dataset.to || "#/more";
+  });
   // the left-edge swipe and the side menu on a phone are gone: More is in the bottom bar (owner, 10 Dec 2026)
 }
 

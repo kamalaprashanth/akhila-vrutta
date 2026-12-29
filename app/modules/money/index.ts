@@ -106,6 +106,43 @@ let pages: { render(first?: boolean): void } | null = null;
 let shown = false;
 let started = false;
 
+/* ---------- going back (29 Dec 2026, owner's choice: the header arrow and the browser's Back, everywhere in Money) ---------- */
+/** The Money address shown last, and when the browser's Back or Forward last moved. */
+let lastHash = "", popAt = 0;
+type Hist = { mvFrom?: string; mvLevel?: number } | null;
+const hist = (): Hist => history.state as Hist;
+/** A deeper level open inside a page, and how to close it: Insights › Tax › Deductions, a category in Trends. */
+function level(): (() => void) | null {
+  if (S.view === "insights" && S.insTab === "tax" && S.taxDed) return () => { S.taxDed = false; };
+  if (S.view === "insights" && S.insTab === "trends" && S.trD) return () => { S.trD = ""; };
+  return null;
+}
+/** Closes the open level, if there is one. */
+function stepUp(): boolean {
+  const f = level(); if (!f) return false;
+  f(); pages?.render(); window.dispatchEvent(new Event("av:shell"));
+  return true;
+}
+/** A level gets its own step in the history (so Back closes it); one closed another way takes its step out again. */
+let levelKey = "", dropping = false;
+function levelStep(): void {
+  const key = level() ? S.view : "";
+  if (key === levelKey) return;
+  levelKey = key;
+  const here = `#/money/${S.view}`;
+  if (location.hash === here) {
+    if (key && !hist()?.mvLevel) history.pushState({ mvLevel: 1 }, "", here);
+    else if (!key && hist()?.mvLevel) { dropping = true; history.back(); }
+  }
+  queueMicrotask(() => window.dispatchEvent(new Event("av:shell")));   // the header arrow follows
+}
+if (typeof window !== "undefined") window.addEventListener("popstate", () => {
+  popAt = Date.now();
+  if (dropping) { dropping = false; return; }
+  // the address didn't change (a level's step): close the level; an address change is routed by the shell
+  if (shown && location.hash === `#/money/${S.view}` && !hist()?.mvLevel && stepUp()) levelKey = "";
+});
+
 /** Goes to a money page (the planner's go(): Forecast is Plan › Cash flow, Year is an Insights tab, Properties an Accounts tab). */
 function go(v0: string): void {
   let v = v0;
@@ -128,7 +165,17 @@ function go(v0: string): void {
   // the shell follows: Money settings sits under Settings (More lit, back to Settings, no Money tabs)
   window.dispatchEvent(new Event("av:shell"));
   const want = `#/money/${v}`;
-  if (location.hash.startsWith("#/money") && location.hash !== want && !(v === "more" && location.hash.startsWith("#/money/more/"))) history.replaceState(null, "", want);
+  if (location.hash.startsWith("#/money") && location.hash !== want && !(v === "more" && location.hash.startsWith("#/money/more/"))) {
+    // a page opened from another adds a step to the browser's history, so its Back (and the header arrow) returns
+    // there (29 Dec 2026: it replaced the address, and Back left Money); a swipe from tab to tab doesn't
+    const from = location.hash.split("?")[0]!, tab = (x: string): boolean => SUBTABS.some(([id]) => `#/money/${id}` === x);
+    if (changed && !(tab(from) && tab(want)) && from !== "#/money") history.pushState({ mvFrom: from }, "", want);
+    else history.replaceState(null, "", want);
+  } else if (changed && !history.state && Date.now() - popAt > 400 && lastHash && lastHash !== want && lastHash.startsWith("#/money/")) {
+    // a link went here (the address already changed): remember where from, so the arrow steps back in the history
+    history.replaceState({ mvFrom: lastHash }, "", want);
+  }
+  lastHash = want;
   show();
   // a tab comes back where it was; another page starts at the top
   if (changed && box) { const b = box, y = SUBTABS.some(([id]) => id === v) ? scrolls.get(v) ?? 0 : 0; requestAnimationFrame(() => { b.scrollTop = y; }); }
@@ -161,6 +208,7 @@ function ensureBox(): HTMLElement {
       const plan = S.view === "plan" ? String(S.planTab || "month") : "";
       addTip(v, `money:${S.view}${plan ? `:${plan === "ready" ? "cashflow" : plan}` : ""}`);
       if (plan === "cashflow" || plan === "ready") markSeen("cashflow");
+      levelStep();
     },
   });
   return box;
@@ -286,6 +334,8 @@ function start(): void {
   });
   // The Android app: Back closes an open sheet first; bills, EMIs and card dues as phone notifications.
   onBackClose(() => { if (!sheetOpen()) return false; closeModal(); return true; });
+  // …then a level open inside a page (Insights › Tax › Deductions)
+  onBackClose(() => shown && location.hash.startsWith("#/money/") && stepUp());
   setReminderSource("money", () => phoneReminders(dueItems()));
   scheduleReminders(1000);
 }
@@ -313,7 +363,16 @@ export const money: Module = {
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
   place: () => (S.view === "more" ? "more" : "money"),
   // a loan, card or other page opened from Accounts has its own name and the header's back arrow (23 Dec 2026)
-  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : S.view === "npsyears" ? "#/money/nps" : EPFTAX_UP[S.view] ? `#/money/${EPFTAX_UP[S.view]}` : TAX_UP[S.view] ? `#/money/${TAX_UP[S.view]}` : GAIN_UP[S.view] ? `#/money/${GAIN_UP[S.view] === "accounts" && S.gainUp ? String(S.gainUp) : GAIN_UP[S.view]}` : inner() ? "#/money/accounts" : sunOn() && !SUBTABS.some(([id]) => id === S.view) ? "#/money/home" : ""),
+  // a level open inside a page (Insights › Tax › Deductions) has the arrow too, back to the page (29 Dec 2026); every other
+  // page that isn't one of Money's tabs goes back to the tab it's under (Your advisor to Insights), in both looks
+  back: () => (level() ? `#/money/${S.view}` : S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : S.view === "npsyears" ? "#/money/nps" : EPFTAX_UP[S.view] ? `#/money/${EPFTAX_UP[S.view]}` : TAX_UP[S.view] ? `#/money/${TAX_UP[S.view]}` : GAIN_UP[S.view] ? `#/money/${GAIN_UP[S.view] === "accounts" && S.gainUp ? String(S.gainUp) : GAIN_UP[S.view]}` : BANK_UP[S.view] ? `#/money/${BANK_UP[S.view]}` : inner() ? "#/money/accounts" : !SUBTABS.some(([id]) => id === S.view) ? `#/money/${tabOf(S.view)}` : ""),
+  // the arrow steps back through the browser's history when that's where it goes, so Back and the arrow agree
+  up: () => {
+    if (level()) { if (hist()?.mvLevel) history.back(); else stepUp(); return true; }
+    const to = money.back?.() ?? "";
+    if (to && hist()?.mvFrom === to) { history.back(); return true; }
+    return false;
+  },
   title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || (sunOn() ? SUN_TITLE[S.view] : "") || "Money"),
   render(root) {
     const s = ctx.store;

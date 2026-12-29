@@ -128,7 +128,7 @@ body.hassubs .nav{display:grid}
   .drawer{display:flex;position:fixed;left:0;top:0;bottom:0;z-index:40;width:260px;flex-direction:column;gap:2px;overflow-y:auto;
     background:var(--surface);border-right:1px solid var(--line);padding:calc(20px + var(--sa-top)) 12px 16px}
   body.hassubs .nav{display:none}
-  #backBtn:not([data-to^="#/money/accounts"],[data-to^="#/money/props"]){display:none}   /* the side list does it; a loan or card page still needs it */
+  #backBtn:not([data-to^="#/money/"]){display:none}   /* the side list does it; Money's inner pages still need it (29 Dec 2026: Tax, Gains, NPS… had no way back) */
   .top h1{margin-left:4px}
 }
 
