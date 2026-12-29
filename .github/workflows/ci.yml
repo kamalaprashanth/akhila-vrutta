@@ -120,34 +120,51 @@ jobs:
     needs: seen
     if: needs.seen.outputs.run == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 60   # three rounds in a month's last 6 days (the first share took 45, 26 Dec 2026)
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         part: [1, 2, 3, sun]   # sun: what the buttons do, with the new look on (redesign, Part 2)
+        # the same checks on the 1st of next month and this month's last day, each its own job side by side (29 Dec 2026:
+        # one after the other in a month's last 6 days, a release waited 45 minutes); outside those days they stop at once
+        day: [today, next1, last]
+        exclude:
+          - { part: sun, day: next1 }
+          - { part: sun, day: last }
     steps:
+      - name: Is this day's round needed
+        id: due
+        run: |
+          left=$(( $(date -d "$(date +%Y-%m-01) +1 month -1 day" +%-d) - $(date +%-d) ))
+          if [ "${{ matrix.day }}" = today ] || [ $left -le 5 ]; then echo "run=1" >> "$GITHUB_OUTPUT"; else echo "not needed: $left days to the month's end (it runs in its last 6 days)"; fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        if: steps.due.outputs.run
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        if: steps.due.outputs.run
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+        if: steps.due.outputs.run
       - run: npx playwright install --with-deps chromium
+        if: steps.due.outputs.run
       - name: Production build (carrying its own Firebase SDK)
+        if: steps.due.outputs.run
         run: AV_SELF_SDK=1 npm run build && node scripts/firebase-sdk.mjs dist
         env:
           APP_CHECK_SITE_KEY: 6Lch6zEuAAAAALR8YHNMm7kpKExb7c2uR-iWEDpt
           FIREBASE_WEB_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
           AUTH_DOMAIN: kp-akhila-vrutta.web.app
       - name: Page checks (a third of them)
+        if: steps.due.outputs.run && matrix.day == 'today'
         run: |
           if [ "${{ matrix.part }}" = sun ]; then npm run test:sun; else npm run test:e2e -- --part ${{ matrix.part }}/3; fi
-      - name: The same on the 1st of next month and this month's last day
-        if: matrix.part != 'sun'
-        run: npm run test:dates -- --part ${{ matrix.part }}/3
+      - name: The same on the 1st of next month or this month's last day
+        if: steps.due.outputs.run && matrix.day != 'today'
+        run: AV_DATES=1 npm run test:dates -- --day ${{ matrix.day }} --part ${{ matrix.part }}/3
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
-        if: always()
+        if: always() && steps.due.outputs.run
         with:
-          name: screenshots-pages-${{ matrix.part }}
+          name: ${{ matrix.day == 'today' && format('screenshots-pages-{0}', matrix.part) || format('screenshots-pages-{0}-{1}', matrix.part, matrix.day) }}
           path: test-results
           if-no-files-found: ignore
 
