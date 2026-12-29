@@ -1,7 +1,7 @@
 /**
  * "Get from EPFO" (approved mockups 15 to 22, 36 and 37, 28 Dec 2026; the Android app, everyone): EPFO's own passbook site, worked behind
  * the app's screens. The sign-in is kept only on the phone, under a fingerprint; the person reads and types the captcha; the OTP is
- * taken from above the keyboard, typed, or read once from Android's own box. Only the years that can have something new are fetched. The native side is AkhilaNativePlugin's
+ * read once from Android's own box (one tap on Allow) or typed. Only the years that can have something new are fetched. The native side is AkhilaNativePlugin's
  * epfo* and epfo_drive.js; `Port` is all this file needs of it, so the tests can give a made-up EPFO.
  */
 import { esc } from "../../../core/dom.ts";
@@ -170,24 +170,24 @@ function askCaptcha(id: number, why: string): Promise<string | null> {
     const over = done; done = (v) => { clearInterval(t); over(v); };
   }, bad); });
 }
-/** The OTP's message, listened for from before EPFO sends it: Android offers only what came while listening. Nothing is asked until he taps. */
+/** The OTP's message, listened for from before EPFO sends it: Android offers only what came while listening. Its box waits for the OTP page. */
 let sms: Promise<string> = Promise.resolve("");
 function listen(): void { sms = call<{ code: string }>("epfoOtp", { hold: true }).then((r) => r.code ?? "", () => ""); }
 async function otp(id: number): Promise<void> {
   for (let why = "", n = 0; n < 3; n++) {
     const code = await new Promise<string>((done, bad) => {
-      sheet("Type the OTP", `<p class="note" style="margin-top:0">EPFO sent it by SMS. Tap it above your keyboard when it appears.</p>${why ? `<div class="banner" role="alert">${esc(why)}</div>` : ""}<div class="f"><label for="epO">OTP</label><input id="epO" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 digits"></div><p class="note" style="margin-top:6px">It goes on by itself after the sixth digit.</p>
-        <div class="btns"><button class="btn" type="button" id="epX">Cancel</button><button class="btn pri" type="button" id="epGo">Continue</button></div><div class="eplinks"><button class="lnk" type="button" id="epSms">It isn't showing. Read the SMS once</button></div>`, (s) => {
+      sheet("Type the OTP", `<p class="note" style="margin-top:0">EPFO is sending it by SMS. When Android shows the message, tap <b>Allow</b> and it's filled in for you. Or type it.</p>${why ? `<div class="banner" role="alert">${esc(why)}</div>` : ""}<div class="f"><label for="epO">OTP</label><input id="epO" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 digits"></div><p class="note" style="margin-top:6px">It goes on by itself after the sixth digit.</p>
+        <div class="btns"><button class="btn" type="button" id="epX">Cancel</button><button class="btn pri" type="button" id="epGo">Continue</button></div>`, (s) => {
         const o = s.querySelector<HTMLInputElement>("#epO")!, go = (): void => { const v = o.value.replace(/\D/g, ""); if (v.length !== 6) { toast("The OTP has 6 digits."); return; } done(v); };
         s.querySelector<HTMLElement>("#epGo")!.onclick = go; s.querySelector<HTMLElement>("#epX")!.onclick = () => closeModal();
         o.oninput = () => { if (o.value.replace(/\D/g, "").length === 6) go(); };
-        const b = s.querySelector<HTMLElement>("#epSms"); if (b) b.onclick = () => {
-          void sms.then((c) => { if (o.isConnected && !o.value && c) { o.value = c; go(); } else if (o.isConnected && !c) toast("Type the OTP from the SMS."); });
-          void call<{ r: string }>("epfoOtpShow").then((x) => { if (x.r === "waiting") toast("No SMS yet. Android will ask as soon as it comes."); }, () => { /* he types it */ });
-        };
+        // Android's box with the SMS in it, by itself, as soon as the SMS is here: his keyboard never offered the OTP (29 Dec 2026)
+        void sms.then((c) => { if (o.isConnected && !o.value && c) { o.value = c; go(); } });
+        void call("epfoOtpShow").catch(() => { /* he types it */ });
       });
       const t = setInterval(() => { if (id !== run) { clearInterval(t); bad(new Stop("closed")); } else void doIt("state").catch(() => { clearInterval(t); bad(new Stop("slow")); }); }, 5000), over = done; done = (v) => { clearInterval(t); over(v); };
     });
+    listen();   // held again: no box over the next screens, and ready if EPFO sends another
     waiting(2, "Checking the OTP"); const n0 = (await until(id, (s) => s)).n;
     if (await doIt("otp", code) !== "ok") throw new Stop("changed");
     let heard = 0, alert = "";

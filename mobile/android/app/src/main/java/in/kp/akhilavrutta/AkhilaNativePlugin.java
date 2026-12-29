@@ -479,7 +479,7 @@ public class AkhilaNativePlugin extends Plugin {
     static final int SMS_REQ = 4712;
     private PluginCall smsCall;
     private BroadcastReceiver smsEar;
-    /* `hold` (28 Dec 2026): the keyboard offers the OTP, so the box waits until he asks for it (epfoOtpShow). Android only offers a message
+    /* `hold` (28 Dec 2026): the box waits for the app's OTP page, which asks for it at once (epfoOtpShow; 29 Dec 2026). Android only offers a message
        that came while the app was listening, so listening starts before EPFO sends it. */
     private boolean smsHold;
     private Intent smsAsk;
