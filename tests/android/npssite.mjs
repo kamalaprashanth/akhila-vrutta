@@ -5,8 +5,10 @@ const crc = (b) => { const o = Buffer.alloc(4); o.writeUInt32BE(crc32(b) >>> 0);
 const png = (w, h) => { const c = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const x = Buffer.concat([Buffer.from(t), d]); return Buffer.concat([l, x, crc(x)]); }, i = Buffer.alloc(13); i.writeUInt32BE(w, 0); i.writeUInt32BE(h, 4); i[8] = 8; i[9] = 0; const raw = Buffer.alloc((w + 1) * h, 200); for (let y = 0; y < h; y++) raw[y * (w + 1)] = 0; return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), c("IHDR", i), c("IDAT", deflateSync(raw)), c("IEND", Buffer.alloc(0))]); };
 const f = (n, d) => n.toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d }), doc = (b) => `<!doctype html><html><head><meta name=viewport content="width=device-width"><title>CRA</title></head><body><style>.h{display:none}</style>${b}</body></html>`;
 const MENU = `<table><tr><td><ul><li><a href="#">Home</a></li><li><a href="#">Account Statement</a><ul class="h"><li><a href="/CRA/SOTViewOnload.do">Transaction Statement</a></li><li><a href="#">Holding Statement</a></li></ul></li><li><a href="/CRA/Logoff.do">Log Off</a></li></ul></td></tr></table>`;
-const login = (say = "") => doc(`<a href="#">Annual Transaction Statement on Email</a><div>${say ? `<span class="err">${say}</span>` : ""}</div>
-  <form method="post" action="/CRA/LogonPwd.do" onsubmit="this.k.value='x';return true"><input type="hidden" name="s"><input type="hidden" name="k"><input type="radio" id="npsradio" name="plantype" checked><label>NPS</label><input name="userID"><input type="password" id="passwordId1" name="password"><img src="/CRA/RandomNumberGenerator" width="120" height="40"><input id="captchaVal" name="subCaptchaVal"><input type="checkbox" name="terms" value="1"><input type="submit" value="Submit"></form>
+const PIC = { img: '<img src="/CRA/RandomNumberGenerator" width="120" height="40">', drawn: `<canvas id="c1" width="120" height="40"></canvas><script>var i=new Image();i.onload=function(){document.getElementById("c1").getContext("2d").drawImage(i,0,0)};i.src="/CRA/RandomNumberGenerator"</script>`, blob: `<img id="c2" width="120" height="40"><script>fetch("/CRA/RandomNumberGenerator").then(function(r){return r.blob()}).then(function(b){document.getElementById("c2").src=URL.createObjectURL(b)})</script>`, back: '<div style="width:120px;height:40px;background:url(/CRA/RandomNumberGenerator)"></div>' };
+const NOTICE = '<div style="position:fixed;inset:0;background:#fff;z-index:99"><p>We use cookies</p><button type="button">OK</button></div>';
+const login = (say = "", kind = "img") => doc(`<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="300" height="60" alt="logo">${kind === "back" ? NOTICE : ""}` + `<a href="#">Annual Transaction Statement on Email</a><div>${say ? `<span class="err">${say}</span>` : ""}</div>
+  <form method="post" action="/CRA/LogonPwd.do" onsubmit="this.k.value='x';return true"><input type="hidden" name="s"><input type="hidden" name="k"><input type="radio" id="npsradio" name="plantype" checked><label>NPS</label><input name="userID"><input type="password" id="passwordId1" name="password">${PIC[kind]}<input id="captchaVal" name="subCaptchaVal"><input type="checkbox" name="terms" value="1"><input type="submit" value="Submit"></form>
   <form class="h" method="post" action="/CRA/loginOptionsValidateURN.do"><input name="pan"><input id="captchaVal1" name="subCaptchaVal"><input type="password" id="URN" name="URN"><input type="submit" value="Submit"></form>
   <form class="h" method="post" action="/CRA/LogonPwd.do"><input name="userID"><input type="password" name="password"><input name="nodelCaptchaVal"><input type="submit" value="Submit"></form><p>If your password is not known, use Reset Password. For wrong details, call us.</p>`);
 const home = () => doc(`${MENU}<h2>Welcome to NPS</h2><button type="button">Close</button>`);
@@ -32,12 +34,12 @@ export function live(w) {
   return { log, answer(m, url, body) {
     const u = new URL(url), p = u.pathname, q = new URLSearchParams(body ?? ""), html = (b) => ({ status: 200, contentType: "text/html", body: b }); log.push(`${m} ${p}`);
     if (p === "/CRA/RandomNumberGenerator") { w.pics++; return w.nopic ? { status: 404, body: "" } : { status: 200, contentType: "image/png", body: png(120, 40) }; }
-    if (p === "/CRA/") { inn = false; return html(login()); }
+    if (p === "/CRA/") { inn = false; return html(login("", w.kind)); }
     if (p === "/CRA/LogonPwd.do") {
       w.seen = Object.fromEntries(q); w.tries = (w.tries ?? 0) + 1;
       if (w.expired) return html(doc('<p>Your password has expired.</p><form><input type="password"><input type="password"></form>'));
       const bad = q.get("subCaptchaVal") !== w.captcha ? "Captcha entered is incorrect" : q.get("userID") !== w.pran || q.get("password") !== w.password ? "Invalid User ID or Password" : q.get("terms") ? "" : "Please accept the terms";
-      if (bad) return html(login(w.blank ? "" : w.both ? "Invalid User ID, Password or Captcha" : bad)); inn = true; return html(home());
+      if (bad) return html(login(w.blank ? "" : w.both ? "Invalid User ID, Password or Captcha" : bad, w.kind)); inn = true; return html(home());
     }
     if (p === "/CRA/Logoff.do") { inn = false; w.out = (w.out ?? 0) + 1; return html(login()); }
     if (!inn) return html(login("Your session has expired"));
@@ -47,6 +49,6 @@ export function live(w) {
 }
 const b64 = (x) => Buffer.from(x).toString("base64"), page = (x) => ["text/html", b64(x)];
 export const npsSite = () => ({
-  "/CRA/": page(login()), "/CRA/RandomNumberGenerator": ["image/png", png(120, 40).toString("base64")], "/CRA/LogonPwd.do": page(home()), "/CRA/SOTViewOnload.do": page(pick([2026, 2025])), "/CRA/Logoff.do": page(login()),
+  "/CRA/": page(login("", "back")), "/CRA/RandomNumberGenerator": ["image/png", png(120, 40).toString("base64")], "/CRA/LogonPwd.do": page(home()), "/CRA/SOTViewOnload.do": page(pick([2026, 2025])), "/CRA/Logoff.do": page(login()),
   "/CRA/SOTViewDtlsInterOp.do": page(statement({ fy: 2026, to: "2026-12-28", s: { E: [4901.5521, 61.1102] }, contrib: 250000, paid: [["2026-12-08", 10000]] })),
 });
