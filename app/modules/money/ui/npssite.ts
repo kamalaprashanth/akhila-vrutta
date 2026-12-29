@@ -115,16 +115,16 @@ async function signIn(id: number): Promise<void> {
   }
   throw new Stop("other", why);
 }
-function askCaptcha(id: number, why: string): Promise<string | null> {
-  return new Promise((done, bad) => { void doIt("captcha").then((img) => {
+function askCaptcha(id: number, why: string, area = ""): Promise<string | null> {
+  return new Promise((done, bad) => { void doIt("captcha", area).then((img) => {
     if (id !== run) { bad(new Stop("closed")); return; } if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(img)) { bad(new Stop("nocap")); return; }
     sheet("Get from Protean", `${stepsHtml(1)}${why ? `<div class="banner" role="alert">${esc(why)}</div>` : ""}<img class="epcap" src="${img}" alt="Protean's captcha picture"><div class="f"><label for="epC">Type the letters in the picture</label><input id="epC" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></div>
-      <div class="btns"><button class="btn" type="button" id="epN">New picture</button><button class="btn pri" type="button" id="epGo">Continue</button></div>`, (s) => {
+      <div class="btns"><button class="btn" type="button" id="epN">New picture</button><button class="btn pri" type="button" id="epGo">Continue</button></div><div class="eplinks"><button class="lnk" type="button" id="epNone">I can't see any letters</button></div>`, (s) => {
       const c = s.querySelector<HTMLInputElement>("#epC")!, go = (): void => { const v = c.value.trim(); if (!v) { toast("Type the letters in the picture."); return; } done(v); };
-      on(s, "epGo", go); c.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } }; on(s, "epN", () => done(null));
+      on(s, "epGo", go); c.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } }; on(s, "epN", () => done(null)); on(s, "epNone", () => { if (area) bad(new Stop("nocap")); else { clearInterval(t); askCaptcha(id, "This is that part of Protean's page.", "area").then(done, bad); } });
     });
     const t = setInterval(() => { if (id !== run) { clearInterval(t); bad(new Stop("closed")); } else void doIt("state").catch(() => { clearInterval(t); bad(new Stop("slow")); }); }, 20000);   // keeps the page alive while he reads
-    const over = done; done = (v) => { clearInterval(t); over(v); };
+    const over = done, off = bad; done = (v) => { clearInterval(t); over(v); }; bad = (e) => { clearInterval(t); off(e); };
   }, bad); });
 }
 /** Every year worth having, the newest first; none from before the account was opened. */
