@@ -251,6 +251,7 @@ jobs:
           (cd mobile && npm ci --no-audit --no-fund)
           node mobile/prepare.mjs build-android-test --icons
           (cd mobile && ../tools/node_modules/.bin/capacitor-assets generate --android --iconBackgroundColor '#A02C93' --splashBackgroundColor '#A02C93' --splashBackgroundColorDark '#A02C93')
+          node mobile/splash-webp.mjs   # the splash pictures as WebP: ~10 MB less (29 Dec 2026)
       - name: Test app (Money test page with made-up data)
         run: |
           node mobile/prepare.mjs build-android-test
@@ -334,6 +335,7 @@ jobs:
           (cd mobile && npm ci --no-audit --no-fund)
           node mobile/prepare.mjs build-android-test --icons
           (cd mobile && ../tools/node_modules/.bin/capacitor-assets generate --android --iconBackgroundColor '#A02C93' --splashBackgroundColor '#A02C93' --splashBackgroundColorDark '#A02C93')
+          node mobile/splash-webp.mjs   # the splash pictures as WebP: ~10 MB less (29 Dec 2026)
       - name: Test app (Money test page with made-up data)
         run: |
           node mobile/prepare.mjs build-android-test
