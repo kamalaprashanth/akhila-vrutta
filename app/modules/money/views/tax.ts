@@ -6,6 +6,7 @@ import { fyOf } from "../calc/invest.ts";
 import { accName, fmtD } from "../calc/plan.ts";
 import { payYear, type PayMonth } from "../calc/salary.ts";
 import { advanceDue, interestYear, taxYear, usDivs, usInr, type TaxYear } from "../calc/tax.ts";
+import { divTax } from "../calc/kitediv.ts";
 import { dividends, GAIN_TYPES, holdGains, yearGains, type GHold } from "../calc/gains.ts";
 import { divCat, NO_DIVCAT, bonusForm, handMonth, otherForm, payslipFile, usDivForm } from "../ui/taxforms.ts";
 import { divSheet, signed } from "../ui/gainforms.ts";
@@ -69,6 +70,7 @@ function intHtml(d: MoneyData): string {
   const us = D.filter((x) => hold(x.hid)?.type === "US Stocks"), ind = D.filter((x) => hold(x.hid)?.type !== "US Stocks");
   const twice = us.some((x) => U.some((u) => u.hold === x.hid && Math.abs(Date.parse(String(u.date)) - Date.parse(String(x.t.date))) <= 5 * 864e5));
   const tot = (v: Paise, s = "Taxed at your slab"): string => `<div class="row"><div class="main"><div class="t">This tax year</div><div class="s">${s}</div></div><div class="amt">${r0(v)}</div></div>`;
+  const KD = divTax(d, fy);
   const usd = (v: number): string => `$${v.toFixed(2)}`;
   const dr = (x: (typeof D)[number]): string => `<div class="row tap" data-gdiv="${esc(x.t.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(hold(x.hid)?.name ?? (x.t.note || "Dividend"))}</div><div class="s">${fmtD(d, x.t.date ?? "")}${x.hid ? "" : " · no stock linked"}</div></div><div class="amt">${money(num(x.t.amount))}</div></div>`;
   return head("Savings interest") + `<div class="list">${I.length ? I.map((r) => `<div class="row"><div class="main"><div class="t">${esc(r.acc ? accName(d, r.acc) : "Other")}</div><div class="s">${money(r.got)} recorded${r.due > 50 ? ` · about ${r0(r.due)} to come by March` : ""}</div></div><div class="amt">${r0(r.got + r.due)}</div></div>`).join("") + tot(T.interest) : '<div class="empty">No interest recorded this year.</div>'}</div>
@@ -76,7 +78,8 @@ function intHtml(d: MoneyData): string {
     ${twice ? '<div class="card gflag"><b>One may be counted twice</b><p class="cnote">The same US stock has a dollar dividend and an income entry within a few days. Keep only one of them.</p></div>' : ""}
     <div class="btns"><button class="btn pri" type="button" data-tact="usdiv">Add a US dividend</button></div>
     ${T.usTax > 0 ? `<div class="card"><b>US tax already cut</b><div class="kv"><span>Cut in the US</span><b>${r0(T.usTax)}</b><span>Credit in India</span><b>${r0(T.credit)}</b></div><p class="cnote">The credit is limited to the Indian tax on this income. Claim it with Form 44 (the old Form 67), and list your US shares in Schedule FA.</p></div>` : ""}
-    ${head("Indian dividends")}<div class="list">${ind.length ? ind.map(dr).join("") + tot(T.indDiv) : '<div class="empty">None this year.</div>'}</div>
+    ${head("Indian dividends")}<div class="list">${ind.length ? ind.map(dr).join("") + tot(T.indDiv, KD.more ? `Taxed at your slab. ${money(KD.more)} more than your entries, from Kite's file` : undefined) : '<div class="empty">None this year.</div>'}</div>
+    ${KD.full ? `<div class="card"><b>From your Kite shares</b><div class="kv"><span>Full amount, before the companies' tax</span><b>${money(KD.full)}</b><span>Tax already taken</span><b>${money(KD.tds)}</b></div><p class="cnote">The full amount counts as income, also of one still to come. Check the tax with Form 26AS or your AIS: the app works it out from what reached the bank.</p></div>` : ""}
     <div class="btns"><button class="btn" type="button" data-tact="inddiv">Add an Indian dividend</button></div>`;
 }
 

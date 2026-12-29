@@ -318,7 +318,7 @@ public class AkhilaNativePlugin extends Plugin {
 
     private EpfoWeb.Site epfoSite = EpfoWeb.EPFO;
     private final Map<String, String> epfoDrives = new HashMap<>();
-    private static EpfoWeb.Site site(PluginCall call) { String s = call.getString("site", ""); return "nps".equals(s) ? EpfoWeb.NPS : "kite".equals(s) ? EpfoWeb.KITE : EpfoWeb.EPFO; }
+    private static EpfoWeb.Site site(PluginCall call) { String s = call.getString("site", ""); return "nps".equals(s) ? EpfoWeb.NPS : "kite".equals(s) ? EpfoWeb.KITE : "kitein".equals(s) ? EpfoWeb.KITEIN : EpfoWeb.EPFO; }
     private WebView epfoWeb;
     private String epfoTrouble = "", epfoSays = "", epfoU = "", epfoP = "";
     private long epfoSeen;
@@ -495,6 +495,8 @@ public class AkhilaNativePlugin extends Plugin {
             epfoEnd();
             EpfoWeb.madeUp = pages;
             EpfoActivity.site = site(call);
+            String k = call.getString("key", ""), st = call.getString("state", "");
+            EpfoActivity.more = EpfoActivity.site == EpfoWeb.KITEIN && k.matches("[A-Za-z0-9]{8,40}") && st.matches("[A-Za-z0-9]{1,40}") ? "&api_key=" + k + "&redirect_params=state%3D" + st : "";
             EpfoActivity.done = call::resolve;
             getActivity().startActivity(new Intent(getContext(), EpfoActivity.class));
         });

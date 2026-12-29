@@ -11,7 +11,9 @@ import { toast } from "./kit.ts";
 import { E } from "./env.ts";
 
 /** A small .xlsx reader: the first worksheet → rows of cell values. */
-export async function xlsxRows(file: Blob): Promise<unknown[][]> {
+export const xlsxRows = async (file: Blob): Promise<unknown[][]> => (await xlsxSheets(file, 1))[0] ?? [];
+/** Every worksheet (Zerodha's Tax P&L keeps dividends in one of its own). */
+export async function xlsxSheets(file: Blob, most = 40): Promise<unknown[][][]> {
   const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
   let e = -1; for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
   if (e < 0) throw new Error("not an .xlsx file");
@@ -28,9 +30,10 @@ export async function xlsxRows(file: Blob): Promise<unknown[][]> {
   };
   const P = new DOMParser(), ss: string[] = [], sst = await read("xl/sharedStrings.xml");
   if (sst) { const doc = P.parseFromString(sst, "application/xml"); for (const si of doc.getElementsByTagName("si")) ss.push([...si.getElementsByTagName("t")].map((t) => t.textContent).join("")); }
-  const sheetName = Object.keys(files).filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort()[0]!;
-  const doc = P.parseFromString((await read(sheetName)) ?? "", "application/xml"), rows: unknown[][] = [];
+  const all = Object.keys(files).filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort().slice(0, most), out: unknown[][][] = [];
   const col = (ref: string): number => { let c = 0; for (const ch of ref.replace(/\d+/g, "")) c = c * 26 + (ch.charCodeAt(0) - 64); return c - 1; };
+  for (const name of all) {
+  const doc = P.parseFromString((await read(name)) ?? "", "application/xml"), rows: unknown[][] = [];
   for (const r of doc.getElementsByTagName("row")) {
     const row: unknown[] = [];
     for (const c of r.getElementsByTagName("c")) {
@@ -40,7 +43,9 @@ export async function xlsxRows(file: Blob): Promise<unknown[][]> {
     }
     rows.push(row);
   }
-  return rows;
+  out.push(rows);
+  }
+  return out;
 }
 export interface Trade extends Rec { broker: string; sym: string; isin: string; date: string; side: string; qty: number; price: number; ex: string; at: string; amt?: number; fee?: number; ccy?: string }
 /** Kite tradebook rows → trade records. */

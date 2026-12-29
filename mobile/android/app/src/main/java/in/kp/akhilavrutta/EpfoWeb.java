@@ -62,8 +62,12 @@ final class EpfoWeb {
     /** Zerodha's Console (29 Dec 2026): he signs in and taps Download himself; the app only takes the files. Never hidden, never filled in or pressed by the app. */
     static final Site KITE = new Site("kite", "", "Console", "https://console.zerodha.com/reports/tradebook", "console.zerodha.com", "Sign in, choose the dates and tap Download. Then tap Finish.", 0,
         new String[] { "zerodha.com" }, new String[] { "console.zerodha.com", "kite.zerodha.com" });
+    /** Kite's own sign-in, for the owner's key (29 Dec 2026): he signs in himself; Kite then sends a one-time word to the app's address, caught here. Nothing typed is read. */
+    static final Site KITEIN = new Site("kitein", "", "Kite", "https://kite.zerodha.com/connect/login?v=3", "kite.zerodha.com", "Your password and the code go to Zerodha only. This window closes by itself.", 0,
+        new String[] { "zerodha.com" }, new String[] { "kite.zerodha.com" });
+    static boolean back(Site site, String url) { Uri u = Uri.parse(url == null ? "" : url); return site == KITEIN && "https".equals(u.getScheme()) && "kp-akhila-vrutta.web.app".equals(u.getHost()) && "/kite".equals(u.getPath()); }
     private static final int MAX = 8 * 1024 * 1024;
-    interface Host { void file(byte[] pdf); void trouble(String what); void says(String text); default void shown(WebView v) { } }
+    interface Host { void file(byte[] pdf); void trouble(String what); void says(String text); default void shown(WebView v) { } default void back(Uri u) { } }
     /** Made-up pages in place of the site: the emulator test, debuggable builds only. path → { type, base64, "once"? } */
     static Map<String, String[]> madeUp;
 
@@ -85,9 +89,10 @@ final class EpfoWeb {
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         // the phone's own password saver stays out of it
-        if (site != KITE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (site != KITE && site != KITEIN && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         w.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { String u = r.getUrl().toString(); return !(site.ours(u) || site == KITE && u.startsWith("blob:") && site.ours(u.substring(5))); }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { String u = r.getUrl().toString(); if (back(site, u)) { host.back(r.getUrl()); return true; } return !(site.ours(u) || site == KITE && u.startsWith("blob:") && site.ours(u.substring(5))); }
+            @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap f) { if (back(site, u)) { v.stopLoading(); host.back(Uri.parse(u)); } }
             @Override public void onPageFinished(WebView v, String u) { if (site == KITE && site.ours(u)) v.evaluateJavascript(KEEP, null); if (site.ours(u)) host.shown(v); }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
@@ -155,7 +160,7 @@ final class EpfoWeb {
         CookieManager c = CookieManager.getInstance();
         c.removeAllCookies(null);
         c.flush();
-        for (Site t : new Site[] { EPFO, NPS, KITE }) for (String h : t.origins) WebStorage.getInstance().deleteOrigin("https://" + h);
+        for (Site t : new Site[] { EPFO, NPS, KITE, KITEIN }) for (String h : t.origins) WebStorage.getInstance().deleteOrigin("https://" + h);
     }
     static void close(WebView w) {
         if (w == null) return;

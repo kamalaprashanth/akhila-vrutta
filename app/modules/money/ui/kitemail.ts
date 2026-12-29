@@ -11,19 +11,22 @@ import { IDB } from "../../../core/idb.ts";
 import { expectAway, isNative, nativeCall } from "../../../core/native.ts";
 import type { MoneyData, Paise, Rec } from "../calc/data.ts";
 import type { GHold } from "../calc/gains.ts";
-import { csvRows, differs, entryOf, firstDay, guess, holdsOf, kiteRec, maskedRows, noPapers, readDeposit, readFunds, readLedger, readNote, readSettled, readShares, readSip, readTradebook, saleOf, take, txOf, walletCheck, MATCH_FROM, type KEv, type KiteRec, type KTxn, type Papers, type Row, type Taken } from "../calc/kite.ts";
+import { csvRows, differs, entryOf, firstDay, guess, holdsOf, kiteRec, maskedRows, noPapers, readDeposit, readFunds, readLedger, readNote, readSettled, readShares, readSip, readTradebook, saleOf, take, txOf, walletCheck, MATCH_FROM, type KEv, type KiteRec, type Live, type KTxn, type Papers, type Row, type Taken } from "../calc/kite.ts";
 import { money } from "../views/txlist.ts";
 import { E, uid } from "./env.ts";
 import { closeModal, openSheet, sheetOpen, toast } from "./kit.ts";
 import { ask, bytes, canMail, head, isoDay, long, port, Stop, WHY, type Mail, type Part } from "./npsmail.ts";
+import { keyMount, keyRow } from "./kitekey.ts";
 import { pdfRows } from "./pdf.ts";
-import { xlsxRows } from "./trades.ts";
+import { readDivs, type KDiv } from "../calc/kitediv.ts";
+import { takeDivFile } from "./kitediv.ts";
+import { xlsxSheets } from "./trades.ts";
 
 const NOTE = "no-reply-contract-notes@reportsmailer.zerodha.net", WEEK = "no-reply-account-statement@reportsmailer.zerodha.net", CASH = "noreply-cashier@mailer.zerodha.com", SIP = "noreply@mailer.zerodha.com", ALERT = "alerts@mailer.zerodha.com";
 const FROM = [NOTE, WEEK, CASH, SIP, ALERT];
 
 /* ---------- what this phone keeps ---------- */
-interface News { days: string[]; added: string[]; matched: number; made: { c: string; id: string }[]; before: { c: string; r: Rec }[]; opening: { was: Paise; now: Paise } | null; from: Paise | null; to: Paise | null; file: boolean; trades: number }
+interface News { days: string[]; added: string[]; matched: number; made: { c: string; id: string }[]; before: { c: string; r: Rec }[]; opening: { was: Paise; now: Paise } | null; from: Paise | null; to: Paise | null; file: boolean; trades: number; live?: { at: string; live: Paise } }
 interface Kept { pan: string; on: boolean; at: number; trouble?: string; report?: string; seen: string[]; since: string; news?: News | null }
 let mem: Kept | null = null, loaded = "";
 const key = (): string => `kitemail.${ctx.session?.uid ?? ""}`;
@@ -72,13 +75,20 @@ async function gather(quiet: boolean): Promise<{ p: Papers; seen: string[]; bad:
 
 /* ---------- into his data ---------- */
 const same = (a: Paise | null, b: Paise | null): boolean => a === b;
-function put(p: Papers, file: boolean): { t: Taken; n: News | null } {
+export function put(p: Papers, file: boolean): { t: Taken; n: News | null } {
   const d = E().data(), K = kiteRec(d)!, w0 = walletCheck(d, K)?.now ?? null, t = take(d, K, p, uid), now = Date.now(), trades = t.made.filter((x) => x.c === "trades").length;
   E().write([...t.ops.map((o) => ({ c: o.c, r: { ...o.r, updatedAt: now } })), { c: "settings", r: { ...t.rec, updatedAt: now } }]);
   const d2 = E().data(), w1 = walletCheck(d2, t.rec)?.now ?? null, days = [...new Set(t.added.map((k) => t.rec.ev[k]!.d))].sort();
   return { t, n: t.added.length || t.matched.length || t.opening || trades || !same(w0, w1) ? { days, added: t.added, matched: t.matched.length, made: t.made, before: t.before, opening: t.opening, from: w0, to: w1, file, trades } : null };
 }
 let busy = false;
+/** Kite's own answer for today (kitekey.ts): the emails first when they're on, so a payment has its number, then today's trades. */
+export async function takeLive(l: Live): Promise<News | null> {
+  await load(); let m: News | null = null; if (mem?.on && mem.pan && mem.trouble !== "password" && !busy) { busy = true; try { m = await check(true); } catch { /* the emails can wait */ } finally { busy = false; } }
+  const { n } = put({ ...noPapers(), live: l }, false); if (!n && !m) return null;
+  const at = new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toLowerCase(), one = { ...(n ?? m)!, ...(n && m ? { days: [...new Set([...m.days, ...n.days])].sort(), added: [...m.added, ...n.added], matched: m.matched + n.matched, made: [...m.made, ...n.made], before: [...m.before, ...n.before.filter((b) => !m!.before.some((x) => x.r.id === b.r.id))], opening: m.opening ?? n.opening, trades: m.trades + n.trades } : {}), live: { at, live: l.live } };
+  await keep({ news: one }); return one;
+}
 async function check(quiet: boolean): Promise<News | null> {
   const g = await gather(quiet); if (!kiteRec(E().data())) return null;
   const { n } = put(g.p, false); await keep({ at: Date.now(), trouble: g.bad, report: g.report, seen: [...mem!.seen, ...g.seen].slice(-600), since: g.since, ...(n ? { news: n } : {}) });
@@ -108,16 +118,20 @@ async function go(): Promise<void> {
 /* ---------- Console's files ---------- */
 /** Tradebooks and the funds statement, in any order; the same matching as the emails. */
 export async function loadFiles(files: Blob[]): Promise<void> {
-  if (!files.length) return; if (!kiteRec(E().data())) { setup(false, "", () => void loadFiles(files)); return; }
-  await load(); const p = noPapers(); let bad = 0, good = 0;
+  if (!files.length) return; await load(); const p = noPapers(), dv: KDiv[] = []; let bad = 0, good = 0, other = 0;
   for (const f of files) try {
     const b = new Uint8Array(await f.slice(0, 5).arrayBuffer()), h = String.fromCharCode(...b);
     if (h.startsWith("%PDF")) { const R = await rowsIn(f, mem?.pan ?? ""), n = readNote(R), L = readLedger(R); if (n) p.notes.push(n); else if (L) p.led.push(...L); else throw new Error("layout"); }
-    else { const R = h.startsWith("PK") ? await xlsxRows(f) : csvRows(await f.text()), t = readTradebook(R), l = t ? null : readFunds(R); if (t) p.trades.push(...t); else if (l) p.led.push(...l); else throw new Error("layout"); }
-    good++;
+    else {
+      let any = false; for (const R of h.startsWith("PK") ? await xlsxSheets(f) : [csvRows(await f.text())]) { const t = readTradebook(R), l = t ? null : readFunds(R), v = t || l ? null : readDivs(R); if (t) p.trades.push(...t); else if (l) p.led.push(...l); else if (v) { dv.push(...v); any = true; continue; } else continue; any = true; other++; }
+      if (!any) throw new Error("layout"); if (!other) { good++; continue; }
+    }
+    if (h.startsWith("%PDF")) other++; good++;
   } catch (e) { console.warn("kite file", (e as Error).message); bad++; }
-  if (!good) { toast(bad === 1 ? "That isn't a Tradebook or Funds statement the app can read." : "Those aren't Tradebooks or Funds statements the app can read."); return; }
-  p.led.sort((a, b) => a.d.localeCompare(b.d)); const { n } = put(p, true); await keep({ news: n }); E().refresh();
+  if (!good) { toast(bad === 1 ? "That isn't a Tradebook, dividend or Funds statement the app can read." : "The app can't read those files."); return; }
+  if (!other) { if (dv.length) takeDivFile(dv); else toast("No dividends in that file."); return; }
+  if (!kiteRec(E().data())) { setup(false, "", () => void loadFiles(files)); return; }
+  p.led.sort((a, b) => a.d.localeCompare(b.d)); const { n } = put(p, true); await keep({ news: n }); E().refresh(); if (dv.length) { takeDivFile(dv); return; }
   if (n) kiteNews(bad); else toast(`Everything in ${good === 1 ? "that file" : "those files"} was already here.${bad ? ` ${bad} couldn't be read.` : ""}`);
 }
 /** Console in a window of the app: he signs in and taps Download there; the files come back here. */
@@ -129,21 +143,21 @@ export async function openConsole(): Promise<void> {
 }
 
 /* ---------- the sheets ---------- */
-const on = (s: HTMLElement, id: string, f: () => void): void => { const b = s.querySelector<HTMLElement>("#" + id); if (b) b.onclick = f; };
-const note = (t: string, s: string): string => `<div class="card epn"><b>${t}</b><p class="cnote">${s}</p></div>`;
-const row = (t: string, s: string, r = ""): string => `<div class="row"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${r}</div>`;
+export const on = (s: HTMLElement, id: string, f: () => void): void => { const b = s.querySelector<HTMLElement>("#" + id); if (b) b.onclick = f; };
+export const note = (t: string, s: string): string => `<div class="card epn"><b>${t}</b><p class="cnote">${s}</p></div>`;
+export const row = (t: string, s: string, r = ""): string => `<div class="row"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${r}</div>`;
 const TICK = '<span class="sp1 ok" role="img" aria-label="Matches"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
 export const kq = (n: number): string => n.toLocaleString("en-IN", { maximumFractionDigits: 4 });
 const nameOf = (d: MoneyData, e: KEv): string => String((txOf(d, e)?.instrument || holdsOf(d, e)[0]?.name) ?? e.sym ?? "");
 /** What an event is called, and its details. */
 export function said(d: MoneyData, e: KEv): [string, string] {
   if (e.k === "in") return ["Bank to Kite wallet", money(e.amt)]; if (e.k === "out") return ["Kite wallet to bank", money(e.amt)];
-  if (e.k === "chg") return [e.amt < 0 ? "Money in" : "Charges", `${money(Math.abs(e.amt))}${e.sym ? `. ${esc(e.sym)}` : ""}`];
+  if (e.k === "chg") return [e.amt < 0 ? "Money in" : e.est ? "Charges, estimated" : "Charges", `${money(Math.abs(e.amt))}${e.sym ? `. ${esc(e.sym)}` : e.est ? " until tonight" : ""}`];
   return [`${e.k === "buy" ? "Bought" : "Sold"} ${esc(nameOf(d, e))}`, `${kq(e.q!)} at ${money(e.amt / e.q!)}`];
 }
 type A = Rec & { name?: string; type?: string; hidden?: boolean };
 /** The first time: his PAN (only for the emails), and the wallet when his accounts don't tell. */
-function setup(mail: boolean, why = "", then?: () => void): void {
+export function setup(mail: boolean, why = "", then?: () => void): void {
   const d = E().data(), g = guess(d), K = kiteRec(d), again = !!(mail && mem?.pan), L = d.live<A>("accounts").filter((a) => !a.hidden && ["bank", "wallet", "invest", "cash"].includes(String(a.type))), opt = (v: string): string => L.map((a) => `<option value="${esc(a.id)}" ${a.id === v ? "selected" : ""}>${esc(a.name ?? "")}</option>`).join("");
   openSheet(mail ? (again ? "Zerodha's PAN" : "Get Kite from your email") : "Your Kite wallet", `${why ? `<div class="banner" role="alert">${esc(why)}</div>` : ""}${mail && !again ? `<p class="note" style="margin-top:0">Zerodha emails you every deposit, every day's trades with charges, and the wallet each week. The app reads those, on this phone.</p>` : ""}
     ${mail ? '<div class="f"><label for="kP">PAN, which opens Zerodha\'s PDFs</label><input id="kP" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></div>' : ""}
@@ -176,11 +190,12 @@ export function kiteNews(bad = 0): void {
   const facts = [n.matched ? `${n.matched} matched ${n.matched === 1 ? "an entry" : "entries"} you already had.` : "", n.trades && n.file ? `${n.trades} ${n.trades === 1 ? "trade" : "trades"} kept for profit and tax.` : "", n.opening ? `The wallet's starting balance is now ${money(n.opening.now)}, as in Kite (it was ${money(n.opening.was)}).` : "", bad ? `${bad} file${bad > 1 ? "s" : ""} couldn't be read.` : ""].filter(Boolean).join(" ");
   const S1 = (f: (e: KEv) => number): Paise => A.reduce((a, [, e]) => a + f(e), 0), cin = S1((e) => (e.k === "in" || e.k === "sell" ? e.amt : e.k === "chg" && e.amt < 0 ? -e.amt : 0)), cout = S1((e) => (e.k === "out" || e.k === "buy" || (e.k === "chg" && e.amt > 0) ? e.amt : 0)), flow = A.length > 0;
   const many = A.length > 12, L = many ? A.slice(-12) : A;
-  openSheet(title, `<div class="knews"><p class="note" style="margin-top:0">${n.days.length ? `${n.file ? "From your files" : "From Zerodha's emails"}, ${n.days.length === 1 ? long(n.days[0]!) : `${long(n.days[0]!)} to ${long(n.days[n.days.length - 1]!)}`}. ` : ""}${facts}</p>
+  openSheet(title, `<div class="knews"><p class="note" style="margin-top:0">${n.days.length ? `${n.live ? "From Kite" : n.file ? "From your files" : "From Zerodha's emails"}, ${n.days.length === 1 ? long(n.days[0]!) : `${long(n.days[0]!)} to ${long(n.days[n.days.length - 1]!)}`}${n.live ? `, ${n.live.at}` : ""}. ` : ""}${facts}</p>
     ${L.length ? `<div class="list">${L.map(([k, e]) => { const [t, s] = said(d, e); return row(t, n.days.length > 1 ? `${s}. ${long(e.d)}` : s, `<button class="btn sm" type="button" data-ked="${esc(k)}" aria-label="Edit ${t}">Edit</button>`); }).join("")}</div>` : ""}${many ? `<p class="note">And ${A.length - 12} more, under Every month's money.</p>` : ""}
     ${sold.length ? sold.map(([, e]) => saleHtml(d, e, sold.length > 1)).join("") : ""}
     ${K.ord && first ? `<h3 class="sect">Ordered, price comes tonight</h3><div class="list">${K.ord.L.map((o) => row(esc(o.sym), `${o.side === "sell" ? "Sell" : "Buy"} ${kq(o.q)}`)).join("")}</div>${note("The rest adds itself tonight", "Zerodha emails the final price and charges around 10 pm. The app adds the purchases the next time you open it.")}` : ""}
-    ${w ? `<div class="card"><b>Kite wallet</b><div class="kv">${flow ? `<span>Before</span><b>${signed(w.now - cin + cout)}</b><span>Came in</span><b>${money(cin)}</b><span>Went out</span><b>${money(cout)}</b>` : ""}<span>${flow ? "Left" : "In the wallet now"}</span><b>${signed(w.now)}</b><span>Kite's statement, ${long(w.d)}</span><b>${money(w.kite)}</b></div><p class="cnote">${w.diff ? `Here it was ${money(w.app)} that day: ${money(Math.abs(w.diff))} ${w.diff > 0 ? "less" : "more"} than in Kite.` : "In sync with Kite."}</p></div>` : ""}</div>
+    ${w ? `<div class="card"><b>Kite wallet</b><div class="kv">${flow ? `<span>Before</span><b>${signed(w.now - cin + cout)}</b><span>Came in</span><b>${money(cin)}</b><span>Went out</span><b>${money(cout)}</b>` : ""}<span>${flow ? "Left" : "In the wallet now"}</span><b>${signed(w.now)}</b>${n.live ? "" : `<span>Kite's statement, ${long(w.d)}</span><b>${money(w.kite)}</b>`}</div><p class="cnote"${n.live && !w.diff ? " hidden" : ""}>${w.diff ? `Here it was ${money(w.app)} that day: ${money(Math.abs(w.diff))} ${w.diff > 0 ? "less" : "more"} than in Kite.` : "In sync with Kite."}</p></div>` : ""}
+    ${n.live && w ? liveCard(d, K, n.live.live, w.now) : ""}${n.live && A.some(([, e]) => e.est) ? note("Tonight's email makes it final", "Prices are already final. If the charges differ, the app corrects that one entry and adds nothing twice.") : ""}</div>
     <div class="btns">${n.made.length || n.before.length ? `<button class="btn" type="button" id="kUn">Undo${A.length > 1 ? " all" : ""}</button>` : ""}<button class="btn pri" type="button" id="kOk">${asks ? "Next" : "Done"}</button></div>`, (s) => {
     on(s, "kOk", () => { closeModal(); if (asks) kiteAsk(); });
     s.querySelectorAll<HTMLElement>("[data-ked]").forEach((b) => { b.onclick = () => { closeModal(); kiteEdit(b.dataset.ked!); }; });
@@ -189,6 +204,11 @@ export function kiteNews(bad = 0): void {
       E().write([...n.made.filter((m) => !was.has(m.id)).map((m) => ({ c: m.c, r: { ...(D.byId(m.c, m.id) ?? { id: m.id }), deleted: true, updatedAt: now } as Rec })), ...n.before.map((b) => ({ c: b.c, r: { ...b.r, updatedAt: now } as Rec })), ...(R ? [{ c: "settings", r: { ...R, ev, updatedAt: now } as Rec }] : [])]); E().refresh(); toast("Undone. They're under Every month's money, to add when you like.");
     });
   });
+}
+/** Kite's wallet this minute: today's charges are taken only at night. */
+function liveCard(d: MoneyData, K: KiteRec, live: Paise, now: Paise): string {
+  const day = d.today, est = Object.values(K.ev).filter((e) => e.est && e.d === day && txOf(d, e)).reduce((a, e) => a + e.amt, 0), off = live - est - now, ok = Math.abs(off) <= 5;
+  return `<div class="card"><b>In Kite this minute</b><div class="kv"><span>${est ? "Before today's charges" : "In the wallet"}</span><b>${money(live)}</b>${est ? `<span>After ${money(est)} charges</span><b>${money(live - est)}</b>` : ""}</div><p class="cnote">${ok ? "The same as here." : `Here it's ${money(Math.abs(off))} ${off > 0 ? "less" : "more"}. An order still open, or money on its way, can be why.`}</p></div>`;
 }
 const signed = (v: number): string => `${v < 0 ? "−" : ""}${money(Math.abs(v))}`;
 function saleHtml(d: MoneyData, e: KEv, name: boolean): string {
@@ -248,8 +268,8 @@ export function kiteFix(): void {
 export async function kiteSettings(): Promise<void> {
   const M = canMail() ? await load() : null, d = E().data(), K = kiteRec(d), L = d.live<A>("accounts").filter((a) => !a.hidden && ["bank", "wallet", "invest", "cash"].includes(String(a.type))), sel = (id: string, l: string, v?: string): string => `<div class="f"><label for="${id}">${l}</label><select id="${id}">${L.map((a) => `<option value="${esc(a.id)}" ${a.id === v ? "selected" : ""}>${esc(a.name ?? "")}</option>`).join("")}</select></div>`;
   openSheet("Kite settings", `${M?.pan ? `<div class="epsw" style="margin-top:0"><label class="opt"><input type="checkbox" id="kOn" ${M.on ? "checked" : ""}><div><b>Look for new emails</b><span>When you open the app</span></div></label></div><div class="list" style="margin-bottom:12px">${row("PAN for the PDFs", "Saved on this phone", '<button class="btn sm" type="button" id="kC">Change</button>')}${row("Stop reading my email", "Deletes the PAN from this phone", '<button class="btn sm" type="button" id="kS">Stop</button>')}</div>` : ""}
-    ${K ? sel("kW", "Kite wallet", K.wallet) + sel("kB", "The bank you add money from", K.bank) : '<p class="note">Get from Kite, or load a file, to set it up.</p>'}<div class="btns"><button class="btn pri" type="button" id="kX">Done</button></div>`, (s) => {
-    on(s, "kC", () => setup(true)); const c = s.querySelector<HTMLInputElement>("#kOn"); if (c) c.onchange = () => { void keep({ on: c.checked }); };
+    ${K ? sel("kW", "Kite wallet", K.wallet) + sel("kB", "The bank you add money from", K.bank) : '<p class="note">Get from Kite, or load a file, to set it up.</p>'}${keyRow()}<div class="btns"><button class="btn pri" type="button" id="kX">Done</button></div>`, (s) => {
+    keyMount(s); on(s, "kC", () => setup(true)); const c = s.querySelector<HTMLInputElement>("#kOn"); if (c) c.onchange = () => { void keep({ on: c.checked }); };
     on(s, "kS", () => { const b = s.querySelector<HTMLElement>("#kS")!; if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "Tap again"; return; } closeModal(); void keep(null).then(() => { E().refresh(); toast("Stopped. What was read stays."); }); });
     on(s, "kX", () => { const w = s.querySelector<HTMLSelectElement>("#kW")?.value, b = s.querySelector<HTMLSelectElement>("#kB")?.value; if (K && w && b && w === b) { toast("The wallet and the bank are two accounts."); return; } closeModal(); if (K && w && b && (w !== K.wallet || b !== K.bank)) { E().write([{ c: "settings", r: { ...K, wallet: w, bank: b, start: w === K.wallet ? K.start : firstDay(d, w), updatedAt: Date.now() } as Rec }]); E().refresh(); } });
   });

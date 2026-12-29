@@ -6,6 +6,7 @@
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { ymOf } from "./dates.ts";
 import { catName, paidMap, planFor } from "./plan.ts";
+import { divTax } from "./kitediv.ts";
 import { dividends, isDividend, LT_FREE, netOf as netGains, yearGains, type Buckets, type GHold } from "./gains.ts";
 import { epfTaxable } from "./epftax.ts";
 import { fyOf } from "./invest.ts";
@@ -52,13 +53,14 @@ export function taxYear(d: MoneyData, fy: number, ded: (epf: Paise) => Paise): T
   const salary = sum((m) => m.gross), epf = sum((m) => m.epf), pt = sum((m) => m.pt), interest = interestYear(d, fy).reduce((a, r) => a + r.got + r.due, 0);
   let indDiv = 0, usDiv = 0, usTax = 0;
   for (const x of dividends(d)) if (fyOf(x.t.date ?? "") === fy) { if (x.hid && d.byId<GHold>("holdings", x.hid)?.type === "US Stocks") usDiv += num(x.t.amount); else indDiv += num(x.t.amount); }
+  const KD = divTax(d, fy); indDiv += KD.more;   // the full amount of Kite's dividends, before the companies' tax
   for (const x of usDivs(d)) if (fyOf(x.date ?? "") === fy) { usDiv += usInr(x); usTax += usInr(x, num(x.usTax)); }
   const g = yearGains(d, fy), epfInt = epfTaxable(d, fy), rest = interest + indDiv + usDiv + epfInt, net = netGains(g.b, 0.3);
   const nw = regimeTax(Math.max(0, salary - NEW_STD) + rest, g.b, false), oldDed = Math.round(Math.min(salary, 5000000 + pt) + ded(epf) + num(Y.hra) + Math.min(1000000, interest)), od = regimeTax(Math.max(0, salary + rest - oldDed), g.b, true);
   const best = od.tax < nw.tax ? "old" : "new", tax = Math.min(nw.tax, od.tax), total = (best === "old" ? od : nw).total;
   // the tax of a bonus still to come is taken as cut from it by the employer
   const due = sum((m) => m.bonusDue), bonusTax = due > 0 ? nw.tax - regimeTax(Math.max(0, salary - due - NEW_STD) + rest, g.b, false).tax : 0;
-  const tds = sum((m) => m.tds) + bonusTax, credit = total > 0 ? Math.round(Math.min(usTax, (usDiv * tax) / total)) : 0, other = num(Y.tds), advance = num(Y.advance);
+  const tds = sum((m) => m.tds) + bonusTax, credit = total > 0 ? Math.round(Math.min(usTax, (usDiv * tax) / total)) : 0, other = Math.max(num(Y.tds), KD.tds), advance = num(Y.advance);
   return { fy, salary, slips: M.filter((m) => m.kind === "payslip" || m.kind === "hand").length, est: M.filter((m) => m.kind === "estimate").length, epf, pt, interest, indDiv, usDiv, usTax, epfInt, gains: g.b, lt: net.ltFree + net.lt, st: net.st20 + net.slab,
     newTax: nw.tax, oldTax: od.tax, oldDed, best, tax, tds, tdsDone: M.filter((m) => m.kind !== "estimate" && m.ym <= now).reduce((a, m) => a + m.tds, 0), other, advance, credit, left: tax - tds - other - advance - credit };
 }

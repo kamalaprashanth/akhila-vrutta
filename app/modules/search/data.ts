@@ -33,6 +33,7 @@ const PAGES: [string, string, string, string, string][] = [
   ["epftax", "EPF and tax", "Its interest, your service, withdrawing", "#/money/epftax", "provident fund pf withdraw 2.5 lakh five years"],
   ["kite", "Kite", "Your stocks there and the wallet", "#/money/kite", "zerodha demat shares stocks wallet"],
   ["kitemoney", "Kite, every month's money", "Bank to Kite, Kite to stocks", "#/money/kitemoney", "zerodha deposit contract note charges"],
+  ["kitediv", "Kite dividends", "Matched with your bank", "#/money/kitediv", "zerodha dividend income tds"],
   ["npsyears", "NPS, every year", "Payments from Protean, matched with your entries", "#/money/npsyears", "national pension protean pran history"],
   ["epfwd", "EPF: if I withdraw", "The tax, and what it costs you later", "#/money/epfwd", "provident fund pf withdrawal"],
   ["epfslip", "Payslip and passbook", "Did each month's EPF reach your passbook?", "#/money/epfslip", "epf pf payslip"],

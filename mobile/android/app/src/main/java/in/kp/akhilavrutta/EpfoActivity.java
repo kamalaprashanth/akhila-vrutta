@@ -2,6 +2,7 @@ package in.kp.akhilavrutta;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Base64;
@@ -29,6 +30,8 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
     interface Done { void run(JSObject result); }
     static Done done;
     static EpfoWeb.Site site = EpfoWeb.EPFO;
+    static String more = "";
+    private String token = "", state = "";
     private final List<String> pages = new ArrayList<>();
     private String drive = "";
     private final List<byte[]> files = new ArrayList<>();
@@ -57,7 +60,7 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
         top.addView(where, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Button fin = new Button(this);
         fin.setAllCaps(false);
-        fin.setText("Finish");
+        fin.setText(site == EpfoWeb.KITEIN ? "Close" : "Finish");
         fin.setOnClickListener((v) -> end());
         top.addView(fin);
         root.addView(top);
@@ -77,7 +80,7 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
             return WindowInsetsCompat.CONSUMED;
         });
         setContentView(root);
-        web.loadUrl(site.start);
+        web.loadUrl(site.start + more);
     }
 
     @Override public void file(byte[] pdf) {
@@ -95,6 +98,13 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
             pages.add(t);
             status.setText(pages.size() + (pages.size() == 1 ? " year" : " years") + " read. Open another, or tap Finish.");
         });
+    }
+    @Override public void back(Uri u) {
+        if (ended) return;
+        String t = u.getQueryParameter("request_token"), s = u.getQueryParameter("state");
+        token = t == null ? "" : t;
+        state = s == null ? "" : s;
+        end();
     }
     @Override public void trouble(String what) {
         if (ended) return;
@@ -119,6 +129,8 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
         JSObject o = new JSObject();
         o.put("files", f);
         o.put("pages", new JSArray(pages));
+        o.put("token", token);
+        o.put("state", state);
         Done d = done;
         done = null;
         if (d != null && web != null) d.run(o);

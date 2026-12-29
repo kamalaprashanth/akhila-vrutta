@@ -149,7 +149,7 @@ exports.deleteAccount = onCall({ region: "asia-south1", memory: "512MiB", timeou
       await h.ref.update({ [`members.${uid}`]: FieldValue.delete() });
     }
   }
-  for (const c of ["users", "aiAccess", "aiUsage", "priceWatch", "seen", "entitlements", "gifts", "pushTokens", "pubkeys", "lookups", "consents"]) await db.doc(`${c}/${uid}`).delete().catch(() => {});
+  for (const c of ["users", "aiAccess", "aiUsage", "priceWatch", "seen", "entitlements", "gifts", "pushTokens", "pubkeys", "lookups", "consents", "kiteKey"]) await db.doc(`${c}/${uid}`).delete().catch(() => {});
   // everything else that named them (approved, 13 Dec 2026): requests both ways, loans they shared (and their
   // place in loans shared with them), delivery receipts, and their purchases' records
   const gone = async (q) => { const s = await q.get().catch(() => null); if (s) for (const d of s.docs) await d.ref.delete().catch(() => {}); };
@@ -291,6 +291,7 @@ exports._test = { checkMessages, istDay };
 
 /* daily official prices for mutual funds, NPS, Indian and US shares (README › Automatic prices) */
 Object.assign(exports, require("./prices")(OWNER_UID));
+Object.assign(exports, require("./kite")(OWNER_UID, genuine));
 Object.assign(exports, require("./billing")({ OWNER_UID, genuine }));
 Object.assign(exports, require("./errors")({ OWNER_UID, genuine }));
 Object.assign(exports, require("./usage")({ OWNER_UID, genuine }));

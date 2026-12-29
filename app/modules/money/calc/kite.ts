@@ -119,7 +119,9 @@ export function readFunds(rows: unknown[][]): LedLine[] | null {
 }
 
 /* ---------- into events ---------- */
-export interface Papers { notes: Note[]; trades: KTrade[]; led: LedLine[]; dep: { d: Day; amt: Paise; ref: string }[]; settled: { d: Day; amt: Paise }[]; shares: { isin: string; d: Day; q: number }[]; ord: KiteRec["ord"]; }
+export interface Papers { notes: Note[]; trades: KTrade[]; led: LedLine[]; dep: { d: Day; amt: Paise; ref: string }[]; settled: { d: Day; amt: Paise }[]; shares: { isin: string; d: Day; q: number }[]; ord: KiteRec["ord"]; live?: Live }
+/** The day so far, from Kite with his own key: prices are final, charges an estimate (null: not known). */
+export interface Live { d: Day; lines: Note["lines"]; chg: Paise | null; payin: Paise; live: Paise }
 export const noPapers = (): Papers => ({ notes: [], trades: [], led: [], dep: [], settled: [], shares: [], ord: null });
 const gap = (a: Day, b: Day): number => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
 const bill = (t: string): boolean => /net settlement for equity|net obligation for equity/i.test(t);
@@ -129,8 +131,14 @@ export function eventsOf(p: Papers, had: Record<string, KEv> = {}): Record<strin
   const deal = (d: Day, isin: string, sym: string, side: "buy" | "sell", q: number, amt: Paise): void => { const m = day.get(d) ?? new Map<string, KEv>(), k = `${side}:${d}:${isin || sym}`, x = m.get(k); if (x) { x.q = +(x.q! + q).toFixed(6); x.amt += amt; } else m.set(k, { k: side, d, amt, isin, sym: symOf(sym), q }); day.set(d, m); };
   const noted = new Set(p.notes.map((n) => n.d)); for (const n of p.notes) { day.delete(n.d); for (const l of n.lines) deal(n.d, l.isin, l.sym, l.side, l.q, l.amt); if (n.chg > 0) put(`chg:${n.d}`, { k: "chg", d: n.d, amt: n.chg }); }
   for (const t of p.trades) if (!noted.has(t.date) && t.date >= MATCH_FROM) deal(t.date, t.isin, t.sym, t.side === "sell" ? "sell" : "buy", t.qty, Math.round(t.qty * t.price * 100));
+  if (p.live && !noted.has(p.live.d)) {
+    const L = p.live, isin = (sym: string): string => Object.values(had).find((e) => e.isin && e.sym === symOf(sym))?.isin ?? ""; for (const l of L.lines) deal(L.d, l.isin || isin(l.sym), l.sym, l.side, l.q, l.amt);
+    if (L.lines.length && L.chg && !(had[`chg:${L.d}`] && !had[`chg:${L.d}`]!.est)) put(`chg:${L.d}`, { k: "chg", d: L.d, amt: L.chg, est: true });
+  }
   for (const m of day.values()) for (const [k, e] of m) put(k, { ...e, amt: Math.round(e.amt) });
   for (const x of p.dep) put(`in:${x.ref}`, { k: "in", d: x.d, amt: x.amt, ref: x.ref });
+  // money that came today and that no email tells yet
+  if (p.live?.payin) { const L = p.live, got = Object.entries({ ...had, ...E }).filter(([k, e]) => e.k === "in" && e.d === L.d && k !== `in:${L.d}:now`).reduce((a, [, e]) => a + e.amt, 0); if (L.payin > got) put(`in:${L.d}:now`, { k: "in", d: L.d, amt: L.payin - got }); }
   const net = (d: Day): number | null => { const L = Object.values({ ...had, ...E }).filter((e) => e.d === d && (e.k === "buy" || e.k === "sell")); return L.length ? L.reduce((a, e) => a + (e.k === "buy" ? -e.amt : e.amt), 0) : null; };
   const bills = new Map<Day, number>(), nth = new Map<string, number>();
   for (const l of p.led) {
@@ -189,14 +197,24 @@ export function entryOf(d: MoneyData, K: KiteRec, e: KEv, id: string, hold?: GHo
 export function take(d: MoneyData, K0: KiteRec, p: Papers, id: Id): Taken {
   const K: KiteRec = { ...K0, ev: { ...K0.ev }, led: { ...K0.led }, units: { ...K0.units } }, New = eventsOf(p, K0.ev), used = new Set(Object.values(K.ev).map((e) => e.tx).filter(Boolean)), T = d.live<KTxn>("txns").filter((t) => String(t.date) >= "2026-03-20" && !(t as { hist?: boolean }).hist);
   const R: Taken = { rec: K, ops: [], added: [], matched: [], asks: [], before: [], made: [], opening: null }, holds = new Map<string, GHold>(), names = new Set(d.live<GHold>("holdings").map((h) => lc(h.instrument || h.name)));
+  // known from Kite's own answer first, now from a paper with its number: the same event, under the paper's name
+  for (const [key, e] of Object.entries(New)) {
+    if (K.ev[key]) continue; const was = e.k === "in" && e.ref ? Object.entries(K.ev).find(([k, x]) => k.endsWith(":now") && x.amt === e.amt && gap(x.d, e.d) <= 1) : e.k === "buy" || e.k === "sell" ? Object.entries(K.ev).find(([, x]) => x.k === e.k && x.d === e.d && x.sym === e.sym && !x.isin !== !e.isin) : undefined; if (!was) continue;
+    if (was[1].isin && !e.isin) { delete New[key]; New[was[0]] = { ...e, isin: was[1].isin }; continue; }
+    delete K.ev[was[0]]; K.ev[key] = { ...was[1], ...(e.isin ? { isin: e.isin } : {}), ...(e.ref ? { ref: e.ref } : {}) }; if (K.ask?.[was[0]]) { const { [was[0]]: id, ...left } = K.ask; K.ask = { ...left, [key]: id! }; }
+  }
+  // money of a day that was one sum and turns out to be several payments: the sum goes, each payment is taken for itself
+  for (const [k, x] of Object.entries(K.ev)) if (k.endsWith(":now") && !New[k] && Object.values(New).some((e) => e.k === "in" && e.ref && e.d === x.d)) {
+    const t = txOf(d, x); if (t && !x.own && val(t) === x.amt) { R.before.push({ c: "txns", r: t }); R.ops.push({ c: "txns", r: { ...t, deleted: true } as unknown as Rec }); used.add(t.id); } if (!t || !x.own) delete K.ev[k];
+  }
   const free = (t: KTxn): boolean => !used.has(t.id), W = K.wallet;
   const near = (e: KEv, n: number, f: (t: KTxn) => boolean): KTxn[] => T.filter((t) => free(t) && f(t) && gap(t.date ?? "", e.d) <= n).sort((a, b) => gap(a.date!, e.d) - gap(b.date!, e.d));
   for (const [key, e] of Object.entries(New).sort((a, b) => a[1].d.localeCompare(b[1].d) || "in buy sell chg out".indexOf(a[1].k) - "in buy sell chg out".indexOf(b[1].k))) {
     const old = K.ev[key];
     if (old) {   // known: the final figure takes the place of the first one, in an entry he hasn't touched
       const t = txOf(d, old); if (e.k === "chg" && K0.led[e.d] !== undefined && !p.led.some((l) => l.d === e.d)) continue;   // the wallet's statement has said it already
-      K.ev[key] = { ...old, amt: e.amt, q: e.q ?? old.q };
-      if (t && !old.own && old.amt !== e.amt && val(t) === old.amt) { R.before.push({ c: "txns", r: t }); R.ops.push({ c: "txns", r: { ...t, amount: num(t.amount) < 0 ? -e.amt : e.amt } as Rec }); }
+      K.ev[key] = { ...old, amt: e.amt, q: e.q ?? old.q }; if (old.est && !e.est) delete K.ev[key]!.est;
+      if (t && !old.own && (old.amt !== e.amt || (e.q ?? old.q) !== old.q) && val(t) === old.amt && Math.abs(num(t.units)) === (old.q ?? 0)) { R.before.push({ c: "txns", r: t }); R.ops.push({ c: "txns", r: { ...t, amount: num(t.amount) < 0 ? -e.amt : e.amt, ...(e.q && t.units ? { units: num(t.units) < 0 ? -e.q : e.q } : {}) } as Rec }); }
       continue;
     }
     let hit: KTxn | undefined, ask: KTxn | undefined;

@@ -801,6 +801,12 @@ await part("intruder and rules", () => ({ home, owner }), async () => {
   check(a1.status === 403 || a1.body?.error?.status === "PERMISSION_DENIED", `functions: another account can't ask Claude (HTTP ${a1.status} ${a1.body?.error?.status ?? ""})`);
   const a2 = await fnAs("refreshPricesNow", intr, {});
   check(a2.status === 403 || a2.body?.error?.status === "PERMISSION_DENIED", `functions: another account can't refresh prices (HTTP ${a2.status} ${a2.body?.error?.status ?? ""})`);
+  // the owner's Kite key: locked with the phone's own word, unreadable by any app, and only the owner's
+  { const lock = Buffer.alloc(32, 7).toString("base64"), sv = { what: "save", key: "apikey123456", secret: "topsecret12345", lock };
+    const k1 = await fnAs("kiteKey", intr, sv); check(k1.status === 403 || k1.body?.error?.status === "PERMISSION_DENIED", "functions: another account can't save a Kite key");
+    check((await fnAs("kiteKey", owner, sv)).body?.result?.ok === true, "functions: the owner's Kite key is saved"); await denied("not even the owner's app can read it back", api(`${FS}/kiteKey/${OWNER_UID}`, {}, owner)); await denied("…nor anyone else", api(`${FS}/kiteKey/${OWNER_UID}`, {}, intr));
+    const k2 = await fnAs("kiteKey", owner, { what: "today", token: "request1234", lock: Buffer.alloc(32, 8).toString("base64") }); check(k2.body?.error?.message === "nokey", `functions: without the phone's lock the key doesn't open (${k2.body?.error?.message})`);
+    await fnAs("kiteKey", owner, { what: "forget" }); check((await fnAs("kiteKey", owner, { what: "today", token: "request1234", lock })).body?.error?.message === "nokey", "functions: removed, it's gone"); }
   // Claude is on for the owner only (a public release: off unless switched on by hand in aiAccess/{uid})
   const s1 = await fnAs("aiStatus", owner, {}), s2 = await fnAs("aiStatus", intr, {});
   check(s1.body?.result?.on === true && s2.body?.result?.on === false, `functions: Claude is on for the owner and off for another account (${JSON.stringify(s1.body?.result)} / ${JSON.stringify(s2.body?.result)})`);

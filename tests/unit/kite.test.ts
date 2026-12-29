@@ -81,3 +81,15 @@ test("a funds statement in either order; the wallet and bank are found; the repo
   assert.equal(readFunds(F)!.at(-1)!.bal, 387); assert.equal(readFunds([F[0]!, F[3]!, F[2]!])!.at(-1)!.bal, 387); assert.equal(readFunds([["a"]]), null);
   assert.deepEqual(guess(mk({ txns: mine })), { wallet: "k", bank: "h" }); assert.doesNotMatch(maskedRows(noteRows(DAY, BUY, 2)), /SAMPLE|PERSON|ALPHA|ABCDE|\|[^|]*:[0-8]/);
 });
+const live = (o: object = {}): Papers => ({ ...noPapers(), live: { d: DAY, lines: [{ isin: "", sym: "ALPHA", side: "buy", q: 3, amt: 120000 }], chg: 90, payin: 201000, live: 81100, ...o } as never });
+test("today from Kite's key, then the night's papers: the same entries, made final, never twice", () => {
+  const a = go(mk({ txns: [old] }), live()), ev = a.t.rec.ev; assert.deepEqual(Object.keys(ev).sort(), [`buy:${DAY}:ALPHA`, `chg:${DAY}`, `in:${DAY}:now`]); assert.equal(ev[`chg:${DAY}`]!.est, true); assert.equal(a.t.added.length, 3);
+  const more = go(a.d, live({ lines: [{ isin: "", sym: "ALPHA", side: "buy", q: 5, amt: 201000 }] })); assert.equal(more.t.added.length, 0); const tx = more.d.live("txns").find((t) => (t as never as { units?: number }).units) as never as { units: number; amount: number }; assert.deepEqual([tx.units, tx.amount], [5, 201000]);
+  const b = go(a.d, papers({ notes: [readNote(noteRows(DAY, [BUY[0]], 1.02))!] })); assert.deepEqual(b.t.added, []); assert.deepEqual(Object.keys(b.t.rec.ev).sort(), [`buy:${DAY}:${AA}`, `chg:${DAY}`, `in:${REF}`]);
+  assert.equal(b.t.rec.ev[`chg:${DAY}`]!.est, undefined); assert.equal((b.d.byId("txns", b.t.rec.ev[`chg:${DAY}`]!.tx!) as never as { amount: number }).amount, 102); assert.equal(b.d.live("txns").length, a.d.live("txns").length);
+  assert.deepEqual(go(b.d, live()).t.ops, [], "asked again after the note: nothing changes");
+});
+test("today's money was two payments: each is one entry, the sum goes", () => {
+  const a = go(mk({ txns: [old] }), live({ lines: [], chg: null })), b = go(a.d, { ...noPapers(), dep: [{ d: DAY, amt: 101000, ref: "r100001" }, { d: DAY, amt: 100000, ref: "r100002" }] });
+  assert.deepEqual(b.d.live("txns").filter((t) => t.id !== "o").map((t) => (t as never as { amount: number }).amount).sort(), [100000, 101000]);
+});

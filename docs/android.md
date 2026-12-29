@@ -38,6 +38,15 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
   - The PAN is on the phone only, sealed with the data key. No Kite password, no key, no orders.
   - Zerodha's terms don't allow robots, so Console is only a window (`EpfoWeb.KITE`): he signs in and taps Download, the app takes the file.
     It never fills in, presses or reads anything there. Console's real download hasn't been seen: if it fails, download in Chrome and Load file.
+- **Today's prices with his own Kite key** (approved 29 Dec 2026, mockups 64 to 67; only the owner, only this app). Kite Connect's free Personal
+  key. `ui/kitekey.ts` keeps the key and a random lock on the phone, sealed; `functions/kite.js` keeps the secret in `kiteKey/{uid}`, sealed with
+  that lock (no app can read the document), so neither side can use it alone. He signs in on Kite's page in a window (`EpfoWeb.KITEIN`); Kite's one-time
+  word comes back to `/kite`, which is caught and never opened. The server then asks for `/trades`, `/user/margins/equity` and `/charges/orders`
+  only, and ends the sign-in. Nothing is stored there. Entries are the same events as the email's: the night's note makes the charges final.
+  Not tested with a real key.
+- **Dividends from Console's file** (approved 29 Dec 2026, mockups 68 to 71; anyone, also on the website): `calc/kitediv.ts` matches each with an
+  income entry as things stand, so nothing is written but his own choices. For tax the full amount counts once. The real file hasn't been seen:
+  the columns are found by name, and a line whose shares × rate isn't its amount stops the whole file.
 - **NPS from his email** (approved 28 Dec 2026, mockups 31 to 35; only the owner, only this app: Money › Accounts › NPS). Protean emails a
   locked statement each month. `ui/npsmail.ts` finds it in Gmail (`gmail.readonly`: Google has nothing smaller), opens it here and
   `calc/npsstmt.ts` reads it; units count only when units × NAV makes the value printed beside them.
