@@ -1,9 +1,10 @@
 /**
- * "Get from EPFO" (approved mockups 15 to 22, 36 and 37, 28 Dec 2026; the Android app, everyone): EPFO's own passbook site, worked behind
+ * "Get from EPFO" (approved mockups 15 to 22, 36 and 37, 28 Dec 2026; the Android app, only the owner from 29 Dec 2026): EPFO's own passbook site, worked behind
  * the app's screens. The sign-in is kept only on the phone, under a fingerprint; the person reads and types the captcha; the OTP is
  * read once from Android's own box (one tap on Allow) or typed. Only the years that can have something new are fetched. The native side is AkhilaNativePlugin's
  * epfo* and epfo_drive.js; `Port` is all this file needs of it, so the tests can give a made-up EPFO.
  */
+import { isOwner } from "../../../core/ai.ts";
 import { esc } from "../../../core/dom.ts";
 import { expectAway, isNative, nativeCall } from "../../../core/native.ts";
 import type { MoneyData, Rec } from "../calc/data.ts";
@@ -15,7 +16,7 @@ import { epfParse, epfPdfToHolding, epfSave, type Book } from "./epfpdf.ts";
 import { $, closeModal, openSheet, sheetOpen, toast } from "./kit.ts";
 import { pdfLines } from "./pdf.ts";
 
-export const canFetch = (): boolean => isNative();
+export const canFetch = (): boolean => isNative() && isOwner();
 const call = <T,>(m: string, o: object = {}): Promise<T> => nativeCall<T>("AkhilaNative", m, o);
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 export const fyLbl = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
