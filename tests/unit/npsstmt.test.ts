@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { rows } from "../android/npsstmt.mjs";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
 import { holdingSum, type Holding } from "../../app/modules/money/calc/invest.ts";
-import { masked, periodOf, putBack, readStatement, stmtUpTo, takeStatements } from "../../app/modules/money/calc/npsstmt.ts";
+import { masked, npsHistory, npsReads, periodIn, periodOf, putBack, readStatement, readYear, stmtUpTo, takeStatements, takeYears, yearsWanted } from "../../app/modules/money/calc/npsstmt.ts";
 
 const NOV = { from: "2026-11-01", to: "2026-11-30" }, s = { E: [4812.331, 60.2914], C: [1204.118, 48.101], G: [905.442, 42.365] };
 test("the period is in the email's subject", () => {
@@ -39,4 +39,33 @@ test("into the holding: units, newer NAVs only, invested; payments against his e
   const x = holdingSum(new MoneyData({ holdings: [h], txns: d.all("txns") } as never, "2026-12-28"), h);
   assert.deepEqual([x.inv, x.atCost], [31000000, 1000000]);   // ₹3,00,000 in the statement and December's payment, at cost until the next one
   assert.deepEqual(putBack({ ...h, name: "Renamed" } as Holding, news), { ...hold, name: "Renamed" });
+});
+
+/* Get from Protean (29 Dec 2026): a year's statement as the rows of its page */
+const table = (fy: number, to: string, paid: [string, string][], nav = "60.0000"): string[][] => [["", `NPS TRANSACTION STATEMENT April 01, ${fy} to ${to}`], ["PRAN", "110099887766"], ["Registration Date", "14-Sep-23"],
+  ["Investment Details - Scheme Wise Summary"], ["Particulars", "Scheme wise Value (E = U * N)", "Total Units ( U )", "NAV ( N )"], ["SAMPLE PENSION FUND SCHEME E - TIER I", "60,000.00", "1,000.0000", nav],
+  ["Contribution/Redemption Details during the selected period"], ["Date", "Particulars", "Uploaded By", "Contribution"], ...paid.map(([d, a]) => [d, "By Voluntary Contributions", "eNPS - Online (5000682),", a, "0.00", a]), ["Transaction Details"], ["10-Jun-2026", "By Contribution On Account of Subscriber Shifting", "1,00,000.00", "60.0000", "1666.6667"]];
+test("a year's page: its dates, units and payments, and never the scheme's own movements as payments", () => {
+  assert.deepEqual(periodIn("April 01, 2026 to December 28, 2026"), { from: "2026-04-01", to: "2026-12-28" }); assert.equal(periodIn("no dates"), null);
+  const y = readYear(table(2026, "December 28, 2026", [["08-Dec-2026", "10,000.00"], ["09-Sep-2026", "500.00"]]))!;
+  assert.deepEqual([y.fy, y.to, y.since, y.st?.schemes.map((x) => [x.k, x.units, x.nav])], [2026, "2026-12-28", "2023-09-14", [["E", 1000, 60]]]);
+  assert.deepEqual([...y.paid!].sort((a, b) => a.d.localeCompare(b.d)), [{ d: "2026-09-09", amt: 50000 }, { d: "2026-12-08", amt: 1000000 }]);
+  const bad = readYear(table(2025, "March 31, 2026", [["07-Jul-2025", "9,000.00"]], "61.9000"))!; assert.equal(bad.st, null); assert.equal(bad.paid!.length, 1);
+  assert.equal(readYear([["Something else"]]), null);
+  assert.equal(readYear(table(2026, "December 28, 2026", []).filter((r) => !/Redemption/.test(r[0]!)))!.paid, null);   // that part isn't there: not read, never "no payments"
+});
+test("which years are asked for: all the first time, then this one and any read before it had closed", () => {
+  const L = [2026, 2025, 2024, 2023], h = (years: object): Holding => ({ ...hold, nps: { ...hold.nps, years } }) as Holding, y = (got: string) => ({ got, paid: [] });
+  assert.deepEqual(yearsWanted(hold, L, "2026-12-29", false), L);
+  const all = h({ 2026: y("2026-12-28"), 2025: y("2026-12-28"), 2024: y("2026-12-28"), 2023: y("2026-12-28") });
+  assert.deepEqual(yearsWanted(all, L, "2026-12-29", false), [2026]); assert.deepEqual(yearsWanted(all, L, "2026-12-29", true), L);
+  assert.deepEqual(yearsWanted(all, [2027, ...L], "2027-05-02", false), [2027, 2026]);
+});
+test("history: matched from 1 April 2026, older ones not called missing", () => {
+  const h = takeYears(hold, [readYear(table(2026, "December 28, 2026", [["08-Dec-2026", "10,000.00"], ["09-Sep-2026", "500.00"]]))!, readYear(table(2025, "March 31, 2026", [["07-Jul-2025", "9,000.00"]]))!], "2026-12-29");
+  const H = npsHistory(mk([t("1", "2026-12-05", 1000000)]), h);
+  assert.deepEqual(H.map((y) => [y.fy, y.total]), [[2026, 1050000], [2025, 900000]]); assert.deepEqual(H[0]!.paid.map((p) => p.entry).sort(), ["", "2026-12-05"]); assert.equal(H[1]!.paid[0]!.entry, null);
+});
+test("what Protean's words after a sign-in mean: a doubtful one is never taken for the captcha alone", () => {
+  for (const [w, r] of [["Captcha entered is incorrect", "captcha"], ["Invalid User ID or Password", "password"], ["Invalid User ID, Password or Captcha", "either"], ["Your password has expired", "expired"], ["Your account is locked", "locked"], ["Service unavailable", "other"]]) assert.equal(npsReads(w!), r);
 });

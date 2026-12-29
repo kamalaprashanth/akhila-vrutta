@@ -72,7 +72,7 @@ export const NOT_MONEY: Record<string, string[]> = {
   recurring: ["day", "remind", "steps.*"],
   loans: ["day", "rate", "tenure", "gstRate", "rates[].rate", "bank.day", "bank.rate", "bank.tenure", "bank.rates[].rate", "plans[].day"],
   holdings: ["rate", "fx", "price", "openUnits", "usdCost", "navHist[][]", "priceJump.from", "priceJump.to",
-    "epf.raise", "epf.rate", "epf.retireAge", "epf.manual[].fy", "nps.retireAge", "nps.alloc.*", "nps.xirr", "npsLines[].hist[][]", "npsLines[].price", "npsLines[].units"],
+    "epf.raise", "epf.rate", "epf.retireAge", "epf.manual[].fy", "nps.retireAge", "nps.alloc.*", "nps.xirr", "nps.years.*.paid[].amt", "npsLines[].hist[][]", "npsLines[].price", "npsLines[].units"],
   props: ["fund.ltv"],
   // App settings: months of spending for the emergency fund. (Profile amounts are kept as typed text.)
   // pay:… , bonus:… and taxyear:… amounts are money made in paise by the app; udiv:… are dollars and a rate (26 Dec 2026)

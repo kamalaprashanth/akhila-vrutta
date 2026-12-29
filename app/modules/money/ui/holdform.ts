@@ -15,6 +15,7 @@ import { INV_TYPES, instOptions, instruments } from "./txform.ts";
 import { askConfirm, attachInstPicker, closeModal, field, openSheet, toast, val } from "./kit.ts";
 import { pxAfterSave, pxKey, pxKind, pxNames, pxPrice, pxSearch, pxSet, pxTable } from "./prices.ts";
 import { canFetch, epfoGet } from "./epfofetch.ts";
+import { npsGet } from "./npssite.ts";
 import { epfLoadFiles, epfMerge, type Book } from "./epfpdf.ts";
 import { tradesBlock } from "./trades.ts";
 import { GAIN_TYPES } from "../calc/gains.ts";
@@ -96,7 +97,7 @@ export function holdingForm(h0: Partial<HH> = {}): void {
     <div id="g_px" ></div>
     <div id="g_units">${field(["price", "Latest price / NAV per unit (₹)", "number", { value: h.price ?? "", step: "any", hint: x && x.byUnits ? `${x.units.toLocaleString("en-IN", { maximumFractionDigits: 4 })} ${h.type === "Gold" ? "grams" : h.type === "US Stocks" ? "shares" : "units"} in total` : "" }])}
       <div id="g_fx">${field(["fx", "Dollar rate (₹ per $1)", "number", { value: h.fx ?? "", step: "any", ph: "e.g. 84.50", hint: "Today's rate, e.g. from INDmoney or Vested. Used to show the value in ₹ for net worth." }])}</div></div>
-    <div id="g_nps" ><div class="seg" role="group" aria-label="How to value NPS" id="npsSeg"><button type="button" data-k="value" aria-pressed="${h.npsMode !== "units"}">Type the balance</button><button type="button" data-k="units" aria-pressed="${h.npsMode === "units"}">Scheme units</button></div>
+    <div id="g_nps" >${canFetch() && !h.nps ? '<button class="btn pri epget" type="button" id="npsGet" style="margin:10px 0">Save and get from Protean</button>' : ""}<div class="seg" role="group" aria-label="How to value NPS" id="npsSeg"><button type="button" data-k="value" aria-pressed="${h.npsMode !== "units"}">Type the balance</button><button type="button" data-k="units" aria-pressed="${h.npsMode === "units"}">Scheme units</button></div>
       <div id="g_npsu" hidden><p class="note">Enter the units of each scheme from your NPS statement (Protean, KFintech or CAMS app). The value then updates every day from NPS Trust's official NAVs.</p>
         ${field(["npsPfm", "Pension fund", "select", { value: "", options: [["", "Loading…"]] }])}<div id="npsRows"></div></div></div>
     <div id="g_value">${field(["value", "Current balance (₹)", "number", { value: rsF(h.value), step: "0.01", hint: "From your passbook, statement or app." }])}</div>
@@ -240,6 +241,7 @@ export function holdingForm(h0: Partial<HH> = {}): void {
     $s(s, "cx").onclick = closeModal;
     const dl = opt(s, "dl"); if (dl) dl.onclick = () => askConfirm(`Remove "${h.name}" from investments? Your investment entries stay.`, "Remove", () => { const r: Record<string, unknown> = { ...E().data().byId("holdings", h.id)!, deleted: true, updatedAt: Date.now() }; delete r.seed; E().write([{ c: "holdings", r: r as Rec }]); });
     let thenGet = false; const eg = g$("epfGet"); if (eg) eg.onclick = () => { if (!val("name")) $s<HTMLInputElement>(s, "f_name").value = "EPF"; thenGet = true; $s(s, "sv").click(); };
+    const ng = g$("npsGet"); if (ng) ng.onclick = () => { if (!val("name")) $s<HTMLInputElement>(s, "f_name").value = "NPS"; thenGet = true; $s(s, "sv").click(); };
     $s(s, "sv").onclick = () => {
       const name = holdName(val("name"), val("type")); if (!name) { toast("Give it a name, e.g. the fund or stock."); return; }
       const type = val("type"), u = UNIT_TYPES.includes(type), price = parseFloat(val("price")), value = parseFloat(val("value"));
@@ -268,7 +270,7 @@ export function holdingForm(h0: Partial<HH> = {}): void {
       if (u || npsLines(o as Holding)) { const ua = val("unitsAsOf"); if (ua) o.unitsAsOf = ua; else delete o.unitsAsOf; } else delete o.unitsAsOf;
       const nv = holdingSum(d, o as Holding).value;
       o.history = ((h.history || []) as { date?: string }[]).filter((p) => p.date !== d.today).concat({ date: d.today, value: Math.round(nv) } as never).slice(-60);
-      closeModal(); E().write([{ c: "holdings", r: { ...(o as Rec), updatedAt: Date.now() } }]); if (thenGet) { thenGet = false; void epfoGet(String(o.id)); } else toast(isNew ? "Investment added" : "Updated");
+      closeModal(); E().write([{ c: "holdings", r: { ...(o as Rec), updatedAt: Date.now() } }]); if (thenGet) { thenGet = false; void (o.type === "NPS" ? npsGet : epfoGet)(String(o.id)); } else toast(isNew ? "Investment added" : "Updated");
       pxAfterSave();
     };
   });

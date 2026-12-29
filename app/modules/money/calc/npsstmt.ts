@@ -6,13 +6,13 @@
  */
 import { num, type MoneyData, type Paise, type Rec } from "./data.ts";
 import { addM, ymOf, type Day } from "./dates.ts";
-import { npsCalc, npsKey, type Holding } from "./invest.ts";
+import { fyOf, npsCalc, npsKey, type Holding } from "./invest.ts";
 import { invNet } from "./insights.ts";
 
 export type Cells = { x: number; v: string }[];
 export interface StScheme { k: string; nm: string; units: number; nav: number }
 export interface StPaid { d: Day; amt: Paise }
-export interface Statement { from: Day; to: Day; pran: string; schemes: StScheme[]; navDate: Day; contrib?: Paise; xirr?: number; /** null: that part couldn't be read */ paid: StPaid[] | null }
+export interface Statement { from: Day; to: Day; pran: string; schemes: StScheme[]; navDate: Day; contrib?: Paise; charges?: Paise; xirr?: number; /** null: that part couldn't be read */ paid: StPaid[] | null }
 
 const MON = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
 const day = (d: string, m: string, y: string): Day => { const i = MON.indexOf(m.slice(0, 3).toLowerCase()); return i < 0 ? "" : `${y}-${String(i + 1).padStart(2, "0")}-${d.padStart(2, "0")}`; };
@@ -41,12 +41,13 @@ function schemesOf(rows: Cells[]): StScheme[] | null {
   // a row per scheme: value, units, NAV
   const per: { i: number; units: number; nav: number }[] = [];
   R.forEach((r, i) => { const f = figs(r); for (let a = 0; a + 2 < f.length; a++) { const [v, u, n] = [f[a]!, f[a + 1]!, f[a + 2]!]; if (u.dp >= 3 && n.dp >= 3 && makes(v.n, u.n, n.n)) { per.push({ i, units: u.n, nav: n.n }); return; } } });
+  const full = (i: number): string => T[i]!.match(/[A-Z][A-Z .&'()-]*PENSION[A-Z .&'()-]*SCHEME\s+[ECGA]\s*-\s*TIER\s*I\b/i)?.[0].trim() ?? "";   // its whole name, when it's in the row: the daily NAV is found by it
   if (per.length) {
     const out: StScheme[] = [];
     per.forEach((p, q) => {
       // its name is in the row, or wrapped around it: never past the next scheme's figures
       const lo = q ? per[q - 1]!.i + 1 : 0, hi = q + 1 < per.length ? per[q + 1]!.i - 1 : R.length - 1;
-      for (let s = 0; s <= 3; s++) for (const i of s ? [p.i - s, p.i + s] : [p.i]) { if (i < lo || i > hi || out[q]) continue; const m = [T[i]!, s ? `${T[Math.min(i, p.i)]} ${T[Math.min(i, p.i) + 1] ?? ""}` : ""].map((t) => t.match(LETTER)).find(Boolean); if (m) out[q] = { k: m[1]!.toUpperCase(), nm: "", units: p.units, nav: p.nav }; }
+      for (let s = 0; s <= 3; s++) for (const i of s ? [p.i - s, p.i + s] : [p.i]) { if (i < lo || i > hi || out[q]) continue; const m = [T[i]!, s ? `${T[Math.min(i, p.i)]} ${T[Math.min(i, p.i) + 1] ?? ""}` : ""].map((t) => t.match(LETTER)).find(Boolean); if (m) out[q] = { k: m[1]!.toUpperCase(), nm: full(i), units: p.units, nav: p.nav }; }
     });
     if (out.filter(Boolean).length === per.length && new Set(out.map((x) => x.k)).size === out.length) return out;
     return null;
@@ -95,8 +96,8 @@ export function readStatement(rows: Cells[], period: { from: Day; to: Day }): St
   for (let i = m0; i < s0; i++) {
     const f = figs(rows[i]!), v = f.findIndex((x) => x.dp === 2 && Math.abs(x.n - total) <= Math.max(1, total * 0.0002)); if (v < 0) continue;
     const a = f.slice(v + 1).filter((x) => x.dp === 2).map((x) => x.n);
-    if (a.length >= 3 && a[0]! > 0 && Math.abs(a[0]! - Math.abs(a[1]!) + a[2]! - f[v]!.n) <= 1) o.contrib = Math.round(a[0]! * 100);
-    const pc = [T[i]!, T[i + 1] ?? "", T[i - 1] ?? ""].map((t) => t.match(/(-?\d{1,3}(?:\.\d+)?)\s?%/)).find(Boolean); if (pc && Math.abs(+pc[1]!) <= 200) o.xirr = +pc[1]!;
+    if (a.length >= 3 && a[0]! > 0 && Math.abs(a[0]! - Math.abs(a[1]!) + a[2]! - f[v]!.n) <= 1) { o.contrib = Math.round(a[0]! * 100); if (a[3]! > 0) o.charges = Math.round(a[3]! * 100); }
+    const pc = [T[i]!, T[i + 1] ?? "", T[i - 1] ?? "", T[i - 2] ?? ""].map((t) => t.match(/(-?\d{1,3}(?:\.\d+)?)\s?%/)).find(Boolean); if (pc && Math.abs(+pc[1]!) <= 200) o.xirr = +pc[1]!;
     break;
   }
   return o;
@@ -112,22 +113,68 @@ type NLine = NonNullable<Holding["npsLines"]>[number];
 export interface NpsNews { hid: string; to: Day; sent: Day; units: { k: string; was: number; now: number }[]; paid: { d: Day; amt: Paise; entry: Day | "" }[]; paidRead: boolean; gaps: string[]; before: Partial<Holding> & Rec }
 const KEEP = ["npsLines", "npsMode", "unitsAsOf", "nps", "openInvested", "inclTo"] as const;
 export const stmtUpTo = (h: Holding): Day => [h.unitsAsOf, h.nps?.stmtDate].reduce<Day>((m, x) => (x && x > m ? x : m), "");
+const dayAdd = (d: Day, n: number): Day => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+/** Each payment in a statement and his entry for it: money leaves the bank some days before, and the charge may have come off it. */
+export function matchPaid(d: MoneyData, h: Holding, paid: StPaid[]): NpsNews["paid"] {
+  const E = [...npsCalc(d, h).entries];
+  return [...paid].sort((a, b) => a.d.localeCompare(b.d)).map((p) => {
+    const off = (t: { date?: string }): number => (Date.parse(p.d) - Date.parse(t.date ?? "")) / 864e5, fit = (a: Paise): boolean => p.amt <= a + 100 && p.amt >= a * 0.97;
+    const c = E.filter((t) => off(t) >= -4 && off(t) <= 14 && (fit(num(t.amount)) || fit(invNet(t)))).sort((a, b) => Math.abs(off(a)) - Math.abs(off(b)))[0];
+    if (c) E.splice(E.indexOf(c), 1); return { d: p.d, amt: p.amt, entry: c?.date ?? "" };
+  });
+}
 /** The holding after `all` (oldest first; the newest has the units), and what to tell him. `sent`: the day of its email. */
 export function takeStatements(d: MoneyData, h: Holding, all: Statement[], sent: Day): { h: Holding; news: NpsNews } {
   const S = all[all.length - 1]!, L = h.npsMode === "units" ? (h.npsLines ?? []) : [], left = new Map(S.schemes.map((s) => [s.k, s])), units: NpsNews["units"] = [], lines: NLine[] = [];
   const priced = (l: NLine, nav: number): NLine => { if (!(S.navDate > String(l.priceDate ?? ""))) return l; const o = { ...l, price: nav, priceDate: S.navDate } as NLine & { priceSrc?: string; priceManual?: boolean }; delete o.priceManual; o.priceSrc = "statement"; return o; };
   for (const l of L) { const k = npsKey(l), s = left.get(k), now = s?.units ?? 0; left.delete(k); units.push({ k, was: num(l.units), now }); lines.push(s ? { ...priced(l, s.nav), units: now } : { ...l, units: 0 }); }
-  for (const s of left.values()) { if (!(s.units > 0)) continue; units.push({ k: s.k, was: 0, now: s.units }); lines.push({ k: s.k, units: s.units, price: s.nav, priceDate: S.navDate, priceSrc: "statement" }); }
-  const was = stmtUpTo(h), o: Holding = { ...h, npsMode: "units", npsLines: lines, unitsAsOf: S.to, nps: { ...h.nps, stmtDate: S.to, ...(S.contrib ? { contrib: S.contrib } : {}), ...(S.xirr != null ? { xirr: S.xirr } : {}) } };
+  for (const s of left.values()) { if (!(s.units > 0)) continue; units.push({ k: s.k, was: 0, now: s.units }); lines.push({ k: s.k, ...(s.nm ? { nm: s.nm } : {}), units: s.units, price: s.nav, priceDate: S.navDate, priceSrc: "statement" }); }
+  const was = stmtUpTo(h), o: Holding = { ...h, npsMode: "units", npsLines: lines, unitsAsOf: S.to, nps: { ...h.nps, stmtDate: S.to, ...(S.contrib ? { contrib: S.contrib } : {}), ...(S.charges ? { charges: S.charges } : {}), ...(S.xirr != null ? { xirr: S.xirr } : {}) } };
   if (S.contrib) { o.openInvested = S.contrib; (o as Rec & { inclTo?: Day }).inclTo = S.to; }
-  // each payment and his entry for it: money leaves the bank some days before, and the charge may have come off it
-  const E = [...npsCalc(d, h).entries], paid = all.flatMap((x) => x.paid ?? []).sort((a, b) => a.d.localeCompare(b.d)).map((p) => {
-    const off = (t: { date?: string }): number => (Date.parse(p.d) - Date.parse(t.date ?? "")) / 864e5, fit = (a: Paise): boolean => p.amt <= a + 100 && p.amt >= a * 0.97;
-    const c = E.filter((t) => off(t) >= -4 && off(t) <= 14 && (fit(num(t.amount)) || fit(invNet(t)))).sort((a, b) => Math.abs(off(a)) - Math.abs(off(b)))[0];
-    if (c) E.splice(E.indexOf(c), 1); return { d: p.d, amt: p.amt, entry: c?.date ?? "" };
-  });
+  const paid = matchPaid(d, h, all.flatMap((x) => x.paid ?? []));
+  // a payment from the last days isn't in the statement yet: it stays counted at its amount until the next one
+  const got = paid.reduce((m, p) => (p.entry > m ? p.entry : m), ""), late = npsCalc(d, h).entries.map((t) => t.date ?? "").filter((x) => x > got && x <= S.to && x > dayAdd(S.to, -20) && !paid.some((p) => p.entry === x)).sort()[0];
+  if (late) { o.unitsAsOf = dayAdd(late, -1); if (S.contrib) (o as Rec & { inclTo?: Day }).inclTo = o.unitsAsOf; }
+  // the years he has collected get what an email brings
+  if (o.nps!.years) { const Y = { ...o.nps!.years }; for (const p of paid) { const y = Y[fyOf(p.d)]; if (y && !y.paid.some((x) => x.d === p.d && x.amt === p.amt)) Y[fyOf(p.d)] = { ...y, paid: [...y.paid, { d: p.d, amt: p.amt }].sort((a, b) => a.d.localeCompare(b.d)) }; } o.nps!.years = Y; }
   const have = new Set(all.map((x) => ymOf(x.to))), gaps: string[] = []; if (was) for (let ym = addM(ymOf(was), 1); ym < ymOf(S.to); ym = addM(ym, 1)) if (!have.has(ym)) gaps.push(ym);
   return { h: o, news: { hid: h.id, to: S.to, sent, units, paid, paidRead: all.every((x) => x.paid !== null), gaps, before: Object.fromEntries(KEEP.map((k) => [k, (h as Rec & Record<string, unknown>)[k]])) as NpsNews["before"] } };
 }
 /** Undo: what the statement changed goes back; anything else changed since stays. */
 export function putBack(h: Holding, n: NpsNews): Holding { const o = { ...h } as Holding & Record<string, unknown>; for (const k of KEEP) { const v = (n.before as Record<string, unknown>)[k]; if (v === undefined) delete o[k]; else (o as Record<string, unknown>)[k] = v; } return o; }
+
+/* ---------- a year's page on Protean's site (29 Dec 2026) ---------- */
+/** "April 01, 2026 to December 28, 2026", or with the months short. */
+export function periodIn(t: string): { from: Day; to: Day } | null {
+  const m = t.match(/([a-z]{3,9})\s+(\d{1,2}),?\s*(20\d\d)\s+to\s+([a-z]{3,9})\s+(\d{1,2}),?\s*(20\d\d)/i); if (!m) return periodOf(t);
+  const from = day(m[2]!, m[1]!, m[3]!), to = day(m[5]!, m[4]!, m[6]!); return from && to && from <= to ? { from, to } : null;
+}
+export interface YearPage { fy: number; to: Day; st: Statement | null; paid: StPaid[] | null; since: Day }
+/** The page's tables as rows of cells. Null: not a whole year's statement. `st` is null when its schemes can't be read (an older year). */
+export function readYear(table: string[][]): YearPage | null {
+  const rows: Cells[] = table.map((r) => r.map((v, i) => ({ x: i * 100, v })).filter((c) => c.v)), T = rows.map(text), P = T.map(periodIn).find(Boolean); if (!P || P.from.slice(5) !== "04-01") return null;
+  const c0 = T.findIndex((t) => /contribution\s*\/\s*redemption\s*details/i.test(t)), t0 = T.findIndex((t, i) => i > c0 && /^transaction\s*details/i.test(t)), st = readStatement(rows, P);
+  const r = T.join(" ").match(/registration\s+date\s*:?\s*(\d{1,2})-([a-z]{3})-(\d{4}|\d{2})\b/i);
+  return { fy: fyOf(P.from), to: P.to, st, paid: c0 < 0 ? null : paidOf(rows.slice(c0 + 1, t0 > 0 ? t0 : T.length), P), since: r ? day(r[1]!, r[2]!, r[3]!.length === 2 ? `20${r[3]}` : r[3]!) : "" };
+}
+/** Payments from here on are looked for among his entries (owner, 29 Dec 2026); older ones are history. */
+export const MATCH_FROM: Day = "2026-04-01";
+/** The years worth asking for: all the first time; then this year, and any other whose page was read before the year had ended. */
+export function yearsWanted(h: Holding, listed: number[], today: Day, all: boolean): number[] {
+  const Y = h.nps?.years ?? {}, now = fyOf(today);
+  return [...new Set(listed)].filter((y) => y <= now).sort((a, b) => b - a).filter((y) => all || y === now || !Y[y] || Y[y]!.got <= `${y + 1}-04-15`);
+}
+export function takeYears(h: Holding, L: YearPage[], today: Day): Holding {
+  const years = { ...h.nps?.years }; for (const y of L) if (y.paid) years[y.fy] = { got: today, paid: y.paid }; return { ...h, nps: { ...h.nps, years, got: today } };
+}
+export function npsHistory(d: MoneyData, h: Holding): { fy: number; total: Paise; paid: { d: Day; amt: Paise; entry: Day | "" | null }[] }[] {
+  const Y = Object.entries(h.nps?.years ?? {}).map(([fy, y]) => ({ fy: +fy, paid: y.paid })), M = matchPaid(d, h, Y.flatMap((y) => y.paid).filter((p) => p.d >= MATCH_FROM));
+  return Y.sort((a, b) => b.fy - a.fy).map((y) => ({ fy: y.fy, total: y.paid.reduce((a, p) => a + p.amt, 0), paid: [...y.paid].sort((a, b) => b.d.localeCompare(a.d)).map((p) => { const i = M.findIndex((m) => m.d === p.d && m.amt === p.amt); return { ...p, entry: i < 0 ? null : M.splice(i, 1)[0]!.entry }; }) }));
+}
+/** What Protean's words after a sign-in mean. One that names the password and the captcha together could be either. */
+export function npsReads(says: string): "captcha" | "either" | "password" | "locked" | "expired" | "other" {
+  if (/expired/i.test(says) && /password|pin/i.test(says)) return "expired";
+  if (/lock(ed)?\b|block(ed)?\b|disabled|exceed|too many/i.test(says)) return "locked";
+  const cap = /captcha|image|picture|characters/i.test(says), pw = /password|i-?pin|user ?id|credential|\bpran\b/i.test(says);
+  return cap && pw ? "either" : cap ? "captcha" : pw ? "password" : "other";
+}

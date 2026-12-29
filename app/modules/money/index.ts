@@ -30,6 +30,7 @@ import { loanPage } from "./views/loan.ts";
 import { epfPage } from "./views/epf.ts";
 import { ppfPage } from "./views/ppf.ts";
 import { npsPage } from "./views/nps.ts";
+import { npsYearsPage } from "./views/npsyears.ts";
 import { npsDaily } from "./ui/npsmail.ts";
 import { GAIN_NAMES, GAIN_UP, gainsPage } from "./views/gains.ts";
 import { TAX_NAMES, TAX_UP, taxPage } from "./views/tax.ts";
@@ -59,7 +60,7 @@ import { recForm } from "./ui/planforms.ts";
 import { starterRec } from "./views/plan.ts";
 
 /** Every money page. */
-const PAGES = { home: homePage, tue: tuePage, activity: txPage, accounts: accountsPage, plan: planPage, insights: insightsPage, advisor: advisorPage, more: morePage, card: cardPage, loan: loanPage, epf: epfPage, ppf: ppfPage, nps: npsPage, prop: propPage, gains: gainsPage, gainhold: gainsPage, gainwd: gainsPage, gaindates: gainsPage, gaindivs: gainsPage, gainguide: gainsPage, epftax: epfTaxPage, epfwd: epfTaxPage, epfsvc: epfTaxPage, epfslip: epfTaxPage, tax: taxPage, taxpay: taxPage, taxint: taxPage, ...Object.fromEntries(Object.keys(BANK_UP).map((k) => [k, bankPage])) as Record<"bank", typeof bankPage> };
+const PAGES = { home: homePage, tue: tuePage, activity: txPage, accounts: accountsPage, plan: planPage, insights: insightsPage, advisor: advisorPage, more: morePage, card: cardPage, loan: loanPage, epf: epfPage, ppf: ppfPage, nps: npsPage, npsyears: npsYearsPage, prop: propPage, gains: gainsPage, gainhold: gainsPage, gainwd: gainsPage, gaindates: gainsPage, gaindivs: gainsPage, gainguide: gainsPage, epftax: epfTaxPage, epfwd: epfTaxPage, epfsvc: epfTaxPage, epfslip: epfTaxPage, tax: taxPage, taxpay: taxPage, taxint: taxPage, ...Object.fromEntries(Object.keys(BANK_UP).map((k) => [k, bankPage])) as Record<"bank", typeof bankPage> };
 type View = keyof typeof PAGES;
 const isView = (v: string): v is View => v in PAGES && (v !== "tue" || sunOn());   // Pay by Tuesday's own page: the new look
 
@@ -74,10 +75,10 @@ const SUN_TITLE: Record<string, string> = { tue: "Pay by Tuesday", activity: "En
 /** Pages that belong under a tab. */
 const PARENT: Record<string, string> = {
   tue: "home", forecast: "plan", loan: "accounts", card: "accounts", epf: "accounts", ppf: "accounts",
-  nps: "accounts", props: "accounts", prop: "accounts", ...Object.fromEntries(Object.keys(GAIN_UP).map((k) => [k, "accounts"])), ...Object.fromEntries(Object.keys(BANK_UP).map((k) => [k, "accounts"])), more: "more", advisor: "insights", tax: "insights", taxpay: "insights", taxint: "insights", ...Object.fromEntries(Object.keys(EPFTAX_UP).map((k) => [k, "insights"])),
+  nps: "accounts", npsyears: "accounts", props: "accounts", prop: "accounts", ...Object.fromEntries(Object.keys(GAIN_UP).map((k) => [k, "accounts"])), ...Object.fromEntries(Object.keys(BANK_UP).map((k) => [k, "accounts"])), more: "more", advisor: "insights", tax: "insights", taxpay: "insights", taxint: "insights", ...Object.fromEntries(Object.keys(EPFTAX_UP).map((k) => [k, "insights"])),
 };
 const tabOf = (v: string) => PARENT[v] ?? v;
-const INNER = ["loan", "card", "epf", "ppf", "nps", "prop", ...Object.keys(GAIN_UP), ...Object.keys(TAX_UP), ...Object.keys(EPFTAX_UP), ...Object.keys(BANK_UP)];
+const INNER = ["loan", "card", "epf", "ppf", "nps", "npsyears", "prop", ...Object.keys(GAIN_UP), ...Object.keys(TAX_UP), ...Object.keys(EPFTAX_UP), ...Object.keys(BANK_UP)];
 const inner = (): boolean => INNER.includes(S.view);
 /** What an inner page is called: the loan's, card's or property's own name (a hidden loan's stays hidden). */
 function innerName(): string {
@@ -88,6 +89,7 @@ function innerName(): string {
   if (EPFTAX_NAMES[S.view]) return EPFTAX_NAMES[S.view]!;
   if (TAX_NAMES[S.view]) return TAX_NAMES[S.view]!;
   if (GAIN_NAMES[S.view]) return GAIN_NAMES[S.view]!;
+  if (S.view === "npsyears") return "NPS history";
   const st = S as { loanId?: string; cardId?: string; propId?: string };
   const [c, id] = S.view === "loan" ? ["loans", st.loanId] : S.view === "card" ? ["accounts", st.cardId] : S.view === "prop" ? ["props", st.propId] : ["", ""];
   return c ? String(currentData().byId<Rec & { name?: string }>(c, id ?? "")?.name ?? "") : S.view.toUpperCase();
@@ -311,7 +313,7 @@ export const money: Module = {
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
   place: () => (S.view === "more" ? "more" : "money"),
   // a loan, card or other page opened from Accounts has its own name and the header's back arrow (23 Dec 2026)
-  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : EPFTAX_UP[S.view] ? `#/money/${EPFTAX_UP[S.view]}` : TAX_UP[S.view] ? `#/money/${TAX_UP[S.view]}` : GAIN_UP[S.view] ? `#/money/${GAIN_UP[S.view] === "accounts" && S.gainUp ? String(S.gainUp) : GAIN_UP[S.view]}` : inner() ? "#/money/accounts" : sunOn() && !SUBTABS.some(([id]) => id === S.view) ? "#/money/home" : ""),
+  back: () => (S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : S.view === "npsyears" ? "#/money/nps" : EPFTAX_UP[S.view] ? `#/money/${EPFTAX_UP[S.view]}` : TAX_UP[S.view] ? `#/money/${TAX_UP[S.view]}` : GAIN_UP[S.view] ? `#/money/${GAIN_UP[S.view] === "accounts" && S.gainUp ? String(S.gainUp) : GAIN_UP[S.view]}` : inner() ? "#/money/accounts" : sunOn() && !SUBTABS.some(([id]) => id === S.view) ? "#/money/home" : ""),
   title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || (sunOn() ? SUN_TITLE[S.view] : "") || "Money"),
   render(root) {
     const s = ctx.store;

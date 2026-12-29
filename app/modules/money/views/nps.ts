@@ -12,6 +12,7 @@ import { accountsPage, rs0, shortR } from "./accounts.ts";
 import { chartCard, lineChart, type Series } from "./charts.ts";
 import type { Page } from "./pages.ts";
 import { canMail, long, mailState, newsSheet, npsMail, problem, WHY } from "../ui/npsmail.ts";
+import { canSite, npsGet } from "../ui/npssite.ts";
 
 export interface NpsState { npsId?: string; npsTab?: string }
 const NPS_RET: Record<string, number> = { E: 10, C: 8, G: 7.5, A: 8 };
@@ -28,11 +29,11 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
   const lines = n.lines as Line[];
   const head = `<div class="inkind"><span class="chip">Tier I</span></div>`;
   const acts = `<div class="btns epfacts"><button class="btn sm pri" type="button" data-na="add">Add contribution</button><button class="btn sm" type="button" data-na="units">Update from statement</button><button class="btn sm" type="button" data-na="edit">Assumptions</button></div>`;
-  // his phone: from the emailed statement (mockup 31)
-  const mail = canMail(), K = mail ? mailState() : null, ready = !!K?.pw && !K.trouble, upTo = n.unitsAsOf || N.stmtDate || "";
-  const from = mail ? `${upTo ? `Statement up to ${long(upTo)}` : "No statement yet"}${ready && K!.checked ? `. Email checked ${K!.checked === d.today ? "today" : `on ${fmtD(d, K!.checked)}`}` : ""}` : "";
+  // in the Android app: from Protean's site (mockup 49), and on the owner's phone from the emailed statement too (31)
+  const site = canSite(), mail = canMail(), K = mail ? mailState() : null, ready = !!K?.pw && !K.trouble, upTo = N.stmtDate && N.stmtDate > n.unitsAsOf ? N.stmtDate : n.unitsAsOf;
+  const from = site ? `${upTo ? `Statement up to ${long(upTo)}` : "No statement yet"}${ready && K!.checked ? `. Email checked ${K!.checked === d.today ? "today" : `on ${fmtD(d, K!.checked)}`}` : ""}` : "";
   const bad = K?.trouble ? `<div class="banner epget1" role="status"><b>${esc(K.trouble === "password" ? "The statement's password didn't work" : (WHY[K.trouble] ?? WHY.app!)[0])}</b><button class="btn sm" type="button" data-nm="why">See</button></div>` : "";
-  const mbtn = `${bad}<button class="btn pri epget" type="button" data-nm="get"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg>${ready ? "Check my email now" : "Update from my email"}</button><div class="btns epfacts"><button class="btn sm" type="button" data-na="add">Add</button><button class="btn sm" type="button" data-na="units">By hand</button><button class="btn sm" type="button" data-na="set">Settings</button></div>`;
+  const mbtn = `${bad}<button class="btn pri epget" type="button" data-nm="site"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Get from Protean</button><div class="btns epfacts">${mail ? `<button class="btn sm" type="button" data-nm="get">Check email</button>` : ""}<button class="btn sm" type="button" data-na="add">Add</button><button class="btn sm" type="button" data-na="set">Settings</button></div>`;
   const hero = `<div class="hero epfh"><div class="lbl">NPS value</div><div class="big">${rs0(x.value)}</div>
     <div class="epfsub">${esc(N.pfm || "")}${N.choice ? ` · ${esc(N.choice)}` : ""}${N.pran ? ` · PRAN ${esc(N.pran)}` : ""}</div>${from ? `<div class="epfsub">${from}</div>` : ""}
     <div class="hrow epfsplit">${lines.map((l) => `<div><div class="k">${esc(NPS_LBL[l.key] || l.key)}</div><div class="hv">${shortR(l.value)}</div></div>`).join("")}</div></div>`;
@@ -52,12 +53,14 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
         ${x.atCost > 50 ? `<div class="row"><div class="main"><div class="t">Contributions since the statement</div><div class="s">Counted at the amount paid until you update the units</div></div><div class="amt">${rs0(x.atCost)}</div></div>` : ""}</div>
       <p class="note">NAVs update every day from NPS Trust once the price job is deployed. Units as of ${n.unitsAsOf ? fmtD(d, n.unitsAsOf) : "—"}.${N.charges ? ` Charges taken as units so far: ${rs0(N.charges)}.` : ""}</p>`;
   }
+  const yrs = N.years ? `<div class="list"><div class="row tap" data-go="npsyears" role="button" tabindex="0"><div class="main"><div class="t">Every year's payments</div><div class="s">From Protean, matched with your entries</div></div><span class="chev" style="transform:rotate(-90deg)" aria-hidden="true"></span></div></div>` : "";
   if (tab === "entries") {
     const g = new Map<number, typeof n.entries>(); for (const t of n.entries) { const y = fyOf(t.date ?? ""); if (!g.has(y)) g.set(y, []); g.get(y)!.push(t); }
     body = n.entries.length ? [...g.entries()].map(([y, ts]) => `<h2>FY ${fyLbl(y)}<span class="sp"></span><span class="chip mute">${rs0(ts.reduce((a, t) => a + invNet(t), 0))}</span></h2><div class="list">${ts.map((t) => `<div class="row tap" data-tx="${esc(t.id)}" role="button" tabindex="0"><div class="main"><div class="t">Contribution</div><div class="s">${fmtD(d, t.date!)} · ${esc(accName(d, t.accountId))}</div></div><div class="amt">${rs0(invNet(t))}</div></div>`).join("")}</div>`).join("")
       + `<p class="note">Your NPS entries in Transactions. The statement says ${N.contrib ? rs0(N.contrib) : "—"} went in up to ${N.stmtDate ? fmtD(d, N.stmtDate) : "—"}; that is the invested figure used here.</p>`
       : `<div class="list"><div class="empty">No NPS entries yet.</div></div>`;
   }
+  if (tab === "entries") body = yrs + body;
   if (tab === "projection") {
     const nowFy = fyOf(d.today), ys = [nowFy, ...n.proj.map((p) => p[0])], v = [x.value, ...n.proj.map((p) => p[1])];
     const ser: Series[] = [{ name: "Projected", color: "var(--v2)", values: v.map((q) => q / 100), dash: true }];
@@ -67,7 +70,7 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
         <p class="cnote">A tentative figure. Returns assumed: E ${NPS_RET.E}%, C ${NPS_RET.C}%, G ${NPS_RET.G}% a year, weighted by your ${Object.entries(alloc).map(([k, p]) => `${p}% ${k}`).join(" / ")} split; the life-cycle shift to bonds later isn't modelled. Annuity rates vary.</p></div>`
       : `<div class="list"><div class="empty">Add your date of birth under Assumptions to see the projection.</div></div>`;
   }
-  return head + hero + (mail ? mbtn + tiles : tiles + acts) + seg + `<div class="epfb">${body}</div>`;
+  return head + hero + (site ? mbtn + tiles : tiles + acts) + seg + `<div class="epfb">${body}</div>`;
 }
 
 export const npsPage: Page = {
@@ -79,7 +82,7 @@ export const npsPage: Page = {
   },
   act(el, h, redraw) {
     const S = h.state() as unknown as NpsState;
-    if (el.dataset.nm) { const hh = npsHold(h.data(), S), t = mailState()?.trouble; if (hh) { if (el.dataset.nm === "why" && t) problem(hh, t); else void npsMail(hh); } return; }
+    if (el.dataset.nm) { const hh = npsHold(h.data(), S), t = mailState()?.trouble; if (hh) { if (el.dataset.nm === "site") void npsGet(hh.id); else if (el.dataset.nm === "why" && t) problem(hh, t); else void npsMail(hh); } return; }
     if (el.dataset.nt) { S.npsTab = el.dataset.nt; redraw(); return; }
     if (el.dataset.go) { h.go(el.dataset.go); return; }
     return false;   // add contribution, update from statement, assumptions, an entry: the planner's forms for now

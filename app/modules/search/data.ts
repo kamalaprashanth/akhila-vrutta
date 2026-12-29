@@ -31,6 +31,7 @@ const PAGES: [string, string, string, string, string][] = [
   ["tax", "This year's tax", "Salary, interest, dividends and gains", "#/money/tax", "income tax new old regime tds advance payslip salary"],
   ["gains", "Tax if you sell", "LTCG and STCG for each fund and stock", "#/money/gains", "ltcg stcg capital gains withdraw redeem"],
   ["epftax", "EPF and tax", "Its interest, your service, withdrawing", "#/money/epftax", "provident fund pf withdraw 2.5 lakh five years"],
+  ["npsyears", "NPS, every year", "Payments from Protean, matched with your entries", "#/money/npsyears", "national pension protean pran history"],
   ["epfwd", "EPF: if I withdraw", "The tax, and what it costs you later", "#/money/epfwd", "provident fund pf withdrawal"],
   ["epfslip", "Payslip and passbook", "Did each month's EPF reach your passbook?", "#/money/epfslip", "epf pf payslip"],
   ["taxint", "Interest and dividends", "This tax year, US ones in dollars too", "#/money/taxint", "tax us dividend"],

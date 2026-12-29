@@ -47,7 +47,7 @@ await p.evaluate(async () => {
 }); await show();
 ok(!(await p.$(`${V} [data-nm]`)) && /Update from statement/.test(await txt(V)), "on the website: as it was, with no email button");
 await p.evaluate(async () => { localStorage.setItem("av.own.u1", "1"); CTXT.session = { uid: "u1", home: "u1", dek: await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]) }; window.Capacitor = { isNativePlatform: () => true, Plugins: { AkhilaNative: {} } }; NPSPORT.token = async (q) => { const t = await __tok(q); if (!t) throw Object.assign(new Error("ask"), { code: "ask" }); return t; }; NPSPORT.stale = __stale; }); await show();
-let t = await txt(V); ok(/Statement up to 31 August 2026/.test(t) && /Update from my email/.test(t) && /By hand/.test(t), "on his phone: Update from my email"); await shot("1-page");
+let t = await txt(V); ok(/Statement up to 31 August 2026/.test(t) && /Get from Protean/.test(t) && /Check email/.test(t), "on his phone: Check email, beside Get from Protean"); await shot("1-page");
 
 console.log("The first time");
 await on(`${V} [data-nm="get"]`); await settle(); t = await txt(); ok(/Google will ask to read all your email/.test(t) && /Kept only on this phone/.test(t) && !asked.length, "it says what Google will ask, before asking"); await shot("2-setup");
@@ -58,7 +58,7 @@ let N = await nps(); ok(N.u.join() === "4812.331,1204.118,905.442" && N.at === "
 ok(asked.filter((a) => /q=/.test(a)).every((a) => /from%3Anps-statements%40mailer\.proteantech\.in/.test(a)) && !asked.some((a) => /at-odd/.test(a)), "Gmail is asked only for Protean's; an earlier copy and another sender's aren't opened");
 ok(await p.evaluate(async () => { const all = await new Promise((r) => { const q = indexedDB.open("akhila-vrutta-device", 1); q.onsuccess = () => { const g = q.result.transaction("k").objectStore("k").getAll(); g.onsuccess = () => r(g.result); }; }); return !JSON.stringify([all, { ...localStorage }, live("holdings")]).includes("ravi0512"); }), "the password isn't readable anywhere on the phone, nor in his data");
 await on(`${L} #npAdd`); await settle(); ok((await p.inputValue(`${L} #f_amt`)).replace(/,/g, "") === "5000" && await p.inputValue(`${L} #f_d`) === "2026-11-20", "Add the entry opens it filled in"); await on(`${L} #sv`); await settle(); ok(await p.evaluate(() => live("txns").some((x) => x.instrument === "NPS" && x.date === "2026-11-20" && x.amount === 5000)), "…and saves it");
-await show(); t = await txt(V); ok(/Statement up to 30 November 2026\. Email checked today/.test(t) && /Check my email now/.test(t) && !(await p.$(L)), "the page: up to when, and checked today; the news isn't shown twice"); await shot("5-after");
+await show(); t = await txt(V); ok(/Statement up to 30 November 2026\. Email checked today/.test(t) && /Check email/.test(t) && !(await p.$(L)), "the page: up to when, and checked today; the news isn't shown twice"); await shot("5-after");
 await on(`${V} [data-nm="get"]`); await p.waitForFunction(() => /No newer statement yet/.test(document.body.innerText), null, { timeout: 8000 }).then(() => ok(true, "again: nothing newer"), () => ok(false, "again: nothing newer"));
 
 console.log("By itself, once a day");
@@ -76,6 +76,6 @@ mode = "off"; await on(`${V} [data-nm="get"]`); ok(await says(/Gmail isn't switc
 console.log("Settings");
 await on(`${V} [data-na="set"]`); await settle(); t = await txt(); ok(/Look for new statements/.test(t) && /Saved on this phone/.test(t) && /75% E, 15% C, 10% G\. 60/.test(t), "what's on, and the split"); await shot("9-settings");
 await p.click(`${L} label.opt`); await on(`${L} #npOk`); n0 = asked.length; await p.clock.setFixedTime(new Date("2027-02-14T10:00:00")); await p.evaluate(() => npsDaily()); ok(asked.length === n0, "switched off: it doesn't look");
-await on(`${V} [data-na="set"]`); await settle(); await on(`${L} #npS`); ok(/Tap again/.test(await txt()), "Stop asks for a second tap"); await on(`${L} #npS`); ok(await says(/The password is deleted/), "stopped"); await shot("10-stopped"); await on(`${L} #npOk`); await settle(); ok(/Update from my email/.test(await txt(V)) && (await nps()).at === "2026-12-31", "the figures stay, and it can be set up again");
+await on(`${V} [data-na="set"]`); await settle(); await on(`${L} #npS`); ok(/Tap again/.test(await txt()), "Stop asks for a second tap"); await on(`${L} #npS`); ok(await says(/The password is deleted/), "stopped"); await shot("10-stopped"); await on(`${L} #npOk`); await settle(); ok(/Check email/.test(await txt(V)) && (await nps()).at === "2026-12-31", "the figures stay, and it can be set up again");
 ok(await p.evaluate(() => document.querySelector("#moneyView").scrollWidth <= innerWidth), "nothing is wider than the screen"); ok(!errors.length, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
 await browser.close(); server.close(); process.exit(failed ? 1 : 0);

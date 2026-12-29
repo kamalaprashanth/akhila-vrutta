@@ -188,12 +188,6 @@ if (mode === "test") {
     const N = (m, o = {}) => ev(([m, o]) => window.Capacitor.Plugins.AkhilaNative[m](o).then((r) => r ?? {}, (e) => ({ err: e.code || e.message })), [m, o]);
     const st = async () => { const r = await N("epfoDo", { what: "state" }); return { ...r, ...(r.r ? JSON.parse(r.r) : {}) }; }, act = async (what, arg = "") => (await N("epfoDo", { what, arg })).r;
     const till = async (f, ms = 30000) => { let s = {}; for (const t = Date.now(); Date.now() - t < ms; await sleep(400)) { s = await st(); if (f(s)) return s; } console.log("  epfo:", JSON.stringify(s).slice(0, 500)); return null; };
-    // the NPS test (29 Dec 2026): Protean's address in a window of its own, here with made-up pages; a statement offered two ways is collected
-    await ev((m) => { window.__nps = null; void window.Capacitor.Plugins.AkhilaNative.npsTest({ madeUp: m }).then((r) => { window.__nps = r; }, (e) => { window.__nps = { err: e.message }; }); }, npsSite(true));
-    await sleep(4000); ok(/NpsTestActivity/.test(focus()), "Protean's site opens in a window of its own");
-    { const t = Date.now(); let n = ""; while (Date.now() - t < 60000 && !/^2 /.test(n)) { if (/is ready/.test(nodes())) await press("OK"); n = (nodes().match(/\d+ statements? collected/) ?? [n])[0]; await sleep(500); } ok(/^2 /.test(n), `…and the statements are counted on it (${n || "none"})`); }
-    ok(await press("Finish"), "Finish is on it"); await sleep(2500);
-    { const f = await ev(() => window.__nps), pdfs = (f?.files ?? []).filter((x) => Buffer.from(x, "base64").toString("latin1").startsWith("%PDF")).length, said = JSON.stringify({ s: f?.steps, p: f?.shapes, a: f?.asks, h: f?.hosts }); ok(pdfs === 2, `one asked for with a form and one given only once: both collected (${pdfs || String(JSON.stringify(f)).slice(0, 400)})`); ok(!/TOPSECRET|SECRETTOKEN|SAMPLE|PERSON|110099/.test(said) && /can be shown in our own box: yes/.test(said), "what it tells has nothing typed and nothing personal"); if (pdfs !== 2) console.log("  steps:", (f?.steps ?? []).join(" | ")); }
     ok(!(await N("googleStale", { token: "made-up" })).err, "a Google token that ended can be dropped"); const q = await N("googleAccess", { scope: "https://www.googleapis.com/auth/gmail.readonly", quiet: true }); ok(!!q.err, `with no Google account, the daily look for NPS gives up without asking (${q.err})`);
     ok((await N("epfoOtpShow")).r === "none", "the SMS box: nothing to show when it isn't listening");
     ok((await N("epfoSaved")).saved === false && (await N("epfoStart")).err === "missing", "no EPFO sign-in is saved to begin with");
@@ -211,6 +205,17 @@ if (mode === "test") {
     await sleep(4000); ok(/EpfoActivity/.test(focus()), "or in a window of its own");
     const ew = adb("shell", "dumpsys", "window", "windows").split(/\n(?=\s*Window #)/).find((x) => /EpfoActivity/.test(x)) ?? ""; ok(/\bSECURE\b/.test(ew), "…with no screenshots");
     ok(await press("Finish"), "…closed with Finish"); await sleep(2500); ok((await ev(() => window.__epfo))?.files?.length === 0, "…which gives back what was downloaded");
+    // Get from Protean (29 Dec 2026): the same way, on Protean's own address and with its own saved sign-in; the statement is read from the page
+    const P = (m, o = {}) => N(m, { ...o, site: "nps" }), pst = async () => { const r = await P("epfoDo", { what: "state" }); return { ...r, ...(r.r ? JSON.parse(r.r) : {}) }; }, pact = async (what, arg = "") => (await P("epfoDo", { what, arg })).r;
+    const ptill = async (f, ms = 30000) => { let s = {}; for (const t = Date.now(); Date.now() - t < ms; await sleep(400)) { s = await pst(); if (f(s)) return s; } console.log("  protean:", JSON.stringify(s).slice(0, 500)); return null; };
+    ok((await P("epfoSaved")).saved === false && (await P("epfoStart")).err === "missing", "no Protean sign-in is saved to begin with");
+    await P("epfoStart", { uan: "110099887766", password: "TOPSECRET9", save: false, madeUp: npsSite() });
+    ok(!!(await ptill((s) => s.ready && s.form && s.cap)), "Protean's sign-in page opens behind the app"); ok(/MainActivity/.test(focus()), "…and isn't seen");
+    ok(/^data:image\/png;base64,/.test(await pact("captcha")), "its captcha comes as a picture");
+    ok(await pact("login", "7K4PX") === "ok" && !!(await ptill((s) => s.ready && s.menu)), "signed in, to its menu");
+    ok(await pact("open") === "ok", "the statement's page is asked for"); const ys = (await ptill((s) => s.ready && s.years?.length))?.years ?? []; ok(ys.length === 2, "…with its years");
+    ok(await pact("year", ys[0]?.[0]) === "ok" && !!(await ptill((s) => s.ready && s.stmt)), "a year's statement opens"); const rows = await pact("stmt"); ok(/4,901\.5521/.test(rows) && /08-Dec-2026/.test(rows), "…and is read from the page");
+    await P("epfoStop"); ok((await P("epfoDo", { what: "state" })).err === "closed", "then Protean's page is gone");
   }
 
   adb("shell", "input", "keyevent", "3"); await sleep(65000);

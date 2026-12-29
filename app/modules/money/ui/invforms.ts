@@ -140,7 +140,7 @@ export function invAct(d: MoneyData, x: DOMStringMap): boolean {
   if (x.epfm !== undefined || x.ea === "add") { const h = epfHold(d, S) as H | undefined; if (!h) return true; if (x.ea === "add") { epfEntryForm(h); return true; } const m = (h.epf?.manual || []).find((y) => y.id === x.epfm); if (m) epfEntryForm(h, { ...m }); return true; }
   if (x.ppfm !== undefined || x.pa === "add") { const h = ppfHold(d, S) as H | undefined; if (!h) return true; if (x.pa === "add") { ppfEntryForm(h); return true; } const m = (h.ppf?.manual || []).find((y) => y.id === x.ppfm); if (m) ppfEntryForm(h, { ...m }); return true; }
   if (x.ea === "set") { const h = epfHold(d, S) as H | undefined; if (h) void epfSettings(h as never, () => holdingForm({ ...h } as never)); return true; }
-  if (x.na === "set") { const h = npsHold(d, S) as H | undefined; if (h) void npsSettings(h, () => holdingForm({ ...h } as never)); return true; }
+  if (x.na === "set") { const h = npsHold(d, S) as H | undefined; if (h) void npsSettings(h, () => holdingForm({ ...h } as never), () => npsUnitsForm(h)); return true; }
   if (x.ea === "edit" || x.pa === "edit" || x.na === "edit") { const h = (x.ea ? epfHold(d, S) : x.pa ? ppfHold(d, S) : npsHold(d, S)) as H | undefined; if (h) holdingForm({ ...h } as never); return true; }
   if (x.hold !== undefined) {
     const h = d.byId<H & { type?: string; ppf?: unknown; nps?: unknown; epf?: unknown }>("holdings", x.hold), go = (p: string): void => { E().planner("go", p); };
@@ -149,6 +149,7 @@ export function invAct(d: MoneyData, x: DOMStringMap): boolean {
     if (h && h.type === "EPF" && h.epf) { S.epfId = h.id; S.epfTab = S.epfTab || "overview"; go("epf"); return true; }
     holdingForm(h ? ({ ...h } as never) : {}); return true;
   }
+  if (x.na === "addp") { const h = npsHold(d, S) as H | undefined; if (h) npsContribForm(h, { amt: +(x.amt ?? 0), d: String(x.d ?? "") }); return true; }
   if (x.na === "add" || x.na === "units") { const h = npsHold(d, S) as H | undefined; if (!h) return true; if (x.na === "add") npsContribForm(h); else npsUnitsForm(h); return true; }
   return false;
 }

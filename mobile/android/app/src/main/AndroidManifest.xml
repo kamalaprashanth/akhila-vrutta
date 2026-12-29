@@ -34,15 +34,6 @@
             android:theme="@style/AppTheme.NoActionBar"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- the NPS test (29 Dec 2026): Protean's own NPS site in a window of its own; opened only by the app -->
-        <activity
-            android:name=".NpsTestActivity"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:windowSoftInputMode="adjustResize" />
-
         <!-- delivered ✓✓ in private chats: answers the server's silent receipt in the background (12 Dec 2026) -->
         <service
             android:name=".AvMessagingService"

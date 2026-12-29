@@ -776,3 +776,5 @@ body.kb .mv .txsum{top:55px;z-index:1}   /* under Save and Cancel, which are at 
 .mv .gbar.over i{background:var(--bad,#b4541a)}.mv .epd{flex:none;min-width:46px;padding:5px 6px;border-radius:12px;background:var(--sunk);display:grid;justify-items:center;font-size:12px;line-height:1.25;color:var(--muted)}.mv .epd b{font-size:15px;color:var(--ink)}
 .mv .gpage .kv>.tot:first-child,.mv .gpage .kv>.tot:first-child+.tot{border-top:0;padding-top:0}html.big .mv .gpage .kv>b.tot{border-top:0;padding-top:0}
 .mv .gpage .card+.sh{margin-top:18px}.mv #ewRes{margin-top:12px}html.big .mv .gpage .row:has(>.epd)>.main{flex:1 1 55%;min-width:0}
+/* NPS, every year (29 Dec 2026) */
+html.big .mv .row.npy>.main{flex:1 1 55%;min-width:0}

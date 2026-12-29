@@ -28,7 +28,7 @@ export interface Holding extends Rec {
   rate?: number; yearly?: Paise; epfEmp?: Paise; epfEr?: Paise; joined?: YM; opened?: Day;
   epf?: { books?: Record<string, { est?: string; fys?: Record<string, EpfYear> }>; manual?: EpfManual[]; rate?: number; raise?: number; retireAge?: number; dob?: Day; expected?: boolean; got?: Day; remind?: boolean; joined?: Day };
   ppf?: { rows?: PpfRow[]; manual?: PpfRow[]; stmtDate?: Day; opened?: Day };
-  nps?: { alloc?: Record<string, number>; dob?: Day; retireAge?: number; ret?: Record<string, number>; stmtDate?: Day; contrib?: Paise; charges?: Paise; xirr?: number; pfm?: string; choice?: string };
+  nps?: { alloc?: Record<string, number>; dob?: Day; retireAge?: number; ret?: Record<string, number>; stmtDate?: Day; contrib?: Paise; charges?: Paise; xirr?: number; pfm?: string; choice?: string; got?: Day; years?: Record<string, { got: Day; paid: { d: Day; amt: Paise }[] }> };
 }
 interface InvTxn extends Txn { instrument?: string; units?: number; invType?: string; link?: string; charges?: Paise; sale?: boolean; pastIncl?: string }
 

@@ -18,11 +18,15 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
 - **Auto-lock** after a minute away (choosing a file also leaves the app briefly).
 - **Offline start**: the app carries the pinned Firebase SDK in `/firebase` (`mobile/prepare.mjs`).
 
-- **NPS test** (29 Dec 2026, only the owner: Settings › Admin › NPS test): Protean's own NPS site in a window of its own (`NpsTestActivity`),
-  where he signs in himself, to learn whether it opens in the app and whether a statement can be collected (Protean doesn't email every
-  month's). Only Protean's own addresses over https open; certificates are always checked; nothing typed is read (`res/raw/nps_probe.js`
-  gives the page's shape, masked); cookies and storage go at both ends; statements stay in memory and his NPS figures don't change. The
-  captcha is always typed by a person. Remove the test once the real thing is built, or if the site can't be used.
+- **Get from Protean** (approved 29 Dec 2026, mockups 49 to 54; everyone, only this app: Money › Accounts › NPS; only for NPS accounts kept by
+  Protean, not KFintech or CAMS): Protean's own NPS site, worked behind the app's screens the way EPFO's is (below), with the same plugin
+  calls and `site: "nps"`. `ui/npssite.ts` has the steps and sheets, `res/raw/nps_drive.js` works the page (its names and addresses are
+  Protean's as of 29 Dec 2026: when it stops working, look there first), `views/npsyears.ts` is every year's payments.
+  - The PRAN and password have a key of their own, kept and wiped as EPFO's are. Only Protean's address over https opens.
+  - **The captcha is always typed by a person.** A wrong password stops at once; an answer that could be either gets one more go.
+  - The statement is read from the page, not a PDF: every year since joining the first time, then this year (and a past year once more, if it was last read before 15 April after it ended).
+  - Payments are matched with entries from 1 April 2026 (`MATCH_FROM`); older ones are history. A year whose units × NAV doesn't make the
+    value beside them still gives its payments, but never changes the units.
 - **NPS from his email** (approved 28 Dec 2026, mockups 31 to 35; only the owner, only this app: Money › Accounts › NPS). Protean emails a
   locked statement each month. `ui/npsmail.ts` finds it in Gmail (`gmail.readonly`: Google has nothing smaller), opens it here and
   `calc/npsstmt.ts` reads it; units count only when units × NAV makes the value printed beside them.

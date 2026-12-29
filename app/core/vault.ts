@@ -295,7 +295,7 @@ export async function forgetDevice(): Promise<void> {
   wipeNextStart();
   try { localStorage.removeItem("av.habitTimer"); } catch { /* private mode */ }
   if (isNative()) await nativeCall("AkhilaNative", "habitForget").catch(() => {});   // habit reminders and widgets (25 Dec 2026)
-  if (isNative()) await nativeCall("AkhilaNative", "epfoForget").catch(() => {});   // the saved EPFO sign-in (28 Dec 2026)
+  if (isNative()) await nativeCall("AkhilaNative", "epfoForget").then(() => nativeCall("AkhilaNative", "epfoForget", { site: "nps" })).catch(() => {});   // the saved EPFO and Protean sign-ins
   await IDB.clear();
   await dropSnapshots();   // the locked start-up bundles (12 Dec 2026)
 }

@@ -28,6 +28,9 @@ import java.util.List;
 public class EpfoActivity extends Activity implements EpfoWeb.Host {
     interface Done { void run(JSObject result); }
     static Done done;
+    static EpfoWeb.Site site = EpfoWeb.EPFO;
+    private final List<String> pages = new ArrayList<>();
+    private String drive = "";
     private final List<byte[]> files = new ArrayList<>();
     private TextView status;
     private WebView web;
@@ -50,7 +53,7 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
         TextView where = new TextView(this);
         where.setTextColor(Color.WHITE);
         where.setTextSize(15);
-        where.setText("passbook.epfindia.gov.in");
+        where.setText(site.label);
         top.addView(where, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Button fin = new Button(this);
         fin.setAllCaps(false);
@@ -58,13 +61,14 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
         fin.setOnClickListener((v) -> end());
         top.addView(fin);
         root.addView(top);
-        web = EpfoWeb.open(this, this);
+        if (site == EpfoWeb.NPS) try (java.io.InputStream in = getResources().openRawResource(site.drive)) { drive = new String(EpfoWeb.all(in), java.nio.charset.StandardCharsets.UTF_8); } catch (Exception e) { /* nothing is read then */ }
+        web = EpfoWeb.open(this, site, this);
         root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
         status.setTextSize(14);
         status.setPadding(pad, pad / 2, pad, pad / 2);
-        status.setText("Sign in, open a passbook and download it. Then tap Finish.");
+        status.setText(site.say);
         root.addView(status);
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, w) -> {
             Insets i = w.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
@@ -72,7 +76,7 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
             return WindowInsetsCompat.CONSUMED;
         });
         setContentView(root);
-        web.loadUrl(EpfoWeb.START);
+        web.loadUrl(site.start);
     }
 
     @Override public void file(byte[] pdf) {
@@ -80,10 +84,21 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
         files.add(pdf);
         status.setText(files.size() + (files.size() == 1 ? " passbook" : " passbooks") + " collected. Download another, or tap Finish.");
     }
+    /** Protean shows a year's statement as a page: read as it opens. */
+    @Override public void shown(WebView v) {
+        if (ended || drive.isEmpty() || pages.size() >= 24) return;
+        v.evaluateJavascript(drive + ";window.__avD?window.__avD.stmt(''):''", (r) -> {
+            String t = "";
+            try { Object x = new org.json.JSONTokener(r).nextValue(); if (x instanceof String) t = (String) x; } catch (Exception e) { /* the page was changing */ }
+            if (ended || t.isEmpty() || pages.contains(t)) return;
+            pages.add(t);
+            status.setText(pages.size() + (pages.size() == 1 ? " year" : " years") + " read. Open another, or tap Finish.");
+        });
+    }
     @Override public void trouble(String what) {
         if (ended) return;
         if ("stopped".equals(what)) { end(); return; }
-        status.setText("file".equals(what) ? "That file didn't come. Choose the year again and download it once more." : "EPFO's site didn't open. Check the internet, or try again later.");
+        status.setText("file".equals(what) ? "That file didn't come. Choose the year again and download it once more." : site.name + "'s site didn't open. Check the internet, or try again later.");
     }
     @Override public void says(String text) { if (!ended) new android.app.AlertDialog.Builder(this).setMessage(text).setPositiveButton("OK", null).show(); }
 
@@ -102,6 +117,7 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
         if (web != null) EpfoWeb.close(web);
         JSObject o = new JSObject();
         o.put("files", f);
+        o.put("pages", new JSArray(pages));
         Done d = done;
         done = null;
         if (d != null && web != null) d.run(o);

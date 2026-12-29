@@ -18,6 +18,7 @@ import { masked, periodOf, putBack, readStatement, stmtUpTo, takeStatements, typ
 import { rs0 } from "../views/accounts.ts";
 import { E } from "./env.ts";
 import { closeModal, openSheet, sheetOpen, toast } from "./kit.ts";
+import { canSite, npsGet, siteForget, siteSaved } from "./npssite.ts";
 import { pdfRows } from "./pdf.ts";
 
 export const GMAIL = "https://www.googleapis.com/auth/gmail.readonly", FROM = "nps-statements@mailer.proteantech.in";
@@ -181,13 +182,15 @@ export const setContribForm = (f: typeof form): void => { form = f; };
 function addNext(hid: string, L: NpsNews["paid"]): void { const h = E().data().byId<Holding>("holdings", hid), p = L[0]; if (h && p) form(h, { amt: p.amt, d: p.d }, () => addNext(hid, L.slice(1))); }
 
 /** NPS settings (mockup 35). */
-export async function npsSettings(h: Holding, rates: () => void): Promise<void> {
-  const K = await load(), al = Object.entries(h.nps?.alloc ?? {}).map(([k, p]) => `${p}% ${k}`).join(", ");
+export async function npsSettings(h: Holding, rates: () => void, hand: () => void): Promise<void> {
+  const K = canMail() ? await load() : null, saved = canSite() ? await siteSaved() : null, al = Object.entries(h.nps?.alloc ?? {}).map(([k, p]) => `${p}% ${k}`).join(", ");
   openSheet("NPS settings", `${K?.pw ? `<div class="epsw" style="margin-top:0"><label class="opt"><input type="checkbox" id="npOn" ${K.on ? "checked" : ""}><div><b>Look for new statements</b><span>When you open the app, once a day</span></div></label></div>
-    <div class="list">${row("Statement password", "Saved on this phone", '<button class="btn sm" type="button" id="npC">Change</button>')}${row("Stop reading my email", "Deletes the password from this phone", '<button class="btn sm" type="button" id="npS">Stop</button>')}</div>` : '<p class="note" style="margin-top:0">Updating from your email isn\'t set up on this phone.</p>'}
-    <div class="list"><div class="row tap" id="npA" role="button" tabindex="0"><div class="main"><div class="t">Split, retirement age</div><div class="s">${esc([al, h.nps?.retireAge || 60].filter(Boolean).join(". "))}</div></div><span class="chev" style="transform:rotate(-90deg)" aria-hidden="true"></span></div></div>
+    <div class="list">${row("Statement password", "Saved on this phone", '<button class="btn sm" type="button" id="npC">Change</button>')}${row("Stop reading my email", "Deletes the password from this phone", '<button class="btn sm" type="button" id="npS">Stop</button>')}</div>` : ""}
+    ${saved ? `<div class="list" style="margin-bottom:12px">${row("Protean sign-in", saved.saved ? `Saved on this phone. PRAN ending ${esc(saved.ends)}` : "Not saved on this phone", saved.saved ? '<button class="btn sm" type="button" id="npD">Delete</button>' : "")}${h.nps?.years ? row("Get every year again", "Reads all your statements from Protean once more", '<button class="btn sm" type="button" id="npAll">Get</button>') : ""}</div>` : ""}
+    <div class="list"><div class="row tap" id="npA" role="button" tabindex="0"><div class="main"><div class="t">Split, retirement age</div><div class="s">${esc([al, h.nps?.retireAge || 60].filter(Boolean).join(". "))}</div></div><span class="chev" style="transform:rotate(-90deg)" aria-hidden="true"></span></div><div class="row tap" id="npH" role="button" tabindex="0"><div class="main"><div class="t">Update units by hand</div><div class="s">From a statement you have</div></div><span class="chev" style="transform:rotate(-90deg)" aria-hidden="true"></span></div></div>
     <div class="btns"><button class="btn pri" type="button" id="npOk">Done</button></div>`, (s) => {
-    on(s, "npOk", () => closeModal()); on(s, "npC", () => setup(h)); on(s, "npA", () => { closeModal(); rates(); });
+    on(s, "npOk", () => closeModal()); on(s, "npC", () => setup(h)); on(s, "npA", () => { closeModal(); rates(); }); on(s, "npH", () => { closeModal(); hand(); }); on(s, "npAll", () => { closeModal(); void npsGet(h.id, true); });
+    on(s, "npD", () => { const b = s.querySelector<HTMLElement>("#npD")!; if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "Tap again"; return; } void siteForget().then(() => { closeModal(); toast("The saved sign-in is deleted."); }); });
     const c = s.querySelector<HTMLInputElement>("#npOn"); if (c) c.onchange = () => { void keep({ on: c.checked }); };
     on(s, "npS", () => { const b = s.querySelector<HTMLElement>("#npS")!; if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "Tap again"; return; }
       const old = tok; tok = ""; void keep(null).then(() => { if (old) void port.stale(old); E().refresh();

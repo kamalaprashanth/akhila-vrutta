@@ -34,27 +34,37 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
+ * Also Protean's NPS site, for "Get from Protean" (29 Dec 2026): see Site. What follows is said of EPFO and holds for both.
  * EPFO's own passbook site for "Get from EPFO" (owner's yes, 28 Dec 2026): hidden behind the app's screens (the plugin), or in a
  * window of its own (EpfoActivity, the way round when the hidden one can't). Only https addresses of epfindia.gov.in open in it and a
  * bad certificate is never passed. The site's cookies and storage go when it opens and when it closes; passbooks stay in memory.
  */
 final class EpfoWeb {
-    static final String START = "https://passbook.epfindia.gov.in/MemberPassBook/login";
+    /** One of the two sites: its first address, the only addresses that open in it, and whose storage goes. */
+    static final class Site {
+        final String key, slot, name, start, label, say; final String[] hosts, origins; final int drive;
+        Site(String key, String slot, String name, String start, String label, String say, int drive, String[] hosts, String[] origins) { this.key = key; this.slot = slot; this.name = name; this.start = start; this.label = label; this.say = say; this.drive = drive; this.hosts = hosts; this.origins = origins; }
+        boolean ours(String url) {
+            Uri u = Uri.parse(url == null ? "" : url);
+            String h = u.getHost();
+            if (!"https".equals(u.getScheme()) || h == null) return false;
+            for (String d : hosts) if (h.equals(d) || h.endsWith("." + d)) return true;
+            return false;
+        }
+    }
+    static final Site EPFO = new Site("epfo", "epfo", "EPFO", "https://passbook.epfindia.gov.in/MemberPassBook/login", "passbook.epfindia.gov.in", "Sign in, open a passbook and download it. Then tap Finish.", R.raw.epfo_drive,
+        new String[] { "epfindia.gov.in" }, new String[] { "passbook.epfindia.gov.in", "unifiedportal-mem.epfindia.gov.in", "www.epfindia.gov.in" });
+    static final Site NPS = new Site("nps", "npsp", "Protean", "https://cra.nps-proteantech.in/CRA/", "cra.nps-proteantech.in", "Sign in and open your Transaction Statement for each year you want. Then tap Finish.", R.raw.nps_drive,
+        new String[] { "nps-proteantech.in", "proteantech.in" }, new String[] { "cra.nps-proteantech.in", "www.npscra.proteantech.in", "npscra.proteantech.in", "enps.nps-proteantech.in" });
     private static final int MAX = 8 * 1024 * 1024;
-    interface Host { void file(byte[] pdf); void trouble(String what); void says(String text); }
+    interface Host { void file(byte[] pdf); void trouble(String what); void says(String text); default void shown(WebView v) { } }
     /** Made-up pages in place of the site: the emulator test, debuggable builds only. path → { type, base64, "once"? } */
     static Map<String, String[]> madeUp;
 
     private EpfoWeb() { }
 
-    static boolean ours(String url) {
-        Uri u = Uri.parse(url == null ? "" : url);
-        String h = u.getHost();
-        return "https".equals(u.getScheme()) && h != null && (h.equals("epfindia.gov.in") || h.endsWith(".epfindia.gov.in"));
-    }
-
     @SuppressLint("SetJavaScriptEnabled")
-    static WebView open(Activity a, Host host) {
+    static WebView open(Activity a, Site site, Host host) {
         Handler ui = new Handler(Looper.getMainLooper());
         WebView w = new WebView(a);
         WebSettings s = w.getSettings();
@@ -71,10 +81,11 @@ final class EpfoWeb {
         // the phone's own password saver stays out of it
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         w.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !ours(r.getUrl().toString()); }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !site.ours(r.getUrl().toString()); }
+            @Override public void onPageFinished(WebView v, String u) { if (site.ours(u)) host.shown(v); }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
-                if (ours(u) && "GET".equals(r.getMethod()) && FILE.matcher(String.valueOf(r.getUrl().getPath())).find()) return once(u, r.getRequestHeaders(), ui, host);
+                if (site == EPFO && site.ours(u) && "GET".equals(r.getMethod()) && FILE.matcher(String.valueOf(r.getUrl().getPath())).find()) return once(u, r.getRequestHeaders(), ui, host);
                 if (madeUp == null) return null;
                 String[] m = made(r.getUrl().getPath());
                 return m == null ? new WebResourceResponse("text/plain", "utf-8", 404, "Not found", new HashMap<>(), new ByteArrayInputStream(new byte[0])) : new WebResourceResponse(m[0], "utf-8", new ByteArrayInputStream(Base64.decode(m[1], Base64.DEFAULT)));
@@ -97,7 +108,7 @@ final class EpfoWeb {
         CookieManager c = CookieManager.getInstance();
         c.removeAllCookies(null);
         c.flush();
-        for (String h : new String[] { "passbook.epfindia.gov.in", "unifiedportal-mem.epfindia.gov.in", "www.epfindia.gov.in" }) WebStorage.getInstance().deleteOrigin("https://" + h);
+        for (Site t : new Site[] { EPFO, NPS }) for (String h : t.origins) WebStorage.getInstance().deleteOrigin("https://" + h);
     }
     static void close(WebView w) {
         if (w == null) return;
@@ -132,7 +143,7 @@ final class EpfoWeb {
                     if (code < 300 || code > 399 || to == null || hop > 3) break;
                     at = new URL(new URL(at), to).toString();
                     c.disconnect();
-                    if (!ours(at)) { ui.post(() -> host.trouble("file")); return nothing(); }   // the sign-in's cookie goes nowhere else
+                    if (!EPFO.ours(at)) { ui.post(() -> host.trouble("file")); return nothing(); }   // the sign-in's cookie goes nowhere else
                 }
                 InputStream in = code >= 400 ? null : c.getInputStream();
                 d = in == null ? new byte[0] : all(in);

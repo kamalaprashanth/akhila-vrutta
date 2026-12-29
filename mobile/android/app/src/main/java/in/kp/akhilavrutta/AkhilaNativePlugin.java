@@ -107,7 +107,8 @@ import javax.crypto.spec.GCMParameterSpec;
  *  appCheckToken a Firebase App Check token from Google Play Integrity, for the web code's Firebase calls.
  *  billing*     Google Play purchases (Settings › Web & family): prices, buying, and what this Google account
  *                already bought. The functions check every purchase with Google Play and acknowledge it.
- *  epfo*         EPFO's own passbook site, hidden, for "Get from EPFO"; its sign-in is kept under a fingerprint key.
+ *  epfo*         EPFO's own passbook site, hidden, for "Get from EPFO"; with site "nps", Protean's NPS site. The sign-in of each
+ *                is kept under a fingerprint key of its own.
  *  shareFile     Android's share sheet for a decrypted copy, kept in the app's cache only until the next share
  *                or the next start.
  */
@@ -254,8 +255,8 @@ public class AkhilaNativePlugin extends Plugin {
                 }
             });
             BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
-                .setTitle(slot.isEmpty() ? "Unlock Akhila Vrutta" : slot.equals("epfo") ? "Get from EPFO" : "Open").setSubtitle(subtitle)
-                .setNegativeButtonText(slot.isEmpty() ? "Use passphrase" : slot.equals("epfo") ? "Cancel" : "Use PIN").setAllowedAuthenticators(STRONG).build();
+                .setTitle(slot.isEmpty() ? "Unlock Akhila Vrutta" : slot.equals("epfo") ? "Get from EPFO" : slot.equals("npsp") ? "Get from Protean" : "Open").setSubtitle(subtitle)
+                .setNegativeButtonText(slot.isEmpty() ? "Use passphrase" : slot.equals("epfo") || slot.equals("npsp") ? "Cancel" : "Use PIN").setAllowedAuthenticators(STRONG).build();
             bp.authenticate(info, new BiometricPrompt.CryptoObject(cipher));
         } catch (Exception e) {
             // e.g. the app was still coming back from the background: the page offers the passphrase instead
@@ -315,8 +316,11 @@ public class AkhilaNativePlugin extends Plugin {
     /* The sign-in is kept only on this phone, under a Keystore key that only a strong fingerprint opens (slot "epfo"), and goes from
        here straight into EPFO's page: the app's own page never gets it back. EPFO's page is hidden behind the app's while it works. */
 
+    private EpfoWeb.Site epfoSite = EpfoWeb.EPFO;
+    private final Map<String, String> epfoDrives = new HashMap<>();
+    private static EpfoWeb.Site site(PluginCall call) { return "nps".equals(call.getString("site", "")) ? EpfoWeb.NPS : EpfoWeb.EPFO; }
     private WebView epfoWeb;
-    private String epfoDrive = "", epfoTrouble = "", epfoSays = "", epfoU = "", epfoP = "";
+    private String epfoTrouble = "", epfoSays = "", epfoU = "", epfoP = "";
     private long epfoSeen;
     private final ArrayList<byte[]> epfoFiles = new ArrayList<>();
     private final Handler epfoClock = new Handler(Looper.getMainLooper());
@@ -347,15 +351,16 @@ public class AkhilaNativePlugin extends Plugin {
         return pages;
     }
     private void epfoOpen(PluginCall call) {
+        final EpfoWeb.Site site = site(call);
         final Map<String, String[]> pages = madeUp(call);
         final String u = epfoU, p = epfoP;
         getActivity().runOnUiThread(() -> { try {
             epfoEnd();
-            epfoU = u; epfoP = p;
+            epfoU = u; epfoP = p; epfoSite = site;
             EpfoWeb.wipe();
             EpfoWeb.madeUp = pages;
-            if (epfoDrive.isEmpty()) try (java.io.InputStream in = getContext().getResources().openRawResource(R.raw.epfo_drive)) { epfoDrive = new String(EpfoWeb.all(in), java.nio.charset.StandardCharsets.UTF_8); }
-            WebView w = EpfoWeb.open(getActivity(), epfoHost);
+            if (!epfoDrives.containsKey(site.key)) try (java.io.InputStream in = getContext().getResources().openRawResource(site.drive)) { epfoDrives.put(site.key, new String(EpfoWeb.all(in), java.nio.charset.StandardCharsets.UTF_8)); }
+            WebView w = EpfoWeb.open(getActivity(), site, epfoHost);
             // behind the app's own page and unseen, but the full size, so EPFO's page lays itself out as usual
             w.setAlpha(0f);
             w.setFocusable(false);
@@ -365,31 +370,32 @@ public class AkhilaNativePlugin extends Plugin {
             epfoWeb = w;
             epfoSeen = SystemClock.elapsedRealtime();
             epfoClock.postDelayed(epfoWatch, 15000);
-            w.loadUrl(EpfoWeb.START);
+            w.loadUrl(site.start);
             call.resolve();
-        } catch (Exception e) { epfoEnd(); call.reject("EPFO's page couldn't open", "error", e); } });
+        } catch (Exception e) { epfoEnd(); call.reject(site.name + "'s page couldn't open", "error", e); } });
     }
     /** What is saved: whether, and the last four digits of the UAN (nothing else can be read without the fingerprint). */
     @PluginMethod
     public void epfoSaved(PluginCall call) {
-        slot = "epfo";
+        slot = site(call).slot;
         JSObject o = new JSObject();
         o.put("saved", prefs().getString("ct", null) != null);
         o.put("ends", prefs().getString("ends", ""));
         call.resolve(o);
     }
     @PluginMethod
-    public void epfoForget(PluginCall call) { slot = "epfo"; forget(); call.resolve(); }
+    public void epfoForget(PluginCall call) { slot = site(call).slot; forget(); call.resolve(); }
     /** Opens EPFO's page. With uan and password (typed just now; `save` keeps them after a fingerprint), or with the saved ones
         (after a fingerprint). "changed": a fingerprint was added to the phone, so the saved ones are gone. */
     @PluginMethod
     public void epfoStart(PluginCall call) {
         String u = call.getString("uan"), p = call.getString("password");
         // a new password for the UAN used a moment ago
-        if ((u == null || u.isEmpty()) && p != null && !epfoU.isEmpty()) u = epfoU;
-        slot = "epfo";
+        if ((u == null || u.isEmpty()) && p != null && !epfoU.isEmpty() && epfoSite == site(call)) u = epfoU;
+        final String name = site(call).name;
+        slot = site(call).slot;
         if (p != null && !p.isEmpty()) {
-            if (u == null || u.isEmpty()) { call.reject("No UAN", "missing"); return; }
+            if (u == null || u.isEmpty()) { call.reject("No number", "missing"); return; }
             epfoU = u; epfoP = p;
             if (!Boolean.TRUE.equals(call.getBoolean("save", false))) { epfoOpen(call); return; }
             final String ends = u.length() > 4 ? u.substring(u.length() - 4) : "";
@@ -397,7 +403,7 @@ public class AkhilaNativePlugin extends Plugin {
             try {
                 Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
                 c.init(Cipher.ENCRYPT_MODE, newKey());
-                prompt(call, c, "Touch the sensor to keep your EPFO sign-in on this phone", (ci) -> {
+                prompt(call, c, "Touch the sensor to keep your " + name + " sign-in on this phone", (ci) -> {
                     byte[] ct = ci.doFinal(new JSObject().put("u", epfoU).put("p", epfoP).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     sp.edit().putString("iv", b64(ci.getIV())).putString("ct", b64(ct)).putString("ends", ends).apply();
                     epfoOpen(call);
@@ -408,10 +414,10 @@ public class AkhilaNativePlugin extends Plugin {
         String iv = prefs().getString("iv", null), ct = prefs().getString("ct", null);
         try {
             SecretKey k = (SecretKey) keystore().getKey(alias(), null);
-            if (k == null || iv == null || ct == null) { forget(); call.reject("No EPFO sign-in is saved", "missing"); return; }
+            if (k == null || iv == null || ct == null) { forget(); call.reject("No " + name + " sign-in is saved", "missing"); return; }
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.DECRYPT_MODE, k, new GCMParameterSpec(128, unb64(iv)));
-            prompt(call, c, "Touch the sensor to use your saved EPFO sign-in", (ci) -> {
+            prompt(call, c, "Touch the sensor to use your saved " + name + " sign-in", (ci) -> {
                 JSObject o = new JSObject(new String(ci.doFinal(unb64(ct)), java.nio.charset.StandardCharsets.UTF_8));
                 epfoU = o.getString("u", ""); epfoP = o.getString("p", "");
                 epfoOpen(call);
@@ -425,18 +431,18 @@ public class AkhilaNativePlugin extends Plugin {
     @PluginMethod
     public void epfoDo(PluginCall call) {
         String what = call.getString("what", "state"), arg = call.getString("arg", "");
-        if (!what.matches("state|captcha|login|otp|passbook|mid|fy|make|get|out|again")) { call.reject("No such step", "error"); return; }
+        if (!what.matches("state|captcha|login|otp|passbook|mid|fy|make|get|out|again|open|year|stmt")) { call.reject("No such step", "error"); return; }
         getActivity().runOnUiThread(() -> {
             WebView w = epfoWeb;
-            if (w == null) { call.reject("EPFO's page has closed", "closed"); return; }
+            if (w == null) { call.reject("The page has closed", "closed"); return; }
             epfoSeen = SystemClock.elapsedRealtime();
             JSObject o = new JSObject();
-            if (what.equals("again")) { epfoTrouble = ""; epfoSays = ""; w.loadUrl(EpfoWeb.START); call.resolve(o); return; }
+            if (what.equals("again")) { epfoTrouble = ""; epfoSays = ""; w.loadUrl(epfoSite.start); call.resolve(o); return; }
             if (what.equals("state")) { o.put("trouble", epfoTrouble); o.put("alert", epfoSays); o.put("files", epfoFiles.size()); epfoTrouble = ""; epfoSays = ""; }
-            // only on EPFO's own passbook site is anything filled in
-            if (!EpfoWeb.ours(w.getUrl())) { o.put("r", ""); call.resolve(o); return; }
+            // only on the site's own pages is anything filled in
+            if (!epfoSite.ours(w.getUrl())) { o.put("r", ""); call.resolve(o); return; }
             String a = JSONObject.quote(arg), go = what.equals("login") ? "login(" + JSONObject.quote(epfoU) + "," + JSONObject.quote(epfoP) + "," + a + ")" : what + "(" + a + ")";
-            w.evaluateJavascript(epfoDrive + ";window.__avD?window.__avD." + go + ":''", (r) -> {
+            w.evaluateJavascript(epfoDrives.get(epfoSite.key) + ";window.__avD?window.__avD." + go + ":''", (r) -> {
                 String t = "";
                 try { Object x = new JSONTokener(r).nextValue(); if (x instanceof String) t = (String) x; } catch (Exception e) { /* the page was changing */ }
                 o.put("r", t);
@@ -463,18 +469,10 @@ public class AkhilaNativePlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             epfoEnd();
             EpfoWeb.madeUp = pages;
+            EpfoActivity.site = site(call);
             EpfoActivity.done = call::resolve;
             getActivity().startActivity(new Intent(getContext(), EpfoActivity.class));
         });
-    }
-
-    /** The NPS test (29 Dec 2026; NpsTestActivity): opens Protean's site; answers when it's closed, with what was found. */
-    @PluginMethod
-    public void npsTest(PluginCall call) {
-        if (NpsTestActivity.done != null) { call.reject("It's already open", "busy"); return; }
-        NpsTestActivity.madeUp = madeUp(call);
-        NpsTestActivity.done = call::resolve;
-        getActivity().startActivity(new Intent(getContext(), NpsTestActivity.class));
     }
 
     /* The OTP's message: Android's own box asks "Allow … to read the message below?", for that one message. No SMS permission. */
