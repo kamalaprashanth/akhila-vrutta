@@ -33,6 +33,7 @@ const say = (kind, t) => console.log(`::${kind} title=Google Play::${t}`), x = a
 const on = x.tracks.join(" and ");
 if (x.why) say("warning", `The closed test didn't take version ${code}: ${x.why.replace(/\s+/g, " ").slice(0, 300)}`);
 if (x.r === "sent") say("notice", `Version ${code} is sent to ${on}. Google reviews it for the closed test, then it goes out by itself (with Managed publishing off).`);
+else if (x.r === "internal" && x.waits) say("notice", `Version ${code} is on internal testing. The closed test waits: Google is still reviewing an earlier version there (play.yml looks every hour).`);
 else if (x.r === "internal") say("notice", `Version ${code} is on internal testing only.`);
 else if (x.r === "hand") say("warning", `Version ${code} is on ${on}, waiting: Google wants it sent by hand this time (Publishing overview › Send for review).`);
 else if (x.r === "review") say("notice", `Google is still reviewing an earlier version, so version ${code} waits. It's sent by itself when that's done (play.yml looks every hour).`);

@@ -34,6 +34,8 @@ export async function send({ call, upload, code, name }) {
       throw e;
     }
   };
-  try { return await attempt(true); }
+  // a review of the closed test needn't hold internal testing, which Google doesn't review (owner, 29 Dec 2026): tried alone, with
+  // the same promise not to touch the running review. If Google says no to that too, all of it waits.
+  try { const x = await attempt(true); if (x.r !== "review") return x; const i = await attempt(false).catch(() => x); return i.r === "review" ? x : { ...i, r: "internal", waits: true }; }
   catch (e) { const x = await attempt(false); return { ...x, why: e.message }; }   // the closed test refused it: internal testing still gets it
 }
