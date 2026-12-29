@@ -3,7 +3,7 @@
  * units count only when units × NAV gives the value printed beside them, and the total paid in only when it and the gain make the value.
  * Two layouts are known: a row per scheme (2026), and a column per scheme (before). Anything else gives `null`.
  */
-import { num, type MoneyData, type Paise, type Rec } from "./data.ts";
+import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { addM, ymOf, type Day } from "./dates.ts";
 import { fyOf, npsCalc, npsKey, type Holding } from "./invest.ts";
 import { invNet } from "./insights.ts";
@@ -110,7 +110,9 @@ export const stmtUpTo = (h: Holding): Day => [h.unitsAsOf, h.nps?.stmtDate].redu
 const dayAdd = (d: Day, n: number): Day => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
 /** Each payment in a statement and his entry for it: money leaves the bank some days before, and the charge may have come off it. */
 export function matchPaid(d: MoneyData, h: Holding, paid: StPaid[]): NpsNews["paid"] {
-  const E = [...npsCalc(d, h).entries];
+  // older history has them as spending under "NPS" (29 Dec 2026: two were offered as missing, and adding them took the money from the bank twice)
+  const named = (t: Txn): boolean => t.type === "expense" && /^nps\b/i.test(String(d.byId<Rec & { name?: string }>("categories", String(t.categoryId ?? ""))?.name ?? "").trim());
+  const E: Txn[] = [...npsCalc(d, h).entries, ...d.live<Txn>("txns").filter(named)];
   return [...paid].sort((a, b) => a.d.localeCompare(b.d)).map((p) => {
     const off = (t: { date?: string }): number => (Date.parse(p.d) - Date.parse(t.date ?? "")) / 864e5, fit = (a: Paise): boolean => p.amt <= a + 100 && p.amt >= a * 0.97;
     const c = E.filter((t) => off(t) >= -4 && off(t) <= 14 && (fit(num(t.amount)) || fit(invNet(t)))).sort((a, b) => Math.abs(off(a)) - Math.abs(off(b)))[0];
