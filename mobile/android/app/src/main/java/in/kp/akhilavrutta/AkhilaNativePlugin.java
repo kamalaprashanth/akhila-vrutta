@@ -318,7 +318,7 @@ public class AkhilaNativePlugin extends Plugin {
 
     private EpfoWeb.Site epfoSite = EpfoWeb.EPFO;
     private final Map<String, String> epfoDrives = new HashMap<>();
-    private static EpfoWeb.Site site(PluginCall call) { return "nps".equals(call.getString("site", "")) ? EpfoWeb.NPS : EpfoWeb.EPFO; }
+    private static EpfoWeb.Site site(PluginCall call) { String s = call.getString("site", ""); return "nps".equals(s) ? EpfoWeb.NPS : "kite".equals(s) ? EpfoWeb.KITE : EpfoWeb.EPFO; }
     private WebView epfoWeb;
     private String epfoTrouble = "", epfoSays = "", epfoU = "", epfoP = "";
     private long epfoSeen;

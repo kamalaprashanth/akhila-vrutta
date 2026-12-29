@@ -17,7 +17,7 @@ export const KIND_LBL: Record<TaxKind, string> = {
 };
 export const LT_FREE: Paise = 12500000;
 export type GHold = Holding & { taxKind?: TaxKind; platform?: string; px?: string; aka?: string[] };
-export interface GTrade extends Rec { broker?: string; sym?: string; isin?: string; date?: string; side?: string; qty?: number; price?: number; amt?: number; ccy?: string; hold?: string; fee?: number }
+export interface GTrade extends Rec { broker?: string; sym?: string; isin?: string; date?: string; side?: string; qty?: number; price?: number; amt?: number; ccy?: string; hold?: string; fee?: number; note?: boolean }
 interface GTxn extends Txn { instrument?: string; units?: number; charges?: Paise; sale?: boolean }
 
 const lc = (s: unknown): string => String(s ?? "").trim().toLowerCase();
@@ -95,16 +95,19 @@ export interface HoldGains { h: GHold; kind: TaxKind; units: number; price: numb
 export function holdGains(d: MoneyData, h: GHold): HoldGains {
   return d.memo(`gains:${h.id}`, () => {
     const x = holdingSum(d, h), fx = num(h.fx), T = holdTrades(d, h).map((t) => tradeEv(t, fx || 0)), B = T.filter((e) => e.src === "broker");
-    const last = B.reduce((m, e) => (e.d > m ? e.d : m), "");
+    // a trade that came with a day's contract note (Kite, by email) says nothing about the days before it: only a tradebook does
+    const byNote = new Set(d.live<GTrade>("trades").filter((t) => t.note).map((t) => t.id)), last = B.reduce((m, e) => (e.d > m && !byNote.has(e.id) ? e.d : m), "");
     let noUnits = 0;
     const own: Ev[] = [];
+    // one entry can be several trades of a day
+    const covered = (e: Ev): boolean => B.some((b) => b.side === e.side && Math.abs(b.q - e.q) < 0.001 && near(b.d, e.d)) || B.some((b) => b.side === e.side && near(b.d, e.d) && Math.abs(B.filter((x) => x.d === b.d && x.side === b.side).reduce((a, x) => a + x.q, 0) - e.q) < 0.001);
     for (const t of d.live<GTxn>("txns")) {
       if (t.type !== "investment" || lc(t.instrument) !== lc(h.instrument || h.name)) continue;
       const q = Math.abs(num(t.units)), date = String(t.date ?? "");
       if (!(q > 0)) { noUnits++; continue; }
       const e: Ev = { d: date, side: num(t.units) < 0 || t.sale ? "sell" : "buy", q, p: Math.abs(invNet(t as never)) / q, src: "entry", id: t.id };
       // the broker's own record is the better one: an entry it already covers isn't counted twice
-      if (last && (date <= last || B.some((b) => b.side === e.side && Math.abs(b.q - q) < 0.001 && near(b.d, date)))) continue;
+      if ((last && date <= last) || (B.length && covered(e))) continue;
       own.push(e);
     }
     const evs = [...T, ...own], f = fifo(evs), dated = f.open.reduce((a, l) => a + l.q, 0), tol = Math.max(0.001, x.units * 1e-5);

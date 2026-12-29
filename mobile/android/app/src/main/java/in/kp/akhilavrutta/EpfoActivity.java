@@ -63,6 +63,7 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
         root.addView(top);
         if (site == EpfoWeb.NPS) try (java.io.InputStream in = getResources().openRawResource(site.drive)) { drive = new String(EpfoWeb.all(in), java.nio.charset.StandardCharsets.UTF_8); } catch (Exception e) { /* nothing is read then */ }
         web = EpfoWeb.open(this, site, this);
+        if (site == EpfoWeb.KITE) EpfoWeb.take(this, web, site, this);
         root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
@@ -82,7 +83,7 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
     @Override public void file(byte[] pdf) {
         if (ended || files.size() >= 24) return;
         files.add(pdf);
-        status.setText(files.size() + (files.size() == 1 ? " passbook" : " passbooks") + " collected. Download another, or tap Finish.");
+        status.setText(files.size() + (site == EpfoWeb.KITE ? (files.size() == 1 ? " file" : " files") : files.size() == 1 ? " passbook" : " passbooks") + " collected. Download another, or tap Finish.");
     }
     /** Protean shows a year's statement as a page: read as it opens. */
     @Override public void shown(WebView v) {
@@ -98,7 +99,7 @@ public class EpfoActivity extends Activity implements EpfoWeb.Host {
     @Override public void trouble(String what) {
         if (ended) return;
         if ("stopped".equals(what)) { end(); return; }
-        status.setText("file".equals(what) ? "That file didn't come. Choose the year again and download it once more." : site.name + "'s site didn't open. Check the internet, or try again later.");
+        status.setText("file".equals(what) ? "That file didn't come. Download it once more." : site.name + "'s site didn't open. Check the internet, or try again later.");
     }
     @Override public void says(String text) { if (!ended) new android.app.AlertDialog.Builder(this).setMessage(text).setPositiveButton("OK", null).show(); }
 

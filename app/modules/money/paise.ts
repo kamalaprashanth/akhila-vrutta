@@ -76,7 +76,9 @@ export const NOT_MONEY: Record<string, string[]> = {
   props: ["fund.ltv"],
   // App settings: months of spending for the emergency fund. (Profile amounts are kept as typed text.)
   // pay:… , bonus:… and taxyear:… amounts are money made in paise by the app; udiv:… are dollars and a rate (26 Dec 2026)
-  settings: ["emMonths", "slab", "gross", "bonus", "epf", "pt", "tds", "other", "amount", "hra", "advance", "usd", "usTax", "rate"],
+  settings: ["emMonths", "slab", "gross", "bonus", "epf", "pt", "tds", "other", "amount", "hra", "advance", "usd", "usTax", "rate",
+    // the record "kite": what Zerodha's papers say, made in paise by the app; units
+    "ev.*.amt", "ev.*.q", "led.*", "units.*.q", "ord.L[].q"],
   // Units bought with an investment entry
   txns: ["units", "split.*"],
   // Broker trades are in their own currency (ccy), with per-unit prices.

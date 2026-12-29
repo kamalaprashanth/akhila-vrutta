@@ -22,6 +22,9 @@ import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -56,6 +59,9 @@ final class EpfoWeb {
         new String[] { "epfindia.gov.in" }, new String[] { "passbook.epfindia.gov.in", "unifiedportal-mem.epfindia.gov.in", "www.epfindia.gov.in" });
     static final Site NPS = new Site("nps", "npsp", "Protean", "https://cra.nps-proteantech.in/CRA/", "cra.nps-proteantech.in", "Sign in and open your Transaction Statement for each year you want. Then tap Finish.", R.raw.nps_drive,
         new String[] { "nps-proteantech.in", "proteantech.in" }, new String[] { "cra.nps-proteantech.in", "www.npscra.proteantech.in", "npscra.proteantech.in", "enps.nps-proteantech.in" });
+    /** Zerodha's Console (29 Dec 2026): he signs in and taps Download himself; the app only takes the files. Never hidden, never filled in or pressed by the app. */
+    static final Site KITE = new Site("kite", "", "Console", "https://console.zerodha.com/reports/tradebook", "console.zerodha.com", "Sign in, choose the dates and tap Download. Then tap Finish.", 0,
+        new String[] { "zerodha.com" }, new String[] { "console.zerodha.com", "kite.zerodha.com" });
     private static final int MAX = 8 * 1024 * 1024;
     interface Host { void file(byte[] pdf); void trouble(String what); void says(String text); default void shown(WebView v) { } }
     /** Made-up pages in place of the site: the emulator test, debuggable builds only. path → { type, base64, "once"? } */
@@ -79,10 +85,10 @@ final class EpfoWeb {
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         // the phone's own password saver stays out of it
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (site != KITE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         w.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !site.ours(r.getUrl().toString()); }
-            @Override public void onPageFinished(WebView v, String u) { if (site.ours(u)) host.shown(v); }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { String u = r.getUrl().toString(); return !(site.ours(u) || site == KITE && u.startsWith("blob:") && site.ours(u.substring(5))); }
+            @Override public void onPageFinished(WebView v, String u) { if (site == KITE && site.ours(u)) v.evaluateJavascript(KEEP, null); if (site.ours(u)) host.shown(v); }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
                 if (site == EPFO && site.ours(u) && "GET".equals(r.getMethod()) && FILE.matcher(String.valueOf(r.getUrl().getPath())).find()) return once(u, r.getRequestHeaders(), ui, host);
@@ -103,12 +109,53 @@ final class EpfoWeb {
         return w;
     }
 
+    private static final String KEEP = "(function(){if(window.__avB)return;var B=window.__avB={},m=URL.createObjectURL;URL.createObjectURL=function(b){var u=m.apply(URL,arguments);if(b instanceof Blob)B[u]=b;return u}})()";
+    /** A file he downloads on Console: asked for once more with the page's own sign-in, or taken from the page that made it. */
+    static void take(Activity a, WebView w, Site site, Host host) {
+        Handler ui = new Handler(Looper.getMainLooper());
+        // Console may make its files in the page: remembered from the page's very start, as the page lets go of them at once
+        // (an old WebView without this gets it when the page has loaded)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) WebViewCompat.addDocumentStartJavaScript(w, KEEP, java.util.Collections.singleton("https://*.zerodha.com"));
+        w.setDownloadListener((url, ua, cd, mime, len) -> {
+            if (url.startsWith("data:")) { int c = url.indexOf(','); try { host.file(url.substring(0, Math.max(0, c)).endsWith("base64") ? Base64.decode(Uri.decode(url.substring(c + 1)), Base64.DEFAULT) : Uri.decode(url.substring(c + 1)).getBytes(StandardCharsets.UTF_8)); } catch (Exception e) { host.trouble("file"); } return; }
+            if (url.startsWith("blob:")) {
+                String q = org.json.JSONObject.quote(url);
+                w.evaluateJavascript("(function(){window.__avF='';var g=function(b){var r=new FileReader();r.onload=function(){window.__avF=String(r.result)};r.readAsDataURL(b)},b=(window.__avB||{})[" + q + "];if(b)g(b);else fetch(" + q + ").then(function(r){return r.blob()}).then(g,function(){window.__avF='no'})})()", null);
+                ui.postDelayed(new Runnable() { int n = 0; @Override public void run() {
+                    w.evaluateJavascript("window.__avF||''", (r) -> {
+                        String t = ""; try { Object x = new org.json.JSONTokener(r).nextValue(); if (x instanceof String) t = (String) x; } catch (Exception e) { /* not yet */ }
+                        int c = t.indexOf(",");
+                        if (c > 0) { try { host.file(Base64.decode(t.substring(c + 1), Base64.DEFAULT)); } catch (Exception e) { host.trouble("file"); } }
+                        else if (t.equals("no") || ++n > 40) host.trouble("file"); else ui.postDelayed(this, 250);
+                    });
+                } }, 250);
+                return;
+            }
+            if (madeUp != null) { String[] m = made(Uri.parse(url).getPath()); if (m == null) host.trouble("file"); else host.file(Base64.decode(m[1], Base64.DEFAULT)); return; }
+            if (!site.ours(url)) { host.trouble("file"); return; }   // the sign-in goes nowhere else
+            String cookie = CookieManager.getInstance().getCookie(url), ref = w.getUrl();
+            new Thread(() -> {
+                byte[] d = null;
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setInstanceFollowRedirects(false); c.setConnectTimeout(30000); c.setReadTimeout(60000); c.setRequestProperty("User-Agent", ua);
+                    if (cookie != null) c.setRequestProperty("Cookie", cookie);
+                    if (site.ours(ref)) c.setRequestProperty("Referer", ref);
+                    if (c.getResponseCode() == 200) d = all(c.getInputStream());
+                    c.disconnect();
+                } catch (Exception e) { /* said below */ }
+                final byte[] f = d;
+                ui.post(() -> { if (f != null && f.length > 0) host.file(f); else host.trouble("file"); });
+            }).start();
+        });
+    }
+
     /** The site's cookies and storage. (The app's own pages keep nothing in cookies.) */
     static void wipe() {
         CookieManager c = CookieManager.getInstance();
         c.removeAllCookies(null);
         c.flush();
-        for (Site t : new Site[] { EPFO, NPS }) for (String h : t.origins) WebStorage.getInstance().deleteOrigin("https://" + h);
+        for (Site t : new Site[] { EPFO, NPS, KITE }) for (String h : t.origins) WebStorage.getInstance().deleteOrigin("https://" + h);
     }
     static void close(WebView w) {
         if (w == null) return;

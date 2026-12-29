@@ -217,6 +217,11 @@ if (mode === "test") {
     ok(await pact("open") === "ok", "the statement's page is asked for"); const ys = (await ptill((s) => s.ready && s.years?.length))?.years ?? []; ok(ys.length === 2, "…with its years");
     ok(await pact("year", ys[0]?.[0]) === "ok" && !!(await ptill((s) => s.ready && s.stmt)), "a year's statement opens"); const rows = await pact("stmt"); ok(/4,901\.5521/.test(rows) && /08-Dec-2026/.test(rows), "…and is read from the page");
     await P("epfoStop"); ok((await P("epfoDo", { what: "state" })).err === "closed", "then Protean's page is gone");
+    // Zerodha's Console (29 Dec 2026): a window where he downloads himself; a file made in the page, and one from an address
+    const b64 = (t) => Buffer.from(t).toString("base64"), con = { "/reports/tradebook": ["text/html", b64(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><button style="display:block;width:100%;height:140px;font-size:28px" onclick="var a=document.createElement('a'),u=window.URL.createObjectURL(new Blob(['symbol,made in the page'],{type:'text/csv'}));a.href=u;a.download='t.csv';document.body.append(a);a.click();window.URL.revokeObjectURL(u)">Made here</button><button style="display:block;width:100%;height:140px;font-size:28px" onclick="location.href='/api/file.csv'">From address</button>`)], "/api/file.csv": ["application/octet-stream", b64("symbol,from an address")] };
+    await ev((m) => { window.__kite = null; void window.Capacitor.Plugins.AkhilaNative.epfoPage({ site: "kite", madeUp: m }).then((r) => { window.__kite = r; }, (e) => { window.__kite = { err: e.message }; }); }, con);
+    await sleep(4000); ok(/EpfoActivity/.test(focus()), "Zerodha's Console opens in a window of its own"); ok(await press("Made here"), "…a file made in the page"); await sleep(3000); ok(await press("From address"), "…and one from an address"); await sleep(3000);
+    ok(await press("Finish"), "…closed with Finish"); await sleep(2500); const kf = ((await ev(() => window.__kite))?.files ?? []).map((f) => Buffer.from(f, "base64").toString()); ok(kf.includes("symbol,made in the page") && kf.includes("symbol,from an address"), `…and both files came to the app (${JSON.stringify(kf)})`);
   }
 
   adb("shell", "input", "keyevent", "3"); await sleep(65000);

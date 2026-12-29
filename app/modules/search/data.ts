@@ -31,6 +31,8 @@ const PAGES: [string, string, string, string, string][] = [
   ["tax", "This year's tax", "Salary, interest, dividends and gains", "#/money/tax", "income tax new old regime tds advance payslip salary"],
   ["gains", "Tax if you sell", "LTCG and STCG for each fund and stock", "#/money/gains", "ltcg stcg capital gains withdraw redeem"],
   ["epftax", "EPF and tax", "Its interest, your service, withdrawing", "#/money/epftax", "provident fund pf withdraw 2.5 lakh five years"],
+  ["kite", "Kite", "Your stocks there and the wallet", "#/money/kite", "zerodha demat shares stocks wallet"],
+  ["kitemoney", "Kite, every month's money", "Bank to Kite, Kite to stocks", "#/money/kitemoney", "zerodha deposit contract note charges"],
   ["npsyears", "NPS, every year", "Payments from Protean, matched with your entries", "#/money/npsyears", "national pension protean pran history"],
   ["epfwd", "EPF: if I withdraw", "The tax, and what it costs you later", "#/money/epfwd", "provident fund pf withdrawal"],
   ["epfslip", "Payslip and passbook", "Did each month's EPF reach your passbook?", "#/money/epfslip", "epf pf payslip"],
@@ -48,7 +50,7 @@ export function searchAll(r: Reader, q: string, opts: { catName?: (id: string) =
 
   /* Money */
   // pages people look for by name (27 Dec 2026: tax sat four taps deep)
-  if (words.some((w) => w.length >= 3)) for (const [key, title, sub, href, also] of PAGES) if (hit([title, also], words)) out.push({ area: "Money", key: `p:${key}`, title, sub, href });
+  if (words.some((w) => w.length >= 3)) for (const [key, title, sub, href, also] of PAGES) if ((!key.startsWith("kite") || r.get("settings", "kite")) && hit([title, also], words)) out.push({ area: "Money", key: `p:${key}`, title, sub, href });
   // hidden loans (21 Dec 2026): neither they nor entries naming them are found until the secret key is typed
   const hidLoans = loansVisible() ? [] : live(r, "loans").filter((l) => (l as { hidden?: boolean }).hidden), hidIds = new Set(hidLoans.map((l) => l.id)), hidNames = hidLoans.map((l) => s(l.name).toLowerCase()).filter((x) => x.length >= 2);
   const namesHidden = (...xs: string[]): boolean => hidNames.some((n) => xs.some((x) => x.toLowerCase().includes(n)));

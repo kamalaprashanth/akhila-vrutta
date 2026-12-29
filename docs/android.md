@@ -29,6 +29,15 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
   - The statement is read from the page, not a PDF: every year since joining the first time, then this year (and a past year once more, if it was last read before 15 April after it ended).
   - Payments are matched with entries from 1 April 2026 (`MATCH_FROM`); older ones are history. A year whose units × NAV doesn't make the
     value beside them still gives its payments, but never changes the units.
+- **Kite from his email** (approved 29 Dec 2026, mockups 55 to 63; the email part only the owner, only this app: Money › Accounts › Kite).
+  Zerodha emails each deposit, each day's contract note (locked with the PAN) and the wallet's weekly statement. `ui/kitemail.ts` finds them
+  in Gmail, the bin too (he deletes them; Gmail empties it after 30 days), `calc/kite.ts` reads and matches them, `views/kite.ts` has the pages.
+  - Every step is an event with Zerodha's own figures (settings record `kite`), linked to one entry. Entries are added by themselves only from
+    the wallet's first day in the app; a near miss is asked. Undo and Edit are kept: the next look never changes them back.
+  - The wallet's statement is the last word on charges. Nothing is taken from a paper whose figures don't make each other.
+  - The PAN is on the phone only, sealed with the data key. No Kite password, no key, no orders.
+  - Zerodha's terms don't allow robots, so Console is only a window (`EpfoWeb.KITE`): he signs in and taps Download, the app takes the file.
+    It never fills in, presses or reads anything there. Console's real download hasn't been seen: if it fails, download in Chrome and Load file.
 - **NPS from his email** (approved 28 Dec 2026, mockups 31 to 35; only the owner, only this app: Money › Accounts › NPS). Protean emails a
   locked statement each month. `ui/npsmail.ts` finds it in Gmail (`gmail.readonly`: Google has nothing smaller), opens it here and
   `calc/npsstmt.ts` reads it; units count only when units × NAV makes the value printed beside them.

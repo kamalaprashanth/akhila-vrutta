@@ -24,6 +24,7 @@ import { field } from "../ui/kit.ts";
 import { importTradebooks } from "../ui/trades.ts";
 import { bankLine } from "./bank.ts";
 import { gainsLine } from "./gains.ts";
+import { kiteLine } from "./kite.ts";
 import type { Page } from "./pages.ts";
 import { sunOn } from "../../../core/look.ts";
 import { INV_TYPES } from "../ui/txform.ts";
@@ -383,7 +384,7 @@ export function investSection(d: MoneyData, host: AccHost): string {
   }).join("");
   const nTr = d.live("trades").length;
   const trLine = `<div class="btns trbtns"><label class="btn sm" for="trFile" tabindex="0" role="button">Import Kite tradebook</label><input type="file" id="trFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>${nTr ? `<span class="note" style="margin:0">${nTr} trades · listed in Transactions under Trades</span>` : ""}</div>`;
-  return head + `<div class="invt"><b>${money(tot.v)}</b> <span class="mut">worth now ·</span> ${gl(tot.v - tot.i, tot.i > 0 ? (tot.v - tot.i) / tot.i * 100 : null)} <span class="mut">on ${money(tot.i)} invested</span></div>` + host.plannerHtml("pxLine") + gainsLine(d) + investCharts(d, H) + `<div class="sh"><h3 aria-level="2">Holdings</h3></div><div class="list hgs">${groups}</div>` + trLine;
+  return head + `<div class="invt"><b>${money(tot.v)}</b> <span class="mut">worth now ·</span> ${gl(tot.v - tot.i, tot.i > 0 ? (tot.v - tot.i) / tot.i * 100 : null)} <span class="mut">on ${money(tot.i)} invested</span></div>` + host.plannerHtml("pxLine") + gainsLine(d) + kiteLine(d) + investCharts(d, H) + `<div class="sh"><h3 aria-level="2">Holdings</h3></div><div class="list hgs">${groups}</div>` + trLine;
 }
 
 /* ---------- property ---------- */
