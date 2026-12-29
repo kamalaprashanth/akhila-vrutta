@@ -7,7 +7,7 @@ import { formatINR } from "../../../core/money.ts";
 import { atomsOf, type AtomAcc } from "../calc/atoms.ts";
 import { addM, MN, mLabel, mShort, ymOf, type Day, type YM } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
-import { accEff, monthNet, type Account } from "../calc/accounts.ts";
+import { accEff, forYmOf, monthNet, type Account } from "../calc/accounts.ts";
 import { accName, catName, catTop, fmtD } from "../calc/plan.ts";
 import { mainAcc } from "../calc/forecast.ts";
 import { invChg, invNet, offBook } from "../calc/insights.ts";
@@ -280,6 +280,7 @@ export function txLine(d: MoneyData, it: Item, st: TxState): string {
   const bud = t.budgetId ? d.byId<Rec & { name?: string }>("recurring", t.budgetId) : undefined;
   if (bud) sub += ` · ${bud.name} budget`;
   if (t.splitOf) sub += " · split";
+  { const f = forYmOf(t as Txn); if (f) ptag += ` <span class="chip">For ${esc(mLabel(f).split(" ")[0]!)}</span>`; }   // income in early (29 Dec 2026)
   { // atoms (9 Dec 2026): which atom an entry is in, and how a day's interest was shared
     const x = t as Tx & { atom?: string; toAtom?: string; split?: Record<string, Paise> }, nm = (accId: string | undefined, id: string): string => atomsOf(d.byId<AtomAcc>("accounts", accId ?? "")).find((q) => q.id === id)?.name ?? "";
     if (x.split) { const parts = Object.entries(x.split).map(([id, v]) => [nm(t.accountId, id), num(v)] as [string, number]).filter(([n]) => n), sv = num(t.amount) - parts.reduce((q, [, v]) => q + v, 0);

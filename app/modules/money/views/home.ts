@@ -12,7 +12,7 @@ import { addDays, addM, dayDiff, dayIn, dLabel, lastDay, mLabel, MN, mShort, ymO
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { balances, cardInfo, countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "../calc/accounts.ts";
 import { accName, catName, catTop, cemiDue, paidMap, planFor } from "../calc/plan.ts";
-import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
+import { balancesToday, earlyIn, forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
 import { backBy, bigBills, isAutoItem, itemDate, monthSetAside, parkEarns, fromSavings, parkComingBack, parkedMainLines, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
 import { parkAcc, reserveAcc } from "../calc/properties.ts";
 import { parkOff, parkPick } from "../ui/parksel.ts";
@@ -401,10 +401,13 @@ function insightCards(d: MoneyData, st: HomeState, h: PageHost): string {
 }
 
 /** The main account today and at month-end: what's still coming in and going out this month. */
-export function mainFigures(d: MoneyData): { name: string; cb: Paise; inS: Paise; outS: Paise; end: Paise; back: Paise; intIn: Paise } | null {
+export function mainFigures(d: MoneyData): { name: string; cb: Paise; inS: Paise; outS: Paise; end: Paise; back: Paise; intIn: Paise; later: Paise; early: Paise } | null {
   const m = mainAcc(d);
   if (!m) return null;
   const cur = forecast(d, 1).months[0]!, bal = balances(d);
+  // today's balance leaves out entries dated after today; those dated later this month still count by month-end, and
+  // income in early for next month (a salary on the 29th) doesn't (owner's choice, 29 Dec 2026)
+  const cbToday = balancesToday(d).get(m.id) ?? 0, later = (balances(d, lastDay(ymOf(d.today))).get(m.id) ?? 0) - cbToday, early = earlyIn(d, m.id, ymOf(d.today));
   const on = (id?: string | null): boolean => !id || id === m.id, isIn = (r: Row): boolean => r.type === "income" || (r.type === "transfer" && r.toAccountId === m.id);
   const pend = (cur.rows as Row[]).filter((r) => !r.paid && (r.type === "transfer" ? (r.accountId === m.id) !== (r.toAccountId === m.id) && (r.accountId === m.id || r.toAccountId === m.id) : on(r.accountId))), cb = bal.get(m.id) || 0;
   // the reserve's set-aside this month, less what it nets off (that money stays in the main account for the card bills)
@@ -418,17 +421,18 @@ export function mainFigures(d: MoneyData): { name: string; cb: Paise; inS: Paise
   const saOut = ra && ra.id !== m.id ? sa + pk : 0, saIn = ra && ra.id === m.id ? sa : 0;
   const inS = pend.filter(isIn).reduce((x, r) => x + num(r.amount), 0) + saIn + back, outS = pend.filter((r) => !isIn(r)).reduce((x, r) => x + num(r.amount), 0) + saOut;
   const intIn = pend.filter((r) => r.src === "i").reduce((x, r) => x + num(r.amount), 0);
-  return { name: String(m.name), cb, inS, outS, end: cb + inS - outS, back, intIn };
+  return { name: String(m.name), cb: cbToday, inS, outS, end: cbToday + later + inS - outS - early, back, intIn, later, early };
 }
 /** The hero's tap-through (11 Dec 2026): how today's balance becomes the month-end one. */
 export function heroSheet(d: MoneyData): void {
   const f = mainFigures(d);
   if (!f) return;
-  const { cb, inS, outS, end, back, intIn } = f, pk = parkAcc(d)?.name ?? "";
+  const { cb, inS, outS, end, back, intIn, later, early } = f, pk = parkAcc(d)?.name ?? "", nxt = mLabel(addM(ymOf(d.today), 1)).split(" ")[0];
   const row = (k: string, v: string, c = ""): string => `<div class="row"><div class="main"><div class="t">${k}</div></div><b class="${c}">${v}</b></div>`;
   openSheet(`${esc(f.name)} this month`, `<div class="list heroflow">
-      ${row("Balance today", money(cb))}${row("Coming in", `+${money(inS - back - intIn)}`, "in")}${intIn >= 100 ? row("Interest (estimate)", `+${money(intIn)}`, "in") : ""}${back > 50 ? row(`Back from ${esc(pk)}`, `+${money(back)}`, "in") : ""}
-      ${row("Still due", `−${money(outS)}`)}${row("Month-end balance", money(end), end < -50 ? "neg" : "")}</div>
+      ${row("Balance today", money(cb))}${Math.abs(later) >= 100 ? row("Entered for later this month", `${later < 0 ? "−" : "+"}${money(Math.abs(later))}`, later > 0 ? "in" : "") : ""}${row("Coming in", `+${money(inS - back - intIn)}`, "in")}${intIn >= 100 ? row("Interest (estimate)", `+${money(intIn)}`, "in") : ""}${back > 50 ? row(`Back from ${esc(pk)}`, `+${money(back)}`, "in") : ""}
+      ${row("Still due", `−${money(outS)}`)}${early >= 100 ? row(`In early for ${nxt}`, `−${money(early)}`) : ""}${row("Month-end balance", money(end), end < -50 ? "neg" : "")}</div>
+    ${early >= 100 ? `<p class="note">${money(early)} came in early for ${nxt} (a salary paid before the 1st). It's in your bank now, and counts as ${nxt}'s income.</p>` : ""}
     ${back > 50 ? `<p class="note">If the ${money(back)} stays in ${esc(pk)}, the month ends at ${money(end - back)}.</p>` : ""}
     <div class="btns"><button class="btn" type="button" id="hfOk">Done</button></div>`, (s) => { s.querySelector<HTMLElement>("#hfOk")!.onclick = closeModal; });
 }

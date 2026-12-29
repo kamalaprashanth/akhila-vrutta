@@ -198,6 +198,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     ${calcPad()}
     <div class="grid2">${field(["date", "Date", "date", { value: t.date }])}${field(["accountId", "From account", "select", { value: t.paidBy ? "@" + t.paidBy : t.fromLoan ? "~" + t.fromLoan : t.accountId, options: [...accOpts(d, "", t.accountId), ...P.map((p) => ["@" + p.id, p.name] as [string, string]), ...legacyLoanOpt(d, t.fromLoan), ...(t.paidBy && !P.some((p) => p.id === t.paidBy) ? [["@" + t.paidBy, payerLbl(d, t as Tx)] as [string, string]] : [])] }])}</div>
     <p class="note spnote" id="spNote" hidden></p>
+    ${field(["forYm", "Counts for", "select", { value: (t as { forYm?: string }).forYm || "", options: [["", mLabel(ymOf(t.date || todayOf()))]], hint: "Salary paid before the 1st? Choose next month: it's in your bank from the day it came, but counts as next month's income and isn't in this month's month-end." }])}
 
     ${field(["atom", "In this account", "select", { value: (t as { atom?: string }).atom || "", options: [["", "Savings"]] }])}
     ${field(["toAccountId", "To account", "select", { value: t.toAccountId, options: accOpts(d, "", t.toAccountId), hint: "Use transfers for card bill payments, moving money to savings, or withdrawing cash. They don't count as spending." }])}
@@ -330,8 +331,20 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
       const cur = first ? CUR : opts.some(([v]) => v === sel.value) ? sel.value : undefined;
       first = false;
       sel.innerHTML = [["", "Choose a category"], ...opts].map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("");
-      divSync();
+      divSync(); forSync();
     };
+    // Counts for (owner's choice, 29 Dec 2026): income in early for next month. A new salary on the 25th or later
+    // starts on next month; once picked by hand, the choice stays (it follows the date's month).
+    let forTouched = !isNew, forNext = !!(t as { forYm?: string }).forYm;
+    const forSync = (): void => {
+      const fs = el<HTMLSelectElement>("f_forYm"), dt = val("date") || todayOf(), ym = ymOf(dt), nx = addM(ym, 1);
+      el("w_forYm").hidden = type !== "income";
+      fs.innerHTML = `<option value="">${esc(mLabel(ym))}</option><option value="${nx}">${esc(mLabel(nx))} · came in early</option>`;
+      if (!forTouched) forNext = type === "income" && /salary|payroll|wages/i.test(catName(d, val("categoryId"))) && +dt.slice(8) >= 25;
+      fs.value = forNext ? nx : "";
+    };
+    el("f_forYm").addEventListener("change", () => { forTouched = true; forNext = !!val("forYm"); });
+    el("f_categoryId").addEventListener("change", forSync);
     // a dividend's stock (approved 26 Dec 2026): found from the note, or picked
     const divSync = (): void => {
       el("w_divOf").hidden = !(type === "income" && isDivCat(d, val("categoryId"))) || !d.live("holdings").length;
@@ -407,6 +420,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
       // the same dividend twice (one typed, one imported): asked once
       if (isNew && !el("w_divOf").hidden && dupAsked !== `${o.date}|${o.amount}` && d.live<Tx>("txns").some((x) => x.type === "income" && x.date === o.date && num(x.amount) === num(o.amount) && isDivCat(d, x.categoryId))) { dupAsked = `${o.date}|${o.amount}`; toast("A dividend of this amount is already there on this date. Tap Add again to keep both."); return; }
       if (el<HTMLInputElement>("f_hist").checked) o.hist = true; else delete o.hist;
+      { const f = val("forYm"); if (type === "income" && f && f > ymOf(String(o.date))) o.forYm = f; else delete (o as Record<string, unknown>).forYm; }
       // a month's set-aside in one transfer: its parts only hold while the transfer stays as recorded
       { const x = o as Record<string, unknown>; if (x.parts && (o.type !== "transfer" || Math.round(num(o.amount)) !== Math.round(num(t.amount)) || o.accountId !== t.accountId || o.toAccountId !== t.toAccountId)) delete x.parts; }
       closeModal();
