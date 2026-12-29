@@ -78,7 +78,7 @@ export const NOT_MONEY: Record<string, string[]> = {
   // pay:… , bonus:… and taxyear:… amounts are money made in paise by the app; udiv:… are dollars and a rate (26 Dec 2026)
   settings: ["emMonths", "slab", "gross", "bonus", "epf", "pt", "tds", "other", "amount", "hra", "advance", "usd", "usTax", "rate",
     // the record "kite": what Zerodha's papers say, made in paise by the app; units
-    "ev.*.amt", "ev.*.q", "led.*", "units.*.q", "ord.L[].q",
+    "ev.*.amt", "ev.*.q", "led.*", "bill.*", "units.*.q", "ord.L[].q",
     // the record "kdiv": dividends from Console's file, made in paise by the app; shares
     "list.*.amt", "list.*.q"],
   // Units bought with an investment entry

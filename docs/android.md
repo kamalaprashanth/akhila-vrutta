@@ -29,20 +29,20 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
   - The statement is read from the page, not a PDF: every year since joining the first time, then this year (and a past year once more, if it was last read before 15 April after it ended).
   - Payments are matched with entries from 1 April 2026 (`MATCH_FROM`); older ones are history. A year whose units × NAV doesn't make the
     value beside them still gives its payments, but never changes the units.
-- **Kite from his email** (approved 29 Dec 2026, mockups 55 to 63; the email part only the owner, only this app: Money › Accounts › Kite).
-  Zerodha emails each deposit, each day's contract note (locked with the PAN) and the wallet's weekly statement. `ui/kitemail.ts` finds them
-  in Gmail, the bin too (he deletes them; Gmail empties it after 30 days), `calc/kite.ts` reads and matches them, `views/kite.ts` has the pages.
+- **Kite from Console's files** (approved 29 Dec 2026, mockups 55 and 58 to 63: Money › Accounts › Kite; files also on the website). The Tradebook
+  has every buy and sell, the Funds statement the money in, charges and money back. `calc/kite.ts` reads and matches, `ui/kitefiles.ts` loads,
+  `views/kite.ts` has the pages. For one day it read Zerodha's emails; the owner asked for that to go (29 Dec 2026): don't bring it back.
   - Every step is an event with Zerodha's own figures (settings record `kite`), linked to one entry. Entries are added by themselves only from
-    the wallet's first day in the app; a near miss is asked. Undo and Edit are kept: the next look never changes them back.
-  - The wallet's statement is the last word on charges. Nothing is taken from a paper whose figures don't make each other.
-  - The PAN is on the phone only, sealed with the data key. No Kite password, no key, no orders.
+    the wallet's first day in the app; a near miss is asked. Undo and Edit are kept: the next file never changes them back.
+  - A day's charges are what the statement took less what that day's trades came to (`bill`), whichever file comes first; more than charges
+    can be means a trade is missing, and nothing is taken for charges.
   - Zerodha's terms don't allow robots, so Console is only a window (`EpfoWeb.KITE`): he signs in and taps Download, the app takes the file.
     It never fills in, presses or reads anything there. Console's real download hasn't been seen: if it fails, download in Chrome and Load file.
 - **Today's prices with his own Kite key** (approved 29 Dec 2026, mockups 64 to 67; only the owner, only this app). Kite Connect's free Personal
   key. `ui/kitekey.ts` keeps the key and a random lock on the phone, sealed; `functions/kite.js` keeps the secret in `kiteKey/{uid}`, sealed with
   that lock (no app can read the document), so neither side can use it alone. He signs in on Kite's page in a window (`EpfoWeb.KITEIN`); Kite's one-time
   word comes back to `/kite`, which is caught and never opened. The server then asks for `/trades`, `/user/margins/equity` and `/charges/orders`
-  only, and ends the sign-in. Nothing is stored there. Entries are the same events as the email's: the night's note makes the charges final.
+  only, and ends the sign-in. Nothing is stored there. Entries are the same events as the files': the Funds statement makes the charges final.
   Not tested with a real key.
 - **Dividends from Console's file** (approved 29 Dec 2026, mockups 68 to 71; anyone, also on the website): `calc/kitediv.ts` matches each with an
   income entry as things stand, so nothing is written but his own choices. For tax the full amount counts once. The real file hasn't been seen:

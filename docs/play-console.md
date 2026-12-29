@@ -40,7 +40,7 @@ it can't read. Google's help page says how end-to-end encrypted data is to be de
 | Crash logs, diagnostics | Yes | No | Analytics (app stability) | The message and code location only; no personal data. |
 | Device or other IDs | Yes | No | App functionality | Push notification token, only if notifications are on. |
 | Approximate/precise location, contacts, SMS, call logs | No | | | |
-| UAN, PRAN and their passwords | No | No | | Only on the owner's own account: kept only on the phone, sent only to EPFO's and Protean's sites. No user is asked for them. The same holds for the PAN that opens his Zerodha contract notes: it stays on the phone and is sent nowhere. His own Kite API secret is on the server, locked with a word only his phone has. SMS stays "No": the app has no SMS permission. |
+| UAN, PRAN and their passwords | No | No | | Only on the owner's own account: kept only on the phone, sent only to EPFO's and Protean's sites. No user is asked for them. His own Kite API secret is on the server, locked with a word only his phone has. SMS stays "No": the app has no SMS permission. |
 
 - Data is encrypted in transit: **Yes**.
 - Users can request deletion: **Yes** (in the app and the web link above).

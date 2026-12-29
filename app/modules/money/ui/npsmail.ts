@@ -47,9 +47,9 @@ export function mailState(): Kept | null | undefined {
 }
 
 /* ---------- Gmail ---------- */
-export class Stop extends Error { readonly why: string; constructor(why: string) { super(why); this.why = why; } }
+class Stop extends Error { readonly why: string; constructor(why: string) { super(why); this.why = why; } }
 let tok = "";
-export async function ask<T>(path: string, quiet: boolean): Promise<T> {
+async function ask<T>(path: string, quiet: boolean): Promise<T> {
   for (let i = 0; i < 2; i++) {
     if (!tok) try { tok = await port.token(quiet); } catch (e) { throw new Stop((e as { code?: string }).code === "ask" ? "google" : (e as { code?: string }).code === "cancelled" ? "cancelled" : "access"); }
     let r: Response; try { r = await fetch(API + path, { headers: { Authorization: `Bearer ${tok}` } }); } catch { throw new Stop("offline"); }
@@ -61,12 +61,12 @@ export async function ask<T>(path: string, quiet: boolean): Promise<T> {
   }
   throw new Stop("google");
 }
-export interface Part { filename?: string; mimeType?: string; headers?: { name: string; value: string }[]; body?: { attachmentId?: string; data?: string; size?: number }; parts?: Part[] }
-export interface Mail { id: string; internalDate: string; payload: Part }
-export const bytes = (b: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(b.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-export const head = (m: Mail, n: string): string => m.payload.headers?.find((h) => h.name.toLowerCase() === n)?.value ?? "";
-export const pdfOf = (p: Part): Part | undefined => (/\.pdf$/i.test(p.filename ?? "") && p.body ? p : (p.parts ?? []).map(pdfOf).find(Boolean));
-export const isoDay = (ms: number): string => { const t = new Date(ms); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+interface Part { filename?: string; mimeType?: string; headers?: { name: string; value: string }[]; body?: { attachmentId?: string; data?: string; size?: number }; parts?: Part[] }
+interface Mail { id: string; internalDate: string; payload: Part }
+const bytes = (b: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(b.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const head = (m: Mail, n: string): string => m.payload.headers?.find((h) => h.name.toLowerCase() === n)?.value ?? "";
+const pdfOf = (p: Part): Part | undefined => (/\.pdf$/i.test(p.filename ?? "") && p.body ? p : (p.parts ?? []).map(pdfOf).find(Boolean));
+const isoDay = (ms: number): string => { const t = new Date(ms); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
 interface Found { from: string; to: string; mail: Mail; at: number }
 /** Protean's statements for months after `after`, oldest first, one per period (Protean sends some twice: the later one). */
 async function find(after: string, quiet: boolean): Promise<Found[]> {

@@ -6,7 +6,7 @@ import { kiteRec, type KTxn } from "../calc/kite.ts";
 import { money } from "../views/txlist.ts";
 import { E, uid } from "./env.ts";
 import { closeModal, openSheet, toast } from "./kit.ts";
-import { note, on, row, TICK } from "./kitemail.ts";
+import { note, on, row, TICK } from "./kitefiles.ts";
 import { long } from "./npsmail.ts";
 import { divCat, NO_DIVCAT } from "./taxforms.ts";
 

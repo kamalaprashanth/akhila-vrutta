@@ -2,7 +2,7 @@
  * Today's prices with his own Kite key (approved mockups 64 to 67, 29 Dec 2026; the Android app, only the owner). The free Personal key:
  * its secret is on our server, locked with a word only this phone has, so neither can use it alone (functions/kite.js). Each time he signs
  * in on Kite's own page; Kite gives a one-time word, the server asks for today's trades, charges and wallet with it, and ends the sign-in.
- * Only reading: the app has no way to order. The night's email then makes the charges final (calc/kite.ts).
+ * Only reading: the app has no way to order. Console's Funds statement then makes the charges final (calc/kite.ts).
  */
 import { esc } from "../../../core/dom.ts";
 import { ctx } from "../../../core/app.ts";
@@ -14,7 +14,7 @@ import { kiteRec, walletCheck, type Live } from "../calc/kite.ts";
 import { money } from "../views/txlist.ts";
 import { E } from "./env.ts";
 import { closeModal, openSheet, toast } from "./kit.ts";
-import { kiteNews, note, on, row, setup, takeLive } from "./kitemail.ts";
+import { kiteNews, note, on, row, setup, takeLive } from "./kitefiles.ts";
 import { canMail } from "./npsmail.ts";
 
 const BACK = "https://kp-akhila-vrutta.web.app/kite", DEV = "https://developers.kite.trade/";
@@ -54,12 +54,12 @@ let busy = false;
 export async function kiteNow(): Promise<void> {
   if (!canMail()) { toast("This works in the Android app."); return; } if (busy) return;
   const K = await load(); if (!K) { keySetup(); return; }
-  if (!kiteRec(E().data())) { setup(false, "", () => void kiteNow()); return; }
+  if (!kiteRec(E().data())) { setup(() => void kiteNow()); return; }
   busy = true; const back = expectAway();
   try {
     const st = word(24), r = await port.sign(K.key, st); back(); if (!r.token) { toast("You didn't sign in. Nothing was changed."); return; } if (r.state !== st) { toast("That sign-in wasn't started here. Try again."); return; }
     openSheet("Reading today from Kite", '<p class="note" style="margin-top:0" role="status">Your trades, charges and the wallet. This takes a few seconds.</p>', () => {});
-    const l = await port.server({ what: "today", token: r.token, lock: K.lock }) as Live, n = await takeLive(l); E().refresh();
+    const l = await port.server({ what: "today", token: r.token, lock: K.lock }) as Live, n = takeLive(l); E().refresh();
     if (n) kiteNews(); else { closeModal(); const w = walletCheck(E().data(), kiteRec(E().data())!); toast(`Nothing new in Kite today. The wallet there has ${money(l.live).replace(/<[^>]+>/g, "")}${w && Math.abs(w.now - l.live) <= 5 ? ", the same as here" : ""}.`); }
   } catch (e) { closeModal(); failed(String((e as { message?: string }).message ?? "")); }
   finally { back(); busy = false; }
@@ -67,10 +67,10 @@ export async function kiteNow(): Promise<void> {
 function failed(m: string): void {
   if (m === "nokey") { void keep(null).then(() => keySetup("The saved key can't be used any more. Set it up once again.")); return; }
   const [t, s] = m === "token" ? ["Kite didn't accept the sign-in", "The key or its secret may be wrong, or the sign-in took too long."] : m === "plan" ? ["This key can't read your trades", "Check on developers.kite.trade that the app is active and is for your own Kite account."] : m === "kite" ? ["Kite isn't answering", "Try again in a while."] : ["This couldn't be finished", "Check the internet and try again."];
-  openSheet(t, `<p class="note" style="margin-top:0">${s} Nothing was changed. The night's email still brings everything.</p><div class="btns"><button class="btn" type="button" id="kX">Close</button>${m === "token" ? '<button class="btn" type="button" id="kN">New key</button>' : ""}<button class="btn pri" type="button" id="kGo">Try again</button></div>`, (x) => { on(x, "kX", () => closeModal()); on(x, "kN", () => keySetup()); on(x, "kGo", () => { closeModal(); void kiteNow(); }); });
+  openSheet(t, `<p class="note" style="margin-top:0">${s} Nothing was changed. Console's files still bring everything.</p><div class="btns"><button class="btn" type="button" id="kX">Close</button>${m === "token" ? '<button class="btn" type="button" id="kN">New key</button>' : ""}<button class="btn pri" type="button" id="kGo">Try again</button></div>`, (x) => { on(x, "kX", () => closeModal()); on(x, "kN", () => keySetup()); on(x, "kGo", () => { closeModal(); void kiteNow(); }); });
 }
 /** In Kite settings. */
-export const keyRow = (): string => (canMail() ? `<div class="list" style="margin-bottom:12px">${row("Kite key", "For Today's prices now. Zerodha ends each sign-in at 6 the next morning, so you sign in each time", '<button class="btn sm" type="button" id="kKy">Set up</button>')}</div>` : "");
+export const keyRow = (): string => (canMail() ? `<div class="list" style="margin-bottom:12px">${row("Kite key", "For Today's prices now. You set it up once. Zerodha ends each sign-in at 6 the next morning, so you sign in each time", '<button class="btn sm" type="button" id="kKy">Set up</button>')}</div>` : "");
 export function keyMount(s: HTMLElement): void {
   void load().then((K) => { const b = s.querySelector<HTMLElement>("#kKy"); if (!b) return; if (!K) { b.onclick = () => keySetup(); return; } b.textContent = "Remove";
     b.onclick = () => { if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "Tap again"; return; } port.server({ what: "forget" }).then(async () => { await keep(null); closeModal(); toast("The key is removed. You can also delete the app on developers.kite.trade."); }, () => toast("It couldn't be removed. Check the internet.")); }; });

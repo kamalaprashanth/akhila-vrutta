@@ -5,7 +5,7 @@ import { divRec, divRows, dueBy, type DivRow } from "../calc/kitediv.ts";
 import { fyOf } from "../calc/invest.ts";
 import { num } from "../calc/data.ts";
 import { divAdd, divName, divOpen, sharesOf } from "../ui/kitediv.ts";
-import { openConsole, TICK } from "../ui/kitemail.ts";
+import { openConsole, TICK } from "../ui/kitefiles.ts";
 import { long } from "../ui/npsmail.ts";
 import type { Page } from "./pages.ts";
 import { fileBox, kitePage } from "./kite.ts";

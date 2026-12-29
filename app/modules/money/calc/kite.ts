@@ -1,5 +1,5 @@
 /**
- * Kite from Zerodha's emails and files (approved mockups 55 to 63, 29 Dec 2026): what each paper says, and matching it with his entries.
+ * Kite from Console's files and his own key (approved mockups 55 to 67, 29 Dec 2026): what each paper says, and matching it with his entries.
  * Money reaches the Kite wallet from the bank, buys shares, pays charges and goes back; every step is an event (KEv) with Zerodha's own
  * figures, linked to one entry. An event is added by itself only from `start` on (the wallet's first day in the app); older ones are
  * matched and shown, never added unasked, as his balances already include them. Money is in paise; a trade's price is rupees a unit.
@@ -15,46 +15,18 @@ export type Row = { x: number; v: string }[];
 export type KKind = "in" | "out" | "buy" | "sell" | "chg";
 /** tx: the entry it is; own: his own entry, matched; no: not added (undone, deleted or older than `start`). */
 export interface KEv { k: KKind; d: Day; amt: Paise; isin?: string; sym?: string; q?: number; ref?: string; tx?: string; own?: boolean; no?: boolean; est?: boolean }
-export interface KiteRec extends Rec { wallet: string; bank: string; start: Day; got?: Day; ev: Record<string, KEv>; led: Record<Day, Paise>; units: Record<string, { d: Day; q: number; sym: string }>; ord?: { d: Day; L: { sym: string; q: number; side: string }[] } | null; ask?: Record<string, string> }
+export interface KiteRec extends Rec { wallet: string; bank: string; start: Day; got?: Day; ev: Record<string, KEv>; led: Record<Day, Paise>; units: Record<string, { d: Day; q: number; sym: string }>; /** what each day's shares came to in the wallet's statement: with the trades it tells the charges, whichever is loaded first */ bill?: Record<Day, Paise>; ask?: Record<string, string> }
 export interface KTrade extends Rec { broker: string; sym: string; isin: string; date: Day; side: string; qty: number; price: number; ex: string; at: string; note?: boolean }
-export interface Note { d: Day; lines: { isin: string; sym: string; side: "buy" | "sell"; q: number; amt: Paise }[]; trades: KTrade[]; chg: Paise }
 export interface LedLine { d: Day; text: string; dr: Paise; cr: Paise; bal: Paise; ref: string }
 export const MATCH_FROM: Day = "2026-04-01";
 
 const text = (r: Row): string => r.map((c) => c.v).join(" ").replace(/\s+/g, " ").trim();
-const dmy = (s: string): Day => { const m = s.match(/(\d\d)[/-](\d\d)[/-](20\d\d)/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
 /** (1,283.70) and −1283.70 are taken away. */
 const fig = (s: string): number => { const v = parseFloat(s.replace(/[(),₹\s−-]/g, "")); return isFinite(v) ? (/^\s*[(−-]/.test(s) ? -v : v) : NaN; };
 const P = (r: number): Paise => Math.round(r * 100);
 const symOf = (s: string): string => s.toUpperCase().replace(/-(EQ|BE|RR|E|SM|ST|BZ|X|A|B|T)$/, "").trim();
 
 /* ---------- Zerodha's papers ---------- */
-/** A day's contract note: each share bought or sold, every trade in it, and the charges. Null unless its figures make each other. */
-export function readNote(rows: Row[]): Note | null {
-  const T = rows.map(text), d = dmy(T.find((t) => /trade date\s*:/i.test(t)) ?? ""); if (!d) return null;
-  const lines: Note["lines"] = [], trades: KTrade[] = [], sum = new Map<string, number>(); let obl = NaN, net = NaN;
-  for (const r of rows) {
-    const c = r.map((x) => x.v), t = text(r);
-    if (/^IN[A-Z0-9]{10}$/.test(c[0] ?? "") && c.length >= 14) {
-      const n = c.slice(-12).map(fig), [bq, bp, , , bv, sq, sp, , , sv] = n as number[], sym = c.slice(1, -12).join("");
-      if (!n.every(isFinite) || Math.abs(bq! * bp! - bv!) > 0.02 + bq! * 0.0001 || Math.abs(sq! * sp! - sv!) > 0.02 + sq! * 0.0001) return null;
-      if (bq! > 0) lines.push({ isin: c[0]!, sym: symOf(sym), side: "buy", q: bq!, amt: P(bv!) }); if (sq! > 0) lines.push({ isin: c[0]!, sym: symOf(sym), side: "sell", q: sq!, amt: P(sv!) });
-    }
-    const m = t.match(/^(\d{8,}) (\d\d:\d\d:\d\d) (\d+) (\d\d:\d\d:\d\d) (.+?)\s*\/\s*(IN[A-Z0-9]{10}) (B|S) (NSE|BSE)\w* (\d+(?:\.\d+)?) [\d.,]+ ([\d,]+\.\d+) .*?\(?([\d,]+\.\d+)\)?$/);
-    if (m) {
-      const side = m[7] === "S" ? "sell" : "buy", qty = +m[9]!, v = fig(m[11]!);
-      trades.push({ id: `kt:${m[8]}:${d}:${m[3]}:${m[1]}`, broker: "Kite", sym: m[5]!.replace(/-EQ$/, ""), isin: m[6]!, date: d, side, qty, price: fig(m[10]!), ex: m[8]!, at: `${d}T${m[4]}`, note: true });
-      const k = m[6]! + side; sum.set(k, (sum.get(k) ?? 0) + Math.abs(v));
-    }
-    if (/^pay ?in\s*\/\s*pay ?out obligation/i.test(t)) obl = fig(c[c.length - 1]!); if (/^net amount receivable/i.test(t)) net = fig(c[c.length - 1]!);
-  }
-  if (!lines.length || !isFinite(obl) || !isFinite(net)) return null;
-  const all = lines.reduce((a, l) => a + (l.side === "buy" ? -l.amt : l.amt), 0), chg = P(obl) - P(net);
-  if (Math.abs(all - P(obl)) > 5 * lines.length || chg < -5) return null;
-  // the trades are kept only when they add up to the day's shares
-  const fits = lines.every((l) => Math.abs(P(sum.get(l.isin + l.side) ?? 0) - l.amt) <= 5 + trades.length && Math.abs(trades.filter((t) => t.isin === l.isin && t.side === l.side).reduce((a, t) => a + t.qty, 0) - l.q) < 1e-6);
-  return { d, lines, trades: fits ? trades : [], chg: Math.max(0, chg) };
-}
 /** The weekly statement of the wallet: each line, and the balance after it. Null unless the balances follow. */
 export function readLedger(rows: Row[]): LedLine[] | null {
   const h = rows.findIndex((r) => /particulars/i.test(text(r)) && /balance/i.test(text(r))); if (h < 0) return null;
@@ -80,17 +52,6 @@ export function readShares(rows: Row[]): { isin: string; d: Day; q: number }[] {
   }
   return [...out.values()];
 }
-const MON = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
-/** "₹3300.00 has been deposited to Zerodha equity from account 0000 through UPI on 3 Dec 2026 … Reference number is …" */
-export function readDeposit(t: string): { d: Day; amt: Paise; ref: string; last4: string } | null {
-  const m = t.replace(/\s+/g, " ").match(/₹\s?([\d,]+(?:\.\d+)?) has been deposited [^₹]*? on (\d{1,2}) ([a-z]{3})\w* (20\d\d).*?reference number is (\w+)/i); if (!m) return null;
-  const mo = MON.indexOf(m[3]!.toLowerCase()); return mo < 0 ? null : { d: `${m[4]}-${String(mo + 1).padStart(2, "0")}-${m[2]!.padStart(2, "0")}`, amt: P(fig(m[1]!)), ref: m[5]!, last4: t.match(/from account \w*?(\d{4})\b/i)?.[1] ?? "" };
-}
-/** "We've transferred unused funds of Rs. 23.46 from your trading account … back to your bank account" */
-export function readSettled(t: string): Paise | null { const m = t.replace(/\s+/g, " ").match(/transferred unused funds of (?:Rs\.?|₹)\s?([\d,]+(?:\.\d+)?)/i); return m ? P(fig(m[1]!)) : null; }
-/** "BEL NSE BUY · Qty 3" */
-export function readSip(t: string): { sym: string; q: number; side: string }[] { return [...t.matchAll(/([A-Z0-9&-]{2,20})\s+(?:NSE|BSE)\s+(BUY|SELL)\s*[·|•-]?\s*Qty\s*(\d+)/g)].map((m) => ({ sym: symOf(m[1]!), q: +m[3]!, side: m[2]!.toLowerCase() })); }
-
 /* ---------- Console's files ---------- */
 const norm = (s: unknown): string => String(s ?? "").toLowerCase().replace(/[^a-z]/g, "");
 export function csvRows(t: string): string[][] {
@@ -119,27 +80,27 @@ export function readFunds(rows: unknown[][]): LedLine[] | null {
 }
 
 /* ---------- into events ---------- */
-export interface Papers { notes: Note[]; trades: KTrade[]; led: LedLine[]; dep: { d: Day; amt: Paise; ref: string }[]; settled: { d: Day; amt: Paise }[]; shares: { isin: string; d: Day; q: number }[]; ord: KiteRec["ord"]; live?: Live }
+export interface Papers { trades: KTrade[]; led: LedLine[]; shares: { isin: string; d: Day; q: number }[]; live?: Live }
 /** The day so far, from Kite with his own key: prices are final, charges an estimate (null: not known). */
-export interface Live { d: Day; lines: Note["lines"]; chg: Paise | null; payin: Paise; live: Paise }
-export const noPapers = (): Papers => ({ notes: [], trades: [], led: [], dep: [], settled: [], shares: [], ord: null });
+export interface Live { d: Day; lines: { isin: string; sym: string; side: "buy" | "sell"; q: number; amt: Paise }[]; chg: Paise | null; payin: Paise; live: Paise }
+export const noPapers = (): Papers => ({ trades: [], led: [], shares: [] });
 const gap = (a: Day, b: Day): number => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
 const bill = (t: string): boolean => /net settlement for equity|net obligation for equity/i.test(t);
+/** What each day's shares came to, by the wallet's statement. */
+export function billsOf(L: LedLine[]): Record<Day, Paise> { const B: Record<Day, Paise> = {}; for (const l of L) if (bill(l.text) && l.d >= MATCH_FROM) B[l.d] = (B[l.d] ?? 0) + l.cr - l.dr; return B; }
 /** Every step the papers tell, by its key. The wallet's statement is the last word on charges and money in and out. */
-export function eventsOf(p: Papers, had: Record<string, KEv> = {}): Record<string, KEv> {
+export function eventsOf(p: Papers, had: Record<string, KEv> = {}, bill0: Record<Day, Paise> = {}): Record<string, KEv> {
   const E: Record<string, KEv> = {}, day = new Map<Day, Map<string, KEv>>(), put = (k: string, e: KEv): void => { E[k] = e; };
   const deal = (d: Day, isin: string, sym: string, side: "buy" | "sell", q: number, amt: Paise): void => { const m = day.get(d) ?? new Map<string, KEv>(), k = `${side}:${d}:${isin || sym}`, x = m.get(k); if (x) { x.q = +(x.q! + q).toFixed(6); x.amt += amt; } else m.set(k, { k: side, d, amt, isin, sym: symOf(sym), q }); day.set(d, m); };
-  const noted = new Set(p.notes.map((n) => n.d)); for (const n of p.notes) { day.delete(n.d); for (const l of n.lines) deal(n.d, l.isin, l.sym, l.side, l.q, l.amt); if (n.chg > 0) put(`chg:${n.d}`, { k: "chg", d: n.d, amt: n.chg }); }
-  for (const t of p.trades) if (!noted.has(t.date) && t.date >= MATCH_FROM) deal(t.date, t.isin, t.sym, t.side === "sell" ? "sell" : "buy", t.qty, Math.round(t.qty * t.price * 100));
-  if (p.live && !noted.has(p.live.d)) {
+  for (const t of p.trades) if (t.date >= MATCH_FROM) deal(t.date, t.isin, t.sym, t.side === "sell" ? "sell" : "buy", t.qty, Math.round(t.qty * t.price * 100));
+  if (p.live) {
     const L = p.live, isin = (sym: string): string => Object.values(had).find((e) => e.isin && e.sym === symOf(sym))?.isin ?? ""; for (const l of L.lines) deal(L.d, l.isin || isin(l.sym), l.sym, l.side, l.q, l.amt);
-    if (L.lines.length && L.chg && !(had[`chg:${L.d}`] && !had[`chg:${L.d}`]!.est)) put(`chg:${L.d}`, { k: "chg", d: L.d, amt: L.chg, est: true });
+    if (L.lines.length && L.chg && bill0[L.d] === undefined && !(had[`chg:${L.d}`] && !had[`chg:${L.d}`]!.est)) put(`chg:${L.d}`, { k: "chg", d: L.d, amt: L.chg, est: true });
   }
   for (const m of day.values()) for (const [k, e] of m) put(k, { ...e, amt: Math.round(e.amt) });
-  for (const x of p.dep) put(`in:${x.ref}`, { k: "in", d: x.d, amt: x.amt, ref: x.ref });
-  // money that came today and that no email tells yet
+  // money that came today and that no statement tells yet
   if (p.live?.payin) { const L = p.live, got = Object.entries({ ...had, ...E }).filter(([k, e]) => e.k === "in" && e.d === L.d && k !== `in:${L.d}:now`).reduce((a, [, e]) => a + e.amt, 0); if (L.payin > got) put(`in:${L.d}:now`, { k: "in", d: L.d, amt: L.payin - got }); }
-  const net = (d: Day): number | null => { const L = Object.values({ ...had, ...E }).filter((e) => e.d === d && (e.k === "buy" || e.k === "sell")); return L.length ? L.reduce((a, e) => a + (e.k === "buy" ? -e.amt : e.amt), 0) : null; };
+  const ofDay = (d: Day): KEv[] => Object.values({ ...had, ...E }).filter((e, _i, A) => e.d === d && (e.k === "buy" || e.k === "sell") && (!!e.isin || !A.some((x) => x.isin && x.k === e.k && x.d === d && x.sym === e.sym))), net = (d: Day): number | null => { const L = ofDay(d); return L.length ? L.reduce((a, e) => a + (e.k === "buy" ? -e.amt : e.amt), 0) : null; };
   const bills = new Map<Day, number>(), nth = new Map<string, number>();
   for (const l of p.led) {
     const v = l.cr - l.dr; if (!v || l.d < MATCH_FROM) continue; if (bill(l.text)) { bills.set(l.d, (bills.get(l.d) ?? 0) + v); continue; }
@@ -148,10 +109,8 @@ export function eventsOf(p: Papers, had: Record<string, KEv> = {}): Record<strin
     else if (v < 0 && /pay-?out|funds (transferred|withdrawn|auto-settled)|settle[md].*bank|bank account/i.test(l.text)) put(id("out"), { k: "out", d: l.d, amt: -v });
     else put(id("fee"), { k: "chg", d: l.d, amt: -v, sym: l.text.slice(0, 60) });
   }
-  for (const [d, v] of bills) { const n = net(d); if (n !== null && Math.abs(n - v) < 200000) { const c = n - v; if (c > 0) put(`chg:${d}`, { k: "chg", d, amt: c }); else delete E[`chg:${d}`]; } }
-  // the notice of money sent back, until the statement has it
-  for (const s of p.settled) { const k = Object.entries({ ...had, ...E }).find(([, e]) => e.k === "out" && e.amt === s.amt && gap(e.d, s.d) <= 5); if (!k) put(`out:${s.d}:${s.amt}`, { k: "out", d: s.d, amt: s.amt }); }
-  // the statement's own line for one that was known from a notice: the same event
+  for (const [d, v] of Object.entries({ ...bill0, ...Object.fromEntries(bills) })) { const n = net(d); /* more than charges can be: a trade of that day isn't known yet */ if (n !== null && Math.abs(n - v) <= 10000 + ofDay(d).reduce((a, e) => a + e.amt, 0) * 0.005) { const c = n - v; if (c > 0) put(`chg:${d}`, { k: "chg", d, amt: c }); else delete E[`chg:${d}`]; } }
+  // the statement's own line for one that was known from a notice by email (one day in Dec 2026): the same event
   for (const [k, e] of Object.entries(E)) if (e.k === "out") { const old = Object.entries(had).find(([o, x]) => o !== k && x.k === "out" && x.amt === e.amt && gap(x.d, e.d) <= 5 && !p.led.some((l) => l.d === x.d && l.dr === x.amt)); if (old) { delete E[k]; E[old[0]] = { ...e, d: old[1].d }; } }
   return E;
 }
@@ -195,7 +154,7 @@ export function entryOf(d: MoneyData, K: KiteRec, e: KEv, id: string, hold?: GHo
 }
 /** The papers into his data: matched with what's there, the rest added from `start` on, and what's unclear asked. */
 export function take(d: MoneyData, K0: KiteRec, p: Papers, id: Id): Taken {
-  const K: KiteRec = { ...K0, ev: { ...K0.ev }, led: { ...K0.led }, units: { ...K0.units } }, New = eventsOf(p, K0.ev), used = new Set(Object.values(K.ev).map((e) => e.tx).filter(Boolean)), T = d.live<KTxn>("txns").filter((t) => String(t.date) >= "2026-03-20" && !(t as { hist?: boolean }).hist);
+  const K: KiteRec = { ...K0, ev: { ...K0.ev }, led: { ...K0.led }, units: { ...K0.units }, bill: { ...K0.bill, ...billsOf(p.led) } }, New = eventsOf(p, K0.ev, K0.bill), used = new Set(Object.values(K.ev).map((e) => e.tx).filter(Boolean)), T = d.live<KTxn>("txns").filter((t) => String(t.date) >= "2026-03-20" && !(t as { hist?: boolean }).hist);
   const R: Taken = { rec: K, ops: [], added: [], matched: [], asks: [], before: [], made: [], opening: null }, holds = new Map<string, GHold>(), names = new Set(d.live<GHold>("holdings").map((h) => lc(h.instrument || h.name)));
   // known from Kite's own answer first, now from a paper with its number: the same event, under the paper's name
   for (const [key, e] of Object.entries(New)) {
@@ -212,7 +171,7 @@ export function take(d: MoneyData, K0: KiteRec, p: Papers, id: Id): Taken {
   for (const [key, e] of Object.entries(New).sort((a, b) => a[1].d.localeCompare(b[1].d) || "in buy sell chg out".indexOf(a[1].k) - "in buy sell chg out".indexOf(b[1].k))) {
     const old = K.ev[key];
     if (old) {   // known: the final figure takes the place of the first one, in an entry he hasn't touched
-      const t = txOf(d, old); if (e.k === "chg" && K0.led[e.d] !== undefined && !p.led.some((l) => l.d === e.d)) continue;   // the wallet's statement has said it already
+      const t = txOf(d, old); 
       K.ev[key] = { ...old, amt: e.amt, q: e.q ?? old.q }; if (old.est && !e.est) delete K.ev[key]!.est;
       if (t && !old.own && (old.amt !== e.amt || (e.q ?? old.q) !== old.q) && val(t) === old.amt && Math.abs(num(t.units)) === (old.q ?? 0)) { R.before.push({ c: "txns", r: t }); R.ops.push({ c: "txns", r: { ...t, amount: num(t.amount) < 0 ? -e.amt : e.amt, ...(e.q && t.units ? { units: num(t.units) < 0 ? -e.q : e.q } : {}) } as Rec }); }
       continue;
@@ -243,10 +202,9 @@ export function take(d: MoneyData, K0: KiteRec, p: Papers, id: Id): Taken {
     const t = entryOf(d, K, e, id(), h); K.ev[key] = { ...e, tx: t.id }; R.ops.push({ c: "txns", r: t as unknown as Rec }); R.made.push({ c: "txns", id: t.id }); R.added.push(key);
   }
   const have = new Set(d.all("trades").map((t) => t.id)), seen = new Set(d.live<KTrade>("trades").map((t) => `${t.date}|${t.isin}|${String(t.id).split(":")[3] ?? ""}`));
-  for (const t of [...p.notes.flatMap((n) => n.trades), ...p.trades]) if (!have.has(t.id) && !(String(t.id).split(":")[3] && seen.has(`${t.date}|${t.isin}|${t.id.split(":")[3]}`))) { have.add(t.id); R.ops.push({ c: "trades", r: t }); R.made.push({ c: "trades", id: t.id }); }
+  for (const t of p.trades) if (!have.has(t.id) && !(String(t.id).split(":")[3] && seen.has(`${t.date}|${t.isin}|${t.id.split(":")[3]}`))) { have.add(t.id); R.ops.push({ c: "trades", r: t }); R.made.push({ c: "trades", id: t.id }); }
   for (const l of p.led) K.led[l.d] = l.bal;
   for (const s of p.shares) if (!K.units[s.isin] || K.units[s.isin]!.d <= s.d) K.units[s.isin] = { d: s.d, q: s.q, sym: K.units[s.isin]?.sym || Object.values(K.ev).find((e) => e.isin === s.isin)?.sym || "" };
-  if (p.ord && !p.notes.some((n) => n.d >= p.ord!.d) && !(K.ord && K.ord.d > p.ord.d)) K.ord = p.ord; if (K.ord && Object.values(K.ev).some((e) => (e.k === "buy" || e.k === "sell") && e.d >= K.ord!.d)) K.ord = null;
   // the wallet's starting balance, the first time its statement is seen: what Kite had just before the wallet's first day here
   const a = d.byId<Acc>("accounts", W), first = p.led.find((l) => l.d >= K.start), prev = first && [...p.led].filter((l) => l.d < K.start).pop();
   if (a && first && !Object.keys(K0.led).length && firstDay(d, W) >= first.d) { const now = prev ? prev.bal : first.bal - first.cr + first.dr, was = num(a.opening); if (now !== was && Math.abs(now - was) <= 100000) { R.before.push({ c: "accounts", r: a }); R.ops.push({ c: "accounts", r: { ...a, opening: now } as Rec }); R.opening = { was, now }; } }
@@ -275,5 +233,3 @@ export function saleOf(d: MoneyData, e: KEv): { paid: number; profit: number; lt
   for (const s of S) { const v = s.got - s.cost; r.paid += s.cost; r.profit += v; if (isLong(kind, s.bought, s.d)) { r.lt += v; r.ltq += s.q; } else { r.st += v; r.stq += s.q; } }
   return S.length || r.short ? r : null;
 }
-/** The layout without the figures and names, for a report when a paper can't be read. */
-export const maskedRows = (rows: Row[]): string => rows.map((r) => r.map((c) => `${Math.round(c.x)}:${c.v.replace(/\d/g, "9").replace(/[A-Za-z]{3,}/g, (w) => (/^(isin|security|name|symbol|quantity|wap|brokerage|total|buy|sell|value|net|obligation|pay|out|trade|date|order|time|exchange|unit|rate|annexure|equity|amount|receivable|payable|client|debit|credit|balance|particulars|narration|scrip|settlement|charges|tax|duty|stamp|funds|added|using|upi|with|reference|number|for|the|and|from)$/i.test(w) ? w : "xxx"))}`).join(" | ")).join("\n").slice(0, 9000);
