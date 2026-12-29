@@ -3,7 +3,7 @@
  */
 import { addM, lastDay, ymOf, type YM } from "./dates.ts";
 import { num, type MoneyData, type Paise } from "./data.ts";
-import { accEff, balances, countsAcc, isHist, monthNet, type Account, type BalTxn, countsIncome } from "./accounts.ts";
+import { accEff, balances, countsAcc, forYmOf, isHist, monthNet, type Account, type BalTxn, countsIncome } from "./accounts.ts";
 import { paidMap, planned, type PlanItem } from "./plan.ts";
 
 /** The account the month-end balance and carry-overs follow: marked main, else "HDFC", else the first bank. */
@@ -67,7 +67,19 @@ export function carriesToRefresh(d: MoneyData): BalTxn[] {
   return out;
 }
 
-/** An account's actual balance at the end of a month: everything up to its last day, the carry-overs left out. */
+/** Income in an account by the end of month `ym` that is for a later month (a salary in early, 29 Dec 2026). */
+export function earlyIn(d: MoneyData, accId: string, ym: YM): Paise {
+  const end = lastDay(ym);
+  let n = 0;
+  for (const t of d.live<BalTxn>("txns")) { const f = forYmOf(t); if (f && f > ym && (t.date ?? "") <= end && !t.hist && !t.paidBy) n += accEff(accId, t); }
+  return Math.round(n);
+}
+
+/**
+ * An account's balance at the end of a month: everything up to its last day, the carry-overs left out, and income in
+ * early for a later month left out too (29 Dec 2026): it's carried into the month it's for as that month's income, so
+ * it isn't counted twice there.
+ */
 export function monthEndBalance(d: MoneyData, accId: string, ym: YM): Paise {
   const end = lastDay(ym);
   let b = balances(d, end).get(accId) ?? 0;
@@ -75,8 +87,19 @@ export function monthEndBalance(d: MoneyData, accId: string, ym: YM): Paise {
     if (t.type !== "carry" || t.accountId !== accId || (t.date ?? "") > end || t.paidBy || t.hist) continue;
     b -= t.dir === "in" ? Number(t.carry) || 0 : -(Number(t.carry) || 0);
   }
-  return Math.round(b);
+  return Math.round(b - earlyIn(d, accId, ym));
 }
+
+/**
+ * What an account holds now that belongs after month `ym` (owner's choice, 29 Dec 2026): entries dated after the month
+ * (logged ahead) and income in early for a later month. Today's balance leaves out entries dated later; a month-end
+ * leaves out both.
+ */
+export function aheadIn(d: MoneyData, accId: string, ym: YM): Paise {
+  return Math.round((balances(d).get(accId) ?? 0) - (balances(d, lastDay(ym)).get(accId) ?? 0) + earlyIn(d, accId, ym));
+}
+/** Each account's balance today: entries dated after today don't count yet (29 Dec 2026). */
+export const balancesToday = (d: MoneyData): Map<string, Paise> => balances(d, d.today);
 
 export interface ForecastRow extends PlanItem { paid: boolean; missed: boolean }
 export interface ForecastMonth {
@@ -122,7 +145,10 @@ export function forecast(d: MoneyData, h: number): { months: ForecastMonth[]; st
       else { out += it.amount; if (it.src === "l") emi += it.amount; }
     }
     run += inc - out - inv;
-    months.push({ ym, rows, inc, out, inv, emi, net: inc - out - inv, bal: run, ending: rows.filter((r) => r.ends) });
+    // the balance includes everything entered; what belongs after this month (dated later, or income in early for a
+    // later month) is left out of this month's end and counts in its own month (29 Dec 2026)
+    const ahead = d.live<Account>("accounts").filter((a) => countsAcc(a) && !(a.type === "card" && num(a.stmtDay) >= 1)).reduce((x, a) => x + aheadIn(d, a.id, ym), 0);
+    months.push({ ym, rows, inc, out, inv, emi, net: inc - out - inv, bal: run - ahead, ending: rows.filter((r) => r.ends) });
   }
   return { months, start };
 }

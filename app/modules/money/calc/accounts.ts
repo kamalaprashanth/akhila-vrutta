@@ -91,7 +91,7 @@ export function monthNet(d: MoneyData, accId: string, ym: YM, skipCarryOut = fal
 export function monthActuals(d: MoneyData, ym: YM): { income: Paise; expense: Paise; investment: Paise } {
   const a = { income: 0, expense: 0, investment: 0 };
   for (const t of d.live<BalTxn>("txns")) {
-    if (ymOf(t.date ?? "") !== ym) continue;
+    if ((forYmOf(t) ?? ymOf(t.date ?? "")) !== ym) continue;   // income in early counts in the month it's for
     if (t.type === "income" && !countsIncome(d, t.accountId)) continue;
     if (t.type === "income" || t.type === "expense" || t.type === "investment") a[t.type] += num(t.amount);
     else if (t.type === "carry" && t.dir === "in") a.income += num(t.carry);
@@ -121,8 +121,16 @@ export function dueOf(a: Account, stmt: Day): Day {
 
 const isCycledCard = (a: Account | undefined): a is Account => !!a && a.type === "card" && num(a.stmtDay) >= 1;
 
-/** The month a transaction counts as spending in: card spends count when their bill is due. */
+/** The later month an income counts for, when it came in early (owner's choice, 29 Dec 2026): January's salary in on
+ *  29 December stays dated the 29th (the bank's day, so balances and bank matching are right) but is January's income. */
+export function forYmOf(t: Txn): YM | null {
+  const f = (t as Txn & { forYm?: string }).forYm;
+  return t.type === "income" && typeof f === "string" && /^\d{4}-\d\d$/.test(f) && f > ymOf(t.date ?? "") ? (f as YM) : null;
+}
+
+/** The month a transaction counts in: card spends when their bill is due, income in early in the month it's for. */
 export function expMonth(d: MoneyData, t: Txn): YM {
+  const f = forYmOf(t); if (f) return f;
   const a = t.accountId ? d.byId<Account>("accounts", t.accountId) : undefined;
   if (t.type === "expense" && isCycledCard(a)) return ymOf(dueOf(a, stmtFor(a, t.date ?? "")));
   return ymOf(t.date ?? "");

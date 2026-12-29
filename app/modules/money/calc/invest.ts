@@ -8,7 +8,7 @@ import { num, type Loan, type MoneyData, type Paise, type Rec, type Txn } from "
 import { balances, countsAcc, isHist, type Account } from "./accounts.ts";
 import { bankOut, loanSum } from "./loans.ts";
 import type { Recurring } from "./plan.ts";
-import { forecast, mainAcc } from "./forecast.ts";
+import { aheadIn, forecast, mainAcc } from "./forecast.ts";
 import { propNw } from "./properties.ts";
 import { invNet } from "./insights.ts";
 
@@ -363,7 +363,9 @@ export function netWorth(d: MoneyData) {
     if (r.type === "transfer") { if (other(r.toAccountId)) otherMove += r.amount; if (other(r.accountId)) otherMove -= r.amount; }
     else if (other(r.accountId)) otherMove += r.type === "income" ? r.amount : -r.amount;
   }
-  const mainNow = m ? bal.get(m.id) ?? 0 : 0, mainEnd = mainNow + inS - outS, banks = bankNow + mainEnd - mainNow + otherMove;
+  // what's entered for after this month (dated later, or income in early for next month) isn't this month-end's (29 Dec 2026)
+  const ahead = d.live<Account>("accounts").filter((a) => a.type !== "card" && countsAcc(a)).reduce((x, a) => x + aheadIn(d, a.id, now), 0);
+  const mainNow = m ? bal.get(m.id) ?? 0 : 0, mainEnd = mainNow + inS - outS, banks = bankNow + mainEnd - mainNow + otherMove - ahead;
   const cardsNow = d.live<Account>("accounts").filter((a) => a.type === "card" && countsAcc(a)).reduce((x, a) => x + Math.max(0, -(bal.get(a.id) ?? 0)), 0);
   const counted = (r: (typeof rows0)[number]): boolean => !r.accountId || (!!m && r.accountId === m.id) || other(r.accountId);
   const sumAll = (f: (r: (typeof rows0)[number]) => boolean): Paise => rows0.filter((r) => f(r) && counted(r)).reduce((x, r) => x + r.amount, 0);

@@ -11,7 +11,7 @@ import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/da
 import { accEff, balances, cardInfo, countsAcc, type Account, type CardInfo } from "../calc/accounts.ts";
 import { bankOf, bankOut, isEmiLike, kindOf, loanSum, loanTx, schedule, type LoanSum } from "../calc/loans.ts";
 import { accName, fmtD, rateTxt } from "../calc/plan.ts";
-import { mainAcc } from "../calc/forecast.ts";
+import { balancesToday, mainAcc } from "../calc/forecast.ts";
 import { invNet, monthFigures } from "../calc/insights.ts";
 import { holdingSum, netWorth, npsKey, npsLines, type Holding, type HoldingSum } from "../calc/invest.ts";
 import { propCalc, propList, propNw, propNwAt, propRegd, type Property } from "../calc/properties.ts";
@@ -411,7 +411,8 @@ export function accountsHtml(d: MoneyData, st: AccState, host: AccHost): string 
   if (st.accTab === "cards") st.accTab = "banks";
   const saved = host.pref<string>("accTab", "overview");
   const t = st.accTab || (st.accTab = saved === "cards" ? "banks" : saved);
-  const bal = balances(d), nw = netWorth(d), own = nw.banks + nw.inv + nw.prop, owe = nw.loans + nw.cards;
+  // each account as it is today: entries dated later count from their day (owner's choice, 29 Dec 2026)
+  const bal = balancesToday(d), nw = netWorth(d), own = nw.banks + nw.inv + nw.prop, owe = nw.loans + nw.cards;
   const hero = `<div class="hero nwh">
     <div class="nwg">
       <div><div class="k">You own</div><div class="hv">${money(own)}</div><div class="k2">Banks at month-end ${money(nw.banks)}<br>Investments ${money(nw.inv)}${nw.prop > 50 ? `<br>Property ${money(nw.prop)}` : ""}</div></div>

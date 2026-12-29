@@ -49,7 +49,7 @@ export const isRepay = (t: Txn & { act?: string }): boolean => t.type === "loan"
 /** The entries that count in a month (a card spend in its bill's month), sorted into months once per data snapshot. */
 const txnsOf = (d: MoneyData, ym: YM): InvTxn[] => d.memo("txmonths", () => {
   const by = new Map<YM, InvTxn[]>();
-  for (const t of d.live<InvTxn>("txns")) { const m = t.type === "expense" ? expMonth(d, t) : ymOf(t.date ?? ""), l = by.get(m); if (l) l.push(t); else by.set(m, [t]); }
+  for (const t of d.live<InvTxn>("txns")) { const m = t.type === "expense" || t.type === "income" ? expMonth(d, t) : ymOf(t.date ?? ""), l = by.get(m); if (l) l.push(t); else by.set(m, [t]); }
   return by;
 }).get(ym) ?? [];
 
