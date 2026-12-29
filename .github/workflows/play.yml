@@ -1,0 +1,32 @@
+name: Google Play, what had to wait
+# A release that came while Google was reviewing an earlier one isn't sent then (it would start that review over). Every hour
+# this sends the newest version, if the closed test doesn't have it yet and no review is running.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: play
+  cancel-in-progress: false
+jobs:
+  send:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with:
+          node-version: 22
+      - name: The newest version, sent if it can be
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_SERVICE_ACCOUNT_AKHILA_VRUTTA }}
+        run: |
+          V=$(gh release list --limit 30 --json tagName -q '.[].tagName' | sed -n 's/^android-\(1\.[0-9]*\)$/\1/p' | sort -t. -k2 -n | tail -1)
+          [ -n "$V" ] || { echo "no Android release yet"; exit 0; }
+          gh release download "android-$V" --pattern "akhila-vrutta-$V.aab"
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          trap 'rm -f "$RUNNER_TEMP/sa.json"' EXIT
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" node scripts/play-upload.mjs "akhila-vrutta-$V.aab" "$V"

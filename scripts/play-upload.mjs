@@ -1,12 +1,13 @@
-// Uploads the signed app bundle to Google Play's internal testing track (Android Publisher API), as the
-// deploy service account. The first release of a new app must be uploaded by hand in Play Console; until
-// then this says so and stops without failing the release.
-//   GOOGLE_APPLICATION_CREDENTIALS=sa.json node scripts/play-upload.mjs <app.aab> <release name>
+// Sends a signed app bundle to Google Play's internal testing and closed testing (Android Publisher API), as the deploy
+// service account; the rules are in play.mjs. Used by the release (ci.yml) and, for what had to wait, by play.yml.
+//   GOOGLE_APPLICATION_CREDENTIALS=sa.json node scripts/play-upload.mjs <app.aab> <release name, 1.<version code>>
 import { createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { send } from "./play.mjs";
 
-const [aab, name = ""] = process.argv.slice(2);
-const PKG = "in.kp.akhilavrutta", TRACK = "internal";
+const [aab, name = ""] = process.argv.slice(2), code = Number(name.split(".").pop());
+if (!aab || !Number.isInteger(code) || code < 1) throw new Error("play-upload.mjs <app.aab> <1.version code>");
+const PKG = "in.kp.akhilavrutta";
 const sa = JSON.parse(readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, "utf8"));
 
 /** A token for the Android Publisher API from the service account's key (a signed JWT). */
@@ -19,50 +20,20 @@ async function token() {
   if (!j.access_token) throw new Error(`token: ${JSON.stringify(j)}`);
   return j.access_token;
 }
-
-const T = await token();
-const API = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PKG}`;
-async function call(method, url, body, type = "application/json") {
-  const r = await fetch(url, { method, headers: { Authorization: `Bearer ${T}`, ...(body ? { "Content-Type": type } : {}) }, body });
-  const text = await r.text();
-  if (!r.ok) throw Object.assign(new Error(`${method} ${url.replace(API, "")}: ${r.status} ${text.slice(0, 400)}`), { status: r.status, text });
+const T = await token(), HOST = "https://androidpublisher.googleapis.com", APP = `/androidpublisher/v3/applications/${PKG}`;
+async function ask(method, url, body, type) {
+  const r = await fetch(url, { method, headers: { Authorization: `Bearer ${T}`, ...(body ? { "Content-Type": type } : {}) }, body }), text = await r.text();
+  if (!r.ok) throw Object.assign(new Error(`${method} ${url.replace(HOST + APP, "")}: ${r.status} ${text.slice(0, 600)}`), { status: r.status });
   return text ? JSON.parse(text) : {};
 }
+const call = (method, path, body) => ask(method, `${HOST}${APP}${path}`, body && JSON.stringify(body), "application/json");
+const upload = async (id) => (await ask("POST", `${HOST}/upload${APP}/edits/${id}/bundles?uploadType=media`, readFileSync(aab), "application/octet-stream")).versionCode;
 
-let edit;
-try {
-  edit = await call("POST", `${API}/edits`);
-} catch (e) {
-  if (/not found|Package not found|404/i.test(e.message) || e.status === 404) {
-    console.log("::warning title=Google Play::The app has no release in Play Console yet. Upload the first .aab by hand (Testing › Internal testing), then later releases go up by themselves.");
-    process.exit(0);
-  }
-  if (e.status === 403) { console.log(`::warning title=Google Play::No permission to release (${e.message.slice(0, 200)}). Check the service account in Play Console › Users and permissions.`); process.exit(0); }
-  throw e;
-}
-const up = await call("POST", `https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/${PKG}/edits/${edit.id}/bundles?uploadType=media`, readFileSync(aab), "application/octet-stream");
-console.log(`uploaded version ${up.versionCode}`);
-/** Commits the edit. When Play wants changes sent for review by hand (a policy issue or declaration pending),
- *  it's committed without sending, and Play Console's Publishing overview has "Send changes for review". */
-let held = false;
-async function commit() {
-  try { await call("POST", `${API}/edits/${edit.id}:commit`); }
-  catch (e) {
-    if (!/changesNotSentForReview/.test(e.message)) throw e;
-    await call("POST", `${API}/edits/${edit.id}:commit?changesNotSentForReview=true`);
-    held = true;
-  }
-}
-const release = (status) => JSON.stringify({ track: TRACK, releases: [{ name, versionCodes: [String(up.versionCode)], status }] });
-try {
-  await call("PUT", `${API}/edits/${edit.id}/tracks/${TRACK}`, release("completed"));
-  await commit();
-  console.log(held ? `::warning title=Google Play::Version ${up.versionCode} is on the internal testing track, waiting: send it for review in Play Console (Publishing overview › Send changes for review).`
-    : `::notice title=Google Play::Version ${up.versionCode} is on the internal testing track.`);
-} catch (e) {
-  // an app not yet reviewed and published takes draft releases only
-  if (!/draft/i.test(e.message)) throw e;
-  await call("PUT", `${API}/edits/${edit.id}/tracks/${TRACK}`, release("draft"));
-  await commit();
-  console.log(`::notice title=Google Play::Version ${up.versionCode} is a draft on the internal testing track: roll it out in Play Console.`);
-}
+const say = (kind, t) => console.log(`::${kind} title=Google Play::${t}`), x = await send({ call, upload, code, name });
+const on = x.tracks.join(" and ");
+if (x.why) say("warning", `The closed test didn't take version ${code}: ${x.why.replace(/\s+/g, " ").slice(0, 300)}`);
+if (x.r === "sent") say("notice", `Version ${code} is sent to ${on}. Google reviews it for the closed test, then it goes out by itself (with Managed publishing off).`);
+else if (x.r === "internal") say("notice", `Version ${code} is on internal testing only.`);
+else if (x.r === "hand") say("warning", `Version ${code} is on ${on}, waiting: Google wants it sent by hand this time (Publishing overview › Send for review).`);
+else if (x.r === "review") say("notice", `Google is still reviewing an earlier version, so version ${code} waits. It's sent by itself when that's done (play.yml looks every hour).`);
+else say("notice", `Version ${code} or a newer one is already there.`);

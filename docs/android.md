@@ -62,10 +62,12 @@ only be reinstalled, not updated.
 ## Not tested by CI
 A real fingerprint, real Google sign-in, notifications actually appearing, and anything on the real phone.
 
-## Google Play (internal testing)
+## Google Play (internal and closed testing)
 Package `in.kp.akhilavrutta`. Each release on `main` also builds the Play bundle (`.aab`), attaches it to the
-GitHub release, and uploads it to the internal testing track (`scripts/play-upload.mjs`, as the deploy
-service account, which has "Release apps to testing tracks" in Play Console). The first release of the app
+GitHub release, and sends it to internal testing and the closed test together (`scripts/play-upload.mjs`, rules in `scripts/play.mjs`, as the deploy
+service account, which has "Release apps to testing tracks" in Play Console). Google reviews the closed test's; with Managed publishing off it then goes
+out by itself. While a review is running nothing is sent, since Google would start that review over; `.github/workflows/play.yml` looks every hour and
+sends the newest version (owner, 29 Dec 2026). The first release of the app
 had to be uploaded by hand. Play App Signing: Google holds the app signing key; ours is the upload key.
 Bill and other reminders use Android's normal timing (around 9 AM). Habits set as alarms (25 Dec 2026) use the exact minute once
 the person turns on "Alarms & reminders" in the phone's settings (`SCHEDULE_EXACT_ALARM`; `USE_EXACT_ALARM` and full-screen alarms
