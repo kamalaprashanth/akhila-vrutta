@@ -21,6 +21,11 @@ export function isOwner(): boolean {
   if (!uid) return false;
   try { return localStorage.getItem(`av.own.${uid}`) === "1"; } catch { return false; }
 }
+/** The functions have said so: false while it isn't known yet. */
+export function notOwner(): boolean {
+  const uid = ctx.session?.uid;
+  try { return !!uid && localStorage.getItem(`av.own.${uid}`) === "0"; } catch { return false; }
+}
 /** Asks the functions once after unlocking; true when the answer changed what the app shows. */
 export async function refreshAi(): Promise<boolean> {
   const uid = ctx.session?.uid;
