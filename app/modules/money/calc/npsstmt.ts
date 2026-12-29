@@ -1,8 +1,7 @@
 /**
  * Reading Protean's NPS transaction statement (28 Dec 2026), from the text of its PDF (pdfRows). Nothing is taken on trust: a scheme's
  * units count only when units × NAV gives the value printed beside them, and the total paid in only when it and the gain make the value.
- * Two layouts are known: a row per scheme (2026), and a column per scheme (before). Anything else gives `null`, and `masked` tells what
- * the page looks like without a single figure or name in it.
+ * Two layouts are known: a row per scheme (2026), and a column per scheme (before). Anything else gives `null`.
  */
 import { num, type MoneyData, type Paise, type Rec } from "./data.ts";
 import { addM, ymOf, type Day } from "./dates.ts";
@@ -102,11 +101,6 @@ export function readStatement(rows: Cells[], period: { from: Day; to: Day }): St
   }
   return o;
 }
-
-/* ---------- a layout it doesn't know ---------- */
-const KNOWN = new Set(("nps transaction statement for tier i ii account the period from to current scheme schemes preference investment summary value of your total contribution contributions withdrawal withdrawals notional gain loss as on in no deduction units towards intermediary charges return xirr holdings details detail wise particulars references nav u n e changes made during selected change contribution/redemption date uploaded by employee employer's employer details description amount opening closing balance pension fund limited pop pran registration status active name subscriber percentage option auto active choice generation generated e=u*n and scheme-wise voluntary redemption rs inr is with not notes page").split(" "));
-/** The page's shape for a report: words of the form itself stay, every other word is xx and every digit 9. */
-export const masked = (rows: Cells[], max = 260): string => rows.slice(0, max).map((r) => r.map((c) => `${Math.round(c.x)}:${c.v.replace(/\d/g, "9").replace(/[A-Za-z][A-Za-z.'/*=]*/g, (w) => (KNOWN.has(w.toLowerCase()) || /^[ECGA]$/.test(w) || MON.includes(w.toLowerCase()) ? w : "x".repeat(Math.min(w.length, 8)))).replace(/[^\x20-\x7e₹]/g, "?")}`).join(" | ")).join("\n");
 
 /* ---------- into the holding ---------- */
 type NLine = NonNullable<Holding["npsLines"]>[number];

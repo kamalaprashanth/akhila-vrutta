@@ -15,7 +15,7 @@ import { money } from "../views/txlist.ts";
 import { E } from "./env.ts";
 import { closeModal, openSheet, toast } from "./kit.ts";
 import { kiteNews, note, on, row, setup, takeLive } from "./kitefiles.ts";
-import { canMail } from "./npsmail.ts";
+import { ownApp } from "./npsset.ts";
 
 const BACK = "https://kp-akhila-vrutta.web.app/kite", DEV = "https://developers.kite.trade/";
 interface Kept { key: string; lock: string }
@@ -52,7 +52,7 @@ function keySetup(why = ""): void {
 let busy = false;
 /** Sign in on Kite's page, then today's trades and the wallet. */
 export async function kiteNow(): Promise<void> {
-  if (!canMail()) { toast("This works in the Android app."); return; } if (busy) return;
+  if (!ownApp()) { toast("This works in the Android app."); return; } if (busy) return;
   const K = await load(); if (!K) { keySetup(); return; }
   if (!kiteRec(E().data())) { setup(() => void kiteNow()); return; }
   busy = true; const back = expectAway();
@@ -70,7 +70,7 @@ function failed(m: string): void {
   openSheet(t, `<p class="note" style="margin-top:0">${s} Nothing was changed. Console's files still bring everything.</p><div class="btns"><button class="btn" type="button" id="kX">Close</button>${m === "token" ? '<button class="btn" type="button" id="kN">New key</button>' : ""}<button class="btn pri" type="button" id="kGo">Try again</button></div>`, (x) => { on(x, "kX", () => closeModal()); on(x, "kN", () => keySetup()); on(x, "kGo", () => { closeModal(); void kiteNow(); }); });
 }
 /** In Kite settings. */
-export const keyRow = (): string => (canMail() ? `<div class="list" style="margin-bottom:12px">${row("Kite key", "For Today's prices now. You set it up once. Zerodha ends each sign-in at 6 the next morning, so you sign in each time", '<button class="btn sm" type="button" id="kKy">Set up</button>')}</div>` : "");
+export const keyRow = (): string => (ownApp() ? `<div class="list" style="margin-bottom:12px">${row("Kite key", "For Today's prices now. You set it up once. Zerodha ends each sign-in at 6 the next morning, so you sign in each time", '<button class="btn sm" type="button" id="kKy">Set up</button>')}</div>` : "");
 export function keyMount(s: HTMLElement): void {
   void load().then((K) => { const b = s.querySelector<HTMLElement>("#kKy"); if (!b) return; if (!K) { b.onclick = () => keySetup(); return; } b.textContent = "Remove";
     b.onclick = () => { if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "Tap again"; return; } port.server({ what: "forget" }).then(async () => { await keep(null); closeModal(); toast("The key is removed. You can also delete the app on developers.kite.trade."); }, () => toast("It couldn't be removed. Check the internet.")); }; });

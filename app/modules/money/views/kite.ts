@@ -8,7 +8,7 @@ import { fyOf, holdingSum } from "../calc/invest.ts";
 import { differs, kiteRec, MATCH_FROM, txOf, unitsOff, walletCheck, type KEv, type KiteRec } from "../calc/kite.ts";
 import { kiteAdd, kiteAsk, kiteEdit, kiteFix, kiteSettings, kq, loadFiles, openConsole, said, TICK } from "../ui/kitefiles.ts";
 import { kiteNow } from "../ui/kitekey.ts";
-import { canMail, long } from "../ui/npsmail.ts";
+import { ownApp, long } from "../ui/npsset.ts";
 import { E } from "../ui/env.ts";
 import { toast } from "../ui/kit.ts";
 import { txnForm } from "../ui/txform.ts";
@@ -24,7 +24,7 @@ const go = (t: string, s: string, attrs: string, right = CHEV): string => `<div 
 export const onKite = (d: MoneyData): GHold[] => d.live<GHold>("holdings").filter((h) => /kite|zerodha/i.test(String(h.platform ?? "")) && ["Stock", "Gold", "Mutual Fund"].includes(String(h.type)));
 /** Accounts, Investments: the way in. Shown to someone who has Kite shares, or has set it up. */
 export function kiteLine(d: MoneyData): string {
-  const K = kiteRec(d); if (!K && !(canMail() && onKite(d).length)) return ""; const w = K && walletCheck(d, K);
+  const K = kiteRec(d); if (!K && !(ownApp() && onKite(d).length)) return ""; const w = K && walletCheck(d, K);
   return `<div class="list" style="margin-bottom:12px">${go("Kite", w ? `Wallet ${money(w.now)}. ${w.diff ? "Differs from Kite" : "In sync with Kite"}` : "Your stocks there, and the wallet", 'data-go="kite"')}</div>`;
 }
 export const fileBox = (id: string, label: string, cls = "btn sm"): string => `<label class="${cls}" for="${id}" tabindex="0" role="button">${label}</label><input type="file" id="${id}" class="kfile" accept=".xlsx,.csv,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>`;
@@ -36,7 +36,7 @@ export function kiteHtml(d: MoneyData): string {
   const asks = Object.keys(K?.ask ?? {}).length, off = K ? unitsOff(d, K) : [];
   const look = [asks ? go(`${asks} ${asks === 1 ? "payment needs" : "payments need"} your answer`, "Kite and your entry aren't equal", 'data-kt="ask"') : "", w?.diff ? go(`The wallet differs by ${money(Math.abs(w.diff))}`, `In Kite ${money(w.kite)}, here ${money(w.app)} on ${long(w.d)}`, 'data-kt="fix"') : "", ...off.map((o) => `<div class="row"><div class="main"><div class="t">${esc(o.name)}: ${kq(o.kite)} in Kite</div><div class="s">Here it's ${kq(o.app)}. A bonus, a split or a missing entry can be why.</div></div></div>`)].join("");
   return `<div class="hero epfh"><div class="lbl">Stocks in Kite</div><div class="big">${rs0(v)}</div><div class="epfsub">${up ? `Up to ${long(up)}` : "As in your entries"}</div><div class="hrow epfsplit"><div><div class="k">Invested</div><div class="hv">${shortR(inv)}</div></div><div><div class="k">Gain</div><div class="hv">${v - inv < 0 ? "−" : "+"}${shortR(Math.abs(v - inv))}${inv > 0 ? ` (${((v - inv) / inv * 100).toFixed(1)}%)` : ""}</div></div></div></div>
-    <button class="btn pri epget" type="button" data-kt="console"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Open Zerodha Console</button>${canMail() ? `<button class="btn epget kgap" type="button" data-kt="now">Today's prices now</button>` : ""}
+    <button class="btn pri epget" type="button" data-kt="console"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Open Zerodha Console</button>${ownApp() ? `<button class="btn epget kgap" type="button" data-kt="now">Today's prices now</button>` : ""}
     <div class="btns epfacts">${fileBox("kF1", "Load file")}<button class="btn sm" type="button" data-kt="add">Add</button><button class="btn sm" type="button" data-kt="set">Settings</button></div>
     ${look ? `<h2>Need a look</h2><div class="list">${look}</div>` : ""}
     <h2>Kite wallet</h2><div class="list">${w ? `<div class="row"><div class="main"><div class="t">${money(w.now)}</div><div class="s">${w.diff ? "Differs from Kite" : "Matches Kite"}, ${long(w.d)}</div></div>${w.diff ? "" : TICK}</div>` : `<div class="row"><div class="main"><div class="t">Not known yet</div><div class="s">Shows after Console's Funds statement</div></div></div>`}${go("Every month's money", "Bank to Kite, Kite to stocks", 'data-go="kitemoney"')}${go("Profit and tax", "Each share's gain, long-term and short-term", 'data-go="gains"')}${go("Dividends", dvLine(d), 'data-go="kitediv"')}${go("Older trades", "For profit and tax, from Console's files", 'data-go="kiteold"')}</div>

@@ -3,7 +3,7 @@
  * a PPF deposit, interest or withdrawal; an NPS contribution; NPS units from a statement. Saved in paise.
  */
 import { epfSettings } from "./epfofetch.ts";
-import { npsSettings, setContribForm } from "./npsmail.ts";
+import { npsSettings } from "./npsset.ts";
 import { holdingForm } from "./holdform.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, ymOf } from "../calc/dates.ts";
@@ -132,7 +132,6 @@ export function npsContribForm(h: H, preset?: { amt: Paise; d: string }, then?: 
     };
   });
 }
-setContribForm((h, p, then) => npsContribForm(h as H, p, then));
 
 /** The EPF, PPF and NPS pages' buttons and rows. false: the holding form (still the planner's). */
 export function invAct(d: MoneyData, x: DOMStringMap): boolean {

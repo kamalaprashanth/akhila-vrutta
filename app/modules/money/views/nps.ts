@@ -11,7 +11,7 @@ import { accName, fmtD } from "../calc/plan.ts";
 import { accountsPage, rs0, shortR } from "./accounts.ts";
 import { chartCard, lineChart, type Series } from "./charts.ts";
 import type { Page } from "./pages.ts";
-import { canMail, long, mailState, newsSheet, npsMail, problem, WHY } from "../ui/npsmail.ts";
+import { long } from "../ui/npsset.ts";
 import { canSite, npsGet } from "../ui/npssite.ts";
 
 export interface NpsState { npsId?: string; npsTab?: string }
@@ -29,11 +29,10 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
   const lines = n.lines as Line[];
   const head = `<div class="inkind"><span class="chip">Tier I</span></div>`;
   const acts = `<div class="btns epfacts"><button class="btn sm pri" type="button" data-na="add">Add contribution</button><button class="btn sm" type="button" data-na="units">Update from statement</button><button class="btn sm" type="button" data-na="edit">Assumptions</button></div>`;
-  // in the Android app: from Protean's site (mockup 49), and on the owner's phone from the emailed statement too (31)
-  const site = canSite(), mail = canMail(), K = mail ? mailState() : null, ready = !!K?.pw && !K.trouble, upTo = N.stmtDate && N.stmtDate > n.unitsAsOf ? N.stmtDate : n.unitsAsOf;
-  const from = site ? `${upTo ? `Statement up to ${long(upTo)}` : "No statement yet"}${ready && K!.checked ? `. Email checked ${K!.checked === d.today ? "today" : `on ${fmtD(d, K!.checked)}`}` : ""}` : "";
-  const bad = K?.trouble ? `<div class="banner epget1" role="status"><b>${esc(K.trouble === "password" ? "The statement's password didn't work" : (WHY[K.trouble] ?? WHY.app!)[0])}</b><button class="btn sm" type="button" data-nm="why">See</button></div>` : "";
-  const mbtn = `${bad}<button class="btn pri epget" type="button" data-nm="site"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Get from Protean</button><div class="btns epfacts">${mail ? `<button class="btn sm" type="button" data-nm="get">Check email</button>` : ""}<button class="btn sm" type="button" data-na="add">Add</button><button class="btn sm" type="button" data-na="set">Settings</button></div>`;
+  // in the Android app: from Protean's site (mockup 49)
+  const site = canSite(), upTo = N.stmtDate && N.stmtDate > n.unitsAsOf ? N.stmtDate : n.unitsAsOf;
+  const from = site ? `${upTo ? `Statement up to ${long(upTo)}` : "No statement yet"}` : "";
+  const mbtn = `<button class="btn pri epget" type="button" data-nm="site"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Get from Protean</button><div class="btns epfacts"><button class="btn sm" type="button" data-na="add">Add</button><button class="btn sm" type="button" data-na="set">Settings</button></div>`;
   const hero = `<div class="hero epfh"><div class="lbl">NPS value</div><div class="big">${rs0(x.value)}</div>
     <div class="epfsub">${esc(N.pfm || "")}${N.choice ? ` · ${esc(N.choice)}` : ""}${N.pran ? ` · PRAN ${esc(N.pran)}` : ""}</div>${from ? `<div class="epfsub">${from}</div>` : ""}
     <div class="hrow epfsplit">${lines.map((l) => `<div><div class="k">${esc(NPS_LBL[l.key] || l.key)}</div><div class="hv">${shortR(l.value)}</div></div>`).join("")}</div></div>`;
@@ -76,13 +75,13 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
 export const npsPage: Page = {
   html(d, h) {
     const x = npsHtml(d, h.state() as NpsState);
-    if (x != null) { if (canMail() && mailState()?.news) setTimeout(newsSheet, 0); return x; }
+    if (x != null) return x;
     (h.state() as { view: string }).view = "accounts";   // no NPS: Accounts, as the planner does
     return accountsPage.html(d, h);
   },
   act(el, h, redraw) {
     const S = h.state() as unknown as NpsState;
-    if (el.dataset.nm) { const hh = npsHold(h.data(), S), t = mailState()?.trouble; if (hh) { if (el.dataset.nm === "site") void npsGet(hh.id); else if (el.dataset.nm === "why" && t) problem(hh, t); else void npsMail(hh); } return; }
+    if (el.dataset.nm) { const hh = npsHold(h.data(), S); if (hh) void npsGet(hh.id); return; }
     if (el.dataset.nt) { S.npsTab = el.dataset.nt; redraw(); return; }
     if (el.dataset.go) { h.go(el.dataset.go); return; }
     return false;   // add contribution, update from statement, assumptions, an entry: the planner's forms for now

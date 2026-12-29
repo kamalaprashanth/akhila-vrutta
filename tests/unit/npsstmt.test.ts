@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { rows } from "../android/npsstmt.mjs";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
 import { holdingSum, type Holding } from "../../app/modules/money/calc/invest.ts";
-import { samePran, masked, npsHistory, npsReads, periodIn, periodOf, putBack, readStatement, readYear, stmtUpTo, takeStatements, takeYears, yearsWanted } from "../../app/modules/money/calc/npsstmt.ts";
+import { samePran, npsHistory, npsReads, periodIn, periodOf, putBack, readStatement, readYear, stmtUpTo, takeStatements, takeYears, yearsWanted } from "../../app/modules/money/calc/npsstmt.ts";
 
 const NOV = { from: "2026-11-01", to: "2026-11-30" }, s = { E: [4812.331, 60.2914], C: [1204.118, 48.101], G: [905.442, 42.365] };
 test("the period is in the email's subject", () => {
@@ -24,9 +24,6 @@ test("figures that don't make each other are never taken", () => {
   for (const old of [false, true]) assert.equal(readStatement(rows({ s, old, broken: true }), NOV), null);
   assert.equal(readStatement([[{ x: 1, v: "Something else entirely" }]], NOV), null);
   assert.deepEqual(readStatement(rows({ s }), NOV)!.paid, []);
-});
-test("the layout report has no figure and no name", () => {
-  const t = masked(rows({ s, paid: [["06-Nov-", "2026", 10000]] })); assert.match(t, /Total Units/); assert.match(t, /SCHEME E/); assert.doesNotMatch(t, /SAMPLE|SHRI|PERSON|[0-8]{2,}(?!\d*:)[.,]/); assert.doesNotMatch(t.replace(/(^|\| )\d+:/gm, "$1"), /[0-8]/);
 });
 const hold = { id: "n", type: "NPS", name: "NPS", instrument: "NPS", npsMode: "units", unitsAsOf: "2026-08-31", openInvested: 27000000, inclTo: "2026-08-31", nps: { stmtDate: "2026-08-31", contrib: 27000000, alloc: { E: 75, C: 15, G: 10 } },
   npsLines: [{ k: "E", px: "nps:e", units: 4690.102, price: 60.5, priceDate: "2026-12-24" }, { k: "C", units: 1173.44, price: 47, priceDate: "2026-08-31" }, { k: "G", units: 882.11, price: 41, priceDate: "2026-08-31" }] } as unknown as Holding;

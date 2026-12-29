@@ -7,7 +7,6 @@ import type { Changes, Rec, WriteOp } from "../../app/core/store.ts";
 import { installNative } from "../../app/core/native.ts";
 import { toast } from "../../app/core/dom.ts";
 import { installHelp } from "../../app/core/helptips.ts";
-import { port as npsPort, npsDaily } from "../../app/modules/money/ui/npsmail.ts";
 import { port as kitePort } from "../../app/modules/money/ui/kitekey.ts";
 
 class FakeStore {
@@ -36,7 +35,7 @@ for (const [c, list] of Object.entries(p.records)) fake.data.set(c, new Map(list
 (window as unknown as { FAKE: FakeStore }).FAKE = fake;
 (ctx as unknown as { store: FakeStore }).store = fake;
 (window as unknown as { CTXT: typeof ctx }).CTXT = ctx;
-Object.assign(window, { NPSPORT: npsPort, npsDaily, KITEPORT: kitePort });
+Object.assign(window, { KITEPORT: kitePort });
 (window as unknown as { AV_TEST: boolean }).AV_TEST = true;   // the planner's names (S, go, upsert…) as test hooks
 // #/profile shows the Profile page (About you moved there from Money settings); everything else is Money
 const render = () => { const m = location.hash.startsWith("#/profile") ? profile : money; document.body.dataset.mod = m.id; m.render(document.getElementById("main")!); };

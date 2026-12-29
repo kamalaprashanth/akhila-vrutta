@@ -7,7 +7,7 @@ import { money } from "../views/txlist.ts";
 import { E, uid } from "./env.ts";
 import { closeModal, openSheet, toast } from "./kit.ts";
 import { note, on, row, TICK } from "./kitefiles.ts";
-import { long } from "./npsmail.ts";
+import { long } from "./npsset.ts";
 import { divCat, NO_DIVCAT } from "./taxforms.ts";
 
 const kq = (v: number): string => v.toLocaleString("en-IN", { maximumFractionDigits: 4 });

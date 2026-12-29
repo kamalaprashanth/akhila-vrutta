@@ -14,7 +14,7 @@ import { csvRows, differs, entryOf, firstDay, guess, holdsOf, kiteRec, noPapers,
 import { money } from "../views/txlist.ts";
 import { E, uid } from "./env.ts";
 import { closeModal, openSheet, toast } from "./kit.ts";
-import { long } from "./npsmail.ts";
+import { long } from "./npsset.ts";
 import { keyMount, keyRow } from "./kitekey.ts";
 import { pdfRows } from "./pdf.ts";
 import { readDivs, type KDiv } from "../calc/kitediv.ts";
@@ -24,8 +24,8 @@ import { xlsxSheets } from "./trades.ts";
 /* ---------- what the last file or look brought ---------- */
 interface News { days: string[]; added: string[]; matched: number; made: { c: string; id: string }[]; before: { c: string; r: Rec }[]; opening: { was: Paise; now: Paise } | null; from: Paise | null; to: Paise | null; file: boolean; trades: number; live?: { at: string; live: Paise } }
 let news: News | null = null;
-/** What the email reading had kept on this phone (the PAN, sealed) is deleted. */
-export function forgetMail(): void { const u = ctx.session?.uid; if (u && isNative()) void IDB.del(`kitemail.${u}`).catch(() => {}); }
+/** What the email reading had kept on this phone (the PAN and the NPS statement's password, sealed) is deleted. */
+export function forgetMail(): void { const u = ctx.session?.uid; if (u && isNative()) for (const k of ["kitemail", "npsmail"]) void IDB.del(`${k}.${u}`).catch(() => {}); }
 
 /* ---------- into his data ---------- */
 const same = (a: Paise | null, b: Paise | null): boolean => a === b;
