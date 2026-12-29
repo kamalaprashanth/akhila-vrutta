@@ -162,8 +162,7 @@ function go(v0: string): void {
     b.classList.toggle("on", on);
     if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  // the shell follows: Money settings sits under Settings (More lit, back to Settings, no Money tabs)
-  window.dispatchEvent(new Event("av:shell"));
+  // the address first: the shell reads it to draw the header (29 Dec 2026)
   const want = `#/money/${v}`;
   if (location.hash.startsWith("#/money") && location.hash !== want && !(v === "more" && location.hash.startsWith("#/money/more/"))) {
     // a page opened from another adds a step to the browser's history, so its Back (and the header arrow) returns
@@ -176,6 +175,8 @@ function go(v0: string): void {
     history.replaceState({ mvFrom: lastHash }, "", want);
   }
   lastHash = want;
+  // the shell follows: Money settings sits under Settings (More lit, back to Settings, no Money tabs)
+  window.dispatchEvent(new Event("av:shell"));
   show();
   // a tab comes back where it was; another page starts at the top
   if (changed && box) { const b = box, y = SUBTABS.some(([id]) => id === v) ? scrolls.get(v) ?? 0 : 0; requestAnimationFrame(() => { b.scrollTop = y; }); }
@@ -366,6 +367,8 @@ export const money: Module = {
   // a level open inside a page (Insights › Tax › Deductions) has the arrow too, back to the page (29 Dec 2026); every other
   // page that isn't one of Money's tabs goes back to the tab it's under (Your advisor to Insights), in both looks
   back: () => (level() ? `#/money/${S.view}` : S.view === "more" ? (morePart() ? "#/money/more" : "#/settings") : S.view === "prop" ? "#/money/props" : S.view === "npsyears" ? "#/money/nps" : EPFTAX_UP[S.view] ? `#/money/${EPFTAX_UP[S.view]}` : TAX_UP[S.view] ? `#/money/${TAX_UP[S.view]}` : GAIN_UP[S.view] ? `#/money/${GAIN_UP[S.view] === "accounts" && S.gainUp ? String(S.gainUp) : GAIN_UP[S.view]}` : BANK_UP[S.view] ? `#/money/${BANK_UP[S.view]}` : inner() ? "#/money/accounts" : !SUBTABS.some(([id]) => id === S.view) ? `#/money/${tabOf(S.view)}` : ""),
+  // a level, and the pages that sit under a tab like one of its own (Your advisor, Pay by Tuesday), keep Money's tabs
+  keepTabs: () => !!level() || S.view === "advisor" || S.view === "tue",
   // the arrow steps back through the browser's history when that's where it goes, so Back and the arrow agree
   up: () => {
     if (level()) { if (hist()?.mvLevel) history.back(); else stepUp(); return true; }

@@ -113,7 +113,7 @@ function renderNav(mod: Module): string {
 /** A section's own pages, as tabs at the top. */
 function renderTabs(mod: Module): string {
     // a loan or card page has the back arrow instead; a level inside a tab's page (its arrow back to that page) keeps the tabs
-    if (mod.place?.() === "more" || (mod.id === "money" && !["", "#/money/home", location.hash].includes(mod.back?.() ?? ""))) return "";
+    if (mod.place?.() === "more" || (mod.id === "money" && !["", "#/money/home"].includes(mod.back?.() ?? "") && !mod.keepTabs?.())) return "";
   const subs = [...(mod.subs?.() ?? []), ...(mod.more?.() ?? [])].filter((x) => x.href !== "#menu"), cur = mod.sub?.() ?? "";
   return subs.map((x) => html`<a href="${x.href}" data-sub="${mod.id}:${x.id}" class="stab${x.id === cur ? " on" : ""}" ${raw(x.id === cur ? 'aria-current="page"' : "")}>${raw(mod.id === "money" ? svg(x.icon) : "")}<span>${x.label}</span></a>`).join("");
 }

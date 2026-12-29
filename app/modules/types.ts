@@ -20,6 +20,8 @@ export interface Module {
   back?(): string;
   /** Handles the back arrow itself, when it can (a level inside a page, or a step back in the browser's history); false: go to back() */
   up?(): boolean;
+  /** Keep the section's tabs with the back arrow (a level inside a tab's page, Your advisor under Insights) */
+  keepTabs?(): boolean;
   /** The page title now, when it isn't the label */
   title?(): string;
   /** A second line under the title (the new look's Home: the date) */
