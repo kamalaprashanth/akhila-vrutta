@@ -7,7 +7,9 @@ import { MoneyData } from "../../app/modules/money/calc/data.ts";
 import { holdGains, type GHold } from "../../app/modules/money/calc/gains.ts";
 import { holdingSum } from "../../app/modules/money/calc/invest.ts";
 import { unclassified } from "../../app/modules/money/paise.ts";
-import { csvRows, guess, noPapers, readFunds, readLedger, readShares, readTradebook, saleOf, take, unitsOff, walletCheck, type KiteRec, type Papers } from "../../app/modules/money/calc/kite.ts";
+import { addedFromKite, effectOf, takeBack, walletAfter } from "../../app/modules/money/calc/kiteadded.ts";
+import { balances } from "../../app/modules/money/calc/accounts.ts";
+import { csvRows, entryOf, guess, noPapers, readFunds, readLedger, readShares, readTradebook, saleOf, take, unitsOff, walletCheck, type KiteRec, type Papers } from "../../app/modules/money/calc/kite.ts";
 
 const AA = "INE000A01011", BB = "INE000B01022", DAY = "2026-12-03", REF = "600000000001", BUY = [[AA, "ALPHA", "B", 3, 400], [BB, "BETA", "B", 10, 80.5]];
 /** A Tradebook's rows of one day. */
@@ -82,4 +84,23 @@ test("today from Kite's key, then Console's files: the same entries, made final,
 test("today's money was two payments: each is one entry, the sum goes", () => {
   const a = go(mk({ txns: [old] }), live({ lines: [], chg: null })), b = go(a.d, { ...noPapers(), led: readLedger(ledRows([[DAY, "add", 1010, "600000000021"], [DAY, "add", 1000, "600000000022"]], 1))! });
   assert.deepEqual(b.d.live("txns").filter((t) => t.id !== "o").map((t) => (t as never as { amount: number }).amount).sort(), [100000, 101000]);
+});
+
+/** d with these records in place */
+const over = (d: MoneyData, ops: { c: string; r: object }[]): MoneyData => { const s: Record<string, object[]> = {}; for (const c of ["accounts", "holdings", "txns", "trades", "settings"]) { const m = new Map(d.all(c).map((r) => [r.id, r as object])); for (const o of ops) if (o.c === c) m.set((o.r as { id: string }).id, o.r); s[c] = [...m.values()]; } return new MoneyData(s as never); };
+test("what was added from Kite: older steps and dividends are ticked, his own never shown, and taking them back restores the balances to the paisa", () => {
+  const { d } = go(mk({ txns: [old] }), papers()), K = d.byId<KiteRec>("settings", "kite")!, was = balances(d);
+  // three older steps he added by hand: the money, a share he holds and a new one; a dividend; and one dividend already marked
+  const E1 = { "in:x": { k: "in", d: "2026-06-04", amt: 500000 }, [`buy:2026-05-19:${AA}`]: { k: "buy", d: "2026-05-19", amt: 240000, isin: AA, sym: "ALPHA", q: 2 }, "buy:2026-05-20:NEW": { k: "buy", d: "2026-05-20", amt: 10000, sym: "NEWCO", q: 1 } } as KiteRec["ev"], keys = Object.keys(E1);
+  const nh = { id: "nh", type: "Stock", name: "NEWCO", instrument: "NEWCO", platform: "Kite", openUnits: 0, openInvested: 0, price: 100, priceDate: "2026-05-20" }, H = [undefined, d.byId<GHold>("holdings", "a"), nh as unknown as GHold], T = keys.map((k, i) => entryOf(d, K, E1[k]!, `x${i}`, H[i]));
+  const bad = over(d, [...T.map((r) => ({ c: "txns", r })), { c: "holdings", r: nh }, { c: "txns", r: { id: "dv", type: "income", date: "2026-09-17", amount: 12000, accountId: "h", src: "kite", note: "Alpha dividend" } }, { c: "txns", r: { id: "dh", type: "income", date: "2026-09-18", amount: 9900, accountId: "h", src: "kite", hist: true } }, { c: "settings", r: { ...K, ev: { ...K.ev, ...Object.fromEntries(keys.map((k, i) => [k, { ...E1[k]!, tx: `x${i}`, no: false }])) } } }]);
+  const A = addedFromKite(bad); assert.deepEqual(A.filter((x) => x.tick).map((x) => [x.id, x.group]).sort(), [["dv", "div"], ["x0", "old"], ["x1", "old"], ["x2", "old"]]); assert.equal(A.filter((x) => x.group === "app").length, 4); assert.ok(!A.some((x) => x.id === "o" || x.id === "dh"));
+  const P = A.filter((x) => x.tick); assert.deepEqual(effectOf(bad, P).map((x) => [x.id, x.eff]), [["h", -488000], ["k", 250000]]); assert.equal(walletAfter(bad, P)!.diff, 0); assert.notEqual(walletAfter(bad, [])!.diff, 0);
+  const R = takeBack(bad, P), fixed = over(bad, R.ops); assert.deepEqual([balances(fixed).get("h"), balances(fixed).get("k")], [was.get("h"), was.get("k")]); assert.deepEqual([R.out, R.kept], [3, 1]);
+  assert.equal((fixed.byId("txns", "dv") as never as { hist: boolean }).hist, true); assert.ok(!fixed.live("holdings").some((h) => h.id === "nh"), "the holding made for it goes too"); assert.ok(fixed.live("holdings").some((h) => h.id === "a")); assert.ok(addedFromKite(fixed).every((x) => !x.tick));
+  assert.equal(go(fixed, papers()).t.added.length, 0, "loading the files again doesn't bring them back");
+  const undone = over(fixed, R.back); assert.deepEqual([...balances(undone)], [...balances(bad)]); assert.equal(addedFromKite(undone).length, A.length);
+});
+test("the same money typed another way is pointed out, never ticked", () => {
+  const { d } = go(mk({ txns: [old, { id: "sp", type: "investment", date: "2026-12-02", amount: 201000, instrument: "Shares", accountId: "h", note: "zerodha" }] }), papers()), x = addedFromKite(d).find((a) => a.ev?.k === "in")!; assert.equal(x.twin?.id, "sp"); assert.equal(x.tick, false);
 });

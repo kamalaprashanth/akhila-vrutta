@@ -1,4 +1,5 @@
 /** Kite: his stocks there and the wallet (approved mockup 55), every month's money from the bank to Kite to the stocks (60), and older trades from files (62). 29 Dec 2026. */
+import { addedFromKite } from "../calc/kiteadded.ts";
 import { esc } from "../../../core/dom.ts";
 import { isNative } from "../../../core/native.ts";
 import type { MoneyData, Rec } from "../calc/data.ts";
@@ -26,6 +27,7 @@ export const onKite = (d: MoneyData): GHold[] => d.live<GHold>("holdings").filte
 export const fileBox = (id: string, label: string, cls = "btn sm"): string => `<label class="${cls}" for="${id}" tabindex="0" role="button">${label}</label><input type="file" id="${id}" class="kfile" accept=".xlsx,.csv,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>`;
 
 const dvLine = (d: MoneyData): string => { const R = divRows(d), y = R.filter((r) => fyOf(r.x.d) === fyOf(d.today)), m = R.filter((r) => r.state === "missing").length; return R.length ? `${money(y.reduce((a, r) => a + r.x.amt, 0))} this year${m ? `. ${m} not in your entries` : ""}` : "Matched with your bank, from Console's file"; };
+const adLine = (d: MoneyData): string => { const A = addedFromKite(d), o = A.filter((x) => x.tick).length; return A.length ? go("Added from Kite", `${A.length} ${A.length === 1 ? "entry" : "entries"}${o ? `. ${o} may be counted twice` : ""}`, 'data-go="kiteadded"') : ""; };
 export function kiteHtml(d: MoneyData): string {
   const K = kiteRec(d), H = onKite(d).map((h) => [h, holdingSum(d, h)] as const).filter(([, x]) => x.units > 1e-6).sort((a, b) => b[1].value - a[1].value), v = H.reduce((a, [, x]) => a + x.value, 0), inv = H.reduce((a, [, x]) => a + x.inv, 0), w = K ? walletCheck(d, K) : null;
   const E1 = K ? Object.values(K.ev) : [], last = E1.reduce((m, e) => (e.d > m ? e.d : m), ""), up = w && w.d > last ? w.d : last;
@@ -35,7 +37,7 @@ export function kiteHtml(d: MoneyData): string {
     <button class="btn pri epget" type="button" data-kt="console"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Open Zerodha Console</button>${ownApp() ? `<button class="btn epget kgap" type="button" data-kt="now">Today's prices now</button>` : ""}
     <div class="btns epfacts">${fileBox("kF1", "Load file")}<button class="btn sm" type="button" data-kt="add">Add</button><button class="btn sm" type="button" data-kt="set">Settings</button></div>
     ${look ? `<h2>Need a look</h2><div class="list">${look}</div>` : ""}
-    <h2>Kite wallet</h2><div class="list">${w ? `<div class="row"><div class="main"><div class="t">${money(w.now)}</div><div class="s">${w.diff ? "Differs from Kite" : "Matches Kite"}, ${long(w.d)}</div></div>${w.diff ? "" : TICK}</div>` : `<div class="row"><div class="main"><div class="t">Not known yet</div><div class="s">Shows after Console's Funds statement</div></div></div>`}${go("Every month's money", "Bank to Kite, Kite to stocks", 'data-go="kitemoney"')}${go("Profit and tax", "Each share's gain, long-term and short-term", 'data-go="gains"')}${go("Dividends", dvLine(d), 'data-go="kitediv"')}${go("Older trades", "For profit and tax, from Console's files", 'data-go="kiteold"')}</div>
+    <h2>Kite wallet</h2><div class="list">${w ? `<div class="row"><div class="main"><div class="t">${money(w.now)}</div><div class="s">${w.diff ? "Differs from Kite" : "Matches Kite"}, ${long(w.d)}</div></div>${w.diff ? "" : TICK}</div>` : `<div class="row"><div class="main"><div class="t">Not known yet</div><div class="s">Shows after Console's Funds statement</div></div></div>`}${go("Every month's money", "Bank to Kite, Kite to stocks", 'data-go="kitemoney"')}${go("Profit and tax", "Each share's gain, long-term and short-term", 'data-go="gains"')}${go("Dividends", dvLine(d), 'data-go="kitediv"')}${adLine(d)}${go("Older trades", "For profit and tax, from Console's files", 'data-go="kiteold"')}</div>
     <h2>Stocks</h2><div class="list">${H.map(([h, x]) => `<div class="row tap" data-ghold="${esc(h.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(h.name)}</div><div class="s">${kq(x.units)} × ${money(x.units ? x.value / x.units : 0)}</div></div><div class="amt">${rs0(x.value)}</div></div>`).join("") || '<div class="empty">No shares marked as held in Kite yet.</div>'}</div>`;
 }
 /** How a step stands beside his entries. */
