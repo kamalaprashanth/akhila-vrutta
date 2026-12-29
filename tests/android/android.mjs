@@ -211,7 +211,8 @@ if (mode === "test") {
     ok((await P("epfoSaved")).saved === false && (await P("epfoStart")).err === "missing", "no Protean sign-in is saved to begin with");
     await P("epfoStart", { uan: "110099887766", password: "TOPSECRET9", save: false, madeUp: npsSite() });
     ok(!!(await ptill((s) => s.ready && s.form && s.cap)), "Protean's sign-in page opens behind the app"); ok(/MainActivity/.test(focus()), "…and isn't seen");
-    ok(/^data:image\/png;base64,/.test(await pact("captcha")), "its captcha comes as a picture");
+    const cp = await pact("captcha"), px = await ev((u) => new Promise((d) => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); c.width = i.width; c.height = i.height; const x = c.getContext("2d"); x.drawImage(i, 0, 0); d([c.width, c.height, ...x.getImageData(c.width >> 1, c.height >> 1, 1, 1).data]); }; i.onerror = () => d(null); i.src = u; }), cp);
+    ok(px && px[2] === 200 && px[3] === 200, `its captcha, a background under a notice, is photographed (${px})`);
     ok(await pact("login", "7K4PX") === "ok" && !!(await ptill((s) => s.ready && s.menu)), "signed in, to its menu");
     ok(await pact("open") === "ok", "the statement's page is asked for"); const ys = (await ptill((s) => s.ready && s.years?.length))?.years ?? []; ok(ys.length === 2, "…with its years");
     ok(await pact("year", ys[0]?.[0]) === "ok" && !!(await ptill((s) => s.ready && s.stmt)), "a year's statement opens"); const rows = await pact("stmt"); ok(/4,901\.5521/.test(rows) && /08-Dec-2026/.test(rows), "…and is read from the page");

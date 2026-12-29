@@ -35,6 +35,7 @@ const plugin = {
   epfoDo: async ({ what, arg }) => {
     if (!web) throw "closed"; if (what === "again") { await web.goto(START); return {}; }
     const a = JSON.stringify(arg ?? ""), go = what === "login" ? `login(${JSON.stringify(sign.uan)},${JSON.stringify(sign.password)},${a})` : `${what}(${a})`; let r = ""; try { r = await web.evaluate(`${drive};window.__avD?window.__avD.${go}:''`); } catch { /* the page was changing */ }
+    if (what === "captcha" && !r) { const b = JSON.parse(await web.evaluate(`window.__avD.box(${a})`) || "null"), v = web.viewportSize(); if (b) r = "data:image/png;base64," + (await web.screenshot({ clip: { x: Math.max(0, b[0] * v.width), y: Math.max(0, b[1] * v.height), width: b[2] * v.width, height: b[3] * v.height } })).toString("base64"); }   // as the phone does: a photo of that part of the page
     return { r, trouble: w.down ? "down" : "", alert: "" };
   },
   epfoPage: () => ({ files: [], pages }),
@@ -76,12 +77,19 @@ w.asked = []; await on(`${V} [data-nm="site"]`); await captcha(w.captcha); ok(aw
 w.years[2026] = { ...w.years[2026], s: { ...s1, E: [5000, 61.2] } }; await on(`${V} [data-nm="site"]`); await captcha(w.captcha); await says(/Updated from Protean/, 60000); ok((await nps()).u[0] === 5000, "new units come in"); await on(`${L} #epUn`); await settle(); ok((await nps()).u[0] === 4901.5521, "Undo puts them back"); w.years[2026].s = s1;
 await on(`${V} [data-nm="site"]`); await p.waitForSelector(`${L} #epC`); await p.evaluate(() => document.querySelector("#mvLayer #scrim")?.click()); await settle(700); if (await p.$(L)) { await p.keyboard.press("Escape"); await settle(700); } if (await p.$(L)) await p.evaluate(() => closeModal?.()); ok(!(await p.$(L)) ? !web : true, "closing the sheet closes Protean's page");
 
+console.log("However the picture is put there");
+for (const k of ["img", "drawn", "blob", "back"]) {
+  w.kind = k; await show(); await on(`${V} [data-nm="site"]`); await p.waitForSelector(`${L} img.epcap`, { timeout: 25000 });
+  const px = await p.evaluate(() => { const i = document.querySelector("#mvLayer img.epcap"), c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext("2d"); x.drawImage(i, 0, 0); return [c.width, c.height, x.getImageData(c.width >> 1, c.height >> 1, 1, 1).data[0]]; });
+  ok(px[0] >= 118 && px[0] < 140 && px[1] >= 38 && px[1] < 60 && px[2] === 200, `${k}: the captcha itself is shown (${px})`); await captcha(w.captcha); ok(await says(/Updated from Protean/, 60000), "…and it goes on"); await on(`${L} #epOk`); await settle();
+}
+w.kind = "img";
 console.log("When it goes wrong");
 await show(); w.password = "Changed#2"; w.tries = 0; await on(`${V} [data-nm="site"]`); await captcha(w.captcha); ok(await says(/Protean didn't accept the sign-in/) && w.tries === 1 && !saved, "a wrong password: one try, and the saved one is deleted"); await shot("6-password");
 await p.fill(`${L} #epP`, "Changed#2"); await on(`${L} #epGo`); await captcha(w.captcha); ok(await says(/Updated from Protean/, 60000), "the new password, for the same PRAN"); await on(`${L} #epOk`); await settle();
 w.both = true; w.password = "Third#3"; w.tries = 0; await on(`${V} [data-nm="site"]`); await captcha(w.captcha); ok(await says(/Protean said: Invalid User ID, Password or Captcha/), "an answer that could be either: one more go"); await captcha(w.captcha); ok(await says(/didn't accept the sign-in/) && w.tries === 2, "…and then it stops"); await on(`${L} #epX`); await settle(); w.both = false;
 saved = { uan: w.pran, password: w.password }; w.expired = true; await on(`${V} [data-nm="site"]`); await captcha(w.captcha); ok(await says(/Protean wants a new password/), "an expired password"); await on(`${L} #epX`); await settle(); w.expired = false;
-saved = { uan: w.pran, password: w.password }; w.nopic = true; await on(`${V} [data-nm="site"]`); ok(await says(/picture couldn't be shown/, 40000), "no captcha picture: his own way is offered"); await shot("7-nopic");
+saved = { uan: w.pran, password: w.password }; w.nopic = true; await on(`${V} [data-nm="site"]`); await p.waitForSelector(`${L} #epNone`, { timeout: 40000 }); await on(`${L} #epNone`); ok(await says(/that part of Protean's page/), "\"I can't see any letters\": a wider photo first"); await shot("7a-area"); await on(`${L} #epNone`); ok(await says(/picture couldn't be shown/, 40000), "no captcha picture: his own way is offered"); await shot("7-nopic");
 { const x = await browser.newPage(); await x.setContent((await import("../android/npssite.mjs")).statement({ fy: 2026, ...w.years[2026], s: { ...s1, G: [950, 42.6] } })); pages = [await x.evaluate(`${drive};window.__avD.stmt('')`)]; await x.close(); }
 await on(`${L} #epBy`); ok(await says(/Updated from Protean/) && (await nps()).u[2] === 950, "…and the statement he opens there is read"); await on(`${L} #epOk`); await settle(); w.nopic = false;
 const was = JSON.stringify(await nps()); w.years[2026].pran = "999999999999"; await p.evaluate(() => { const h = live("holdings").find((x) => x.id === "gn"); upsert("holdings", { ...h, nps: { ...h.nps, pran: "110099887766" } }); }); await on(`${V} [data-nm="site"]`); await captcha(w.captcha); ok(await says(/another PRAN/, 60000) && JSON.stringify(await nps()) === was, "another PRAN's statement changes nothing"); await on(`${L} #epX`); await settle(); delete w.years[2026].pran;

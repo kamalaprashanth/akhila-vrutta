@@ -445,10 +445,35 @@ public class AkhilaNativePlugin extends Plugin {
             w.evaluateJavascript(epfoDrives.get(epfoSite.key) + ";window.__avD?window.__avD." + go + ":''", (r) -> {
                 String t = "";
                 try { Object x = new JSONTokener(r).nextValue(); if (x instanceof String) t = (String) x; } catch (Exception e) { /* the page was changing */ }
+                // the captcha isn't a picture that can be handed over: a photo of that part of the page, for him to read
+                if (what.equals("captcha") && t.isEmpty() && epfoSite == EpfoWeb.NPS) { epfoPhoto(w, a, call, o); return; }
                 o.put("r", t);
                 call.resolve(o);
             });
         });
+    }
+    private void epfoPhoto(WebView w, String arg, PluginCall call, JSObject o) {
+        w.evaluateJavascript("window.__avD?window.__avD.box(" + arg + "):''", (r) -> w.postDelayed(() -> {
+            String t = "";
+            try {
+                org.json.JSONArray b = new org.json.JSONArray((String) new JSONTokener(r).nextValue());
+                int W = w.getWidth(), H = w.getHeight(), x = Math.max(0, (int) (b.getDouble(0) * W)), y = Math.max(0, (int) (b.getDouble(1) * H));
+                int wide = Math.min(W - x, (int) Math.ceil(b.getDouble(2) * W)), high = Math.min(H - y, (int) Math.ceil(b.getDouble(3) * H));
+                if (w == epfoWeb && wide > 20 && high > 8) {
+                    android.graphics.Bitmap m = android.graphics.Bitmap.createBitmap(wide, high, android.graphics.Bitmap.Config.ARGB_8888);
+                    android.graphics.Canvas c = new android.graphics.Canvas(m);
+                    c.drawColor(android.graphics.Color.WHITE);
+                    c.translate(-x - w.getScrollX(), -y - w.getScrollY());
+                    w.draw(c);
+                    java.io.ByteArrayOutputStream s = new java.io.ByteArrayOutputStream();
+                    m.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, s);
+                    m.recycle();
+                    t = "data:image/png;base64," + b64(s.toByteArray());
+                }
+            } catch (Exception e) { /* no picture: he's offered Protean's own page */ }
+            o.put("r", t);
+            call.resolve(o);
+        }, 500));
     }
     /** The next passbook that came (base64), or nothing. */
     @PluginMethod

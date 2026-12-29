@@ -23,6 +23,8 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
   calls and `site: "nps"`. `ui/npssite.ts` has the steps and sheets, `res/raw/nps_drive.js` works the page (its names and addresses are
   Protean's as of 29 Dec 2026: when it stops working, look there first), `views/npsyears.ts` is every year's payments.
   - The PRAN and password have a key of their own, kept and wiped as EPFO's are. Only Protean's address over https opens.
+  - Nothing on Protean's page calls its captcha that, so `nps_drive.js` finds it by its size and place beside its box; when it isn't a picture
+    that can be handed over, the app photographs that part of the hidden page (`box`, `epfoPhoto`).
   - **The captcha is always typed by a person.** A wrong password stops at once; an answer that could be either gets one more go.
   - The statement is read from the page, not a PDF: every year since joining the first time, then this year (and a past year once more, if it was last read before 15 April after it ended).
   - Payments are matched with entries from 1 April 2026 (`MATCH_FROM`); older ones are history. A year whose units × NAV doesn't make the
