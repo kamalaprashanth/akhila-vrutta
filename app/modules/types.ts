@@ -18,6 +18,8 @@ export interface Module {
   place?(): string;
   /** Where the header's back arrow goes now ("" = none, or the default: More for sections under More) */
   back?(): string;
+  /** Handles the back arrow itself, when it can (a level inside a page, or a step back in the browser's history); false: go to back() */
+  up?(): boolean;
   /** The page title now, when it isn't the label */
   title?(): string;
   /** A second line under the title (the new look's Home: the date) */

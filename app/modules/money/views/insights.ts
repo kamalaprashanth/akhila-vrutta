@@ -288,7 +288,8 @@ function taxPanel(d: MoneyData, st: InsState): string {
       ${parts.length ? `<div class="tparts">${parts.map(([n, x]) => `<div><span>${esc(n)}</span><b>${money(x)}</b></div>`).join("")}</div>` : ""}${note ? `<p class="cnote">${note}</p>` : ""}</div>`;
   };
   const fyNav = `<div class="monthbar"><button class="btn sm" type="button" data-taxfy="-1" aria-label="Previous year">‹</button><div class="m">FY ${fyLbl(fy)}<div class="note" style="margin:0;font-weight:400;font-size:12px">1 Apr ${fy} – 31 Mar ${fy + 1}</div></div><button class="btn sm" type="button" data-taxfy="1" aria-label="Next year">›</button></div>`;
-  return `<div class="btns"><button class="btn" type="button" data-taxded="0">‹ Tax</button></div>${fyNav}
+  // back to Tax is the header arrow (and the browser's Back), like every other level (29 Dec 2026)
+  return `${fyNav}
   <div class="banner" style="margin-top:12px"><b>Old tax regime only.</b> The new regime (the default) doesn't allow these, except your employer's NPS contribution. From 1 April 2026 the Income-tax Act 2025 renumbers them; the limits are the same. Amounts are found from your entries${fy >= fyOf(d.today) ? " plus SIPs still planned this year" : ""}, so check them before you file.</div>
   ${sec("Section 123", "80C", 15000000, c80, c80.length ? "" : "Nothing found yet. PPF, ELSS (fund name with ELSS or Tax Saver), EPF (add your monthly share on the EPF holding), life insurance premiums, tuition fees and home loan principal count here.")}
   ${sec("Section 124", "80CCD(1B)", 5000000, nps + npsP > 50 ? [["NPS (your own contributions)", npsB]] : [], "Extra ₹50,000 for your own NPS contributions, over the Section 123 limit.")}
@@ -343,7 +344,8 @@ function wherePanel(d: MoneyData, st: InsState): string {
   const items = top.map(([k, v], i) => ({ name: name(k), value: v, color: color(k, i), attrs: canDrill(k) ? `data-trd="${esc(k)}"` : "" }));
   const range = ms.length === 1 ? mLabel(ms[0]!) : `${mShort(ms[0]!)} – ${mShort(ms[ms.length - 1]!)}`;
   const pills = `<div class="chsel"><div class="pills" role="group" aria-label="Period">${TRP.map(([k, l]) => `<button type="button" data-trp="${k}" aria-pressed="${p === k}">${l}</button>`).join("")}</div></div>`;
-  const back = drill ? `<div class="chsel"><button class="btn sm" type="button" data-trd="">‹ All categories</button><span class="note" style="margin:0">${esc(catLbl(d, drill))}</span></div>` : "";
+  // the category open now; back to all of them is the header arrow (29 Dec 2026)
+  const back = drill ? `<div class="chsel"><span class="note" style="margin:0"><b>${esc(catLbl(d, drill))}</b></span></div>` : "";
   if (!tot) return chartCard("Where the money went", range, pills + back + `<div class="empty" style="padding:20px 8px">No spending in this period.</div>`);
   const list = `<div class="dlist">${items.map((x) => { const tag = x.attrs ? "button" : "div"; return `<${tag} class="di" ${x.attrs ? `type="button" ${x.attrs}` : ""}><i style="background:${x.color}"></i><span class="dn2">${esc(x.name)}${x.attrs ? " ›" : ""}</span><span class="dp">${(x.value / tot * 100).toFixed(0)}%</span><span class="dv">${fmtMoney(x.value)}</span></${tag}>`; }).join("")}</div>`;
   return chartCard("Where the money went", range, pills + back + `<div class="dwrap">${donutChart({ items, center: [short(Math.round(tot * 100)).replace("₹", ""), drill ? "in this category" : "spent"], aria: `Spending by ${drill ? "subcategory" : "category"}, ${range}` })}${list}</div>`,
