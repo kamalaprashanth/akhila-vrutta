@@ -1,9 +1,10 @@
 /**
- * "Get from Protean" (approved mockups 49 to 54, 29 Dec 2026; the Android app, everyone): Protean's own NPS site, worked behind the app's
+ * "Get from Protean" (approved mockups 49 to 54, 29 Dec 2026; the Android app, only the owner from that afternoon): Protean's own NPS site, worked behind the app's
  * screens, as EPFO's is (epfofetch.ts). The PRAN and password are kept only on the phone, under a fingerprint; the person reads and types
  * the captcha. A year's statement is read from the page itself, every year the first time and then only what can have changed. The native
  * side is AkhilaNativePlugin's epfo* with site "nps", and nps_drive.js.
  */
+import { isOwner, notOwner } from "../../../core/ai.ts";
 import { esc } from "../../../core/dom.ts";
 import { expectAway, isNative, nativeCall } from "../../../core/native.ts";
 import type { Rec } from "../calc/data.ts";
@@ -13,7 +14,9 @@ import { E } from "./env.ts";
 import { fyLbl, yearIn } from "./epfofetch.ts";
 import { $, closeModal, openSheet, sheetOpen, toast } from "./kit.ts";
 
-export const canSite = (): boolean => isNative();
+export const canSite = (): boolean => isNative() && isOwner();
+/** Both were everyone's for a day: a sign-in someone else saved then is deleted, as they have no button left to do it. */
+export function forgetOthers(): void { if (!isNative() || !notOwner()) return; for (const o of [{}, { site: "nps" }]) void nativeCall("AkhilaNative", "epfoForget", o).catch(() => {}); }
 const call = <T,>(m: string, o: object = {}): Promise<T> => nativeCall<T>("AkhilaNative", m, { ...o, site: "nps" });
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const esq = (n: number): string => n.toLocaleString("en-IN", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
@@ -112,16 +115,16 @@ async function signIn(id: number): Promise<void> {
   }
   throw new Stop("other", why);
 }
-function askCaptcha(id: number, why: string): Promise<string | null> {
-  return new Promise((done, bad) => { void doIt("captcha").then((img) => {
+function askCaptcha(id: number, why: string, area = ""): Promise<string | null> {
+  return new Promise((done, bad) => { void doIt("captcha", area).then((img) => {
     if (id !== run) { bad(new Stop("closed")); return; } if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(img)) { bad(new Stop("nocap")); return; }
     sheet("Get from Protean", `${stepsHtml(1)}${why ? `<div class="banner" role="alert">${esc(why)}</div>` : ""}<img class="epcap" src="${img}" alt="Protean's captcha picture"><div class="f"><label for="epC">Type the letters in the picture</label><input id="epC" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></div>
-      <div class="btns"><button class="btn" type="button" id="epN">New picture</button><button class="btn pri" type="button" id="epGo">Continue</button></div>`, (s) => {
+      <div class="btns"><button class="btn" type="button" id="epN">New picture</button><button class="btn pri" type="button" id="epGo">Continue</button></div><div class="eplinks"><button class="lnk" type="button" id="epNone">I can't see any letters</button></div>`, (s) => {
       const c = s.querySelector<HTMLInputElement>("#epC")!, go = (): void => { const v = c.value.trim(); if (!v) { toast("Type the letters in the picture."); return; } done(v); };
-      on(s, "epGo", go); c.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } }; on(s, "epN", () => done(null));
+      on(s, "epGo", go); c.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } }; on(s, "epN", () => done(null)); on(s, "epNone", () => { if (area) bad(new Stop("nocap")); else { clearInterval(t); askCaptcha(id, "This is that part of Protean's page.", "area").then(done, bad); } });
     });
     const t = setInterval(() => { if (id !== run) { clearInterval(t); bad(new Stop("closed")); } else void doIt("state").catch(() => { clearInterval(t); bad(new Stop("slow")); }); }, 20000);   // keeps the page alive while he reads
-    const over = done; done = (v) => { clearInterval(t); over(v); };
+    const over = done, off = bad; done = (v) => { clearInterval(t); over(v); }; bad = (e) => { clearInterval(t); off(e); };
   }, bad); });
 }
 /** Every year worth having, the newest first; none from before the account was opened. */

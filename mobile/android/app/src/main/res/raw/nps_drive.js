@@ -9,9 +9,22 @@
   var link = function (re) { return all("a").filter(function (e) { return re.test(txt(e)); })[0]; };
   /* the subscriber's sign-in: the form shown with a password and a captcha */
   var form = function () { return all("form").filter(function (f) { return seen(q('input[type="password"]', f)) && q('[name="userID"]', f) && q('[name*="aptcha"]', f); })[0]; };
+  var field = function () { var f = form(); return f && q('[name*="aptcha"]', f); };
+  var box = function (e) { return e.getBoundingClientRect(); };
+  /* the captcha's picture. Nothing on Protean's page calls it that (his phone, 29 Dec 2026), so it's known by standing beside the box
+     for it: a picture, a drawing or a background, of a captcha's size, the nearest one; its address or name settles it when it tells */
   var pic = function () {
-    var f = form(), ok = function (e) { return seen(e) && e.naturalWidth > 30 && e.naturalWidth < 700 && e.naturalHeight > 12 && e.naturalHeight < 260 && /randomnumber|captcha/i.test(e.src + " " + e.id + " " + e.className + " " + e.alt); };
-    return f && (all("img", f).filter(ok)[0] || all("img").filter(ok)[0]);
+    var i = field(); if (!i) return null; var b = box(i), best = null, near = 1e9;
+    all("img,canvas,svg,input[type=image],div,span,td,p,label").forEach(function (e) {
+      if (!seen(e) || e.contains(i)) return;
+      var img = e.tagName === "IMG", drawn = /^(IMG|CANVAS|INPUT|svg)$/i.test(e.tagName); if (img && !(e.complete && e.naturalWidth > 1)) return;
+      var bg = drawn ? "" : getComputedStyle(e).backgroundImage; if (!drawn && !/url\(/.test(bg)) return;
+      var r = box(e); if (r.width < 45 || r.width > 420 || r.height < 16 || r.height > 170) return;
+      var d = Math.max(0, b.top - r.bottom, r.top - b.bottom) + Math.max(0, b.left - r.right, r.left - b.right); if (d > 220) return;
+      if (/randomnumber|captcha/i.test([e.src, e.id, e.className && e.className.baseVal === undefined ? e.className : "", e.alt, bg].join(" "))) d -= 1000;
+      if (d < near) { near = d; best = e; }
+    });
+    return best;
   };
   /* what the site says went wrong: short, shown, and about that */
   var says = function () {
@@ -32,11 +45,22 @@
   var isStmt = function () { return !!(q("#invdtlNew") || tables().some(function (t) { return t.rows.length < 3 && /scheme\s*wise\s*summary/i.test(txt(t)); })); };
   D.state = function () {
     var f = form(), im = pic();
-    return JSON.stringify({ pg: pg, at: location.pathname.split("/").pop() || "", ready: document.readyState === "complete", form: !!f, cap: im ? im.naturalWidth + "x" + im.naturalHeight : "", menu: !f && !!link(/^transaction statement$/i),
+    return JSON.stringify({ pg: pg, at: location.pathname.split("/").pop() || "", ready: document.readyState === "complete", form: !!f, cap: im ? im.tagName : f && performance.now() > 5000 ? "area" : "", menu: !f && !!link(/^transaction statement$/i),
       change: !f && all('input[type="password"]').filter(seen).length > 1, step: !f && all("input").some(function (e) { return seen(e) && /otp/i.test(e.id + e.name + e.placeholder); }), says: says(), years: opts(q('[name="finYear"]')), stmt: isStmt() });
   };
-  /* the picture itself, for the person to read */
-  D.captcha = function () { var e = pic(); if (!e) return ""; try { var c = document.createElement("canvas"); c.width = e.naturalWidth; c.height = e.naturalHeight; c.getContext("2d").drawImage(e, 0, 0); return c.toDataURL("image/png"); } catch (x) { return ""; } };
+  /* the picture itself, for the person to read; nothing when only a photo of the page can show it (box) */
+  D.captcha = function (a) {
+    var e = pic(); if (!e || a) return "";
+    try { if (e.tagName === "CANVAS") return e.toDataURL("image/png"); if (e.tagName !== "IMG") return ""; var c = document.createElement("canvas"); c.width = e.naturalWidth; c.height = e.naturalHeight; c.getContext("2d").drawImage(e, 0, 0); return c.toDataURL("image/png"); } catch (x) { return ""; }
+  };
+  /* where it is on the screen, as parts of the page's width and height; without a picture, the strip around its box. Whatever lies over it (a notice) is hidden first */
+  D.box = function (a) {
+    var i = field(); if (!i) return ""; var e = a ? null : pic(); (e || i).scrollIntoView({ block: "center" });
+    var r = box(e || i); for (var n = 0; n < 8; n++) { var o = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (!o || o === (e || i) || (e || i).contains(o) || o.contains(i)) break; while (o.parentElement && !o.parentElement.contains(i)) o = o.parentElement; o.style.setProperty("display", "none", "important"); }
+    r = box(e || i); var v = window.visualViewport, W = v ? v.width : innerWidth, H = v ? v.height : innerHeight, X = v ? v.offsetLeft : 0, Y = v ? v.offsetTop : 0, m = e ? 4 : 0;
+    var x = e ? r.left - m : r.left - 150, y = e ? r.top - m : r.top - 90, w = e ? r.width + 2 * m : r.width + 300, h = e ? r.height + 2 * m : r.height + 150;
+    return JSON.stringify([(x - X) / W, (y - Y) / H, w / W, h / H]);
+  };
   D.login = function (u, p, c) {
     var f = form(); if (!f) return "no";
     put(q('[name="userID"]', f), u); put(q('input[type="password"]', f), p); put(q('[name*="aptcha"]', f), c);

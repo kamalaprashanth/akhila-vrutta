@@ -18,11 +18,13 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
 - **Auto-lock** after a minute away (choosing a file also leaves the app briefly).
 - **Offline start**: the app carries the pinned Firebase SDK in `/firebase` (`mobile/prepare.mjs`).
 
-- **Get from Protean** (approved 29 Dec 2026, mockups 49 to 54; everyone, only this app: Money › Accounts › NPS; only for NPS accounts kept by
+- **Get from Protean** (approved 29 Dec 2026, mockups 49 to 54; only the owner, only this app: Money › Accounts › NPS; only for NPS accounts kept by
   Protean, not KFintech or CAMS): Protean's own NPS site, worked behind the app's screens the way EPFO's is (below), with the same plugin
   calls and `site: "nps"`. `ui/npssite.ts` has the steps and sheets, `res/raw/nps_drive.js` works the page (its names and addresses are
   Protean's as of 29 Dec 2026: when it stops working, look there first), `views/npsyears.ts` is every year's payments.
   - The PRAN and password have a key of their own, kept and wiped as EPFO's are. Only Protean's address over https opens.
+  - Nothing on Protean's page calls its captcha that, so `nps_drive.js` finds it by its size and place beside its box; when it isn't a picture
+    that can be handed over, the app photographs that part of the hidden page (`box`, `epfoPhoto`).
   - **The captcha is always typed by a person.** A wrong password stops at once; an answer that could be either gets one more go.
   - The statement is read from the page, not a PDF: every year since joining the first time, then this year (and a past year once more, if it was last read before 15 April after it ended).
   - Payments are matched with entries from 1 April 2026 (`MATCH_FROM`); older ones are history. A year whose units × NAV doesn't make the
@@ -36,7 +38,7 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
   - The Google Cloud project needs the Gmail API on. The app isn't verified for this permission (it is for one person), so Google warns.
     Never offer it to other users without Google's verification.
   - A layout it doesn't know changes nothing and gives a report with the figures and names masked (`masked`).
-- **Get from EPFO** (approved 28 Dec 2026, mockups 15 to 22, 36 and 37; everyone from 28 Dec 2026, only this app: Money › Accounts › EPF): EPFO's own passbook
+- **Get from EPFO** (approved 28 Dec 2026, mockups 15 to 22, 36 and 37; for everyone on 28 Dec 2026, only the owner again from 29 Dec 2026, only this app: Money › Accounts › EPF): EPFO's own passbook
   site, worked behind the app's screens. `ui/epfofetch.ts` has the steps and sheets, `res/raw/epfo_drive.js` works the page (its names and
   addresses are EPFO's as of 28 Dec 2026: when it stops working, look there first), `EpfoWeb` and the plugin's `epfo*` hold it.
   - The UAN and password are kept only on the phone, under a Keystore key that a strong fingerprint opens and a new fingerprint wipes;
@@ -62,10 +64,12 @@ only be reinstalled, not updated.
 ## Not tested by CI
 A real fingerprint, real Google sign-in, notifications actually appearing, and anything on the real phone.
 
-## Google Play (internal testing)
+## Google Play (internal and closed testing)
 Package `in.kp.akhilavrutta`. Each release on `main` also builds the Play bundle (`.aab`), attaches it to the
-GitHub release, and uploads it to the internal testing track (`scripts/play-upload.mjs`, as the deploy
-service account, which has "Release apps to testing tracks" in Play Console). The first release of the app
+GitHub release, and sends it to internal testing and the closed test together (`scripts/play-upload.mjs`, rules in `scripts/play.mjs`, as the deploy
+service account, which has "Release apps to testing tracks" in Play Console). Google reviews the closed test's; with Managed publishing off it then goes
+out by itself. While a review is running nothing is sent, since Google would start that review over; `.github/workflows/play.yml` looks every hour and
+sends the newest version (owner, 29 Dec 2026). The first release of the app
 had to be uploaded by hand. Play App Signing: Google holds the app signing key; ours is the upload key.
 Bill and other reminders use Android's normal timing (around 9 AM). Habits set as alarms (25 Dec 2026) use the exact minute once
 the person turns on "Alarms & reminders" in the phone's settings (`SCHEDULE_EXACT_ALARM`; `USE_EXACT_ALARM` and full-screen alarms

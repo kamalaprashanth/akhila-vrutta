@@ -362,7 +362,7 @@ jobs:
           rm "$RUNNER_TEMP/ks.json" "$RUNNER_TEMP/sa.json"
           echo "AV_KEYSTORE=$RUNNER_TEMP/ks.jks" >> "$GITHUB_ENV"
           echo "ok=1" >> "$GITHUB_OUTPUT"
-      - name: Signed APK and Play bundle, attached to a GitHub release; the bundle to Google Play (internal testing)
+      - name: Signed APK and Play bundle, attached to a GitHub release; the bundle to Google Play (internal and closed testing)
         if: steps.key.outputs.ok == '1'
         env:
           GH_TOKEN: ${{ github.token }}
