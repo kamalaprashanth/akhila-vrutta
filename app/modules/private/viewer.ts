@@ -10,7 +10,7 @@ import { askConfirm } from "../../core/ui.ts";
 import { onBackClose } from "../../core/native.ts";
 import { fileSize, saveBlob, shareCopy, type FileRec } from "../../core/files.ts";
 import {
-  addItem, deleteItem, doneOnce, dropUrl, enterRoom, hideMsgs, isStarred, itemUrl, itemUrlWhole, poke, pvActive, pvMsgs, pvName, pvRooms,
+  addItem, deleteItem, doneOnce, dropUrl, enterRoom, hideMsgs, isStarred, itemBlob, itemUrl, itemUrlWhole, poke, pvActive, pvMsgs, pvName, pvRooms,
   roomInfo, seenBy, sendMsg, toggleStar, type PvItem, type PvMsg,
 } from "../../core/private.ts";
 
@@ -170,7 +170,7 @@ function onKey(e: KeyboardEvent): void {
 }
 
 /* ---------- actions ---------- */
-async function blobOf(): Promise<Blob> { return (await fetch(url)).blob(); }
+const blobOf = (): Promise<Blob> => itemBlob(cur!, url);
 function outside(what: string, go: () => Promise<void>): void {
   askConfirm(`${what}? A readable copy goes outside the private space. Anyone with access to it there can see it.`, what, () => { void go().catch((e) => toast(e instanceof Error ? e.message : String(e))); });
 }

@@ -126,7 +126,7 @@ async function device(name, { user, bio, forceSk, manualAgree } = {}) {
   openPages.push([name, page]);
   page.on("console", (m) => { if (!/ERR_FAILED/.test(m.text())) consoleLines.push(`${name} [${m.type()}] ${m.text().slice(0, 300)}`); });
   page.on("pageerror", (e) => pageErrors.push(`${name}: ${e.message}`));
-  page.on("response", (r) => { if (r.url().startsWith(BASE) && r.status() >= 400) pageErrors.push(`${name}: ${r.status()} ${r.url()}`); });
+  page.on("response", (r) => { if (r.url().startsWith(BASE) && r.status() >= 400 && !/\/pvstream\//.test(r.url()) /* a video closed while it was being read */) pageErrors.push(`${name}: ${r.status()} ${r.url()}`); });
   if (bio) {
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("WebAuthn.enable");
@@ -1449,12 +1449,13 @@ await part("private chat on a second device", () => ({ A, B, X, pinIn, png }), a
   await A.page.waitForSelector('.pvroomrow:has-text("Plans")', { timeout: 30000 });
   await A.page.click('.pvroomrow:has-text("Plans")');
   await A.page.waitForSelector("#pvMsgs .pvm", { timeout: 20000 });
-  // over the limit (24 Dec 2026): it says why, and it stays on screen; "Added" used to cover it at once
-  { const big = join(tmpdir(), "long-trip.mp4"); writeFileSync(big, ""); truncateSync(big, 143 * 1048576);
-    await A.page.setInputFiles("#pvChatFile", big);
+  // over the limit (24 Dec 2026; a video 1 GB and other files 100 MB since 30 Dec): it says why, and it stays on screen
+  for (const [name, mb, box, re] of [["long-trip.mp4", 1300, "#pvChatFile", /long-trip\.mp4 is 1\.27 GB.*1 GB for a video/], ["scan.pdf", 143, "#pvDocFile", /scan\.pdf is 143 MB.*100 MB/]]) {
+    const big = join(tmpdir(), name); writeFileSync(big, ""); truncateSync(big, mb * 1048576);
+    await A.page.setInputFiles(box, big);
     await A.page.waitForSelector("#mvLayer #pvWhyOk", { timeout: 15000 }).catch(() => {}); await A.page.waitForTimeout(3500);
-    const why = await A.page.innerText("#mvLayer").catch(() => "");
-    check(/long-trip\.mp4 is 143 MB/.test(why) && /100 MB/.test(why), `chat: a video over 100 MB says why it wasn't sent (${why.replace(/\s+/g, " ").slice(0, 160)})`);
+    const why = (await A.page.innerText("#mvLayer").catch(() => "")).replace(/\s+/g, " ");
+    check(re.test(why), `chat: ${name} over the limit says why it wasn't sent (${why.slice(0, 160)})`);
     await A.page.click("#mvLayer #pvWhyOk").catch(() => {}); rmSync(big, { force: true }); }
   // a send cut short (11 Dec 2026): 3 MB sent in the chat, the space closed at once; it finishes when it opens again
   await A.page.setInputFiles("#pvChatFile", { name: "cut.mp4", mimeType: "video/mp4", buffer: Buffer.alloc(3 * 1048576, 7) });
@@ -1497,6 +1498,18 @@ await part("private chat on a second device", () => ({ A, B, X, pinIn, png }), a
   await X.page.waitForFunction(clip, true, { timeout: 45000 })
     .then(() => ok("a 4.5 MB video arrives though the sender left the chat while it was going"), async () => bad(`a 4.5 MB video never arrived after the sender left the chat (${(await X.page.innerText("#pvMsgs").catch(() => "")).replace(/\s+/g, " ").slice(-120)})`));
   linkDelay = 0;
+  // a big one (30 Dec 2026: up to 1 GB, Drive to Drive in parts; here "big" starts at 2 MB). AV_BIG lasts while the page does
+  { const same = Buffer.from(Array.from({ length: 7 * 1048576 }, (_, i) => (i * 31 + (i >> 9)) & 255)), puts = linkLog.filter((l) => l.op === "put").length;
+    await X.page.evaluate(() => { window.AV_BIG = 2 * 1048576; }); await X.page.setInputFiles("#pvChatFile", { name: "party.mp4", mimeType: "video/mp4", buffer: same });
+    const party = (done) => { const L = [...document.querySelectorAll("#pvMsgs .pvm .pvpic")].filter((b) => /\b7(\.0)? MB/.test(b.textContent)); return L.some((b) => !done || !b.classList.contains("pvup")); };
+    await X.page.waitForFunction(party, true, { timeout: 60000 }).then(() => ok("a big video: sent in parts"), async () => bad(`a big video wasn't sent (${(await X.page.innerText("body")).replace(/\s+/g, " ").slice(-200)})`));
+    check(linkLog.filter((l) => l.op === "put").length > puts && (await relayPieces()) === 0, "…through the sender's Drive only, nothing in Firebase");
+    await X.page.evaluate(() => { [...document.querySelectorAll("#pvMsgs .pvm.me .pvpic")].filter((b) => /\b7(\.0)? MB/.test(b.textContent)).pop()?.click(); }); await X.page.waitForSelector('#pvFull [data-f="menu"]', { timeout: 15000 }).catch(() => {});
+    await X.page.click('#pvFull [data-f="menu"]').catch(() => {}); await X.page.click('#pvFull [data-f="save"]', { timeout: 8000 }).catch(() => {});
+    const [dl] = await Promise.all([X.page.waitForEvent("download", { timeout: 30000 }).catch(() => null), X.page.click("#mvLayer #cy").catch(() => {})]), path = await dl?.path().catch(() => null);
+    check(!!path && Buffer.compare(readFileSync(path), same) === 0, "a video saved while it plays is saved whole (it was cut to its first 2 MB)");
+    await X.page.click('#pvFull [data-f="delmenu"]', { timeout: 10000 }).then(() => X.page.click('#pvFull [data-f="delall"]')).then(() => X.page.click("#mvLayer #cy")).catch(() => {});
+    await X.page.waitForFunction(() => ![...document.querySelectorAll("#pvMsgs .pvm .pvpic")].some((b) => /\b7(\.0)? MB/.test(b.textContent)), null, { timeout: 20000 }).catch(() => bad("the big test video didn't go")); }
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });

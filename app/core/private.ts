@@ -30,8 +30,8 @@ import { config, initFirebase, userName } from "./firebase.ts";
 import { inviteFor, letBack, takeOut } from "./family.ts";
 import { cancelRequest, closeRequest, outgoing, sendRequest, type Incoming, type Person } from "./requests.ts";
 import { linkDrive, LinkError, pvDrive } from "./files.ts";
-import { allSealed, cache, CHUNK, chunkAad, ctLen, endStream, isV2, keepFromCopy, openAll, pieces, pool, sealedPiece, streamReady, streamUrl } from "./pvmedia.ts";
-import { awayExpected } from "./native.ts";
+import { allSealed, isBig, keepAll, sealedSrc, cache, CHUNK, chunkAad, ctLen, endStream, isV2, keepFromCopy, openAll, pieces, pool, sealedPiece, streamReady, streamUrl } from "./pvmedia.ts";
+import { awayExpected, isNative, nativeCall } from "./native.ts";
 import { PRIVATE, PRIVATE_COLLECTIONS, Store, type Rec } from "./store.ts";
 
 export interface PvSpace extends Rec { role: "owner" | "member"; word: string; stars?: string[]; epoch?: number; pinSalt?: string; pinHash?: string; shots?: 0 | 1; shotsTold?: 1; home?: string; key?: string; bio?: string }
@@ -52,7 +52,8 @@ type Seen = Rec & { upTo: number };
 type Copy = Rec & { file: string; uid: string; drive: string; made: number };
 type Need = Rec & { file: string; uid: string };
 
-export const PV_MAX = 100 * 1048576;          // one photo or video, at most
+export const PV_MAX = 100 * 1048576;          // one photo or file, at most
+export const PV_VIDEO = 1024 * 1048576;       // one video (the owner's choice, 30 Dec 2026: originals, up to 1 GB)
 const PIECE = 600_000, BUDGET = 100 * 1048576, IDLE_MS = 60_000, TRIES = 5, WAIT_MS = 30 * 60_000;
 const aad = (id: string): string => `pv/${id}`;
 const newId = (): string => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -499,12 +500,18 @@ async function preview(f: File, type = f.type): Promise<{ thumb?: string; dur?: 
 }
 
 /** Why a file can't go, and what to do about it (24 Dec 2026: a phone video passes 100 MB in a minute or less). */
-export const tooBig = (name: string, size: number): string => `Not sent: ${name} is ${String(Math.ceil(size / 1048576))} MB, and the most is 100 MB. Trim it or save it in a lower quality, then send it again.`;
-/** Adds a photo, video or file (sealed on this phone; at most 100 MB); returns its id. */
+export const tooBig = (name: string, size: number, video = true): string => `Not sent: ${name} is ${size >= 1000 * 1048576 ? `${(size / 1073741824).toFixed(2)} GB` : `${String(Math.ceil(size / 1048576))} MB`}, and the most is ${video ? "1 GB for a video. Trim it or save it in a lower quality" : "100 MB. Make it smaller"}, then send it again.`;
+/** Adds a photo, video or file (sealed on this phone; a video at most 1 GB, anything else 100 MB); returns its id. */
 export async function addItem(f: File, onStep?: (msg: string) => void, fromChat = false, opt: { once?: boolean; dur?: number } = {}): Promise<string> {
   const once = !!opt.once;
   if (!pv || !open_) throw new Error("Open a chat first.");
-  if (f.size > PV_MAX) throw new Error(tooBig(f.name, f.size));
+  const video = mimeOf(f).startsWith("video/");
+  if (f.size > (video ? PV_VIDEO : PV_MAX)) throw new Error(tooBig(f.name, f.size, video));
+  if (isBig(f.size)) {   // said before it starts: these can't go through Firebase, and need room here while they go
+    if (!linkDrive.ready()) throw new Error(`Not sent: a video over 100 MB goes through your Google Drive, and Drive isn't connected here. Connect it, then send ${f.name} again.`);
+    const q = await navigator.storage?.estimate?.().catch(() => undefined);
+    if (q?.quota && q.quota - (q.usage ?? 0) < f.size * 1.05) throw new Error(`Not sent: this phone has too little free space for ${f.name}. While it's sent, the app keeps a locked copy of the same size. Free some space and send it again.`);
+  }
   if (!f.size) throw new Error(`${f.name} is empty here. If it's only in Google Photos, download it to this phone first.`);
   onStep?.("Sending…");
   return addItemV2(f, fromChat, { ...opt, once });   // view once too (12 Dec 2026): from your Drive, never kept on a phone
@@ -547,6 +554,7 @@ async function addItemV2(f: File, fromChat: boolean, opt: { dur?: number; once?:
     const now = isOpen(st) ? ownIn<PvItem>(st, "pvItems").find((x) => x.id === id) : undefined;
     if (now) st.writeMany([{ c: "pvItems", id, r: { ...now, ivs: now.ivs ?? [], ...add } }]);
   });
+  if (isBig(f.size)) stayAwake(id, true);
   void (async () => {
     try {
       await pool(n, async (i) => {
@@ -564,10 +572,16 @@ async function addItemV2(f: File, fromChat: boolean, opt: { dur?: number; once?:
       console.warn("private send", e);
       if (!isOpen(st)) { /* closed meanwhile: nothing is shown outside the private space */ }
       else if (sealed < n) sendFailed(id, base.name, "not sent. This phone couldn't read the file. If it's in Google Photos or the cloud, download it first, then send it again.", true);
-      else sendFailed(id, base.name, "not sent yet. It carries on the next time you open this chat.", false);
-    } finally { sending.delete(id); inHand.delete(id); changed(); finishLater(st); }
+      else sendFailed(id, base.name, /quota|storage/i.test(String(e)) ? "not sent yet. Your Google Drive is full. Free some space there; it carries on the next time you open this chat." : "not sent yet. It carries on the next time you open this chat.", false);
+    } finally { stayAwake(id, false); sending.delete(id); inHand.delete(id); changed(); finishLater(st); }
   })();
   return id;
+}
+/** A big one takes minutes: the screen stays on while it goes, or Android stops the app halfway. */
+const awakeFor = new Set<string>();
+function stayAwake(id: string, on: boolean): void {
+  const was = awakeFor.size; if (on) awakeFor.add(id); else awakeFor.delete(id);
+  if (isNative() && !was !== !awakeFor.size) void nativeCall("AkhilaNative", "keepAwake", { on: awakeFor.size > 0 }).catch(() => {});
 }
 /** The records of sends under way: they can finish after the space closes, when the store keeps nothing (24 Dec 2026:
     a video stopped the moment the sender left the chat; a photo was through before that). */
@@ -578,7 +592,7 @@ const mimeOf = (f: File): string => f.type || ({ mp4: "video/mp4", m4v: "video/m
 /** A piece of the file; a phone's picker can fail on a part of a video it can still give whole. */
 async function readPiece(f: File, from: number, to: number): Promise<Uint8Array<ArrayBuffer>> {
   try { return new Uint8Array(await f.slice(from, to).arrayBuffer()); }
-  catch { return new Uint8Array((await f.arrayBuffer()).slice(from, to)); }
+  catch (e) { if (isBig(f.size)) throw e; return new Uint8Array((await f.arrayBuffer()).slice(from, to)); }
 }
 /** The space closed during a send and was opened again meanwhile: what the closed one couldn't finish is finished now. */
 const finishLater = (st: Store): void => { if (!isOpen(st)) for (const o of stores.values()) if (o.home === st.home) void resumeSends(o).catch(() => {}); };
@@ -591,21 +605,22 @@ async function sendOut(st: Store, id: string, ivs: string[]): Promise<void> {
   const r0 = recOf(st, id);
   if (!r0 && !isOpen(st)) return;   // the space closed meanwhile: it carries on from the pieces kept here (resumeSends)
   if (!r0) { await cache.drop(id); return; }   // deleted meanwhile
-  const it = { id, size: r0.size, fam: 0, ivs, v: 2 as const };
+  const it = { id, size: r0.size, fam: 0, ivs, v: 2 as const }, big = isBig(r0.size);
   const m = await cache.meta(id);
+  if (big && !linkDrive.ready()) throw new Error("Google Drive isn't connected here.");
   let src = m?.src ?? "";
   if (!src && linkDrive.ready()) {
     try {
-      src = await linkDrive.upload("Library", `${id}.avf`, await allSealed(st, it, true), (sent, total) => step(id, SEAL_STEPS + Math.round((sent / total) * (SEND_STEPS - SEAL_STEPS - 1))),
+      src = await linkDrive.upload("Library", `${id}.avf`, big ? sealedSrc(st, it) : await allSealed(st, it, true), (sent, total) => step(id, SEAL_STEPS + Math.round((sent / total) * (SEND_STEPS - SEAL_STEPS - 1))),
         { get: () => m?.at ?? "", set: (at) => cache.mark(id, { at }) });   // cut short, it carries on from there
       await cache.mark(id, { src });
       await linkDrive.share(src);
       await cache.mark(id, { shared: 1 });
-    } catch (e) { console.warn("private drive", e); if (src && !(await cache.meta(id))?.shared) { await pvDrive.remove(src).catch(() => {}); src = ""; await cache.mark(id, { src: "" }); } }
-  } else if (src && !m?.shared) { try { await linkDrive.share(src); await cache.mark(id, { shared: 1 }); } catch (e) { console.warn("private link", e); } }
+    } catch (e) { console.warn("private drive", e); if (big) throw e; /* Firebase can't carry it: it carries on from here next time */ if (src && !(await cache.meta(id))?.shared) { await pvDrive.remove(src).catch(() => {}); src = ""; await cache.mark(id, { src: "" }); } }
+  } else if (src && !m?.shared) { try { await linkDrive.share(src); await cache.mark(id, { shared: 1 }); } catch (e) { console.warn("private link", e); if (big) throw e; } }
   const linked = !!src && !!(await cache.meta(id))?.shared;
   let fam = 0;
-  if (!linked || !(await linkDrive.keyWorks(src).catch(() => false))) {
+  if (!big && (!linked || !(await linkDrive.keyWorks(src).catch(() => false)))) {
     let up = 0;   // the ring moves here too (and keeps the chat open: a minute without a step used to close it)
     if (sending.has(id)) step(id, SEAL_STEPS);
     await pool(ivs.length, async (i) => { await st.putBytes("famBlobs", `${id}-${i}`, ivs[i]!, (await cache.get(id, i))!); step(id, SEAL_STEPS + Math.round((++up / ivs.length) * (SEND_STEPS - SEAL_STEPS - 1))); });
@@ -635,12 +650,12 @@ async function resumeSends(st: Store): Promise<void> {
     const m = await cache.meta(r.id), n = pieces(r.size);
     const ivs = (m?.ivs ?? r.ivs ?? []).slice();
     if (!m || m.have < m.n || ivs.length < n || ivs.some((x) => !x)) { if (Date.now() - r.added > 120e3 && !cantSend.has(r.id)) { cantSend.add(r.id); changed(); } continue; }   // not kept here: it can't be finished
-    sending.set(r.id, { done: SEAL_STEPS, n: SEND_STEPS }); inHand.set(r.id, r);
+    sending.set(r.id, { done: SEAL_STEPS, n: SEND_STEPS }); inHand.set(r.id, r); if (isBig(r.size)) stayAwake(r.id, true);
     try {
       if (m.sent && m.src !== undefined) await finishSend(st, r.id, ivs, m.shared ? m.src : "", m.fam ?? 0);
       else if (m.sent) await finishSend(st, r.id, ivs, "", r.fam || n);   // started before Drive only: its pieces are in Firebase
       else await sendOut(st, r.id, ivs);
-    } catch (e) { console.warn("private resend", e); } finally { sending.delete(r.id); inHand.delete(r.id); changed(); }
+    } catch (e) { console.warn("private resend", e); } finally { stayAwake(r.id, false); sending.delete(r.id); inHand.delete(r.id); changed(); }
   }
 }
 
@@ -677,7 +692,9 @@ async function itemUrlV2(r0: PvItem, onPiece?: (done: number, n: number) => void
   for (let i = 0; r.up && r.by !== me && i < 240; i++) { await new Promise((res) => setTimeout(res, 500)); r = ownIn<PvItem>(st, "pvItems").find((x) => x.id === r0.id) ?? r; if (pv !== st) throw new Error("It's closed."); }
   if (r.up && r.by !== me) throw new Error("It's still being sent. It opens once it's all here.");
   const kept = await cache.has(r.id);
-  if (!kept && !r.fam && r.src) {   // Drive only: your own copy if you have one, else the sender's file by its link
+  const bigMine = !kept && isBig(r.size) && pvDrive.ready() ? copyOf(r.id) : undefined;
+  if (bigMine) r = { ...r, src: bigMine.drive };   // your own copy, read a piece at a time
+  else if (!kept && !r.fam && r.src) {   // Drive only: your own copy if you have one, else the sender's file by its link
     const mine = copyOf(r.id);
     if (mine && mine.drive !== r.src && pvDrive.ready()) await pvDrive.download(mine.drive).then((b) => keepFromCopy(r, b), () => undefined);
     else if (r.off) return needIt(st, r);   // the link is off and you have no copy: the sender sends it again
@@ -692,7 +709,7 @@ async function itemUrlV2(r0: PvItem, onPiece?: (done: number, n: number) => void
     return u;
   }
   const plain = await openAll(st, r, base, keep, (d) => onPiece?.(d, r.ivs!.length)).catch((e: unknown) => { if (e instanceof LinkError) return needIt(st, r); throw e; });
-  const u = URL.createObjectURL(new Blob([plain], { type: r.mime }));
+  const u = URL.createObjectURL(plain);
   urls.add(u);
   return u;
 }
@@ -705,18 +722,27 @@ function needIt(st: Store, r: PvItem): never {
 export async function itemUrlWhole(r: PvItem, onPiece?: (done: number, n: number) => void): Promise<string> {
   if (!pv) throw new Error("It's closed.");
   const st = pv;
-  const plain = await openAll(st, r, aad(r.id), !r.once, (d) => onPiece?.(d, r.ivs?.length ?? r.fam)).catch((e: unknown) => { if (e instanceof LinkError) return needIt(st, r); throw e; });
-  const u = URL.createObjectURL(new Blob([plain], { type: r.mime }));
+  const u = URL.createObjectURL(await wholeOf(st, r, onPiece));
   urls.add(u);
   return u;
+}
+const wholeOf = (st: Store, r: PvItem, onPiece?: (done: number, n: number) => void): Promise<Blob> => {
+  const mine = isBig(r.size) && pvDrive.ready() ? copyOf(r.id) : undefined, x = mine ? { ...r, src: mine.drive } : r;
+  return openAll(st, x, aad(r.id), !r.once, (d) => onPiece?.(d, r.ivs?.length ?? r.fam)).catch((e: unknown) => { if (e instanceof LinkError) return needIt(st, r); throw e; });
+};
+/** All of it, to save, share or forward. A video that plays as it downloads is only ever read in parts there, so its
+    link gave the first 2 MB: a saved or forwarded one was cut short (found 30 Dec 2026). */
+export async function itemBlob(r: PvItem, link: string): Promise<Blob> {
+  if (!link.startsWith("/pvstream/")) return (await fetch(link)).blob();
+  if (!pv) throw new Error("It's closed."); return wholeOf(pv, r);
 }
 /** Whether it's on this phone already (opens at once). */
 export const keptHere = (id: string): Promise<boolean> => cache.has(id);
 /** Fetches it onto this phone in the background (a photo when it arrives; a video on Wi-Fi), for an instant open. */
 export async function fetchAhead(r: PvItem): Promise<void> {
-  if (!pv || !isV2(r) || r.up || r.once || await cache.has(r.id)) return;
+  if (!pv || !isV2(r) || r.up || r.once || isBig(r.size) || await cache.has(r.id)) return;   // a big one comes when it's opened, or with its Drive copy
   if (!r.fam && !(r.src && !r.off)) { const mine = copyOf(r.id); if (mine && pvDrive.ready()) await keepFromCopy(r, await pvDrive.download(mine.drive)).catch(() => {}); return; }
-  await allSealed(pv, r, true).catch(() => {});
+  await keepAll(pv, r).catch(() => {});
 }
 
 /** Deletes it for everyone: the relay, your copy, and the record (the others' phones delete their copies). */
@@ -994,13 +1020,35 @@ async function convertOld(st: Store): Promise<void> {
   changed(); later();   // the next one
 }
 
+/** A big one into your Drive, one at a time beside the rest, on Wi-Fi only; cut short, it carries on. */
+let bigBusy = false;
+async function copyBig(st: Store, r: PvItem): Promise<void> {
+  if (bigBusy || !onWifi()) return; bigBusy = true;
+  try {
+    let id = (await cache.meta(r.id))?.mine ?? "";
+    if (!id) {
+      await sealedPiece(st, r, 0);   // its record here, to keep the upload's place in
+      const at = (await cache.meta(r.id))?.at ?? "";
+      id = await linkDrive.upload("Library", `${r.id}.avf`, sealedSrc(st, r), undefined, { get: () => at, set: (x) => cache.mark(r.id, { at: x }) });
+      await cache.mark(r.id, { mine: id });
+    }
+    if (!isOpen(st)) return;   // closed meanwhile: noted the next time it opens
+    if (!ownIn<PvItem>(st, "pvItems").some((x) => x.id === r.id)) { await pvDrive.remove(id).catch(() => {}); await cache.drop(r.id); return; }
+    await st.writeNow([{ c: "pvCopies", id: `${r.id}_${me}`, r: { id: `${r.id}_${me}`, file: r.id, uid: me, drive: id, made: Date.now() } }]);
+    await cache.mark(r.id, { mine: "" }); later();
+  } catch (e) {
+    console.warn("private copy", e);
+    if (e instanceof LinkError && isOpen(st) && !ownIn<Need>(st, "pvNeeds").some((n) => n.file === r.id && n.uid === me)) st.writeMany([{ c: "pvNeeds", id: `${r.id}_${me}`, r: { id: `${r.id}_${me}`, file: r.id, uid: me } }]);
+  } finally { bigBusy = false; }
+}
 async function syncRoom(st: Store, budget: number): Promise<number> {
   await resumeSends(st).catch(() => {});
   const ready = pvDrive.ready(), who = ownIn<Rec>(st, "pvMembers").map((m) => m.id);
   for (const r of ownIn<PvItem>(st, "pvItems")) {
     const mine = copyOf(r.id, me, st), needs = ownIn<Need>(st, "pvNeeds").filter((n) => n.file === r.id);
     if (r.up) continue;   // still being sent
-    if (!mine && (r.fam || (r.src && !r.off)) && ready && budget > 0 && !r.once) {
+    if (isBig(r.size)) { if (!mine && r.src && !r.off && ready && !r.once) void copyBig(st, r); }
+    else if (!mine && (r.fam || (r.src && !r.off)) && ready && budget > 0 && !r.once) {
       try { await keepCopy(r.id, await copyBytes(r, st), st); budget -= r.size; }
       catch (e) {
         console.warn("private copy", e);
@@ -1008,7 +1056,12 @@ async function syncRoom(st: Store, budget: number): Promise<number> {
         if (e instanceof LinkError && !needs.some((n) => n.uid === me)) st.writeMany([{ c: "pvNeeds", id: `${r.id}_${me}`, r: { id: `${r.id}_${me}`, file: r.id, uid: me } }]);
       }
     }
-    if (needs.some((n) => n.uid !== me) && !r.fam && mine && ready) {
+    if (isBig(r.size)) {   // Firebase can't carry it: the sender's link is switched on again for whoever lost theirs
+      if (needs.some((n) => n.uid !== me) && r.by === me && mine && ready && r.off) {
+        try { await linkDrive.share(mine.drive); const { off: _o, ...on } = r; st.writeMany([{ c: "pvItems", id: r.id, r: { ...on, src: mine.drive } }, ...needs.map((n) => ({ c: "pvNeeds", id: n.id, r: null }))]); } catch (e) { console.warn("private link on", e); }
+        continue;
+      }
+    } else if (needs.some((n) => n.uid !== me) && !r.fam && mine && ready) {
       try {
         const all = await pvDrive.download(mine.drive);
         let fam = 0;

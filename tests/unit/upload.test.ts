@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sendSteps, UP_STEP } from "../../app/core/files.ts";
-import { PV_MAX, tooBig } from "../../app/core/private.ts";
+import { PV_MAX, PV_VIDEO, tooBig } from "../../app/core/private.ts";
 
 /** A stand-in for Drive's upload address: keeps what arrives; `cut` drops the connection from that step on. */
 function drive(total: number) {
@@ -43,6 +43,14 @@ test("an upload Drive has forgotten starts afresh; one that had all arrived isn'
   assert.equal(await sendSteps(b, net, undefined, sp), "F1"); assert.equal(net.puts, n);
 });
 test("a video over the limit says its size and what to do", () => {
-  assert.equal(PV_MAX, 100 * 1048576);
-  assert.match(tooBig("trip.mp4", 143 * 1048576), /^Not sent: trip\.mp4 is 143 MB, and the most is 100 MB\./);
+  assert.equal(PV_MAX, 100 * 1048576); assert.equal(PV_VIDEO, 1024 * 1048576);
+  assert.match(tooBig("trip.mp4", 1300 * 1048576), /^Not sent: trip\.mp4 is 1\.27 GB, and the most is 1 GB for a video\./);
+  assert.match(tooBig("scan.pdf", 143 * 1048576, false), /^Not sent: scan\.pdf is 143 MB, and the most is 100 MB\./);
+});
+
+test("a big one is read in parts and goes in longer steps, in order; cut short, it carries on", async () => {
+  const total = 130 * UP_STEP + 77, net = drive(total), sp = spot(); let most = 0; const want = bytes(total);
+  const src = { byteLength: total, read: async (a: number, z: number) => { most = Math.max(most, z - a); return want.slice(a, z); } };
+  net.cut = 5; await assert.rejects(sendSteps(src, net, undefined, sp), /couldn't be reached/); assert.ok(net.have() > 5 * UP_STEP); net.cut = Infinity;
+  assert.equal(await sendSteps(src, net, undefined, sp), "F1"); assert.equal(net.starts, 1); assert.ok(most <= 8 * UP_STEP && net.puts < 40); assert.equal(Buffer.compare(net.got, want), 0);
 });

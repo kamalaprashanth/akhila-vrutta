@@ -9,13 +9,17 @@
  * Items made before this (one sealed blob in text pieces) still open the old way.
  */
 import type { Store } from "./store.ts";
-import { linkDrive } from "./files.ts";
+import { linkDrive, type ByteSrc } from "./files.ts";
+import { config } from "./firebase.ts";
 
 export const CHUNK = 900 * 1024;              // plain bytes in a piece (sealed: +16)
 export const CACHE_MAX = 2 * 1024 ** 3;       // the owner's choice, 11 Dec 2026
 const PARALLEL = 6;
+/** Over this, it never goes through Firebase or memory whole, and copies are made on Wi-Fi only (1 GB videos, the owner's choice, 30 Dec 2026). */
+export const BIG = 100 * 1048576;
+export const isBig = (size: number): boolean => size > (config().emulators ? (window as unknown as { AV_BIG?: number }).AV_BIG ?? BIG : BIG);
 
-export interface ChunkItem { id: string; size: number; fam: number; ivs?: string[]; v?: 2; src?: string }
+export interface ChunkItem { id: string; size: number; fam: number; ivs?: string[]; v?: 2; src?: string; mime?: string }
 export const isV2 = (r: { v?: number; ivs?: string[] }): boolean => r.v === 2 && Array.isArray(r.ivs);
 /** How many pieces it has: its ivs (fam counts what's still in the relay, 0 once everyone has a copy). */
 export const count = (r: ChunkItem): number => r.ivs?.length || r.fam;
@@ -32,7 +36,7 @@ export async function pool(n: number, fn: (i: number) => Promise<void>, par = PA
 }
 
 /* ---------- this phone's copy: sealed pieces in IndexedDB ---------- */
-type Meta = { id: string; n: number; have: number; bytes: number; used: number; sent?: 1; ivs?: string[]; src?: string; shared?: 1; fam?: number; at?: string };
+type Meta = { id: string; n: number; have: number; bytes: number; used: number; sent?: 1; ivs?: string[]; src?: string; shared?: 1; fam?: number; at?: string; /** a big one's own Drive copy, made but not noted yet */ mine?: string };
 let dbp: Promise<IDBDatabase> | null = null;
 const openDb = (): Promise<IDBDatabase> => (dbp ??= new Promise((res, rej) => {
   const r = indexedDB.open("akhila-vrutta-media", 1);
@@ -80,7 +84,7 @@ async function trim(): Promise<void> {
   try {
     const all = (await cache.all()).sort((a, b) => a.used - b.used);
     let total = all.reduce((s, m) => s + m.bytes, 0);
-    for (const m of all) { if (total <= CACHE_MAX) break; if (m.sent === undefined && m.have < m.n) continue; await cache.drop(m.id); total -= m.bytes; }
+    for (const m of all) { if (total <= CACHE_MAX) break; if ((m.sent === undefined && m.have < m.n) || (m.ivs && !m.sent)) continue; await cache.drop(m.id); total -= m.bytes; }
   } finally { trimming = false; }
 }
 
@@ -108,12 +112,26 @@ export async function allSealed(st: Store, r: ChunkItem, keep = true, onPiece?: 
   let o = 0; for (const p of parts) { out.set(p, o); o += p.byteLength; }
   return out;
 }
-/** The whole thing, opened, 6 pieces at a time. */
-export async function openAll(st: Store, r: ChunkItem, base: string, keep = true, onPiece?: (done: number) => void): Promise<Uint8Array<ArrayBuffer>> {
-  const out = new Uint8Array(r.size);
+/** The sealed pieces back to back, read a part at a time: what a big one's upload reads. */
+export function sealedSrc(st: Store, r: ChunkItem, keep = true): ByteSrc {
+  const S = CHUNK + 16, n = count(r); let last: { i: number; b: Uint8Array<ArrayBuffer> } | null = null;
+  return { byteLength: r.size + 16 * n, async read(from, to) {
+    const out = new Uint8Array(to - from);
+    for (let i = Math.floor(from / S); i < n && i * S < to; i++) {
+      const b: Uint8Array<ArrayBuffer> = last?.i === i ? last.b : await sealedPiece(st, r, i, keep); last = { i, b };
+      const a = Math.max(from, i * S), z = Math.min(to, i * S + b.byteLength); out.set(b.subarray(a - i * S, z - i * S), a - from);
+    }
+    return out;
+  } };
+}
+/** Every piece onto this phone, nothing held in memory. */
+export const keepAll = (st: Store, r: ChunkItem): Promise<void> => pool(count(r), async (i) => { await sealedPiece(st, r, i, true); });
+/** The whole thing, opened, 6 pieces at a time. A Blob of the pieces: the browser puts a big one on disk. */
+export async function openAll(st: Store, r: ChunkItem, base: string, keep = true, onPiece?: (done: number) => void): Promise<Blob> {
+  const parts: Blob[] = new Array(count(r));
   let done = 0;
-  await pool(count(r), async (i) => { out.set(await st.openRawWith(r.ivs![i]!, await sealedPiece(st, r, i, keep), chunkAad(base, i)), i * CHUNK); onPiece?.(++done); });
-  return out;
+  await pool(count(r), async (i) => { parts[i] = new Blob([await st.openRawWith(r.ivs![i]!, await sealedPiece(st, r, i, keep), chunkAad(base, i))]); onPiece?.(++done); });
+  return new Blob(parts, { type: r.mime ?? "" });
 }
 /** Splits a Drive copy (the pieces back to back) and keeps them here. */
 export async function keepFromCopy(r: ChunkItem, all: Uint8Array): Promise<void> {

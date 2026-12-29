@@ -35,6 +35,7 @@ export const keptHere = async (): Promise<boolean> => false;
 export const onSending = (_f: unknown) => () => {};
 export const onSendFail = (): (() => void) => () => {};
 export const itemUrlWhole = async (): Promise<string> => "";
+export const itemBlob = async (_r: unknown, link: string): Promise<Blob> => (await fetch(link)).blob();
 export const deleteItem = async (r: PvItem): Promise<void> => { ITEMS = ITEMS.filter((x) => x.id !== r.id); };
 export const pvItems = (): PvItem[] => (W.PV as S & { media?: boolean }).media ? ITEMS : [];
 export const isMedia = (r: PvItem): boolean => /^(image|video)\//.test(r.mime);
