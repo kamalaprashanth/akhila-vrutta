@@ -18,6 +18,11 @@ the web code calls the native side through `window.Capacitor` (`app/core/native.
 - **Auto-lock** after a minute away (choosing a file also leaves the app briefly).
 - **Offline start**: the app carries the pinned Firebase SDK in `/firebase` (`mobile/prepare.mjs`).
 
+- **NPS test** (29 Dec 2026, only the owner: Settings › Admin › NPS test): Protean's own NPS site in a window of its own (`NpsTestActivity`),
+  where he signs in himself, to learn whether it opens in the app and whether a statement can be collected (Protean doesn't email every
+  month's). Only Protean's own addresses over https open; certificates are always checked; nothing typed is read (`res/raw/nps_probe.js`
+  gives the page's shape, masked); cookies and storage go at both ends; statements stay in memory and his NPS figures don't change. The
+  captcha is always typed by a person. Remove the test once the real thing is built, or if the site can't be used.
 - **NPS from his email** (approved 28 Dec 2026, mockups 31 to 35; only the owner, only this app: Money › Accounts › NPS). Protean emails a
   locked statement each month. `ui/npsmail.ts` finds it in Gmail (`gmail.readonly`: Google has nothing smaller), opens it here and
   `calc/npsstmt.ts` reads it; units count only when units × NAV makes the value printed beside them.

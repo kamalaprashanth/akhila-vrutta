@@ -468,6 +468,15 @@ public class AkhilaNativePlugin extends Plugin {
         });
     }
 
+    /** The NPS test (29 Dec 2026; NpsTestActivity): opens Protean's site; answers when it's closed, with what was found. */
+    @PluginMethod
+    public void npsTest(PluginCall call) {
+        if (NpsTestActivity.done != null) { call.reject("It's already open", "busy"); return; }
+        NpsTestActivity.madeUp = madeUp(call);
+        NpsTestActivity.done = call::resolve;
+        getActivity().startActivity(new Intent(getContext(), NpsTestActivity.class));
+    }
+
     /* The OTP's message: Android's own box asks "Allow … to read the message below?", for that one message. No SMS permission. */
     static final int SMS_REQ = 4712;
     private PluginCall smsCall;

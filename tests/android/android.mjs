@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { _android } from "playwright";
 import { site } from "./epfosite.mjs";
+import { npsSite } from "./npssite.mjs";
 
 const [mode, apk] = process.argv.slice(2);
 const PKG = "in.kp.akhilavrutta";
@@ -187,6 +188,12 @@ if (mode === "test") {
     const N = (m, o = {}) => ev(([m, o]) => window.Capacitor.Plugins.AkhilaNative[m](o).then((r) => r ?? {}, (e) => ({ err: e.code || e.message })), [m, o]);
     const st = async () => { const r = await N("epfoDo", { what: "state" }); return { ...r, ...(r.r ? JSON.parse(r.r) : {}) }; }, act = async (what, arg = "") => (await N("epfoDo", { what, arg })).r;
     const till = async (f, ms = 30000) => { let s = {}; for (const t = Date.now(); Date.now() - t < ms; await sleep(400)) { s = await st(); if (f(s)) return s; } console.log("  epfo:", JSON.stringify(s).slice(0, 500)); return null; };
+    // the NPS test (29 Dec 2026): Protean's address in a window of its own, here with made-up pages; a statement offered two ways is collected
+    await ev((m) => { window.__nps = null; void window.Capacitor.Plugins.AkhilaNative.npsTest({ madeUp: m }).then((r) => { window.__nps = r; }, (e) => { window.__nps = { err: e.message }; }); }, npsSite(true));
+    await sleep(4000); ok(/NpsTestActivity/.test(focus()), "Protean's site opens in a window of its own");
+    { const t = Date.now(); let n = ""; while (Date.now() - t < 60000 && !/^2 /.test(n)) { if (/is ready/.test(nodes())) await press("OK"); n = (nodes().match(/\d+ statements? collected/) ?? [n])[0]; await sleep(500); } ok(/^2 /.test(n), `…and the statements are counted on it (${n || "none"})`); }
+    ok(await press("Finish"), "Finish is on it"); await sleep(2500);
+    { const f = await ev(() => window.__nps), pdfs = (f?.files ?? []).filter((x) => Buffer.from(x, "base64").toString("latin1").startsWith("%PDF")).length, said = JSON.stringify({ s: f?.steps, p: f?.shapes, a: f?.asks, h: f?.hosts }); ok(pdfs === 2, `one asked for with a form and one given only once: both collected (${pdfs || String(JSON.stringify(f)).slice(0, 400)})`); ok(!/TOPSECRET|SECRETTOKEN|SAMPLE|PERSON|110099/.test(said) && /can be shown in our own box: yes/.test(said), "what it tells has nothing typed and nothing personal"); if (pdfs !== 2) console.log("  steps:", (f?.steps ?? []).join(" | ")); }
     ok(!(await N("googleStale", { token: "made-up" })).err, "a Google token that ended can be dropped"); const q = await N("googleAccess", { scope: "https://www.googleapis.com/auth/gmail.readonly", quiet: true }); ok(!!q.err, `with no Google account, the daily look for NPS gives up without asking (${q.err})`);
     ok((await N("epfoOtpShow")).r === "none", "the SMS box: nothing to show when it isn't listening");
     ok((await N("epfoSaved")).saved === false && (await N("epfoStart")).err === "missing", "no EPFO sign-in is saved to begin with");
