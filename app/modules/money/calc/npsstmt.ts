@@ -172,6 +172,8 @@ export function npsHistory(d: MoneyData, h: Holding): { fy: number; total: Paise
   return Y.sort((a, b) => b.fy - a.fy).map((y) => ({ fy: y.fy, total: y.paid.reduce((a, p) => a + p.amt, 0), paid: [...y.paid].sort((a, b) => b.d.localeCompare(a.d)).map((p) => { const i = M.findIndex((m) => m.d === p.d && m.amt === p.amt); return { ...p, entry: i < 0 ? null : M.splice(i, 1)[0]!.entry }; }) }));
 }
 /** What Protean's words after a sign-in mean. One that names the password and the captcha together could be either. */
+/** Is a statement's PRAN this account's? The account may keep only its last digits ("…7766"), or none: then nothing says otherwise. */
+export const samePran = (kept: string | undefined, seen: string): boolean => { const k = (kept ?? "").replace(/\D/g, ""); return k.length < 4 || !seen || seen.endsWith(k); };
 export function npsReads(says: string): "captcha" | "either" | "password" | "locked" | "expired" | "other" {
   if (/expired/i.test(says) && /password|pin/i.test(says)) return "expired";
   if (/lock(ed)?\b|block(ed)?\b|disabled|exceed|too many/i.test(says)) return "locked";

@@ -14,7 +14,7 @@ import { isNative } from "../../../core/native.ts";
 import type { Rec } from "../calc/data.ts";
 import { mLabel, type YM } from "../calc/dates.ts";
 import type { Holding } from "../calc/invest.ts";
-import { masked, periodOf, putBack, readStatement, stmtUpTo, takeStatements, type NpsNews, type Statement } from "../calc/npsstmt.ts";
+import { samePran, masked, periodOf, putBack, readStatement, stmtUpTo, takeStatements, type NpsNews, type Statement } from "../calc/npsstmt.ts";
 import { rs0 } from "../views/accounts.ts";
 import { E } from "./env.ts";
 import { closeModal, openSheet, sheetOpen, toast } from "./kit.ts";
@@ -94,7 +94,7 @@ async function check(h: Holding, quiet: boolean): Promise<NpsNews | null> {
     const rows = await rowsOf(f, mem!.pw, quiet), S = readStatement(rows, f), last = f === F[F.length - 1];
     if (!S || S.paid === null || !S.contrib) report = `${S ? `read: units${S.paid ? ", payments" : ""}${S.contrib ? ", total" : ""}` : "not read"}\n${masked(rows)}`;
     if (!S) { if (last) { await keep({ report }); throw new Stop("layout"); } continue; }
-    if (/^\d{12}$/.test(pran) && S.pran && S.pran !== pran) throw new Stop("other");
+    if (!samePran(pran, S.pran)) throw new Stop("other");
     got.push(S);
   }
   const cur = E().data().byId<Holding & Rec>("holdings", h.id); if (!cur) return null;

@@ -9,7 +9,7 @@ import { esc } from "../../../core/dom.ts";
 import { expectAway, isNative, nativeCall } from "../../../core/native.ts";
 import type { Rec } from "../calc/data.ts";
 import { fyOf, type Holding } from "../calc/invest.ts";
-import { MATCH_FROM, matchPaid, npsReads, putBack, readYear, stmtUpTo, takeStatements, takeYears, yearsWanted, type NpsNews, type YearPage } from "../calc/npsstmt.ts";
+import { samePran, MATCH_FROM, matchPaid, npsReads, putBack, readYear, stmtUpTo, takeStatements, takeYears, yearsWanted, type NpsNews, type YearPage } from "../calc/npsstmt.ts";
 import { E } from "./env.ts";
 import { fyLbl, yearIn } from "./epfofetch.ts";
 import { $, closeModal, openSheet, sheetOpen, toast } from "./kit.ts";
@@ -142,7 +142,7 @@ async function years(id: number, got: YearPage[], all: boolean): Promise<void> {
     let alert = ""; await until(id, (s) => { alert ||= s.alert; return (alert && s.pg === c.s.pg) || (s.pg !== c.s.pg && s.ready && (s.stmt || s.years.length || s.says.length)); }); await wait(400);
     const t = await doIt("stmt"); if (!t) { empty++; continue; }
     const p = readYear(JSON.parse(t) as string[][]); if (!p || p.fy !== y) throw new Stop("unread");
-    if (!got.length && p.st && (h.nps as { pran?: string } | undefined)?.pran && p.st.pran && (h.nps as { pran?: string }).pran!.replace(/\D/g, "") !== p.st.pran) throw new Stop("pran");
+    if (!got.length && p.st && !samePran((h.nps as { pran?: string } | undefined)?.pran, p.st.pran)) throw new Stop("pran");
     empty = 0; got.push(p); if (p.since) since = fyOf(p.since);
   }
 }

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { rows } from "../android/npsstmt.mjs";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
 import { holdingSum, type Holding } from "../../app/modules/money/calc/invest.ts";
-import { masked, npsHistory, npsReads, periodIn, periodOf, putBack, readStatement, readYear, stmtUpTo, takeStatements, takeYears, yearsWanted } from "../../app/modules/money/calc/npsstmt.ts";
+import { samePran, masked, npsHistory, npsReads, periodIn, periodOf, putBack, readStatement, readYear, stmtUpTo, takeStatements, takeYears, yearsWanted } from "../../app/modules/money/calc/npsstmt.ts";
 
 const NOV = { from: "2026-11-01", to: "2026-11-30" }, s = { E: [4812.331, 60.2914], C: [1204.118, 48.101], G: [905.442, 42.365] };
 test("the period is in the email's subject", () => {
@@ -16,6 +16,9 @@ for (const old of [false, true]) test(`${old ? "a column" : "a row"} per scheme:
   assert.deepEqual(S.schemes.map((x) => [x.k, x.units, x.nav]), [["E", 4812.331, 60.2914], ["C", 1204.118, 48.101], ["G", 905.442, 42.365]]);
   assert.deepEqual([S.contrib, S.xirr, S.navDate, S.pran], [30000000, 9.1, "2026-11-30", "110099887766"]);
   assert.deepEqual(S.paid, [{ d: "2026-11-06", amt: 1000000 }, { d: "2026-11-20", amt: 500000 }]);
+});
+test("the same PRAN, also when only its last digits are kept (his report, 29 Dec 2026)", () => {
+  for (const k of [undefined, "", "…7766", "7766", "1100 9988 7766"]) assert.ok(samePran(k, "110099887766")); assert.ok(samePran("…7766", "")); for (const k of ["…1234", "110099887767"]) assert.ok(!samePran(k, "110099887766"));
 });
 test("figures that don't make each other are never taken", () => {
   for (const old of [false, true]) assert.equal(readStatement(rows({ s, old, broken: true }), NOV), null);
