@@ -15,13 +15,20 @@ const SEEDS = ["hhflow", "hbflow", "dcflow", "hlflow"];
 const all = readdirSync("tests/e2e").filter((f) => f.endsWith(".mjs")).map((f) => f.slice(0, -4)).filter((n) => !NOT.has(n));
 export function share(names, k, n) {
   const parts = Array.from({ length: n }, () => ({ t: 0, l: [] })), cost = (x) => SECONDS[x] ?? 20, put = (p, x) => { p.l.push(x); p.t += cost(x); };
-  for (const x of [...SEEDS, ...LATER]) if (names.includes(x)) put(parts[0], x);   // together
-  for (const x of names.filter((y) => !parts[0].l.includes(y)).sort((a, b) => cost(b) - cost(a) || a.localeCompare(b))) put(parts.reduce((a, b) => (b.t < a.t ? b : a)), x);
+  // what reads the seeds runs after them, in the same share. With two shares or more (29 Dec 2026, to make the slowest
+  // share shorter) the seeds are made in two: one has layout, the other the rest of what reads them
+  const seeds = SEEDS.filter((x) => names.includes(x)), later = LATER.filter((x) => names.includes(x));
+  if (n >= 2 && seeds.length && later.includes("layout") && later.length > 1) {
+    for (const x of seeds) { put(parts[0], x); put(parts[1], x); }
+    for (const x of later) put(x === "layout" ? parts[0] : parts[1], x);
+  } else for (const x of [...seeds, ...later]) put(parts[0], x);   // together
+  const placed = new Set(parts.flatMap((p) => p.l));
+  for (const x of names.filter((y) => !placed.has(y)).sort((a, b) => cost(b) - cost(a) || a.localeCompare(b))) put(parts.reduce((a, b) => (b.t < a.t ? b : a)), x);
   return parts[k - 1].l;
 }
 if (process.argv[1]?.endsWith("e2e.mjs")) {
   const a = process.argv.slice(2), z = a.indexOf("--sun"), sun = z >= 0 && !!a.splice(z, 1), i = a.indexOf("--part"), [k, n] = i >= 0 ? a.splice(i, 2)[1].split("/").map(Number) : [1, 1];
-  const list = a.length ? a : share(all, k, n), failed = [];
+  const list = n > 1 ? share(a.length ? a : all, k, n) : a.length ? a : all, failed = [];   // names and --part: a share of those
   for (const x of list) if (!existsSync(`tests/e2e/${x}.mjs`)) { console.error(`no tests/e2e/${x}.mjs`); process.exit(1); }
   for (const x of [...list.filter((y) => !LATER.includes(y)), ...list.filter((y) => LATER.includes(y))]) {
     console.log(`\n── ${x}`);
