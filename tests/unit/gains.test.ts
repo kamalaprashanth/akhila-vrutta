@@ -87,3 +87,11 @@ test("nothing bought before a sale: it's left short, never turned into a gain", 
   const f = fifo([{ d: "2026-01-02", side: "sell", q: 5, p: 10, src: "hand", id: "s" }, { d: "2026-02-02", side: "buy", q: 5, p: 8, src: "hand", id: "b" }]);
   assert.equal(f.sold.length, 0); assert.equal(f.short[0]!.q, 5); assert.equal(f.open[0]!.q, 5);
 });
+test("a split keeps each purchase's day and lowers its price; bonus shares are a purchase at ₹0", () => {
+  const h = { id: "h", type: "Stock", name: "X", openUnits: 70, openInvested: 1000000, price: 300, inclTo: "2026-12-01" };
+  const T = [hand("a", "2024-01-10", 10, 1000), hand("s", "2025-02-01", 5, 0, "split"), hand("n", "2026-09-01", 20, 0)], g = G(D({ holdings: [h], trades: T }));
+  assert.deepEqual(g.lots.map((l) => [l.d, l.q, l.p]), [["2024-01-10", 50, 20000], ["2026-09-01", 20, 0]]); assert.equal(g.undated, 0);
+  const q = quote(D({ holdings: [h], trades: T }), g, 70); near(q.lt, 500000); near(q.st, 600000);
+  // a sale after the split is in the new shares; the year's sums never take the split for a purchase
+  const d = D({ holdings: [{ ...h, openUnits: 60 }], trades: [...T, hand("z", "2026-10-01", 10, 250, "sell")] }); assert.equal(G(d).undated, 0); near(yearGains(d).b.ltFree, 50000); near(yearGains(D({ trades: T })).tax, 0); assert.equal(yearGains(D({ trades: T })).rows.length, 0);
+});

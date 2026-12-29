@@ -23,8 +23,9 @@ import { AX, chartCard, donutChart, fmtMoney, legendHtml, lineChart, barChart, m
 import { field } from "../ui/kit.ts";
 import { importTradebooks } from "../ui/trades.ts";
 import { bankLine } from "./bank.ts";
-import { gainsLine } from "./gains.ts";
-import { kiteLine } from "./kite.ts";
+import { gainsLine, openStock } from "./gains.ts";
+import { GAIN_TYPES } from "../calc/gains.ts";
+import { hubAct, lookHtml, whereHtml } from "./hub.ts";
 import type { Page } from "./pages.ts";
 import { sunOn } from "../../../core/look.ts";
 import { INV_TYPES } from "../ui/txform.ts";
@@ -367,7 +368,7 @@ export function investSection(d: MoneyData, host: AccHost): string {
     const auto = (h.px || x.lines) && x.asOf && x.age! <= 7 ? h.priceManual ? `your price of ${dLabel(x.asOf)}` : `${x.lines ? "NAVs" : x.byUnits && h.type !== "Stock" && h.type !== "US Stocks" ? "NAV" : "price"} of ${dLabel(x.asOf)}` : "";
     const pj = h.priceJump as { from?: number; to?: number } | undefined;
     const jump = pj ? `<span class="pill warn" title="A split or bonus changes the units too">Price ${num(pj.to) > num(pj.from) ? "+" : "−"}${Math.abs(Math.round((num(pj.to) / num(pj.from) - 1) * 100))}%: check units</span>` : "";
-    return `<div class="row tap" data-hold="${esc(h.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(h.name)}${h.excludeNW ? ' <span class="pill">Not in net worth</span>' : ""}</div>
+    return `<div class="row tap" ${GAIN_TYPES.includes(String(h.type)) ? "data-ghold" : "data-hold"}="${esc(h.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(h.name)}${h.excludeNW ? ' <span class="pill">Not in net worth</span>' : ""}</div>
       <div class="s">${money(x.inv)} invested</div><div class="s s2">${[x.byUnits ? `${x.units.toLocaleString("en-IN", { maximumFractionDigits: 3 })} ${unitWord(h.type, x.units)}` : "", x.isUsd ? usd(x.usdValue!) : "", x.atCost > 50 ? `${money(x.atCost)} at cost` : "", auto, stale].filter(Boolean).join(" · ")}</div>${jump}</div>
       <div class="ccamt"><div class="amt">${money(x.value)}</div><div class="hgl">${gl(x.gain, x.inv > 0 ? x.pct : null)}</div>${x.age === null || x.age > 31 || x.fxMissing ? '<span class="pill warn">Update</span>' : ""}</div></div>`;
   };
@@ -376,15 +377,13 @@ export function investSection(d: MoneyData, host: AccHost): string {
     if (rows.length === 1 && ONE_OF.includes(t)) {
       const [h, x] = rows[0]!, nm = h.name && h.name !== t ? h.name : t;
       const sub = x.epf ? `${x.epf.expected.length ? "incl. expected · " : ""}${short(x.inv)} invested · ≈ ${short(x.epf.accrued)} interest this year` : h.nps ? `${short(x.inv)} invested · ${npsLines(h) ? npsLines(h)!.map((l) => esc(npsKey(l))).join(" / ") + " schemes" : ""}` : x.ppf ? `${short(x.inv)} deposited · ≈ ${short(x.ppf.accrued)} interest this year · matures ${mShort(x.ppf.matures.slice(0, 7))}` : `${short(x.inv)} invested`;
-      return `<div class="hg solo"><button class="hgh" type="button" data-hold="${esc(h.id)}"><span class="hgt"><b>${esc(nm)}</b><span>${sub}</span></span><span class="hgv"><b class="amt">${money(v)}</b>${gl(v - iv, iv > 0 ? (v - iv) / iv * 100 : null)}</span><span class="chev" aria-hidden="true"></span></button></div>`;
+      return `<div class="hg solo"><button class="hgh" type="button" ${GAIN_TYPES.includes(t) ? "data-ghold" : "data-hold"}="${esc(h.id)}"><span class="hgt"><b>${esc(nm)}</b><span>${sub}</span></span><span class="hgv"><b class="amt">${money(v)}</b>${gl(v - iv, iv > 0 ? (v - iv) / iv * 100 : null)}</span><span class="chev" aria-hidden="true"></span></button></div>`;
     }
     const noun = t === "Mutual Fund" ? (rows.length === 1 ? "fund" : "funds") : t === "Stock" || t === "US Stocks" ? (rows.length === 1 ? "stock" : "stocks") : rows.length === 1 ? "holding" : "holdings";
     return `<div class="hg ${on ? "on" : ""}"><button class="hgh" type="button" data-hg="${esc(t)}" aria-expanded="${on}"><span class="hgt"><b>${esc(t)}</b><span>${rows.length} ${noun}</span></span><span class="hgv"><b class="amt">${money(v)}</b>${gl(v - iv, iv > 0 ? (v - iv) / iv * 100 : null)}</span><span class="chev" aria-hidden="true"></span></button>
       ${on ? `<div class="hgb">${rows.map(row).join("")}</div>` : ""}</div>`;
   }).join("");
-  const nTr = d.live("trades").length;
-  const trLine = `<div class="btns trbtns"><label class="btn sm" for="trFile" tabindex="0" role="button">Import Kite tradebook</label><input type="file" id="trFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>${nTr ? `<span class="note" style="margin:0">${nTr} trades · listed in Transactions under Trades</span>` : ""}</div>`;
-  return head + `<div class="invt"><b>${money(tot.v)}</b> <span class="mut">worth now ·</span> ${gl(tot.v - tot.i, tot.i > 0 ? (tot.v - tot.i) / tot.i * 100 : null)} <span class="mut">on ${money(tot.i)} invested</span></div>` + host.plannerHtml("pxLine") + gainsLine(d) + kiteLine(d) + investCharts(d, H) + `<div class="sh"><h3 aria-level="2">Holdings</h3></div><div class="list hgs">${groups}</div>` + trLine;
+  return head + `<div class="invt"><b>${money(tot.v)}</b> <span class="mut">worth now ·</span> ${gl(tot.v - tot.i, tot.i > 0 ? (tot.v - tot.i) / tot.i * 100 : null)} <span class="mut">on ${money(tot.i)} invested</span></div>` + host.plannerHtml("pxLine") + lookHtml(d) + whereHtml(d) + `<div class="sh"><h3 aria-level="2">What you hold</h3></div><div class="list hgs">${groups}</div>` + gainsLine(d) + investCharts(d, H);
 }
 
 /* ---------- property ---------- */
@@ -440,6 +439,8 @@ export const accountsPage: Page = {
       if (sg && sg.getBoundingClientRect().top < (document.getElementById("moneyView")?.getBoundingClientRect().top ?? 0)) sg.scrollIntoView({ block: "start" });
       return;
     }
+    if (d.ghold !== undefined) { openStock(h, d.ghold, "accounts"); return; }
+    if (hubAct(d)) return;
     if (d.nwn !== undefined) { S.nwN = d.nwn === "all" ? "all" : +d.nwn; return redraw(); }
     if (d.hg !== undefined) { const o = new Set(h.pref<string[]>("holdOpen", [])); if (o.has(d.hg)) o.delete(d.hg); else o.add(d.hg); h.prefSet("holdOpen", [...o]); return redraw(); }
     if (d.hgo !== undefined) {

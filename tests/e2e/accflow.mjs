@@ -154,8 +154,8 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(/₹27,500 worth now/.test(await p.innerText(V)), "the new investment counts (₹27,500 worth now)");
   if (await p.$(`${V} [data-hg]`)) { await p.click(`${V} [data-hg]`); await settle(); }
   ok((await p.innerText(V)).includes("Test Flexi Cap Fund"), "…and is listed under Mutual Fund");
-  const nh = await p.$(`${V} [data-hold]:has-text("Test Flexi Cap Fund")`);
-  if (nh) { await nh.click(); await settle(); ok(/Test Flexi Cap Fund/.test(await p.textContent("#mvLayer #modal h3")) && /value ₹27,500/.test(await p.textContent("#mvLayer #hcalc")), "…opens again with its value (250 × ₹110)"); await p.click("#mvLayer #modal #cx"); await settle(); }
+  const nh = await p.$(`${V} [data-ghold]:has-text("Test Flexi Cap Fund")`);
+  if (nh) { await nh.click(); await settle(); ok(/₹27,500/.test(await p.innerText(V)), "…opens its own page"); await p.click(`${V} [data-gact="open"]`); await settle(); ok(/Test Flexi Cap Fund/.test(await p.textContent("#mvLayer #modal h3")) && /value ₹27,500/.test(await p.textContent("#mvLayer #hcalc")), "…opens again with its value (250 × ₹110)"); await p.click("#mvLayer #modal #cx"); await settle(); await p.evaluate(() => { location.hash = "#/money/accounts"; }); await settle(); }
   else ok(false, "…its row can be tapped");
 
   // a hybrid loan's Bank EMIs (approved 10 Dec 2026): one list, each month paid by me, paid by the lender, or not recorded

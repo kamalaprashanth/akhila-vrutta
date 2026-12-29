@@ -88,13 +88,16 @@ export function holdTrades(d: MoneyData, h: GHold): GTrade[] {
   return d.live<GTrade>("trades").filter((t) => t.hold ? t.hold === h.id : broker && (!plat || plat === lc(t.broker)) && ((!!isin && t.isin === isin) || syms.has(sym(t.sym)) || (h.aka || []).includes(String(t.isin))));
 }
 const tradeEv = (t: GTrade, fx: number): Ev => ({ d: String(t.date), side: t.side === "sell" ? "sell" : "buy", q: num(t.qty), p: (t.amt != null && num(t.qty) > 0 ? num(t.amt) / num(t.qty) : num(t.price) + (t.hold && num(t.qty) > 0 ? num(t.fee) / num(t.qty) : 0)) * 100 * (t.ccy === "USD" ? fx : 1), src: t.hold ? "hand" : "broker", id: t.id });
+/** A split (2 for 1: qty 2): every share from before it becomes that many, each at that much less. The day it was bought stays. */
+const splitsOf = (T: GTrade[]): { d: string; f: number }[] => T.filter((t) => t.side === "split" && num(t.qty) > 0).map((t) => ({ d: String(t.date), f: num(t.qty) }));
+const split = (evs: Ev[], S: { d: string; f: number }[]): Ev[] => (S.length ? evs.map((e) => { const f = S.filter((s) => e.d < s.d).reduce((a, s) => a * s.f, 1); return f === 1 ? e : { ...e, q: e.q * f, p: e.p / f }; }) : evs);
 const near = (a: string, b: string): boolean => Math.abs(Date.parse(a) - Date.parse(b)) <= 5 * 864e5;
 
 export interface HoldGains { h: GHold; kind: TaxKind; units: number; price: number; value: Paise; lots: Lot[]; sold: Sold[]; short: { d: string; q: number; id: string }[]; intra: number; undated: number; over: number; noUnits: number; old: boolean; fxMissing: boolean; evs: Ev[] }
 /** One holding's dated purchases still held, its past sales, and what's missing. */
 export function holdGains(d: MoneyData, h: GHold): HoldGains {
   return d.memo(`gains:${h.id}`, () => {
-    const x = holdingSum(d, h), fx = num(h.fx), T = holdTrades(d, h).map((t) => tradeEv(t, fx || 0)), B = T.filter((e) => e.src === "broker");
+    const x = holdingSum(d, h), fx = num(h.fx), T0 = holdTrades(d, h), T = T0.filter((t) => t.side !== "split").map((t) => tradeEv(t, fx || 0)), B = T.filter((e) => e.src === "broker");
     // a trade that came with a day's contract note (Kite, by email) says nothing about the days before it: only a tradebook does
     const byNote = new Set(d.live<GTrade>("trades").filter((t) => t.note).map((t) => t.id)), last = B.reduce((m, e) => (e.d > m && !byNote.has(e.id) ? e.d : m), "");
     let noUnits = 0;
@@ -110,7 +113,7 @@ export function holdGains(d: MoneyData, h: GHold): HoldGains {
       if ((last && date <= last) || (B.length && covered(e))) continue;
       own.push(e);
     }
-    const evs = [...T, ...own], f = fifo(evs), dated = f.open.reduce((a, l) => a + l.q, 0), tol = Math.max(0.001, x.units * 1e-5);
+    const evs = split([...T, ...own], splitsOf(T0)), f = fifo(evs), dated = f.open.reduce((a, l) => a + l.q, 0), tol = Math.max(0.001, x.units * 1e-5);
     let over = dated - x.units > tol ? dated - x.units : 0, cut = over;
     // more dated units than you hold: a sale isn't recorded. The oldest would have gone first.
     while (cut > EPS && f.open.length) { const l = f.open[0]!, t = Math.min(cut, l.q); l.q -= t; cut -= t; if (l.q <= EPS) f.open.shift(); }
@@ -165,7 +168,7 @@ export function yearGains(d: MoneyData, fy: number = fyOf(d.today)): YearGains {
     }
     // sold out: shares in a tradebook with no holding any more
     const fx = num(d.live<GHold>("holdings").find((h) => h.type === "US Stocks" && num(h.fx) > 0)?.fx), rest = new Map<string, GTrade[]>();
-    for (const t of d.live<GTrade>("trades")) if (!seen.has(t.id)) { const k = t.hold || t.isin || sym(t.sym); rest.set(k, [...(rest.get(k) ?? []), t]); }
+    for (const t of d.live<GTrade>("trades")) if (t.side !== "split" && !seen.has(t.id)) { const k = t.hold || t.isin || sym(t.sym); rest.set(k, [...(rest.get(k) ?? []), t]); }
     for (const T of rest.values()) {
       const f = fifo(T.map((t) => tradeEv(t, fx))), us = T[0]!.ccy === "USD", name = String(T[0]!.sym ?? "");
       add(name, "", us ? "us" : kindOfTax({ id: "", type: "Stock", name } as GHold), f.sold, f.short);

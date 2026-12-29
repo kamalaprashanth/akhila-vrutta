@@ -63,7 +63,7 @@ await p.evaluate(() => { location.hash = "#/money/more/reminders"; }); await p.w
   ok(/\.ics$/.test(d.suggestedFilename()) && t.startsWith("BEGIN:VCALENDAR\r\n") && t.trim().endsWith("END:VCALENDAR") && n >= 1 && n === (t.match(/END:VEVENT/g) ?? []).length && (t.match(/^DTSTART;VALUE=DATE:\d{8}\r$/gm) ?? []).length === n, `each bill is a whole-day event (${n})`); }
 
 console.log("Kite tradebook");
-await p.evaluate(() => { window.S.accTab = "invest"; location.hash = "#/money/accounts"; }); await settle(700);
+await p.evaluate(() => { window.upsert("holdings", { id: "tbs", type: "Stock", name: "TESTCO", openUnits: 3, openInvested: 300, price: 110 }); window.S.accTab = "invest"; location.hash = "#/money/accounts"; }); await settle(700);
 if (!(await p.$(`${V} #trFile`))) { await p.click(`${V} .accseg [data-acct="invest"], ${V} .accseg [data-acct="inv"]`); await settle(); }
 const cols = ["Symbol", "ISIN", "Trade Date", "Exchange", "Trade Type", "Quantity", "Price", "Trade ID", "Order ID", "Order Execution Time"].map((h) => ({ h, w: 12, t: /Quantity|Price/.test(h) ? "n" : "s" }));
 const book = (rows) => ({ name: "tb.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(XL.book([{ name: "Equity", cols, rows }])) });

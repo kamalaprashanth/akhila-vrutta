@@ -26,9 +26,9 @@ const noHolds = (d: MoneyData): boolean => { if (holds(d).length) return false; 
 
 /* ---------- a purchase, by hand ---------- */
 type HandTrade = GTrade & { fee?: number };
-export function buyForm(t0: Partial<HandTrade> = {}): void {
+export function buyForm(t0: Partial<HandTrade> = {}, how = "For units you already hold: this gives them their date. Your balances and units don't change."): void {
   const d = E().data(); if (noHolds(d)) return;
-  const id0 = t0.id, body = `<p class="note" style="margin-top:0">For units you already hold: this gives them their date. Your balances and units don't change.</p>
+  const id0 = t0.id, body = `<p class="note" style="margin-top:0">${esc(how)}</p>
     ${field(["ghold", "Fund or stock", "select", { value: t0.hold || holds(d)[0]!.id, options: holdOpts(d) }])}
     ${field(["gdate", "Date bought", "date", { value: t0.date || "" }])}
     <div class="grid2">${field(["gqty", "Units", "number", { value: t0.qty ?? "", step: "any" }])}${field(["gprice", "Price per unit (₹)", "number", { value: t0.price ?? "", step: "any" }])}</div>

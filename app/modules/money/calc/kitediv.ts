@@ -10,7 +10,7 @@ import { fyOf } from "./invest.ts";
 import { holdsOf, type KTxn } from "./kite.ts";
 
 /** pin: the entry he chose or added; "" = he said none. */
-export interface KDiv { d: Day; isin: string; sym: string; q: number; amt: Paise; pin?: string }
+export interface KDiv { d: Day; isin: string; sym: string; q: number; amt: Paise; pin?: string; /** he says it never came */ off?: boolean }
 export interface KDivRec extends Rec { list: Record<string, KDiv>; fys: Record<string, Day> }
 export const divRec = (d: MoneyData): KDivRec => { const r = d.byId<KDivRec & { deleted?: boolean }>("settings", "kdiv"); return r && !r.deleted ? r : { id: "kdiv", list: {}, fys: {} }; };
 const norm = (s: unknown): string => String(s ?? "").toLowerCase().replace(/[^a-z]/g, ""), n = (v: unknown): number => { const x = parseFloat(String(v ?? "").replace(/[,₹\s]/g, "")); return isFinite(x) ? x : NaN; };
@@ -39,7 +39,7 @@ export function takeDivs(R: KDivRec, L: KDiv[], today: Day): { rec: KDivRec; add
   const rec: KDivRec = { ...R, list: { ...R.list }, fys: { ...R.fys } }, added: string[] = [];
   for (const x of L) { const k = keyOf(x); if (!rec.list[k]) { rec.list[k] = x; added.push(k); } rec.fys[fyOf(x.d)] = today; } return { rec, added };
 }
-export interface DivRow { key: string; x: KDiv; tx?: KTxn; tds: Paise; state: "in" | "due" | "missing"; hold?: GHold }
+export interface DivRow { key: string; x: KDiv; tx?: KTxn; tds: Paise; state: "in" | "due" | "missing" | "off"; hold?: GHold }
 const gap = (a: Day, b: Day): number => (Date.parse(b) - Date.parse(a)) / 864e5;
 /** By about when it reaches the bank. */
 export const dueBy = (d: Day): Day => new Date(Date.parse(d) + 60 * 864e5).toISOString().slice(0, 10);
@@ -54,14 +54,18 @@ export function divRows(d: MoneyData): DivRow[] {
         const c = T.filter((t) => { if (used.has(t.id)) return false; const g = gap(x.d, t.date ?? ""), a = num(t.amount), hid = named.get(t.id) || clearMatch(d, String(t.note ?? "")); if (!(g >= -3 && g <= 150)) return false; return hid ? !!hold && holdsOf(d, x).some((h) => h.id === hid) && a <= x.amt + 100 && a >= x.amt * 0.65 : Math.abs(a - x.amt) <= 100; });
         tx = c.sort((a, b) => Math.abs(num(a.amount) - x.amt) - Math.abs(num(b.amount) - x.amt) || gap(x.d, a.date!) - gap(x.d, b.date!))[0]; if (tx) used.add(tx.id);
       }
-      const short = tx ? x.amt - num(tx.amount) : 0; out.push({ key, x, ...(tx ? { tx } : {}), tds: short > 100 ? short : 0, state: tx ? "in" : d.today <= dueBy(x.d) ? "due" : "missing", ...(hold ? { hold } : {}) });
+      const short = tx ? x.amt - num(tx.amount) : 0; out.push({ key, x, ...(tx ? { tx } : {}), tds: short > 100 ? short : 0, state: tx ? "in" : x.off ? "off" : d.today <= dueBy(x.d) ? "due" : "missing", ...(hold ? { hold } : {}) });
     }
     return out.reverse();
   });
 }
+/** Not in his entries, of this tax year and the last. */
+export const divMissing = (d: MoneyData): DivRow[] => divRows(d).filter((r) => r.state === "missing" && fyOf(r.x.d) >= fyOf(d.today) - 1);
+/** When it most likely reached the bank: five weeks after the company's day. */
+export const likelyDay = (d: MoneyData, x: KDiv): Day => { const t = new Date(Date.parse(x.d) + 35 * 864e5).toISOString().slice(0, 10); return t < d.today ? t : d.today; };
 /** The year's dividends for tax: what the entries miss of the full amounts, and the tax the companies took. */
 export function divTax(d: MoneyData, fy: number): { full: Paise; tds: Paise; more: Paise } {
   let full = 0, tds = 0, more = 0;
-  for (const r of divRows(d)) { if (fyOf(r.tx?.date ?? r.x.d) !== fy) continue; full += r.x.amt; tds += r.tds; const counted = r.tx && dividends(d).some((x) => x.t.id === r.tx!.id) ? num(r.tx.amount) : 0; more += Math.max(0, r.tds || !r.tx || !counted ? r.x.amt - counted : 0); }
+  for (const r of divRows(d)) { if (r.state === "off" || fyOf(r.tx?.date ?? r.x.d) !== fy) continue; full += r.x.amt; tds += r.tds; const counted = r.tx && dividends(d).some((x) => x.t.id === r.tx!.id) ? num(r.tx.amount) : 0; more += Math.max(0, r.tds || !r.tx || !counted ? r.x.amt - counted : 0); }
   return { full, tds, more };
 }

@@ -77,7 +77,7 @@ type HT = Rec & { type?: string; px?: string; name?: string; instrument?: string
 export function tradesFor(d: MoneyData, h: HT | undefined): Trade[] {
   if (!h || !["Stock", "US Stocks", "Gold"].includes(String(h.type))) return [];
   const isin = String(h.px || "").startsWith("stk:") ? h.px!.slice(4) : "", syms = new Set([tradeSym(h.name), tradeSym(h.instrument), ...(h.aka || []).map(tradeSym)].filter(Boolean)), plat = String(h.platform || "").toLowerCase();
-  return d.live<Trade>("trades").filter((t) => (!plat || plat === String(t.broker).toLowerCase()) && ((isin && t.isin === isin) || syms.has(tradeSym(t.sym)) || (h.aka || []).includes(t.isin))).sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at)));
+  return d.live<Trade>("trades").filter((t) => String(t.side) !== "split" && (!plat || plat === String(t.broker).toLowerCase()) && ((isin && t.isin === isin) || syms.has(tradeSym(t.sym)) || (h.aka || []).includes(t.isin))).sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at)));
 }
 const usd = (n: number): string => "$" + (+n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export function tradesBlock(d: MoneyData, h: HT): string {

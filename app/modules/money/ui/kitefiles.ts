@@ -73,6 +73,8 @@ export const on = (s: HTMLElement, id: string, f: () => void): void => { const b
 export const note = (t: string, s: string): string => `<div class="card epn"><b>${t}</b><p class="cnote">${s}</p></div>`;
 export const row = (t: string, s: string, r = ""): string => `<div class="row"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${r}</div>`;
 const TICK = '<span class="sp1 ok" role="img" aria-label="Matches"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
+/** The last day Kite's files or a wallet check cover. */
+export const kitePast = (d: MoneyData, K: KiteRec): string => { const last = Object.values(K.ev).reduce((m, e) => (e.d > m ? e.d : m), ""), w = walletCheck(d, K); const up = w && w.d > last ? w.d : last; return up ? long(up) : ""; };
 export const kq = (n: number): string => n.toLocaleString("en-IN", { maximumFractionDigits: 4 });
 const nameOf = (d: MoneyData, e: KEv): string => String((txOf(d, e)?.instrument || holdsOf(d, e)[0]?.name) ?? e.sym ?? "");
 /** What an event is called, and its details. */

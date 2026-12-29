@@ -54,14 +54,14 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
     S.accTab = "invest"; go("accounts");
   });
   await settle();
-  ok(/Tax if you sell/.test(await text()), "Accounts, Investments has the way in"); await shot("accounts");
+  ok(/Gains and tax/.test(await text()), "Accounts, Investments has the way in"); await shot("accounts");
   await p.click(`${V} [data-go="gains"]`); await settle();
   let t = await text();
   ok(/1,25,000 left until 31 March/.test(t) && /LTCG ₹53,500/.test(t) && /STCG ₹7,500/.test(t) && /₹1,560/.test(t), "the fund: LTCG ₹53,500, STCG ₹7,500 and ₹1,560 tax");
   ok(/200 units of Test Index Fund have no purchase date/.test(t), "units with no date are named, not guessed");
   ok(/LTCG ₹14,400/.test(t) && /STCG ₹5,400/.test(t), "US shares in rupees at the dollar rate"); await shot("list");
   await p.click(`${V} [data-ghold="gf"]`); await settle(); t = await text();
-  ok(/Purchases you still hold/i.test(t) && /Short-term/.test(t) && /Long-term from/.test(t), "the fund's page lists each purchase with its own date"); await shot("fund");
+  ok(/Everything that happened/i.test(t) && /Bought 300 at ₹200/.test(t) && /Short-term/.test(t) && /Long-term from/.test(t), "the fund's page lists each purchase with its own date"); await shot("fund");
   await p.click(`${V} [data-gact="wd"]`); await settle();
   await p.fill(`${V} #gwIn`, "2,40,000"); await settle(); t = await text();
   ok(/STCG ₹6,000/.test(t) && /₹1,248/.test(t) && /You keep.*₹2,38,752/.test(t), "taking out ₹2,40,000: ₹1,248 tax, ₹2,38,752 kept");
@@ -113,7 +113,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(await p.isVisible(`${L} #f_amount`), "the same dividend again is asked about once"); await p.click(`${L} #sv`); await settle();
   ok(await p.evaluate(() => live("txns").filter((x) => x.amount === 600 && x.categoryId === "gdv").length === 2), "…and saved on the second tap");
   await p.evaluate(() => { S.gHold = "gs"; go("gainhold"); }); await settle(); ok(/₹850/.test(await text()), "the stock's page adds up its dividends"); await shot("stock");
-  await p.click(`${V} [data-gact="div"]`); await settle(); ok(await p.inputValue(`${L} #f_divOf`) === "gs" && /dividend/i.test(await p.$eval(`${L} #f_categoryId`, (e) => e.selectedOptions[0]?.textContent ?? "")) && /dividend/.test(await p.inputValue(`${L} #f_note`)), "Add a dividend: income, in Dividends, already for this stock"); await p.fill(`${L} #f_amount`, "120"); await p.click(`${L} #sv`); await settle(); ok(/₹970/.test(await text()), "…₹970 now");
+  await p.click(`${V} [data-gact="add"]`); await settle(); await p.click(`${L} #aD`); await settle(); ok(await p.inputValue(`${L} #f_divOf`) === "gs" && /dividend/i.test(await p.$eval(`${L} #f_categoryId`, (e) => e.selectedOptions[0]?.textContent ?? "")) && /dividend/.test(await p.inputValue(`${L} #f_note`)), "Add a dividend: income, in Dividends, already for this stock"); await p.fill(`${L} #f_amount`, "120"); await p.click(`${L} #sv`); await settle(); ok(/₹970/.test(await text()), "…₹970 now");
   await p.evaluate(() => { S.gHold = "gu"; go("gainhold"); }); await settle(); await shot("us");
   await p.evaluate(() => go("gainguide")); await settle(); ok(/camsonline/.test(await text()), "how to get the statements"); await shot("guide");
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "nothing runs off the side");

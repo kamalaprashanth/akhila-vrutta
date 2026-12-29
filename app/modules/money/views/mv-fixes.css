@@ -771,7 +771,7 @@ body.kb .mv .txsum{top:55px;z-index:1}   /* under Save and Cancel, which are at 
 @keyframes epspin{to{transform:rotate(1turn)}}@media (prefers-reduced-motion:reduce){.mv .eps .now .sp1{animation:none}}
 .mv .epcap{display:block;width:100%;max-height:120px;object-fit:contain;background:#fff;border-radius:16px;border:1.5px solid var(--line);margin:4px 0 12px;image-rendering:auto}
 /* Kite: panels one below another (29 Dec 2026) */
-.mv .knews>.list,.mv .knews>.card,.mv .kgap{margin-top:12px}.mv .kv+.cnote{margin-top:8px}
+.mv .knews>.list,.mv .knews>.card,.mv .kgap{margin-top:12px}.mv .kv+.cnote{margin-top:8px}.mv .kgap .kv small{display:block}
 .mv .epn{margin:12px 0}.mv .epn .cnote{margin:4px 0 0}
 .mv .eplinks{display:grid;justify-items:start;margin-top:6px}.mv .eplinks .lnk{min-height:44px;margin:0}.mv .epsw{display:grid;gap:8px;margin-top:12px}.mv .epstill,.mv .epstill .sheet{animation:none!important}
 /* EPF and tax (approved mockups 23 to 30, 28 Dec 2026) */

@@ -13,6 +13,7 @@ import { E } from "../ui/env.ts";
 import { toast } from "../ui/kit.ts";
 import { txnForm } from "../ui/txform.ts";
 import { rs0, shortR } from "./accounts.ts";
+import { openStock } from "./gains.ts";
 import type { Page } from "./pages.ts";
 import { money } from "./txlist.ts";
 
@@ -22,11 +23,6 @@ const FULL = "January February March April May June July August September Octobe
 const mName = (ym: string): string => `${FULL[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`, fyLbl = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
 const go = (t: string, s: string, attrs: string, right = CHEV): string => `<div class="row tap" ${attrs} role="button" tabindex="0"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${right}</div>`;
 export const onKite = (d: MoneyData): GHold[] => d.live<GHold>("holdings").filter((h) => /kite|zerodha/i.test(String(h.platform ?? "")) && ["Stock", "Gold", "Mutual Fund"].includes(String(h.type)));
-/** Accounts, Investments: the way in. Shown to someone who has Kite shares, or has set it up. */
-export function kiteLine(d: MoneyData): string {
-  const K = kiteRec(d); if (!K && !(ownApp() && onKite(d).length)) return ""; const w = K && walletCheck(d, K);
-  return `<div class="list" style="margin-bottom:12px">${go("Kite", w ? `Wallet ${money(w.now)}. ${w.diff ? "Differs from Kite" : "In sync with Kite"}` : "Your stocks there, and the wallet", 'data-go="kite"')}</div>`;
-}
 export const fileBox = (id: string, label: string, cls = "btn sm"): string => `<label class="${cls}" for="${id}" tabindex="0" role="button">${label}</label><input type="file" id="${id}" class="kfile" accept=".xlsx,.csv,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>`;
 
 const dvLine = (d: MoneyData): string => { const R = divRows(d), y = R.filter((r) => fyOf(r.x.d) === fyOf(d.today)), m = R.filter((r) => r.state === "missing").length; return R.length ? `${money(y.reduce((a, r) => a + r.x.amt, 0))} this year${m ? `. ${m} not in your entries` : ""}` : "Matched with your bank, from Console's file"; };
@@ -40,7 +36,7 @@ export function kiteHtml(d: MoneyData): string {
     <div class="btns epfacts">${fileBox("kF1", "Load file")}<button class="btn sm" type="button" data-kt="add">Add</button><button class="btn sm" type="button" data-kt="set">Settings</button></div>
     ${look ? `<h2>Need a look</h2><div class="list">${look}</div>` : ""}
     <h2>Kite wallet</h2><div class="list">${w ? `<div class="row"><div class="main"><div class="t">${money(w.now)}</div><div class="s">${w.diff ? "Differs from Kite" : "Matches Kite"}, ${long(w.d)}</div></div>${w.diff ? "" : TICK}</div>` : `<div class="row"><div class="main"><div class="t">Not known yet</div><div class="s">Shows after Console's Funds statement</div></div></div>`}${go("Every month's money", "Bank to Kite, Kite to stocks", 'data-go="kitemoney"')}${go("Profit and tax", "Each share's gain, long-term and short-term", 'data-go="gains"')}${go("Dividends", dvLine(d), 'data-go="kitediv"')}${go("Older trades", "For profit and tax, from Console's files", 'data-go="kiteold"')}</div>
-    <h2>Stocks</h2><div class="list">${H.map(([h, x]) => `<div class="row tap" data-hold="${esc(h.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(h.name)}</div><div class="s">${kq(x.units)} × ${money(x.units ? x.value / x.units : 0)}</div></div><div class="amt">${rs0(x.value)}</div></div>`).join("") || '<div class="empty">No shares marked as held in Kite yet.</div>'}</div>`;
+    <h2>Stocks</h2><div class="list">${H.map(([h, x]) => `<div class="row tap" data-ghold="${esc(h.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(h.name)}</div><div class="s">${kq(x.units)} × ${money(x.units ? x.value / x.units : 0)}</div></div><div class="amt">${rs0(x.value)}</div></div>`).join("") || '<div class="empty">No shares marked as held in Kite yet.</div>'}</div>`;
 }
 /** How a step stands beside his entries. */
 function step(d: MoneyData, K: KiteRec, key: string, e: KEv): { html: string; look: boolean } {
@@ -77,7 +73,8 @@ export const kitePage: Page = {
     if (x.kt) { if (x.kt === "now") void kiteNow(); else if (x.kt === "set") kiteSettings(); else if (x.kt === "ask") kiteAsk(); else if (x.kt === "fix") kiteFix(); else if (x.kt === "console") void openConsole(); else if (x.kt === "add") txnForm({}, { type: "investment", accountId: kiteRec(h.data())?.wallet } as never); return; }
     if (x.kev) { kiteEdit(x.kev); return; } if (x.kadd) { kiteAdd(x.kadd); return; }
     if (x.kmon) { const S = h.state() as unknown as S1; S.kMon = S.kMon === x.kmon ? null : x.kmon; redraw(); return; }
-    if (x.kfix) { const S = h.state() as unknown as Record<string, unknown>; S.gHold = x.kfix; h.go("gainhold"); return; }
+    if (x.kfix) { openStock(h, x.kfix, "kiteold"); return; }
+    if (x.ghold) { openStock(h, x.ghold, "kite"); return; }
     return false;
   },
   change(el) { if (!el.classList.contains("kfile")) return false; const f = [...(el.files ?? [])]; el.value = ""; if (f.length) void loadFiles(f); else toast("No file was chosen."); },

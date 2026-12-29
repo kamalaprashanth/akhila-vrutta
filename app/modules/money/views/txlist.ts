@@ -170,11 +170,11 @@ export function moveTxItems(d: MoneyData): RefItem[] {
   return out;
 }
 export function tradeTxItems(d: MoneyData): RefItem[] {
-  return d.live<Trade>("trades").map((t) => {
+  return d.live<Trade>("trades").filter((t) => t.side !== "split").map((t) => {
     const amt = Math.round((t.amt ?? num(t.qty) * num(t.price)) * 100) / 100, buy = t.side === "buy", us = t.ccy === "USD";
     const f = (n: number): string => (us ? usd(n) : money(Math.round(n * 100)));
     return { id: "trd:" + t.id, type: "trade", ccy: t.ccy, date: t.date ?? "", amount: Math.round(amt * 100),
-      title: `${t.sym} · ${buy ? "bought" : "sold"} ${us ? num(t.qty).toFixed(4) : t.qty} @ ${f(num(t.price))}`,
+      title: buy && !num(t.price) && t.amt == null ? `${t.sym} · ${t.qty} bonus shares` : `${t.sym} · ${buy ? "bought" : "sold"} ${us ? num(t.qty).toFixed(4) : t.qty} @ ${f(num(t.price))}`,
       sub: `${t.broker}${t.ex ? ` · ${t.ex}` : ""}${us ? ` · ${usd(amt)}` : ""} · not from a bank account`,
       note: `${t.sym} ${t.isin} ${t.broker} ${buy ? "buy bought" : "sell sold"}`, out: !buy, updatedAt: 0 };
   });

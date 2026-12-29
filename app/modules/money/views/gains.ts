@@ -5,24 +5,30 @@
 import { esc } from "../../../core/dom.ts";
 import { num, type MoneyData, type Paise } from "../calc/data.ts";
 import { epfOf } from "../calc/epftax.ts";
-import { fyOf } from "../calc/invest.ts";
+import { fyOf, holdingSum } from "../calc/invest.ts";
+import { divRows } from "../calc/kitediv.ts";
 import { fmtD } from "../calc/plan.ts";
 import { payYear } from "../calc/salary.ts";
-import { dividends, freeUnits, GAIN_TYPES, holdGains, isLong, KIND_LBL, longFrom, LT_FREE, quote, slabOf, slabSet, yearGains, type Div, type GHold, type HoldGains, type Quote } from "../calc/gains.ts";
+import { dividends, freeUnits, GAIN_TYPES, holdGains, holdTrades, isLong, KIND_LBL, longFrom, LT_FREE, quote, slabOf, slabSet, yearGains, type Div, type GHold, type HoldGains, type Quote } from "../calc/gains.ts";
 import { buyForm, divSheet, kindSheet, linkDiv, qty, saleForm, signed, slabSheet, unitName } from "../ui/gainforms.ts";
+import { bonusForm, openHand, undatedFix } from "../ui/undated.ts";
+import { divOpen } from "../ui/kitediv.ts";
+import { TICK } from "../ui/kitefiles.ts";
+import { closeModal, openSheet } from "../ui/kit.ts";
 import { usDivs, usInr, type UsDiv } from "../calc/tax.ts";
 import { addDividend, usDivForm } from "../ui/taxforms.ts";
 import { importTradebooks } from "../ui/trades.ts";
 import { holdingForm } from "../ui/holdform.ts";
 import { money } from "./txlist.ts";
-import type { Page } from "./pages.ts";
+import type { Page, PageHost } from "./pages.ts";
 
 /** Each page and the one its back arrow goes to. */
 export const GAIN_UP: Record<string, string> = { gains: "accounts", gainhold: "gains", gainwd: "gainhold", gaindates: "gains", gaindivs: "gains", gainguide: "gaindates" };
 export const GAIN_NAMES: Record<string, string> = { gains: "Funds and stocks", gainwd: "If I withdraw", gaindates: "Purchase dates", gaindivs: "Dividends", gainguide: "Get your statements" };
-interface GState { view: string; gHold?: string; gMode?: "amount" | "units" | "all"; gVal?: string; gAll?: boolean; gDivs?: boolean }
+interface GState { view: string; gHold?: string; gMode?: "amount" | "units" | "all"; gVal?: string; gAll?: boolean; ghUp?: string }
 
 const holds = (d: MoneyData): GHold[] => d.live<GHold>("holdings").filter((h) => GAIN_TYPES.includes(String(h.type)));
+const MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 const head = (t: string, b = ""): string => `<div class="sh"><h3 aria-level="2">${t}</h3>${b}</div>`;
 const lt = (v: Paise): string => `<span class="pill good">LTCG ${signed(v)}</span>`, st = (v: Paise): string => `<span class="pill warn">STCG ${signed(v)}</span>`;
 const taxTxt = (v: Paise): string => (v < -50 ? `${money(Math.round(-v / 100) * 100)} less` : signed(Math.max(0, v)));
@@ -35,7 +41,7 @@ const usNote = `<p class="note">US gains use today's dollar rate for both the pu
 export function gainsLine(d: MoneyData): string {
   if (!holds(d).length) return "";
   const Y = yearGains(d);
-  return `<div class="list ginv"><div class="row tap" data-go="gains" role="button" tabindex="0"><div class="main"><div class="t">Tax if you sell</div><div class="s">LTCG and STCG for each fund and stock · ${money(Math.round(Y.freeLeft / 100) * 100)} of tax-free gain left</div></div><span class="chev" aria-hidden="true"></span></div></div>`;
+  return `<div class="list ginv"><div class="row tap" data-go="gains" role="button" tabindex="0"><div class="main"><div class="t">Gains and tax</div><div class="s">LTCG, STCG and dividends, this year · ${money(Math.round(Y.freeLeft / 100) * 100)} of tax-free gain left</div></div><span class="chev" aria-hidden="true"></span></div></div>`;
 }
 
 function missing(g: HoldGains): string {
@@ -88,27 +94,58 @@ function divRow(d: MoneyData, x: Div, named = false): string {
 /** A US dividend kept in dollars: what it was, and what it counts as in rupees. */
 const usRow = (d: MoneyData, x: UsDiv, named = false): string => `<div class="row tap" data-gudiv="${esc(x.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(named ? (x.hold && d.byId<GHold>("holdings", x.hold)?.name) || "US stock" : fmtD(d, x.date ?? ""))}</div><div class="s">${named ? `${fmtD(d, x.date ?? "")} · ` : ""}$${num(x.usd).toFixed(2)} at ₹${num(x.rate)}${num(x.usTax) > 0 ? ` · US tax $${num(x.usTax).toFixed(2)}` : ""}</div></div><div class="amt in">${money(usInr(x))}</div></div>`;
 /** A stock's dividends, newest first: the ones entered as income, and the ones kept in dollars. `year`: this tax year's, before tax. */
-export function stockDivs(d: MoneyData, hid: string): { rows: string[]; year: Paise; usd: number; n: number } {
+export function stockDivs(d: MoneyData, hid: string): { rows: string[]; year: Paise; /** every year */ all: Paise; usd: number; n: number } {
   const fy = fyOf(d.today), A = dividends(d).filter((x) => x.hid === hid), U = usDivs(d).filter((x) => x.hold === hid), cur = U.filter((x) => fyOf(x.date ?? "") === fy);
   const all = [...A.map((x) => ({ at: String(x.t.date), h: divRow(d, x) })), ...U.map((x) => ({ at: String(x.date), h: usRow(d, x) }))].sort((a, b) => b.at.localeCompare(a.at));
-  return { rows: all.map((x) => x.h), n: all.length, usd: cur.reduce((a, x) => a + num(x.usd), 0), year: A.filter((x) => fyOf(x.t.date ?? "") === fy).reduce((a, x) => a + num(x.t.amount), 0) + cur.reduce((a, x) => a + usInr(x), 0) };
+  return { rows: all.map((x) => x.h), n: all.length, all: A.reduce((a, x) => a + num(x.t.amount), 0) + U.reduce((a, x) => a + usInr(x), 0), usd: cur.reduce((a, x) => a + num(x.usd), 0), year: A.filter((x) => fyOf(x.t.date ?? "") === fy).reduce((a, x) => a + num(x.t.amount), 0) + cur.reduce((a, x) => a + usInr(x), 0) };
+}
+
+/** Opens a stock's page; its back arrow returns to where it was opened from. */
+export function openStock(h: PageHost, id: string, from = ""): void { const S = h.state() as unknown as GState; S.gHold = id; S.ghUp = from; S.gAll = false; S.gVal = ""; S.gMode = "amount"; h.go("gainhold"); }
+
+/** Everything that happened to one holding, newest first (approved mockup 73, 29 Dec 2026). */
+function happened(d: MoneyData, g: HoldGains): string[] {
+  const h = g.h, out: { at: string; o: number; html: string }[] = [], hand = new Map(holdTrades(d, h).map((t) => [t.id, t]));
+  const put = (at: string, o: number, t: string, s: string, attrs = "", right = ""): void => { out.push({ at, o, html: `<div class="row npy ${attrs ? "tap" : ""}" ${attrs}${attrs ? ' role="button" tabindex="0"' : ""}><span class="epd"><b>${+at.slice(8, 10)}</b>${MON[+at.slice(5, 7) - 1]}</span><div class="main"><div class="t">${t}</div><div class="s">${at.slice(0, 4)}. ${s}</div></div>${right}</div>` }); };
+  const src = (e: HoldGains["evs"][number]): string => (e.src === "hand" ? "Added by hand" : e.src === "broker" ? "From your tradebook" : "From your entry"), at = (e: HoldGains["evs"][number]): string => (e.src === "hand" ? `data-ghand="${esc(e.id)}"` : e.src === "entry" ? `data-tx="${esc(e.id)}"` : "");
+  for (const e of g.evs) {
+    if (e.side === "buy") {
+      const l = g.lots.find((x) => x.id === e.id && x.d === e.d), L = longFrom(g.kind, e.d), on = isLong(g.kind, e.d, d.today);
+      put(e.d, 1, e.p > 0 ? `Bought ${qty(e.q)} at ${per(g, e.p)}` : `${qty(e.q)} bonus ${unitName(h, e.q)}`, `${src(e)}${l ? (e.q - l.q > 0.0001 ? `, ${qty(l.q)} left` : "") : ", since sold"}${l && L && !on ? `. Long-term from ${day(L)}` : ""}`, at(e), l ? `<span class="pill ${on ? "good" : "warn"}">${on ? "Long-term" : L ? "Short-term" : "Slab"}</span>` : "");
+    } else {
+      const S = g.sold.filter((x) => x.id === e.id), v = S.reduce((a, x) => a + x.got - x.cost, 0), lg = S.filter((x) => isLong(g.kind, x.bought, x.d)).length, miss = g.short.some((x) => x.id === e.id);
+      put(e.d, 2, `Sold ${qty(e.q)} at ${per(g, e.p)}`, S.length ? `${v < -50 ? "Loss" : "Profit"} ${money(Math.round(Math.abs(v) / 100) * 100)}, ${lg === S.length ? "long-term" : lg ? "part long-term" : "short-term"}${miss ? ". Some have no purchase" : ""}` : miss ? "Its purchase isn't here, so there's no profit yet" : `${src(e)}. Bought and sold the same day`, at(e));
+    }
+  }
+  for (const t of hand.values()) if (t.side === "split") put(String(t.date), 0, `Split: each share became ${qty(num(t.qty))}`, "Added by hand", `data-ghand="${esc(t.id)}"`);
+  const acc = (id: unknown): string => { const n = d.byId<{ id: string; name?: string }>("accounts", String(id ?? ""))?.name; return n ? `In ${esc(n)}` : "Dividend"; };
+  for (const x of dividends(d)) if (x.hid === h.id) put(String(x.t.date), 3, `Dividend, ${money(num(x.t.amount))}`, acc(x.t.accountId), `data-tx="${esc(x.t.id)}"`, TICK);
+  for (const x of usDivs(d)) if (x.hold === h.id) put(String(x.date), 3, `Dividend, ${money(usInr(x))}`, `$${num(x.usd).toFixed(2)} at ₹${num(x.rate)}${num(x.usTax) > 0 ? ` · US tax $${num(x.usTax).toFixed(2)}` : ""}`, `data-gudiv="${esc(x.id)}"`, TICK);
+  for (const r of divRows(d)) if (r.hold?.id === h.id && !r.tx) put(r.x.d, 3, `Dividend, ${money(r.x.amt)}`, r.state === "due" ? "Not in the bank yet" : r.state === "off" ? "You said it never came" : "Not in your entries", `data-gkd="${esc(r.key)}"`, r.state === "due" ? '<span class="pill">Due</span>' : r.state === "off" ? "" : '<span class="pill warn">Fix</span>');
+  return out.sort((a, b) => b.at.localeCompare(a.at) || b.o - a.o).map((x) => x.html);
 }
 
 function holdHtml(d: MoneyData, g: HoldGains, S: GState): string {
-  const h = g.h, have = g.lots.reduce((a, l) => a + l.q, 0), q = quote(d, g, have), miss = missing(g), D = stockDivs(d, h.id);
-  const lots = [...g.lots].reverse(), show = S.gAll ? lots : lots.slice(0, 6);
-  const src = (l: HoldGains["lots"][number]): string => (l.src === "hand" ? "added by hand" : l.src === "broker" ? "from your tradebook" : "from your entry");
-  return `<div class="card"><div class="k">Value today</div><div class="big gbig">${signed(g.value)}</div><div class="s">${qty(g.units)} ${unitName(h, g.units)}${g.price > 0 ? ` at ${per(g, g.price)}` : ""}</div>
-    ${have > 0 ? two(g, q) + `<div class="kv"><span>Tax if you sold it all today</span><b>${taxTxt(q.tax)}</b></div><div class="btns"><button class="btn pri" type="button" data-gact="wd">If I withdraw</button></div>` : ""}</div>
-    ${g.fxMissing ? `<div class="card gflag"><b>The dollar rate isn't set</b><p class="cnote">Open the holding and add it, so the gain can be worked out in rupees.</p></div>` : ""}
-    ${miss ? `<div class="card gflag"><b>${miss}</b><p class="cnote">${g.undated > 0 ? "They're left out of the gain and the tax. Add when you bought them, or import a statement." : "A sale, or a purchase counted twice, may be the reason. The oldest units are taken as sold."}</p></div>` : ""}
+  const h = g.h, x = holdingSum(d, h), have = g.lots.reduce((a, l) => a + l.q, 0), q = quote(d, g, have), miss = missing(g), D = stockDivs(d, h.id), u = unitName(h, g.units);
+  const L = happened(d, g), show = S.gAll ? L : L.slice(0, 12), gold = h.type === "Gold";
+  return `<div class="card"><div class="s">${qty(g.units)} ${u}${h.platform ? ` in ${esc(h.platform)}` : ""}${g.price > 0 ? `, at ${per(g, g.price)}` : ""}</div><div class="big gbig">${signed(g.value)}</div>
+    <div class="kv"><span>Paid</span><b>${signed(x.inv - x.atCost)}</b><span>Gain now${x.inv > 0 ? `<small>${(x.gain / x.inv * 100).toFixed(1)}%</small>` : ""}</span><b class="${x.gain < -50 ? "neg" : "in"}">${signed(x.gain)}</b>${gold || (h.type === "Mutual Fund" && !D.all) ? "" : `<span>Dividends so far<small>${money(D.year)} this tax year${D.usd > 0 ? `, $${D.usd.toFixed(2)} of it in dollars` : ""}</small></span><b>${money(D.all)}</b>`}</div></div>
+    ${g.fxMissing ? `<div class="card gflag"><b>The dollar rate isn't set</b><p class="cnote">Tap Edit and add it, so the gain can be worked out in rupees.</p></div>` : ""}
+    ${miss ? `<div class="card gflag"><b>${miss}</b><p class="cnote">${g.undated > 0 ? "They're left out of the gain and the tax below." : "A sale, or a purchase counted twice, may be the reason. The oldest units are taken as sold."}</p>${g.undated > 0 ? '<div class="btns"><button class="btn pri" type="button" data-gact="undated">Fix</button></div>' : ""}</div>` : ""}
+    ${have > 0 ? head("If you sold today") + `<div class="card">${two(g, q).replace('class="g2"', 'class="g2 gtop"')}<div class="kv"><span>Tax</span><b>${taxTxt(q.tax)}</b></div></div>` : ""}
     ${g.old ? `<div class="card gflag"><b>Some units are from before February 2018</b><p class="cnote">Their price on 31 January 2018 can count as the cost, which lowers the tax. That isn't worked out here.</p></div>` : ""}
-    <div class="btns"><button class="btn" type="button" data-gact="buy">Add a purchase</button><button class="btn" type="button" data-gact="sale">Add a sale</button>${h.type === "Gold" ? "" : '<button class="btn" type="button" data-gact="div">Add a dividend</button>'}</div>
-    <div class="list"><div class="row ${g.kind === "us" ? "" : "tap"}" ${g.kind === "us" ? "" : 'data-gact="kind" role="button" tabindex="0"'}><div class="main"><div class="t">Taxed as: ${KIND_LBL[g.kind]}</div><div class="s">${g.kind === "us" ? "Long-term after 24 months" : h.taxKind ? "Chosen by you" : "Guessed from its name. Tap to change"}</div></div>${g.kind === "us" ? "" : '<span class="chev" aria-hidden="true"></span>'}</div>
-      <div class="row tap" data-gact="open" role="button" tabindex="0"><div class="main"><div class="t">Open the holding</div><div class="s">Units, price and platform</div></div><span class="chev" aria-hidden="true"></span></div></div>
-    ${h.type === "Gold" ? "" : head("Dividends") + `<div class="list">${D.n ? (S.gDivs ? D.rows : D.rows.slice(0, 8)).join("") + `<div class="row tap" data-go="taxint" role="button" tabindex="0"><div class="main"><div class="t">This tax year</div><div class="s">${D.usd > 0 ? `$${D.usd.toFixed(2)} of it in dollars · ` : ""}Counted in your tax</div></div><div class="amt">${money(D.year)}</div><span class="chev" aria-hidden="true"></span></div>` : '<div class="empty">None yet. Tap Add a dividend.</div>'}</div>${!S.gDivs && D.n > 8 ? `<div class="btns"><button class="btn" type="button" data-gact="divs">Show all ${D.n}</button></div>` : ""}`}
-    ${head("Purchases you still hold")}<div class="list">${show.length ? show.map((l) => { const L = longFrom(g.kind, l.d), on = isLong(g.kind, l.d, d.today); return `<div class="row ${l.src === "broker" ? "" : "tap"}" ${l.src === "hand" ? `data-ghand="${esc(l.id)}" role="button" tabindex="0"` : l.src === "entry" ? `data-tx="${esc(l.id)}" role="button" tabindex="0"` : ""}><div class="main"><div class="t">${day(l.d)}</div><div class="s">${qty(l.q)}${l.q0 - l.q > 0.0001 ? ` of ${qty(l.q0)}` : ""} at ${per(g, l.p)} · ${src(l)}</div>${on || !L ? "" : `<div class="s">Long-term from ${fmtD(d, L)}</div>`}</div><span class="pill ${on ? "good" : "warn"}">${on ? "Long-term" : L ? "Short-term" : "Slab"}</span></div>`; }).join("") : '<div class="empty">No purchase dates yet.</div>'}</div>
-    ${lots.length > show.length ? `<div class="btns"><button class="btn" type="button" data-gact="all">Show all ${lots.length}</button></div>` : ""}${g.kind === "us" ? usNote : ""}`;
+    <div class="btns"><button class="btn pri" type="button" data-gact="add">Add</button>${have > 0 ? '<button class="btn" type="button" data-gact="wd">If I withdraw</button>' : ""}<button class="btn" type="button" data-gact="open">Edit</button></div>
+    ${head("Everything that happened")}<div class="list">${show.length ? show.join("") : `<div class="empty">Nothing yet. Tap Add for a purchase, a sale${gold ? "" : " or a dividend"}.</div>`}</div>
+    ${L.length > show.length ? `<div class="btns"><button class="btn" type="button" data-gact="all">Show all ${L.length}</button></div>` : ""}
+    <div class="list kgap"><div class="row ${g.kind === "us" ? "" : "tap"}" ${g.kind === "us" ? "" : 'data-gact="kind" role="button" tabindex="0"'}><div class="main"><div class="t">Taxed as: ${KIND_LBL[g.kind]}</div><div class="s">${g.kind === "us" ? "Long-term after 24 months" : h.taxKind ? "Chosen by you" : "Guessed from its name. Tap to change"}</div></div>${g.kind === "us" ? "" : '<span class="chev" aria-hidden="true"></span>'}</div></div>${g.kind === "us" ? usNote : ""}`;
+}
+/** Add, on a stock's page: one of four. */
+function addSheet(g: HoldGains): void {
+  const h = g.h, id = h.id, stk = h.type === "Stock" || h.type === "US Stocks", r = (b: string, t: string, s: string): string => `<div class="row"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div><button class="btn sm" type="button" id="${b}" aria-label="Add: ${t}">Add</button></div>`;
+  openSheet(`Add to ${h.name}`, `<div class="list">${r("aB", "A purchase", `Gives ${unitName(h)} you hold their day and price`)}${r("aS", "A sale", "Money into the bank")}${h.type === "Gold" ? "" : r("aD", "A dividend", "Counts as income")}${stk ? r("aX", "Bonus or split", "Shares you got without paying") : ""}</div><div class="btns"><button class="btn" type="button" id="aC">Cancel</button></div>`, (s) => {
+    const on = (b: string, f: () => void): void => { const e = s.querySelector<HTMLElement>("#" + b); if (e) e.onclick = f; };
+    on("aC", () => closeModal()); on("aB", () => buyForm({ hold: id })); on("aS", () => saleForm({}, { hold: id })); on("aD", () => addDividend(id)); on("aX", () => bonusForm({ hold: id }));
+  });
 }
 
 /* ---------- If I withdraw ---------- */
@@ -161,7 +198,7 @@ function divsHtml(d: MoneyData): string {
 const ol = (...a: string[]): string => `<ol class="gol">${a.map((x) => `<li>${x}</li>`).join("")}</ol>`;
 const guideHtml = (): string => `<div class="card"><b>Mutual funds: CAMS and KFintech</b><p class="cnote">One PDF for all your funds, sent by email</p>${ol("Open camsonline.com, then <b>Statements</b>", "Choose <b>CAS, CAMS + KFintech</b>", "Pick <b>Detailed</b>, from 1 January 1990 to today", "Include folios with a zero balance", "Set a password for the PDF")}</div>
   <div class="card"><b>Indian stocks: Kite</b><p class="cnote">An Excel file, at most 365 days in each. You can import this one now</p>${ol("Open console.zerodha.com", "<b>Reports</b>, then <b>Tradebook</b>", "Pick Equity and one year", "Download <b>XLSX</b>, and repeat for each year")}</div>
-  <div class="card"><b>US stocks: INDmoney</b>${ol("Tap your profile picture", "<b>Tax and Other Reports</b>", "<b>Holding, Transaction &amp; Other Reports</b>", "Under US Stocks, pick the transactions report")}</div>
+  <div class="card"><b>US stocks: INDmoney</b>${ol("Open the <b>US Stocks</b> tab, then <b>Manage</b>", "<b>US Stocks Reports</b>, then <b>US Trades Report</b>", "Choose <b>Since inception</b>. It comes to your email")}</div>
   <div class="card"><b>US stocks: Vested</b><p class="cnote">On the website</p>${ol("<b>Profile</b>, then <b>Transactions</b>", "Download, as Excel")}</div>
   <p class="note">These steps can change when a site is updated. The dates and units in the statement are what you need for "Add a purchase".</p>`;
 
@@ -180,15 +217,16 @@ export const gainsPage: Page = {
     if (x.gundo !== undefined) { linkDiv(x.gundo, ""); h.toast("Not linked any more"); return; }
     if (x.gdiv !== undefined) { divSheet(x.gdiv); return; }
     if (x.gudiv !== undefined) { usDivForm(x.gudiv); return; }
-    if (x.ghold !== undefined) { S.gHold = x.ghold; S.gAll = S.gDivs = false; S.gVal = ""; S.gMode = "amount"; h.go("gainhold"); return; }
-    if (x.ghand !== undefined) { const t = d.byId("trades", x.ghand); if (t) buyForm({ ...t }); return; }
+    if (x.ghold !== undefined) { openStock(h, x.ghold); return; }
+    if (x.ghand !== undefined) { const t = d.byId("trades", x.ghand); if (t) openHand({ ...t }); return; }
+    if (x.gkd !== undefined) { divOpen(x.gkd); return; }
     if (x.gmode !== undefined) { if (x.gmode !== S.gMode) { S.gVal = ""; S.gMode = x.gmode as GState["gMode"]; } redraw(); return; }
     switch (x.gact) {
       case "wd": h.go("gainwd"); return;
       case "buy": buyForm(hold ? { hold } : {}); return;
       case "sale": saleForm({}, { hold }); return;
-      case "div": if (hold) addDividend(hold); return;
-      case "divs": S.gDivs = true; redraw(); return;
+      case "add": { const g = curHold(d, S); if (g) addSheet(g); return; }
+      case "undated": { const h0 = hold ? d.byId<GHold>("holdings", hold) : undefined; if (h0) undatedFix(h0.type === "Mutual Fund" ? "unit" : h0.type === "Gold" ? "gram" : "share", h0.id); return; }
       case "sold": { const g = curHold(d, S); if (!g) return; const have = g.lots.reduce((a, l) => a + l.q, 0), v = readVal(S), q = Math.min(have, S.gMode === "all" ? have : S.gMode === "units" ? v : (v * 100) / g.price); saleForm({}, { hold, units: Math.round(q * 1e4) / 1e4 }); return; }
       case "kind": if (hold) kindSheet(hold); return;
       case "slab": slabSheet(); return;

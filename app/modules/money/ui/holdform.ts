@@ -231,7 +231,7 @@ export function holdingForm(h0: Partial<HH> = {}): void {
     $s<HTMLInputElement>(s, "f_epfPdf").onchange = (e) => { const t = e.target as HTMLInputElement; void epfPick([...(t.files ?? [])]); t.value = ""; };
     s.querySelector<HTMLElement>('label[for="f_epfPdf"]')!.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $s(s, "f_epfPdf").click(); } };
     $s(s, "epfClr").onclick = (e) => { const b = e.currentTarget as HTMLElement; if (!b.dataset.arm) { b.dataset.arm = "1"; b.textContent = "Tap again to remove the passbooks (then Save)"; return; } ebk = null; delete b.dataset.arm; b.textContent = "Remove passbook data"; epfStatus(); sync(); calc(); };
-    s.querySelector<HTMLElement>("#hGains")?.addEventListener("click", () => { closeModal(); const S = E().state() as Record<string, unknown> | null; if (S) { S.gHold = h.id; S.gAll = S.gDivs = false; } E().planner("go", "gainhold"); });
+    s.querySelector<HTMLElement>("#hGains")?.addEventListener("click", () => { closeModal(); const S = E().state() as Record<string, unknown> | null; if (S) { S.gHold = h.id; S.ghUp = "accounts"; S.gAll = false; } E().planner("go", "gainhold"); });
     $s(s, "epfOpen").onclick = () => { closeModal(); const S = E().state() as Record<string, unknown> | null; if (S) S.epfId = h.id; E().planner("go", "epf"); };
     ["epfRate", "epfRaise", "epfAge", "epfDob"].forEach((k) => $s(s, "f_" + k).addEventListener("input", epfStatus)); $s(s, "f_epfExp").addEventListener("change", () => { epfStatus(); calc(); });
     epfStatus();

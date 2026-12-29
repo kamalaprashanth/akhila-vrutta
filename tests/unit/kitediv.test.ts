@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
-import { divRec, divRows, divTax, readDivs, takeDivs } from "../../app/modules/money/calc/kitediv.ts";
+import { divMissing, divRec, divRows, divTax, likelyDay, readDivs, takeDivs } from "../../app/modules/money/calc/kitediv.ts";
 import { taxYear } from "../../app/modules/money/calc/tax.ts";
 import { unclassified } from "../../app/modules/money/paise.ts";
 const AA = "INE000A01011", BB = "INE000B01022", H = ["Symbol", "ISIN", "Ex-Date", "Quantity", "Dividend Per Share", "Net Dividend Amount"];
@@ -30,4 +30,9 @@ test("he chooses, or says it isn't", () => {
 test("tax: the full amounts, once; the tax taken is a credit, not on top of what he typed", () => {
   const T = [inc("1", "2026-08-05", 8100, { note: "Beta Foods dividend" }), inc("2", "2026-09-20", 12000)], d = mk(T); assert.deepEqual(divTax(d, 2026), { full: 30600, tds: 900, more: 10500 });
   const Y = taxYear(d, 2026, () => 0); assert.equal(Y.indDiv, 30600); assert.equal(Y.other, 900); assert.equal(taxYear(new MoneyData({ ...base, txns: T } as never, "2026-12-29"), 2026, () => 0).indDiv, 20100, "without the file: as before");
+});
+test("one that never came is neither missing nor taxed; the likely day is five weeks on, never in the future", () => {
+  const r = divRec(mk([])), k = Object.keys(r.list).find((x) => x.includes("2026-08-14"))!, d = mk([], { ...r, list: { ...r.list, [k]: { ...r.list[k]!, off: true } } });
+  assert.deepEqual(divMissing(d).map((x) => x.x.d), ["2026-07-03"]); assert.equal(divRows(d).find((x) => x.key === k)!.state, "off");
+  assert.equal(likelyDay(d, r.list[k]!), "2026-09-18"); assert.equal(likelyDay(d, { ...r.list[k]!, d: "2026-12-18" }), "2026-12-29");
 });
