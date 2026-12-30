@@ -88,8 +88,11 @@ const gap = (a: Day, b: Day): number => Math.abs(Date.parse(a) - Date.parse(b)) 
 const bill = (t: string): boolean => /net settlement for equity|net obligation for equity/i.test(t);
 /** What each day's shares came to, by the wallet's statement. */
 export function billsOf(L: LedLine[]): Record<Day, Paise> { const B: Record<Day, Paise> = {}; for (const l of L) if (bill(l.text) && l.d >= MATCH_FROM) B[l.d] = (B[l.d] ?? 0) + l.cr - l.dr; return B; }
+/** The same paper given twice in one go counts once: a statement's line by its running balance, a trade by its number. */
+const once = (p: Papers): Papers => { const uniq = <T>(L: T[], k: (x: T) => string): T[] => { const S = new Set<string>(); return L.filter((x) => { const v = k(x); return S.has(v) ? false : !!S.add(v); }); }; return { ...p, led: uniq(p.led, (l) => [l.d, l.text, l.dr, l.cr, l.bal].join("|")), trades: uniq(p.trades, (t) => t.id) }; };
 /** Every step the papers tell, by its key. The wallet's statement is the last word on charges and money in and out. */
 export function eventsOf(p: Papers, had: Record<string, KEv> = {}, bill0: Record<Day, Paise> = {}): Record<string, KEv> {
+  p = once(p);
   const E: Record<string, KEv> = {}, day = new Map<Day, Map<string, KEv>>(), put = (k: string, e: KEv): void => { E[k] = e; };
   const deal = (d: Day, isin: string, sym: string, side: "buy" | "sell", q: number, amt: Paise): void => { const m = day.get(d) ?? new Map<string, KEv>(), k = `${side}:${d}:${isin || sym}`, x = m.get(k); if (x) { x.q = +(x.q! + q).toFixed(6); x.amt += amt; } else m.set(k, { k: side, d, amt, isin, sym: symOf(sym), q }); day.set(d, m); };
   for (const t of p.trades) if (t.date >= MATCH_FROM) deal(t.date, t.isin, t.sym, t.side === "sell" ? "sell" : "buy", t.qty, Math.round(t.qty * t.price * 100));
@@ -131,6 +134,7 @@ const isKite = (h: GHold): boolean => /kite|zerodha/i.test(String(h.platform ?? 
 const isinOf = (h: GHold): string => (String(h.px ?? "").startsWith("stk:") ? String(h.px).slice(4) : "");
 /** The holdings an event could be about: the one on Kite first. */
 export function holdsOf(d: MoneyData, e: { isin?: string; sym?: string }): GHold[] {
+  if (!e.isin && e.sym) { const by = (s: string): GHold[] => d.live<GHold>("holdings").filter((h) => ["Stock", "Gold", "Mutual Fund"].includes(String(h.type)) && [h.name, h.instrument, ...(h.aka ?? [])].some((n) => symOf(String(n ?? "").replace(/\s*\([^)]*\)$/, "")) === s)), s = symOf(e.sym.replace(/[#*]+$/, "")), L = by(s); return (L.length ? L : by(s.replace(/\d$/, ""))).sort((a, b) => Number(isKite(b)) - Number(isKite(a))); }
   return d.live<GHold>("holdings").filter((h) => ["Stock", "Gold", "Mutual Fund"].includes(String(h.type)) && ((!!e.isin && (isinOf(h) === e.isin || (h.aka ?? []).includes(e.isin))) || (!isinOf(h) && !!e.sym && [h.name, h.instrument, ...(h.aka ?? [])].some((n) => symOf(String(n ?? "")) === e.sym)))).sort((a, b) => Number(isKite(b)) - Number(isKite(a)));
 }
 export const txOf = (d: MoneyData, e: KEv): KTxn | undefined => { const t = e.tx ? d.byId<KTxn & { deleted?: boolean }>("txns", e.tx) : undefined; return t && !t.deleted ? t : undefined; };
@@ -154,8 +158,11 @@ export function entryOf(d: MoneyData, K: KiteRec, e: KEv, id: string, hold?: GHo
 }
 /** The papers into his data: matched with what's there, the rest added from `start` on, and what's unclear asked. */
 export function take(d: MoneyData, K0: KiteRec, p: Papers, id: Id): Taken {
+  p = once(p);
   const K: KiteRec = { ...K0, ev: { ...K0.ev }, led: { ...K0.led }, units: { ...K0.units }, bill: { ...K0.bill, ...billsOf(p.led) } }, New = eventsOf(p, K0.ev, K0.bill), used = new Set(Object.values(K.ev).map((e) => e.tx).filter(Boolean)), T = d.live<KTxn>("txns").filter((t) => String(t.date) >= "2026-03-20" && !(t as { hist?: boolean }).hist);
   const R: Taken = { rec: K, ops: [], added: [], matched: [], asks: [], before: [], made: [], opening: null }, holds = new Map<string, GHold>(), names = new Set(d.live<GHold>("holdings").map((h) => lc(h.instrument || h.name)));
+  // a statement read twice in one go (30 Dec 2026) left its charges twice: the second ones go when the statement is read again
+  { const D = new Set(p.led.map((l) => l.d)); for (const [k, e] of Object.entries(K.ev)) if (/^fee:.*:\d+:\d+$/.test(k) && !New[k] && D.has(e.d) && !txOf(d, e)) delete K.ev[k]; }
   // known from Kite's own answer first, now from a paper with its number: the same event, under the paper's name
   for (const [key, e] of Object.entries(New)) {
     if (K.ev[key]) continue; const was = e.k === "in" && e.ref ? Object.entries(K.ev).find(([k, x]) => k.endsWith(":now") && x.amt === e.amt && gap(x.d, e.d) <= 1) : e.k === "buy" || e.k === "sell" ? Object.entries(K.ev).find(([, x]) => x.k === e.k && x.d === e.d && x.sym === e.sym && !x.isin !== !e.isin) : undefined; if (!was) continue;

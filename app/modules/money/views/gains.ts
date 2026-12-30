@@ -97,8 +97,9 @@ const usRow = (d: MoneyData, x: UsDiv, named = false): string => `<div class="ro
 /** A stock's dividends, newest first: the ones entered as income, and the ones kept in dollars. `year`: this tax year's, before tax. */
 export function stockDivs(d: MoneyData, hid: string): { rows: string[]; year: Paise; /** every year */ all: Paise; usd: number; n: number } {
   const fy = fyOf(d.today), A = allDivs(d).filter((x) => x.hid === hid), U = usDivs(d).filter((x) => x.hold === hid), cur = U.filter((x) => fyOf(x.date ?? "") === fy);
-  const all = [...A.map((x) => ({ at: String(x.t.date), h: divRow(d, x) })), ...U.map((x) => ({ at: String(x.date), h: usRow(d, x) }))].sort((a, b) => b.at.localeCompare(a.at));
-  return { rows: all.map((x) => x.h), n: all.length, all: A.reduce((a, x) => a + num(x.t.amount), 0) + U.reduce((a, x) => a + usInr(x), 0), usd: cur.reduce((a, x) => a + num(x.usd), 0), year: A.filter((x) => fyOf(x.t.date ?? "") === fy).reduce((a, x) => a + num(x.t.amount), 0) + cur.reduce((a, x) => a + usInr(x), 0) };
+  const P = divRows(d).filter((r) => r.part && r.tx && r.hold?.id === hid && !A.some((x) => x.t.id === r.tx!.id));
+  const all = [...P.map((r) => ({ at: r.tx!.date!, h: `<div class="row tap" data-gkd="${esc(r.key)}" role="button" tabindex="0"><div class="main"><div class="t">${fmtD(d, r.tx!.date!)}</div><div class="s">Part of ${money(num(r.tx!.amount))}</div></div><div class="amt in">${money(r.x.amt)}</div></div>` })), ...A.map((x) => ({ at: String(x.t.date), h: divRow(d, x) })), ...U.map((x) => ({ at: String(x.date), h: usRow(d, x) }))].sort((a, b) => b.at.localeCompare(a.at));
+  return { rows: all.map((x) => x.h), n: all.length, all: P.reduce((a, r) => a + r.x.amt, 0) + A.reduce((a, x) => a + num(x.t.amount), 0) + U.reduce((a, x) => a + usInr(x), 0), usd: cur.reduce((a, x) => a + num(x.usd), 0), year: P.filter((r) => fyOf(r.tx!.date!) === fy).reduce((a, r) => a + r.x.amt, 0) + A.filter((x) => fyOf(x.t.date ?? "") === fy).reduce((a, x) => a + num(x.t.amount), 0) + cur.reduce((a, x) => a + usInr(x), 0) };
 }
 
 /** Opens a stock's page; its back arrow returns to where it was opened from. */
@@ -122,6 +123,7 @@ function happened(d: MoneyData, g: HoldGains): string[] {
   const acc = (id: unknown): string => { const n = d.byId<{ id: string; name?: string }>("accounts", String(id ?? ""))?.name; return n ? `In ${esc(n)}` : "Dividend"; };
   for (const x of allDivs(d)) if (x.hid === h.id) put(String(x.t.date), 3, `Dividend, ${money(num(x.t.amount))}`, acc(x.t.accountId), `data-tx="${esc(x.t.id)}"`, TICK);
   for (const x of usDivs(d)) if (x.hold === h.id) put(String(x.date), 3, `Dividend, ${money(usInr(x))}`, `$${num(x.usd).toFixed(2)} at ₹${num(x.rate)}${num(x.usTax) > 0 ? ` · US tax $${num(x.usTax).toFixed(2)}` : ""}`, `data-gudiv="${esc(x.id)}"`, TICK);
+  for (const r of divRows(d)) if (r.hold?.id === h.id && r.tx && r.part) put(r.tx.date!, 3, `Dividend, ${money(r.x.amt)}`, `Part of ${money(num(r.tx.amount))}`, `data-gkd="${esc(r.key)}"`, TICK);
   for (const r of divRows(d)) if (r.hold?.id === h.id && !r.tx) put(r.x.d, 3, `Dividend, ${money(r.x.amt)}`, r.state === "due" ? "Not in the bank yet" : r.state === "off" ? "You said it never came" : "Not in your entries", `data-gkd="${esc(r.key)}"`, r.state === "due" ? '<span class="pill">Due</span>' : r.state === "off" ? "" : '<span class="pill warn">Fix</span>');
   return out.sort((a, b) => b.at.localeCompare(a.at) || b.o - a.o).map((x) => x.html);
 }

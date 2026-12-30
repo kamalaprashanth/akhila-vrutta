@@ -5,7 +5,8 @@ import { balances } from "../../app/modules/money/calc/accounts.ts";
 import { MoneyData, type Rec } from "../../app/modules/money/calc/data.ts";
 import { holdingSum } from "../../app/modules/money/calc/invest.ts";
 import { kiteRec, take } from "../../app/modules/money/calc/kite.ts";
-import { allDivs, directs, kiteSays, links, linkOlder, looseDivs, olders, pathOf, stepOf, viaWallet } from "../../app/modules/money/calc/kitelink.ts";
+import { allDivs, directs, kiteSays, links, linkOlder, looseDivs, olders, pathOf, paysOf, stepOf, viaWallet } from "../../app/modules/money/calc/kitelink.ts";
+import { divRows, takeDivs } from "../../app/modules/money/calc/kitediv.ts";
 import { taxYear } from "../../app/modules/money/calc/tax.ts";
 import { unclassified } from "../../app/modules/money/paise.ts";
 const AA = "INE000A01011", BB = "INE000B01022", NOW = "2026-12-29";
@@ -32,8 +33,8 @@ test("purchases put through the wallet: Kite's figures, and no balance or holdin
   const W = a.live<{ id: string; type?: string; accountId?: string; date?: string; amount?: number; src?: string; instrument?: string }>("txns").filter((t) => t.type === "investment" && t.accountId === "w" && t.date! < "2026-12-01"); assert.deepEqual(W.map((t) => t.amount).sort(), [111000, 38000, 92000].sort()); assert.ok(W.every((t) => !t.src));
   const P = pathOf(a, "n1")!; assert.equal(P.pay?.amount, 240000); assert.deepEqual(P.sibs.map(([k]) => k).sort(), ["n2", "n3"]); const back = put(a, F.back); assert.deepEqual(B(back), B(d)); assert.equal(links(back).direct.length, 1);
 });
-test("with the Funds statement the transfer is Kite's own, and the bank's difference is told", () => {
-  const d = mk({ settings: [{ ...K, ev: { ...EV, in1: { k: "in", d: "2026-10-14", amt: 245000, no: true } } }] }), F = viaWallet(d, directs(d)[0]!, id)!, a = put(d, F.ops); assert.equal(F.hdfc, -5000); assert.deepEqual(F.moves, [{ d: "2026-10-14", amt: 245000 }]); assert.equal(B(a)[0], B(d)[0]! - 5000); assert.equal(B(a)[1], B(d)[1]);
+test("with the Funds statement the transfer is Kite's own, and the bank's balance stays", () => {
+  const d = mk({ settings: [{ ...K, ev: { ...EV, in1: { k: "in", d: "2026-10-14", amt: 245000, no: true } } }] }), F = viaWallet(d, directs(d)[0]!, id)!, a = put(d, F.ops); assert.equal(F.hdfc, 5000); assert.deepEqual(F.moves, [{ d: "2026-10-14", amt: 245000 }]); assert.equal(B(a)[0], B(d)[0], "his bank balance is right as it is"); assert.equal(B(a)[1], B(d)[1]);
 });
 test("a Funds statement after that sets the starting balance with the older steps counted", () => {
   const d = mk(), a = put(d, viaWallet(d, directs(d)[0]!, id)!.ops), l = (day: string, text: string, dr: number, cr: number, bal: number) => ({ d: day, text, dr, cr, bal, ref: "" });
@@ -48,4 +49,23 @@ test("dividends kept under Stocks: on the stock's page and in tax, once; his ans
 });
 test("a step of a stock's history, and where its money came from", () => {
   const d = mk(), h = d.byId("holdings", "a") as never; assert.equal(stepOf(d, h, "buy", "2026-12-10", 4, "k1"), "d1"); assert.equal(stepOf(d, h, "buy", "2020-01-01", 4, ""), ""); const P = pathOf(d, "d1")!; assert.equal(P.pay?.id, "t1"); assert.deepEqual(P.sibs.map(([k]) => k), ["d2"]); assert.deepEqual(kiteSays(d, "k1"), ["Matches Kite", "4 shares at ₹400"]);
+});
+test("the same statement twice in one go counts once; charges left twice by an older version go", () => {
+  const l = (day: string, text: string, dr: number, cr: number, bal: number) => ({ d: day, text, dr, cr, bal, ref: "" }), one = [l("2026-12-01", "Demat charges for a quarter", 5000, 0, 9000), l("2026-12-10", "Funds added", 0, 230000, 239000), l("2026-12-10", "Net settlement for Equity", 223400, 0, 15600)];
+  const d = mk({ settings: [{ ...K, ev: { ...EV, "fee:2026-12-01:5000": { k: "chg", d: "2026-12-01", amt: 5000, sym: "x", no: true }, "fee:2026-12-01:5000:1": { k: "chg", d: "2026-12-01", amt: 5000, sym: "x", no: true } } }] }), R = take(d, kiteRec(d)!, { trades: [], shares: [], led: [...one, ...one] } as never, id), b = put(d, R.ops);
+  assert.equal(R.rec.ev["fee:2026-12-01:5000:1"], undefined); assert.ok(R.rec.ev["fee:2026-12-01:5000"]); assert.equal(R.rec.ev["chg:2026-12-10"]?.amt, 400); assert.equal(R.rec.bill!["2026-12-10"], -223400); assert.equal(balances(b).get("w"), 15600);
+});
+test("an older payment that Kite's statement has to the rupee is linked by itself", () => {
+  const d = mk({ settings: [{ ...K, ev: { ...EV, inA: { k: "in", d: "2026-09-08", amt: 120000, no: true } } }, base.settings[1]] }); assert.equal(olders(d).length, 0); assert.deepEqual(paysOf(d).x1?.sort(), ["inA", "o1", "o2"]); assert.equal(pathOf(d, "o2")!.sibs.length, 1); assert.equal(links(d).pays.steps, 2);
+});
+const divs = (list: object, txns: object[], holdings: object[] = base.holdings) => mk({ settings: [{ id: "kdiv", list, fys: {} }], txns, holdings });
+test("a dividend file without ISINs still finds the stock, also with Zerodha's marks on the symbol", () => {
+  const H = [{ ...base.holdings[0]!, name: "ALPHA", instrument: "ALPHA" }, { ...base.holdings[1]!, name: "BETA (Kite)", instrument: "Beta Foods" }], q = (sym: string, amt: number) => ({ d: "2026-07-16", isin: "", sym, q: 10, amt });
+  const d = divs({ a: q("ALPHA#", 24000), b: q("BETA6", 5100) }, [{ ...T[6]! }, { ...T[7]!, amount: 5100, note: "" }], H); assert.deepEqual(allDivs(d).map((x) => [x.t.id, x.hid]), [["v1", "a"], ["v2", "b"]]); assert.equal(looseDivs(d).length, 0);
+  const r = takeDivs({ id: "kdiv", list: { a: q("ALPHA#", 24000) }, fys: {} } as never, [{ ...q("ALPHA#", 24000), isin: AA }], NOW); assert.deepEqual([r.added.length, Object.keys(r.rec.list).length, r.rec.list.a!.isin], [0, 1, AA]);
+});
+test("several that came as one older entry: found when only one way adds up, on each stock's page, taxed once", () => {
+  const x = (sym: string, isin: string, d: string, amt: number) => ({ d, isin, sym, q: 1, amt }), D = { a: x("ALPHA", AA, "2026-07-16", 3100), b: x("BETA", BB, "2026-07-18", 4700) }, lump = { id: "l1", type: "income", date: "2026-08-20", amount: 7800, accountId: "h", categoryId: "dv", hist: true };
+  const d = divs(D, [lump]); assert.deepEqual(divRows(d).map((r) => [r.state, r.part, r.tx?.id]), [["in", true, "l1"], ["in", true, "l1"]]); assert.equal(taxYear(d, 2026, () => 0).indDiv, 7800); assert.equal(looseDivs(d).length, 0);
+  assert.ok(divRows(divs(D, [{ ...lump, amount: 9000 }])).every((r) => !r.tx)); assert.ok(divRows(divs({ ...D, c: x("BETA", BB, "2026-07-20", 4700) }, [lump])).every((r) => !r.tx), "two ways: not guessed");
 });

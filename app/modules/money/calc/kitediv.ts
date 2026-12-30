@@ -34,12 +34,13 @@ export function readDivs(rows: unknown[][]): KDiv[] | null {
   return out;
 }
 const keyOf = (x: KDiv): string => `${x.isin || x.sym}:${x.d}:${x.amt}`;
+const bare = (s: string): string => s.replace(/[#*]+$/, "");
 /** The file's dividends into the record. The same one from another file is one. */
 export function takeDivs(R: KDivRec, L: KDiv[], today: Day): { rec: KDivRec; added: string[] } {
   const rec: KDivRec = { ...R, list: { ...R.list }, fys: { ...R.fys } }, added: string[] = [];
-  for (const x of L) { const k = keyOf(x); if (!rec.list[k]) { rec.list[k] = x; added.push(k); } rec.fys[fyOf(x.d)] = today; } return { rec, added };
+  for (const x of L) { const s = bare(x.sym), was = Object.keys(rec.list).find((o) => { const y = rec.list[o]!; return y.d === x.d && Math.abs(y.amt - x.amt) <= 1 && (y.isin && x.isin ? y.isin === x.isin : bare(y.sym) === s); }), k = was ?? keyOf(x); if (was && x.isin && !rec.list[was]!.isin) rec.list[was] = { ...rec.list[was]!, isin: x.isin }; if (!rec.list[k]) { rec.list[k] = x; added.push(k); } rec.fys[fyOf(x.d)] = today; } return { rec, added };
 }
-export interface DivRow { key: string; x: KDiv; tx?: KTxn; tds: Paise; state: "in" | "due" | "missing" | "off"; hold?: GHold }
+export interface DivRow { key: string; x: KDiv; tx?: KTxn; tds: Paise; state: "in" | "due" | "missing" | "off"; hold?: GHold; /** came inside a bigger entry, with others */ part?: boolean }
 const gap = (a: Day, b: Day): number => (Date.parse(b) - Date.parse(a)) / 864e5;
 /** By about when it reaches the bank. */
 export const dueBy = (d: Day): Day => new Date(Date.parse(d) + 60 * 864e5).toISOString().slice(0, 10);
@@ -61,18 +62,25 @@ function matched(d: MoneyData, own: boolean): Map<string, T2> {
   for (const [key, x] of L) if (!pins.has(key) && x.pin !== "") take(key, near(x, (t) => sure(t, x)));
   for (const [key, x] of L) {
     if (got.has(key)) continue; if (pins.has(key)) { got.set(key, pins.get(key)!); continue; } if (x.pin === "") continue; const H = holdsOf(d, x), me = x.isin || x.sym;
-    take(key, near(x, (t, g) => { const a = num(t.amount), hid = named.get(t.id) || clearMatch(d, String(t.note ?? "")), part = a <= x.amt + 100 && a >= x.amt * 0.65; return says(t, x) ? part || (TRUST.test(norm(x.sym)) && a > x.amt && a <= x.amt * 1.35 && g <= 45) : hid ? part && H.some((h) => h.id === hid) : word.get(w(t)) === me ? part : Math.abs(a - x.amt) <= 100 && !L.some(([k, y]) => k !== key && says(t, y)); }));
+    take(key, near(x, (t, g) => { const a = num(t.amount), hid = named.get(t.id) || clearMatch(d, String(t.note ?? "")), part = a <= x.amt + 100 && a >= x.amt * 0.65; return says(t, x) ? part || Math.abs(a - x.amt) <= x.amt * 0.02 || (TRUST.test(norm(x.sym)) && a > x.amt && a <= x.amt * 1.35 && g <= 45) : hid ? part && H.some((h) => h.id === hid) : word.get(w(t)) === me ? part : Math.abs(a - x.amt) <= 100 && !L.some(([k, y]) => k !== key && says(t, y)); }));
   }
   // older history names the wrong stock at times: the exact amount, within two months
   for (const [key, x] of L) if (!got.has(key) && x.pin !== "") take(key, near(x, (t, g) => !!t.hist && t.src !== "kite" && num(t.amount) === x.amt && g <= 62));
+  // older history has several that came together as one entry: the only few that add up to it
+  const left = (): [string, KDiv][] => L.filter(([k, x]) => !got.has(k) && x.pin !== "" && !x.off);
+  for (const t of T.filter((t) => t.hist && t.src !== "kite" && !used.has(t.id)).sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
+    const a = num(t.amount), C = left().filter(([, x]) => { const g = gap(x.d, t.date ?? ""); return g >= 0 && g <= (TRUST.test(norm(x.sym)) ? 45 : 75) && x.amt <= a + 100; }).slice(0, 12), fit: [string, KDiv][][] = [];
+    const go = (i: number, S: [string, KDiv][], sum: number, more: number): void => { if (S.length && a >= sum - 100 && a <= sum + 100 + more && (S.length > 1 || more)) fit.push(S); if (S.length < 4) for (let j = i; j < C.length; j++) { const x = C[j]![1]; if (sum + x.amt <= a + 100) go(j + 1, [...S, C[j]!], sum + x.amt, more + (TRUST.test(norm(x.sym)) ? x.amt * 0.35 : 0)); } };
+    go(0, [], 0, 0); const best = fit.filter((S) => Math.abs(S.reduce((s, [, x]) => s + x.amt, 0) - a) <= 100), one = best.length === 1 ? best[0] : best.length ? undefined : fit.length === 1 ? fit[0] : undefined; if (one) { for (const [k] of one) got.set(k, t); used.add(t.id); }
+  }
   return got;
 }
 export function divRows(d: MoneyData): DivRow[] {
   return d.memo("kitedivs", () => {
-    const M = matched(d, false);
+    const M = matched(d, false), many = new Map<string, number>(); for (const t of M.values()) many.set(t.id, (many.get(t.id) ?? 0) + 1);
     return Object.entries(divRec(d).list).sort((a, b) => b[1].d.localeCompare(a[1].d)).map(([key, x]) => {
       const hold = holdsOf(d, x)[0], tx = M.get(key), short = tx ? x.amt - num(tx.amount) : 0;
-      return { key, x, ...(tx ? { tx } : {}), tds: short > 100 && !TRUST.test(norm(x.sym)) ? short : 0, state: tx ? "in" : x.off ? "off" : d.today <= dueBy(x.d) ? "due" : "missing", ...(hold ? { hold } : {}) } as DivRow;
+      return { key, x, ...(tx ? { tx } : {}), tds: short > 100 && !TRUST.test(norm(x.sym)) ? short : 0, state: tx ? "in" : x.off ? "off" : d.today <= dueBy(x.d) ? "due" : "missing", ...(hold ? { hold } : {}), ...(tx && (many.get(tx.id)! > 1 || num(tx.amount) > x.amt * (TRUST.test(norm(x.sym)) ? 1.36 : 1.02) + 100) ? { part: true } : {}) } as DivRow;
     });
   });
 }
