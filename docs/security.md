@@ -75,3 +75,11 @@ The only places where data leaves the device readable, and only when the person 
 owner (OWNER_UID) and for accounts given `aiAccess/{uid}` = `{ on: true }` by hand in the Firebase console;
 the app can't write that collection. `aiStatus` tells the app; it shows the Advisor and "Read with Claude"
 only then, and askClaude refuses everyone else. Settings › Privacy & security mentions Claude only when it's on.
+
+## SBI's dollar rate (30 Dec 2026)
+
+US stocks need SBI's TT buying rate for many dates. The rates up to a release are in the app (`calc/sbi.ts`); for later days
+it reads one public file from raw.githubusercontent.com (`ui/sbi.ts`, allowed in the CSP's `connect-src`). It is a plain
+download of the whole list: no dates, amounts, account or sign-in are sent. When it can't be reached, the last known rate is used.
+The broker's PDFs are read on the device and aren't kept; the name and account number in them are never stored. The CA's Excel and
+PDF are made on the device and leave it only through the share sheet.

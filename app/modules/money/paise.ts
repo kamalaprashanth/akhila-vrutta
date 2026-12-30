@@ -80,11 +80,13 @@ export const NOT_MONEY: Record<string, string[]> = {
     // the record "kite": what Zerodha's papers say, made in paise by the app; units
     "ev.*.amt", "ev.*.q", "led.*", "bill.*", "units.*.q", "ord.L[].q",
     // the record "kdiv": dividends from Console's file, made in paise by the app; shares
-    "list.*.amt", "list.*.q"],
+    "list.*.amt", "list.*.q",
+    // us:… , a US broker's statements: dollars, units and prices; what a deposit cost is paise made by the app. "sbi": rupees a dollar
+    "months.*.last", "months.*.cash", "months.*.hold.*.q", "months.*.hold.*.p", "months.*.hold.*.cost", "months.*.lines[].amt", "months.*.lines[].q", "months.*.lines[].p", "dep.*.inr", "dep.*.gst", "r.*"],
   // Units bought with an investment entry
   txns: ["units", "split.*"],
   // Broker trades are in their own currency (ccy), with per-unit prices.
-  trades: ["amt", "fee", "price", "qty"],
+  trades: ["amt", "fee", "price", "qty", "rate"],
 };
 
 type Conv = (n: number) => number;

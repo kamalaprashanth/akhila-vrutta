@@ -1,0 +1,108 @@
+/** Loading a US broker's monthly statements (approved mockups 87 to 89, 30 Dec 2026): what they say, what the dollars cost, anything bought out; then all of it at once, with Undo. */
+import { esc } from "../../../core/dom.ts";
+import { balances } from "../calc/accounts.ts";
+import { MoneyData, num, type Paise, type Rec, type Txn } from "../calc/data.ts";
+import { feeCat } from "../calc/insights.ts";
+import { sbiRate } from "../calc/sbi.ts";
+import { addMonths, depKey, depRate, monthsOf, putUs, readUs, usCheck, usRec, usSite, work, type UsDep, type UsIssue, type UsLine, type UsMonth, type UsRec, type UsSite, type UsTrade, type UsWork } from "../calc/us.ts";
+import { money } from "../views/txlist.ts";
+import { E, uid } from "./env.ts";
+import { closeModal, field, openSheet, toast, val } from "./kit.ts";
+import { on, TICK } from "./kitefiles.ts";
+import { long } from "./npsset.ts";
+import { pdfRows } from "./pdf.ts";
+import { sbiUpTo } from "./sbi.ts";
+
+const N = (id: string): number => { const v = parseFloat(val(id).replace(/,/g, "")); return isFinite(v) ? v : 0; };
+type Op = { c: string; r: Rec };
+type Acc = Rec & { name?: string; type?: string; opening?: Paise };
+type T1 = Txn & Rec & { hist?: boolean; toAccountId?: string };
+export const usd = (v: number): string => `${v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const FULL = "January February March April May June July August September October November December".split(" "), month = (day: string): string => `${FULL[+day.slice(5, 7) - 1]} ${day.slice(0, 4)}`;
+const n = (c: number, a: string): string => `${c} ${a}${c === 1 ? "" : "s"}`, row = (left: string, t: string, s: string, right = ""): string => `<div class="row">${left}<div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${right}</div>`;
+const LOOK = '<span class="pill warn">Look</span>', kv = (...L: [string, string, string?][]): string => `<div class="kv" style="margin-top:0">${L.map(([a, b, s]) => `<span>${a}${s ? `<small>${s}</small>` : ""}</span><b>${b}</b>`).join("")}</div>`;
+export const issueText = (x: UsIssue): [string, string] => x.what === "gap" ? [`A statement is missing: ${month(x.from || x.to)}${x.from && month(x.from) !== month(x.to) ? ` to ${month(x.to)}` : ""}`, `${usd(Math.abs(x.off))} ${x.off > 0 ? "came in" : "went out"} in between`]
+  : x.what === "units" ? [`${month(x.from) === month(x.to) ? month(x.to) : `Between ${month(x.from)} and ${month(x.to)}`}: ${esc(x.sym)} changed`, "Load the statements in between to see why"] : [`${month(x.to)} doesn't add up`, `By ${usd(Math.abs(x.off))}`];
+
+interface Run { site: UsSite; rec: UsRec; was: UsRec | undefined; n: number; bad: number; work: UsWork; issues: UsIssue[]; pick: Record<string, string> }
+export async function loadUs(files: File[], key: string): Promise<void> {
+  if (!files.length) return; const site = usSite(key), M: UsMonth[] = []; let bad = 0; toast("Reading the statements…");
+  for (const f of files) try { const m = readUs(await pdfRows(f)); if (m) M.push(m); else bad++; } catch (e) { console.warn("us statement", (e as Error).message); bad++; }
+  if (!M.length) { toast(files.length === 1 ? `That isn't a ${site.name} account statement the app can read.` : `None of these are ${site.name} account statements the app can read.`); return; }
+  await sbiUpTo(M.reduce((a, m) => (m.to > a ? m.to : a), ""));
+  const d = E().data(), was = usRec(d, key), rec = addMonths(was ?? { id: `us:${key}`, name: site.name, months: {}, dep: {} }, M);
+  readSheet({ site, rec, was, n: M.length, bad, work: work(d, rec, key), issues: usCheck(rec), pick: {} });
+}
+function readSheet(R: Run): void {
+  const d = E().data(), W = R.work, M = monthsOf(R.rec), P = putUs(d, R.rec, R.site, uid), b = W.trades.filter((t) => t.side === "buy").length, pay = W.trades.filter((t) => t.payout).length, sold = W.trades.length - b - pay;
+  const seen = new Set<string>(), iss = R.issues.filter((x) => { const k = `${x.from}|${x.to}`; return seen.has(k) ? false : !!seen.add(k); }).slice(0, 6), first = P.differ.filter((x) => x.was < 1e-9).length, off = P.differ.filter((x) => x.was >= 1e-9);
+  const small = [W.fees.length ? n(W.fees.length, "fee") : "", W.bonus.length ? `${W.bonus.length} ${W.bonus.length === 1 ? "bonus" : "bonuses"}` : "", W.ints.length ? n(W.ints.length, "interest payment") : "", pay ? n(pay, "payout") : ""].filter(Boolean);
+  const odd = R.work.odd;
+  openSheet(`${n(R.n, "statement")} read`, `<p class="note" style="margin-top:0">${month(M[0]!.from)} to ${month(M.at(-1)!.to)}.${R.bad ? ` ${n(R.bad, "file")} couldn't be read.` : ""} ${iss.length ? "" : "Each month's lines add up to its closing balance."}</p><div class="list">
+    ${iss.length ? iss.map((x) => { const [t, s] = issueText(x); return row("", t, s, LOOK); }).join("") : row(TICK, "No month is missing", "If one is, it's named here")}
+    ${P.match.length ? row(TICK, `${n(P.match.length, "stock")} ${P.match.length === 1 ? "matches" : "match"}`, "Same shares as in the app") : ""}${first ? row(TICK, `${n(first, "stock")} new in the app`, P.differ.filter((x) => x.was < 1e-9).map((x) => esc(x.sym)).join(", ")) : ""}
+    ${off.map((x) => row("", `${esc(x.sym)}: ${x.now ? "other shares" : "not held now"}`, `${+x.was.toFixed(6)} in the app, ${+x.now.toFixed(6)} in the statement`, LOOK)).join("")}
+    ${odd.length ? row("", `${n(odd.length, "line")} the app doesn't know`, odd.slice(0, 3).map((l) => `${long(l.d)}: ${esc(l.text || l.sym || "no words")}, ${usd(l.amt)}`).join(". "), LOOK) : ""}
+    ${row(TICK, [n(b, "purchase"), sold ? n(sold, "sale") : "", n(W.divs.length, "dividend")].filter(Boolean).join(", "), "With the US tax taken")}${small.length ? row(TICK, small.join(", "), usd([...W.fees, ...W.bonus, ...W.ints].reduce((a, l) => a + l.amt, 0) + W.trades.filter((t) => t.payout).reduce((a, t) => a + t.amt, 0)) + " in all") : ""}</div>
+    <div class="card kgap">${kv([`${R.site.name} in the app`, "Replaced", "By what the statements say. You can undo it"], ["Your banks and everything else", "No change"])}</div>
+    ${iss.length ? `<p class="cnote">You can carry on and load the missing one later. Until then, its purchases and dividends won't show here.</p>` : ""}
+    <div class="btns"><button class="btn" type="button" id="uN">Cancel</button><button class="btn pri" type="button" id="uY">Next</button></div><p class="cnote">After this, load one new statement a month. Lines already in are skipped.</p>`, (s) => { on(s, "uN", () => closeModal()); on(s, "uY", () => next(R)); });
+}
+const undone = (R: Run): UsLine[] => R.work.deps.filter((l) => !R.rec.dep[depKey(l)]);
+function next(R: Run): void {
+  const l = undone(R)[0]; if (l) { depSheet(R, l); return; }
+  const old = new Set(R.was ? work(E().data(), R.was, R.site.key).trades.map((t) => t.id) : []), P = work(E().data(), R.rec, R.site.key).trades.filter((t) => t.payout && !old.has(t.id)); paySheet(R, P, 0);
+}
+/** The first day the bank's balance is counted from: what's before it is in the balance already. */
+const since = (d: MoneyData, id: string): string => d.live<T1>("txns").reduce((m, t) => (!t.hist && t.date && (t.accountId === id || t.toAccountId === id) && (!m || t.date < m) ? t.date : m), "");
+/** An entry of his that may be the same money: near the day, about the amount. */
+const likely = (d: MoneyData, l: UsLine): T1[] => { const v = l.amt * (sbiRate(d, l.d)?.rate ?? 0) * 100; return d.live<T1>("txns").filter((t) => (t.type === "expense" || t.type === "investment") && t.date && Date.parse(l.d) - Date.parse(t.date) <= 7 * 864e5 && Date.parse(l.d) - Date.parse(t.date) >= -2 * 864e5 && Math.abs(num(t.amount) - v) <= v * 0.05).slice(0, 4); };
+function depSheet(R: Run, l: UsLine): void {
+  const d = E().data(), B = d.live<Acc>("accounts").filter((a) => a.type === "bank"), day = sbiRate(d, l.d)?.rate ?? 0, own = likely(d, l), last = Object.values(R.rec.dep).at(-1)?.bank, start = B.find((a) => a.id === last) ?? B.find((a) => /hdfc/i.test(String(a.name))) ?? B[0], who = R.site.name;
+  const fee = R.work.fees.find((f) => Math.abs(Date.parse(f.d) - Date.parse(l.d)) <= 3 * 864e5);
+  openSheet(`What did the ${usd(l.amt)} cost you?`, `<p class="note" style="margin-top:0">Reached ${who} on ${long(l.d)}. It's on your bank or ${who} receipt.</p>
+    ${own.length ? field(["upre", "Is it already in your entries?", "select", { value: "", options: [["", "No, add it"], ...own.map((t): [string, string] => [t.id, `${money(num(t.amount))} on ${long(t.date!)}`])] }]) : ""}
+    ${field(["ubank", "Paid from", "select", { value: start?.id ?? "", options: B.map((a): [string, string] => [a.id, String(a.name)]) }])}
+    <div class="grid2">${field(["uinr", "Rupees exchanged (₹)", "number", { value: "", step: "0.01" }])}${field(["ugst", "GST (₹)", "number", { value: "", step: "0.01" }])}</div>
+    <div class="card gsum" id="uS" aria-live="polite"></div>
+    <div class="btns"><button class="btn" type="button" id="dB">Back</button><button class="btn pri" type="button" id="dN">Next</button></div><button class="lnk kgap" type="button" id="dX">I don't have the receipt, use that day's rate</button>`, (s) => {
+    const mine = (): T1 | undefined => own.find((t) => t.id === s.querySelector<HTMLSelectElement>("#f_upre")?.value);
+    const draw = (): void => {
+      const o = mine(), i = N("uinr"), g = N("ugst") || 0, bank = val("ubank"), nm = esc(B.find((a) => a.id === bank)?.name ?? "the bank"), st = since(d, bank), before = !o && (!st || l.d < st), rate = i > 0 ? i / l.amt : 0;
+      s.querySelector("#uS")!.innerHTML = i > 0 ? `${kv(["Your rate", `₹${rate.toFixed(2)} a dollar`, day && Math.abs(rate / day - 1) > 0.08 ? `SBI's was ₹${day.toFixed(2)}. Check the amount` : undefined], [`Left ${nm}`, money(Math.round((i + g) * 100))], [`Into the ${who} wallet`, usd(l.amt)], ["Charges, kept apart", money(Math.round((g + (fee ? -fee.amt * rate : 0)) * 100)), [g ? `GST ${money(Math.round(g * 100))}` : "", fee ? `${who}'s fee ${usd(-fee.amt)}` : ""].filter(Boolean).join(", ") || undefined])}<p class="cnote">${o ? "Your entry becomes a move to the wallet. Its amount and your balance stay the same." : before ? `This was before your ${nm} balance began in the app, so today's balance doesn't change.` : `${nm} goes down by ${money(Math.round((i + g) * 100))}.`}</p>` : `<p class="note" style="margin:0">Type the rupees to see your rate.</p>`;
+    };
+    s.addEventListener("input", draw); s.addEventListener("change", () => { const o = mine(); if (o && !(N("uinr") > 0)) { const f = s.querySelector<HTMLInputElement>("#f_uinr")!; f.value = String(num(o.amount) / 100); } draw(); }); draw();
+    const put = (x: UsDep): void => { R.rec = { ...R.rec, dep: { ...R.rec.dep, [depKey(l)]: x } }; R.work = work(d, R.rec, R.site.key); next(R); };
+    on(s, "dB", () => { R.rec = { ...R.rec, dep: { ...(R.was?.dep ?? {}) } }; R.work = work(d, R.rec, R.site.key); readSheet(R); }); on(s, "dX", () => put({ none: true }));
+    on(s, "dN", () => { const i = N("uinr"), g = N("ugst") || 0; if (!(i > 0)) { toast("Type the rupees exchanged, or use that day's rate."); return; } if (!val("ubank")) { toast("Choose the bank."); return; } const o = mine(); if (o) R.pick[depKey(l)] = o.id; put({ bank: val("ubank"), inr: Math.round(i * 100), gst: Math.round(g * 100) }); });
+  });
+}
+function paySheet(R: Run, P: UsTrade[], i: number): void {
+  const t = P[i]; if (!t) { save(R); return; } const d = E().data(), W = work(d, R.rec, R.site.key), got = t.amt * t.rate * 100, F = W.trades.filter((x) => x.sym === t.sym && x.side === "buy" && x.d <= t.d), usdIn = F.reduce((a, x) => a + x.amt, 0), paid = F.reduce((a, x) => a + x.amt * x.rate, 0) * 100, whole = Math.abs(F.reduce((a, x) => a + x.q, 0) - t.q) < 1e-5, v = got - paid, young = F.every((x) => Date.parse(t.d) - Date.parse(x.d) <= 730 * 864e5);
+  openSheet(`${esc(t.sym)}: paid out in cash`, `<p class="note" style="margin-top:0">From ${month(t.d)}'s statement. The company was bought and left the market.</p><div class="card">${kv(["Day", long(t.d)], ["Shares", `${+t.q.toFixed(4)} at ${usd(t.p)}`], [`Into the ${R.site.name} wallet`, usd(t.amt), `${money(Math.round(got))} at SBI's rate, ₹${t.rate.toFixed(2)}`], ...(whole ? [["You paid", usd(usdIn), money(Math.round(paid))], [v < 0 ? "Loss" : "Profit", money(Math.round(Math.abs(v))), young ? "Held under 24 months, so short-term" : "Some held over 24 months"]] as [string, string, string][] : []))}</div><p class="cnote">It goes into that year's tax${young ? " at your slab rate" : ""}. No bank balance changes.</p>
+    <div class="btns"><button class="btn" type="button" id="pB">Back</button><button class="btn pri" type="button" id="pY">Add it</button></div>`, (s) => { on(s, "pB", () => readSheet(R)); on(s, "pY", () => paySheet(R, P, i + 1)); });
+}
+/** All the writes at once: the broker's own, the wallet, and what each deposit moved. */
+export function usOps(d: MoneyData, rec0: UsRec, site: UsSite, pick: Record<string, string>, id: () => string): { ops: Op[]; back: Op[] } {
+  const was = usRec(d, site.key), ops: Op[] = [], back: Op[] = [], W = work(d, rec0, site.key), wid = rec0.wallet && d.byId<Acc>("accounts", rec0.wallet) && !d.byId<Acc>("accounts", rec0.wallet)!.deleted ? rec0.wallet : id(), old = d.byId<Acc>("accounts", wid), dep = { ...rec0.dep }; let add = 0;
+  const put = (c: string, r: Rec, o?: Rec): void => { ops.push({ c, r }); back.push({ c, r: o ?? ({ id: r.id, deleted: true } as unknown as Rec) }); };
+  for (const l of W.deps) {
+    const k = depKey(l), x = dep[k]; if (!x || x.none || x.tx || was?.dep?.[k]?.tx) continue;
+    const mine = pick[k] ? d.byId<T1>("txns", pick[k]!) : undefined;
+    if (mine) { const { categoryId: _c, instrument: _i, units: _u, invType: _t, ...rest } = mine as T1 & Record<string, unknown>; put("txns", { ...rest, type: "transfer", toAccountId: wid, note: mine.note || `To ${site.name}` } as unknown as Rec, mine); dep[k] = { ...x, tx: mine.id, bank: mine.accountId ?? x.bank }; if (!mine.hist) add += num(mine.amount); continue; }
+    const st = since(d, x.bank ?? ""), h = !st || l.d < st ? { hist: true } : {}, a = id(), g = num(x.gst);
+    put("txns", { id: a, type: "transfer", date: l.d, amount: x.inr, accountId: x.bank, toAccountId: wid, note: `${usd(l.amt)} at ₹${depRate(x, l).toFixed(2)}`, ...h } as unknown as Rec); if (!("hist" in h)) add += num(x.inr);
+    if (g > 0) { const f = id(); put("txns", { id: f, type: "expense", date: l.d, amount: g, accountId: x.bank, categoryId: feeCat(d) ?? undefined, note: "GST on buying dollars", ...h } as unknown as Rec); dep[k] = { ...x, tx: a, fee: f }; } else dep[k] = { ...x, tx: a };
+  }
+  const rec: UsRec = { ...rec0, wallet: wid, dep }, P = putUs(d, rec, site, id); ops.push(...P.ops); back.push(...P.back);
+  // the wallet shows the statement's dollars at today's rate
+  const fx = d.live<Rec & { type?: string; fx?: number }>("holdings").find((h) => h.type === "US Stocks" && num(h.fx) > 0)?.fx ?? sbiRate(d, d.today)?.rate ?? 0, now = old ? balances(d).get(wid) ?? 0 : 0;
+  put("accounts", { ...(old ?? { id: wid, name: `${site.name} wallet`, type: "wallet" }), opening: num(old?.opening) + Math.round(W.cash * num(fx) * 100) - now - add } as unknown as Rec, old); return { ops, back };
+}
+const write = (L: Op[]): void => { const at = Date.now(); E().write(L.map((o) => ({ c: o.c, r: { ...o.r, updatedAt: at } }))); E().refresh(); };
+function save(R: Run): void {
+  const X = usOps(E().data(), R.rec, R.site, R.pick, uid); write(X.ops); const d = E().data(), W = R.work;
+  openSheet(`${R.site.name} is up to date`, `<div class="list">${row(TICK, `Up to ${month(W.to)}`, `${n(Object.keys(W.hold).length, "stock")}, ${usd(W.cash)} in the wallet`)}</div>${R.work.noRate ? `<p class="cnote">SBI's rate for some days isn't here yet. Load again when you're online.</p>` : ""}<div class="btns"><button class="btn" type="button" id="zU">Undo</button><button class="btn pri" type="button" id="zD">Done</button></div>`, (s) => {
+    on(s, "zD", () => closeModal()); on(s, "zU", () => { closeModal(); write(X.back); toast("Undone. It's as it was."); });
+  }); void d;
+}

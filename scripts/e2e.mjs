@@ -6,7 +6,7 @@ import { existsSync, readdirSync } from "node:fs";
 /** Seconds each takes, roughly (only for sharing them out; others count as 20). */
 const SECONDS = { layout: 330, sunflow: 110, skyflow: 240, dcflow: 86, hideflow: 60, txflow: 85, detflow: 77, hhflow: 60, hbflow: 160, rcflow: 60, shellflow: 60, catflow: 62, accflow: 58, planflow: 36, insflow: 29, bankflow: 45 };
 /** Tools and helpers, not checks. */
-const NOT = new Set(["_nh", "_old", "_sun", "clock", "pvlook", "tour"]);
+const NOT = new Set(["_nh", "_old", "_statement", "_sun", "clock", "pvlook", "tour"]);
 /** These choose the look themselves; the rest are run with the look before it (and again with --sun). */
 const OWN = new Set(["sunflow", "iconflow"]);
 /** These read the made-up data the four in SEEDS leave in test-results/seed: they run after them, in the same share. */

@@ -1,0 +1,27 @@
+// A made-up DriveWealth account statement, laid out as the real ones are: its rows for the unit tests, and a small PDF for the page checks.
+const MON = "January February March April May June July August September October November December".split(" ");
+const X = [24, 75, 136, 188, 229], us = (d) => `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}`, par = (v) => (v < 0 ? `(${(-v).toFixed(2)})` : v.toFixed(2)), D = (v) => `$${v.toFixed(2)}`;
+/** { ym, last, cash, hold: [[sym, name, qty, cost, price]], act: [[day, settle, type, text, qty, price, amount]] } */
+export function rows({ ym, last, cash, hold = [], act = [] }) {
+  const [y, m] = ym.split("-").map(Number), end = new Date(Date.UTC(y, m, 0)).getUTCDate(), c = (...L) => L.map(([x, v]) => ({ x, v: String(v) }));
+  const head = [c([443, "Sample Securities"]), c([88, "Account Statement"]), c([88, `${MON[m - 1]} 01, ${y} - ${MON[m - 1]} ${end}, ${y}`]), c([26, "Account Number:"], [248, "Account Name:"])];
+  return [...head, c([27, "Asset Allocation Summary"], [445, "Value Last Period"], [699, "Value This Period"]), c([26, "Cash & Cash Equivalents"], [491, D(last)], [747, D(cash)]), c([731, "Page 1 of 2"]), c([47, "Clearing and execution services provided by DriveWealth, LLC."]), ...head,
+    c([24, "HOLDINGS"]), c([24, "Equity"]), c([25, "Description"], [303, "Symbol"], [385, "Quantity"], [444, "Unit Cost"], [501, "Total Cost"], [554, "Market Price"], [613, "Market Value"], [678, "Gain/ (Loss)"], [732, "A/C Type"]),
+    ...hold.map(([s, n, q, cost, p]) => c([25, n], [122, "COM"], [303, s], [376, q], [455, (cost / q).toFixed(2)], [520, cost.toFixed(2)], [577, p.toFixed(2)], [643, (q * p).toFixed(2)], [703, par(q * p - cost)], [743, "C"])),
+    ...(act.length ? [c([23, "ACTIVITY"]), c([24, "Trade Date"], [75, "Settle Date"], [127, "Currency"], [172, "Activity Type"], [229, "Symbol / Description"], [634, "Quantity"], [703, "Price"], [739, "Amount"]),
+      ...act.map(([d, s, t, text, q, p, a]) => c([X[0], us(d)], [X[1], us(s)], [X[2], "USD"], [X[3], t], [X[4], text], ...(q ? [[624, q]] : []), ...(p ? [[689, p]] : []), [744, par(a)]))] : []), c([24, "SWEEP ACTIVITY"]), c([443, "Sample Securities"])];
+}
+/** Three stocks' story: a deposit, purchases, a bonus and a fee, a dividend with its tax, a split, a company paid out in cash. */
+export const STORY = [
+  { ym: "2025-01", last: 0, cash: 1, hold: [["ALFA", "ALFA MOTORS INC", 2, 60, 33], ["BETA", "BETA GAMES INC", 1, 40, 42]], act: [["2025-01-06", "2025-01-06", "CDEP", "External WIRE", 0, 0, 102], ["2025-01-06", "2025-01-07", "BUY", "ALFA - ALFA MOTORS INC COM - TRD ALFA B 2", 2, "30.00", -60], ["2025-01-06", "2025-01-07", "BUY", "BETA - BETA GAMES INC COM", 1, "40.00", -40], ["2025-01-07", "2025-01-07", "JNLC", "Deposit Platform Fee (PerPurchase)", 0, 0, -1]] },
+  { ym: "2025-06", last: 1, cash: 2.5, hold: [["ALFA", "ALFA MOTORS INC", 2, 60, 40], ["BETA", "BETA GAMES INC", 1, 40, 45]], act: [["2025-06-10", "2025-06-10", "DIV", "ALFA - ALFA MOTORS INC COM", 0, 0, 2], ["2025-06-10", "2025-06-10", "DIVTAX", "ALFA - ALFA MOTORS INC COM", 0, 0, -0.5]] },
+  { ym: "2025-09", last: 2.5, cash: 2.5, hold: [["ALFA", "ALFA MOTORS INC", 4, 60, 24], ["BETA", "BETA GAMES INC", 1, 40, 46]], act: [["2025-09-02", "2025-09-02", "SPLIT", "ALFA - ALFA MOTORS INC COM", 2, 0, 0]] },
+  { ym: "2026-05", last: 2.5, cash: 52.5, hold: [["ALFA", "ALFA MOTORS INC", 4, 60, 26]], act: [["2026-05-05", "2026-05-05", "MAC", "BETA - BETA GAMES INC COM", -1, "50.00", 50]] },
+];
+const esc = (s) => s.replace(/([()\\])/g, "\\$1");
+export function pdf(st) {
+  const ops = rows(st).map((r, i) => r.map((c) => `BT /F1 7 Tf ${c.x} ${590 - i * 11} Td (${esc(c.v)}) Tj ET`).join("\n")).join("\n");
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", `<< /Length ${ops.length} >>\nstream\n${ops}\nendstream`];
+  let b = "%PDF-1.4\n"; const at = []; objs.forEach((o, i) => { at.push(b.length); b += `${i + 1} 0 obj\n${o}\nendobj\n`; }); const x = b.length;
+  return Buffer.from(`${b}xref\n0 6\n0000000000 65535 f \n${at.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`, "latin1");
+}

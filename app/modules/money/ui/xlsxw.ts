@@ -2,6 +2,7 @@
 /* eslint-disable */
 export interface XlCol { h: string; t?: "s" | "n" | "m" | "d" | "p"; w?: number }
 export interface XlSheet { name: string; cols: XlCol[]; rows: unknown[][] }
+/** A cell can be a formula with its worked-out value: { f, v }. */
 export const XL = (()=>{
   const CRC=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0; } return t; })();
   const crc32=(u: Uint8Array): number=>{ let c=0xFFFFFFFF; for(let i=0;i<u.length;i++) c=CRC[(c^u[i]!)&255]!^(c>>>8); return (c^0xFFFFFFFF)>>>0; };
@@ -27,6 +28,7 @@ export const XL = (()=>{
     const rows: string[]=[`<row r="1">${sh.cols.map((c,i)=>`<c r="${col(i)}1" t="inlineStr" s="1"><is><t>${x(c.h)}</t></is></c>`).join("")}</row>`];
     sh.rows.forEach((r,ri)=>{ const R=ri+2; rows.push(`<row r="${R}">${r.map((v,i)=>{ const k=sh.cols[i]!.t||"s", ref=col(i)+R;
       if(v===null||v===undefined||v==="") return "";
+      if(typeof v==="object"&&"f" in (v as object)){ const q=v as { f: string; v: number }; return `<c r="${ref}" s="${STY[k]??0}"><f>${x(q.f)}</f><v>${isFinite(q.v)?Math.round(q.v*1e6)/1e6:0}</v></c>`; }
       if(k==="d"){ const s=serial(v); return s===null?`<c r="${ref}" t="inlineStr"><is><t>${x(v)}</t></is></c>`:`<c r="${ref}" s="2"><v>${s}</v></c>`; }
       if(k==="m"||k==="n"||k==="p"){ const n=+v; return isFinite(n)?`<c r="${ref}" s="${STY[k]}"><v>${Math.round(n*1e6)/1e6}</v></c>`:""; }
       return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`; }).join("")}</row>`); });

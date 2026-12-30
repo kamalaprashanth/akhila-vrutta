@@ -38,6 +38,9 @@ const day = (x: string): string => new Date(`${x}T00:00:00`).toLocaleDateString(
 const span = (k: HoldGains["kind"]): string => (k === "equity" || k === "listed" ? "12 months" : "24 months");
 const usNote = `<p class="note">US gains use today's dollar rate for both the purchase and the sale. The tax rules use the rate of each month, so the real gain can differ.</p>`;
 
+/** With the broker's statements, each purchase has its own day's rate. */
+const usNoteOf = (d: MoneyData, g: HoldGains): string => (holdTrades(d, g.h).some((t) => num(t.rate) > 0) ? `<p class="note">Each purchase uses the dollar rate you paid, or SBI's that day. The tax rules use the rate of the month before, so the tax can differ a little.</p>` : usNote);
+
 /** The line on Accounts › Investments that opens it. */
 export function gainsLine(d: MoneyData): string {
   if (!holds(d).length) return "";
@@ -85,7 +88,7 @@ function listHtml(d: MoneyData): string {
 
 const curHold = (d: MoneyData, S: GState): HoldGains | null => { const h = S.gHold ? d.byId<GHold>("holdings", S.gHold) : undefined; return h && !h.deleted && GAIN_TYPES.includes(String(h.type)) ? holdGains(d, h) : null; };
 const two = (g: HoldGains, q: Quote): string => `<div class="g2"><div class="tile"><span class="pill good">LTCG</span><div class="v">${signed(q.lt)}</div><div class="ts">${g.kind === "debt" ? "Older units only" : `Held over ${span(g.kind)}`}</div></div><div class="tile"><span class="pill warn">STCG</span><div class="v">${signed(q.st)}</div><div class="ts">${g.kind === "debt" ? "Taxed at your slab" : `${span(g.kind)} or less`}</div></div></div>`;
-const per = (g: HoldGains, p: number): string => (g.h.type === "US Stocks" && g.h.ccy === "USD" && num(g.h.fx) > 0 ? `$${(p / 100 / num(g.h.fx)).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : money(Math.round(p)));
+const per = (g: HoldGains, p: number, u?: number): string => (u && g.h.type === "US Stocks" ? `$${u.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : g.h.type === "US Stocks" && g.h.ccy === "USD" && num(g.h.fx) > 0 ? `$${(p / 100 / num(g.h.fx)).toLocaleString("en-US", { maximumFractionDigits: 2 })}` : money(Math.round(p)));
 
 function divRow(d: MoneyData, x: Div, named = false): string {
   const h = x.hid ? d.byId<GHold>("holdings", x.hid) : undefined;
@@ -109,14 +112,14 @@ export function openStock(h: PageHost, id: string, from = ""): void { const S = 
 function happened(d: MoneyData, g: HoldGains): string[] {
   const h = g.h, out: { at: string; o: number; html: string }[] = [], hand = new Map(holdTrades(d, h).map((t) => [t.id, t]));
   const put = (at: string, o: number, t: string, s: string, attrs = "", right = ""): void => { out.push({ at, o, html: `<div class="row npy ${attrs ? "tap" : ""}" ${attrs}${attrs ? ' role="button" tabindex="0"' : ""}><span class="epd"><b>${+at.slice(8, 10)}</b>${MON[+at.slice(5, 7) - 1]}</span><div class="main"><div class="t">${t}</div><div class="s">${at.slice(0, 4)}. ${s}</div></div>${right}</div>` }); };
-  const src = (e: HoldGains["evs"][number]): string => (e.src === "hand" ? "Added by hand" : e.src === "broker" ? "From your tradebook" : "From your entry"), at = (e: HoldGains["evs"][number]): string => { const k = e.src === "hand" ? "" : stepOf(d, h, e.side, e.d, e.q, e.id); return k ? `data-klp="${esc(k)}"` : (e.src === "hand" ? `data-ghand="${esc(e.id)}"` : e.src === "entry" ? `data-tx="${esc(e.id)}"` : ""); };
+  const src = (e: HoldGains["evs"][number]): string => (e.src === "hand" ? "Added by hand" : e.src === "broker" ? (g.h.type === "US Stocks" && e.u && holdTrades(d, h).some((t) => t.id === e.id && num(t.rate) > 0) ? `${money(Math.round(e.p * e.q))} at ₹${(e.p / 100 / e.u).toFixed(2)}` : "From your tradebook") : "From your entry"), at = (e: HoldGains["evs"][number]): string => { const k = e.src === "hand" ? "" : stepOf(d, h, e.side, e.d, e.q, e.id); return k ? `data-klp="${esc(k)}"` : (e.src === "hand" ? `data-ghand="${esc(e.id)}"` : e.src === "entry" ? `data-tx="${esc(e.id)}"` : ""); };
   for (const e of g.evs) {
     if (e.side === "buy") {
       const l = g.lots.find((x) => x.id === e.id && x.d === e.d), L = longFrom(g.kind, e.d), on = isLong(g.kind, e.d, d.today);
-      put(e.d, 1, e.p > 0 ? `Bought ${qty(e.q)} at ${per(g, e.p)}` : `${qty(e.q)} bonus ${unitName(h, e.q)}`, `${src(e)}${l ? (e.q - l.q > 0.0001 ? `, ${qty(l.q)} left` : "") : ", since sold"}${l && l.p < e.p - 0.5 ? `. Cost now ${per(g, l.p)}, as ${esc(g.offs.filter((o) => e.d < o.d).map((o) => o.to).join(" and "))} was split off` : ""}${l && L && !on ? `. Long-term from ${day(L)}` : ""}`, at(e), l ? `<span class="pill ${on ? "good" : "warn"}">${on ? "Long-term" : L ? "Short-term" : "Slab"}</span>` : "");
+      put(e.d, 1, e.p > 0 ? `Bought ${qty(e.q)} at ${per(g, e.p, e.u)}` : `${qty(e.q)} bonus ${unitName(h, e.q)}`, `${src(e)}${l ? (e.q - l.q > 0.0001 ? `, ${qty(l.q)} left` : "") : ", since sold"}${l && l.p < e.p - 0.5 ? `. Cost now ${per(g, l.p)}, as ${esc(g.offs.filter((o) => e.d < o.d).map((o) => o.to).join(" and "))} was split off` : ""}${l && L && !on ? `. Long-term from ${day(L)}` : ""}`, at(e), l ? `<span class="pill ${on ? "good" : "warn"}">${on ? "Long-term" : L ? "Short-term" : "Slab"}</span>` : "");
     } else {
       const S = g.sold.filter((x) => x.id === e.id), v = S.reduce((a, x) => a + x.got - x.cost, 0), lg = S.filter((x) => isLong(g.kind, x.bought, x.d)).length, miss = g.short.some((x) => x.id === e.id);
-      put(e.d, 2, `Sold ${qty(e.q)} at ${per(g, e.p)}`, S.length ? `${v < -50 ? "Loss" : "Profit"} ${money(Math.round(Math.abs(v) / 100) * 100)}, ${lg === S.length ? "long-term" : lg ? "part long-term" : "short-term"}${miss ? ". Some have no purchase" : ""}` : miss ? "Its purchase isn't here, so there's no profit yet" : `${src(e)}. Bought and sold the same day`, at(e));
+      put(e.d, 2, `Sold ${qty(e.q)} at ${per(g, e.p, e.u)}`, S.length ? `${v < -50 ? "Loss" : "Profit"} ${money(Math.round(Math.abs(v) / 100) * 100)}, ${lg === S.length ? "long-term" : lg ? "part long-term" : "short-term"}${miss ? ". Some have no purchase" : ""}` : miss ? "Its purchase isn't here, so there's no profit yet" : `${src(e)}. Bought and sold the same day`, at(e));
     }
   }
   for (const t of hand.values()) if (t.side === "split") put(String(t.date), 0, `Split: each share became ${qty(num(t.qty))}`, "Added by hand", `data-ghand="${esc(t.id)}"`);
@@ -140,7 +143,7 @@ function holdHtml(d: MoneyData, g: HoldGains, S: GState): string {
     <div class="btns"><button class="btn pri" type="button" data-gact="add">Add</button>${have > 0 ? '<button class="btn" type="button" data-gact="wd">If I withdraw</button>' : ""}<button class="btn" type="button" data-gact="open">Edit</button></div>
     ${head("Everything that happened")}<div class="list">${show.length ? show.join("") : `<div class="empty">Nothing yet. Tap Add for a purchase, a sale${gold ? "" : " or a dividend"}.</div>`}</div>
     ${L.length > show.length ? `<div class="btns"><button class="btn" type="button" data-gact="all">Show all ${L.length}</button></div>` : ""}
-    <div class="list kgap"><div class="row ${g.kind === "us" ? "" : "tap"}" ${g.kind === "us" ? "" : 'data-gact="kind" role="button" tabindex="0"'}><div class="main"><div class="t">Taxed as: ${KIND_LBL[g.kind]}</div><div class="s">${g.kind === "us" ? "Long-term after 24 months" : h.taxKind ? "Chosen by you" : "Guessed from its name. Tap to change"}</div></div>${g.kind === "us" ? "" : '<span class="chev" aria-hidden="true"></span>'}</div></div>${g.kind === "us" ? usNote : ""}`;
+    <div class="list kgap"><div class="row ${g.kind === "us" ? "" : "tap"}" ${g.kind === "us" ? "" : 'data-gact="kind" role="button" tabindex="0"'}><div class="main"><div class="t">Taxed as: ${KIND_LBL[g.kind]}</div><div class="s">${g.kind === "us" ? "Long-term after 24 months" : h.taxKind ? "Chosen by you" : "Guessed from its name. Tap to change"}</div></div>${g.kind === "us" ? "" : '<span class="chev" aria-hidden="true"></span>'}</div></div>${g.kind === "us" ? usNoteOf(d, g) : ""}`;
 }
 /** Add, on a stock's page: one of four. */
 function addSheet(g: HoldGains): void {
@@ -169,7 +172,7 @@ function wdResult(d: MoneyData, g: HoldGains, S: GState): string {
       <span>You take out</span><b>${signed(q.value)}</b><span>Tax on LTCG</span><b>${taxTxt(q.ltTax)}</b><span>Tax on STCG<small>${stN}</small></span><b>${taxTxt(q.stTax)}</b><span class="tot">You keep<small>Before any exit load or charges</small></span><b class="tot">${signed(q.keep)}</b></div>
       ${loss ? `<p class="cnote">This is a loss. It lowers the tax on other gains this year, and what's left can be carried forward if you file on time.</p>` : ""}</div>
     ${tips.length ? `<div class="card gtips"><b>Ways to pay less</b>${tips.map((t) => `<p>${t}</p>`).join("")}</div>` : q.tax <= 50 && !loss ? `<div class="card gtips"><b>No tax on this</b><p>${g.kind === "equity" && q.lt > 50 ? `It uses ${signed(Math.min(q.lt, Y.freeLeft))} of the ${signed(Y.freeLeft)} tax-free gain left this year.` : "There's no taxable gain here."}</p></div>` : ""}
-    ${head(`${unitName(g.h).replace(/^./, (c) => c.toUpperCase())} sold, oldest first`)}<div class="list">${q.lines.slice(0, 40).map((x) => `<div class="row"><div class="main"><div class="t">${day(x.d)}</div><div class="s">${qty(x.q)}${x.of - x.q > 0.0001 ? ` of ${qty(x.of)}` : ""} ${unitName(g.h, x.q)}, bought at ${per(g, x.p)}</div></div><div class="ccamt"><div class="amt">${signed(x.gain)}</div><span class="pill ${x.long ? "good" : "warn"}">${x.long ? "LTCG" : "STCG"}</span></div></div>`).join("")}${q.lines.length > 40 ? `<div class="empty">…and ${q.lines.length - 40} more purchases</div>` : ""}</div>${g.kind === "us" ? usNote : ""}
+    ${head(`${unitName(g.h).replace(/^./, (c) => c.toUpperCase())} sold, oldest first`)}<div class="list">${q.lines.slice(0, 40).map((x) => `<div class="row"><div class="main"><div class="t">${day(x.d)}</div><div class="s">${qty(x.q)}${x.of - x.q > 0.0001 ? ` of ${qty(x.of)}` : ""} ${unitName(g.h, x.q)}, bought at ${per(g, x.p, x.u)}</div></div><div class="ccamt"><div class="amt">${signed(x.gain)}</div><span class="pill ${x.long ? "good" : "warn"}">${x.long ? "LTCG" : "STCG"}</span></div></div>`).join("")}${q.lines.length > 40 ? `<div class="empty">…and ${q.lines.length - 40} more purchases</div>` : ""}</div>${g.kind === "us" ? usNoteOf(d, g) : ""}
     <div class="btns"><button class="btn" type="button" data-gact="sold">I sold this: add the sale</button></div>`;
 }
 function wdHtml(d: MoneyData, g: HoldGains, S: GState): string {

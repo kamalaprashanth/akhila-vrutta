@@ -4,7 +4,7 @@
  * listed shares, equity funds and REITs: over 12 months 12.5% above ₹1.25 lakh a year, else 20%; gold, silver and
  * foreign ETFs: over 12 months 12.5%, else your slab; US shares, gold and foreign funds, digital gold: over 24 months
  * 12.5%, else your slab; debt funds bought from 1 April 2023: always your slab. 4% cess on all of it.
- * Money is in paise. Units and per-unit prices are as in the holding (US shares in dollars, at today's dollar rate).
+ * Money is in paise. Units and per-unit prices are as in the holding (US shares in dollars, at the rate of each day when the broker's statement gave it, else today's).
  */
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { fyOf, holdingSum, type Holding } from "./invest.ts";
@@ -17,7 +17,7 @@ export const KIND_LBL: Record<TaxKind, string> = {
 };
 export const LT_FREE: Paise = 12500000;
 export type GHold = Holding & { taxKind?: TaxKind; platform?: string; px?: string; aka?: string[] };
-export interface GTrade extends Rec { broker?: string; sym?: string; isin?: string; date?: string; side?: string; qty?: number; price?: number; amt?: number; ccy?: string; hold?: string; fee?: number; note?: boolean }
+export interface GTrade extends Rec { broker?: string; sym?: string; isin?: string; date?: string; side?: string; qty?: number; price?: number; amt?: number; ccy?: string; /** rupees a dollar on its day, when known */ rate?: number; hold?: string; fee?: number; note?: boolean }
 interface GTxn extends Txn { instrument?: string; units?: number; charges?: Paise; sale?: boolean }
 
 const lc = (s: unknown): string => String(s ?? "").trim().toLowerCase();
@@ -50,8 +50,8 @@ export function longFrom(kind: TaxKind, bought: string): string {
 export const isLong = (kind: TaxKind, bought: string, sold: string): boolean => { const f = longFrom(kind, bought); return !!f && sold >= f; };
 
 /* ---------- purchases and sales, oldest first ---------- */
-export interface Ev { d: string; side: "buy" | "sell"; q: number; p: number; src: "broker" | "hand" | "entry"; id: string }
-export interface Lot { d: string; q: number; q0: number; p: number; src: Ev["src"]; id: string }
+export interface Ev { d: string; side: "buy" | "sell"; q: number; p: number; src: "broker" | "hand" | "entry"; id: string; /** its price in dollars */ u?: number }
+export interface Lot { d: string; q: number; q0: number; p: number; src: Ev["src"]; id: string; u?: number }
 export interface Sold { d: string; bought: string; q: number; cost: number; got: number; id: string }
 const EPS = 1e-6;
 /** Companies that split off a business: that part of what was paid went with it, for shares held on the day. The purchase day stays. */
@@ -74,7 +74,7 @@ export function fifo(evs: Ev[], offs: Off[] = []): { open: Lot[]; sold: Sold[]; 
   const wait = [...offs].sort((a, b) => a.d.localeCompare(b.d)), until = (d: string): void => { while (wait.length && wait[0]!.d <= d) { const o = wait.shift()!; for (const l of open) l.p *= o.keep; } };
   for (const e of S) {
     until(e.d);
-    if (e.side === "buy") { open.push({ d: e.d, q: e.q, q0: e.q, p: e.p, src: e.src, id: e.id }); continue; }
+    if (e.side === "buy") { open.push({ d: e.d, q: e.q, q0: e.q, p: e.p, src: e.src, id: e.id, ...(e.u ? { u: e.u } : {}) }); continue; }
     let left = e.q;
     while (left > EPS && open.length) {
       const l = open[0]!, t = Math.min(left, l.q);
@@ -93,10 +93,10 @@ export function holdTrades(d: MoneyData, h: GHold): GTrade[] {
   const broker = ["Stock", "US Stocks", "Gold"].includes(String(h.type));
   return d.live<GTrade>("trades").filter((t) => t.hold ? t.hold === h.id : broker && (!plat || plat === lc(t.broker)) && ((!!isin && t.isin === isin) || syms.has(sym(t.sym)) || (h.aka || []).includes(String(t.isin))));
 }
-const tradeEv = (t: GTrade, fx: number): Ev => ({ d: String(t.date), side: t.side === "sell" ? "sell" : "buy", q: num(t.qty), p: (t.amt != null && num(t.qty) > 0 ? num(t.amt) / num(t.qty) : num(t.price) + (t.hold && num(t.qty) > 0 ? num(t.fee) / num(t.qty) : 0)) * 100 * (t.ccy === "USD" ? fx : 1), src: t.hold ? "hand" : "broker", id: t.id });
+const tradeEv = (t: GTrade, fx: number): Ev => ({ d: String(t.date), side: t.side === "sell" ? "sell" : "buy", q: num(t.qty), p: (t.amt != null && num(t.qty) > 0 ? num(t.amt) / num(t.qty) : num(t.price) + (t.hold && num(t.qty) > 0 ? num(t.fee) / num(t.qty) : 0)) * 100 * (t.ccy === "USD" ? num(t.rate) || fx : 1), src: t.hold ? "hand" : "broker", id: t.id, ...(t.ccy === "USD" ? { u: num(t.price) } : {}) });
 /** A split (2 for 1: qty 2): every share from before it becomes that many, each at that much less. The day it was bought stays. */
 const splitsOf = (T: GTrade[]): { d: string; f: number }[] => T.filter((t) => t.side === "split" && num(t.qty) > 0).map((t) => ({ d: String(t.date), f: num(t.qty) }));
-const split = (evs: Ev[], S: { d: string; f: number }[]): Ev[] => (S.length ? evs.map((e) => { const f = S.filter((s) => e.d < s.d).reduce((a, s) => a * s.f, 1); return f === 1 ? e : { ...e, q: e.q * f, p: e.p / f }; }) : evs);
+const split = (evs: Ev[], S: { d: string; f: number }[]): Ev[] => (S.length ? evs.map((e) => { const f = S.filter((s) => e.d < s.d).reduce((a, s) => a * s.f, 1); return f === 1 ? e : { ...e, q: e.q * f, p: e.p / f, ...(e.u ? { u: e.u / f } : {}) }; }) : evs);
 const near = (a: string, b: string): boolean => Math.abs(Date.parse(a) - Date.parse(b)) <= 5 * 864e5;
 
 export interface HoldGains { h: GHold; kind: TaxKind; units: number; price: number; value: Paise; lots: Lot[]; sold: Sold[]; short: { d: string; q: number; id: string }[]; intra: number; undated: number; over: number; noUnits: number; old: boolean; fxMissing: boolean; evs: Ev[]; offs: Off[] }
@@ -193,7 +193,7 @@ export function yearGains(d: MoneyData, fy: number = fyOf(d.today)): YearGains {
 }
 
 /* ---------- "If I withdraw" ---------- */
-export interface Quote { q: number; value: Paise; lt: Paise; st: Paise; tax: Paise; ltTax: Paise; stTax: Paise; keep: Paise; lines: { d: string; q: number; of: number; p: number; gain: Paise; long: boolean; from: string }[] }
+export interface Quote { q: number; value: Paise; lt: Paise; st: Paise; tax: Paise; ltTax: Paise; stTax: Paise; keep: Paise; lines: { d: string; q: number; of: number; p: number; gain: Paise; long: boolean; from: string; u?: number }[] }
 /** Selling `q` units today at the latest price: which purchases go, the gain, and the tax it adds to this year's. */
 export function quote(d: MoneyData, g: HoldGains, q0: number): Quote {
   const Y = yearGains(d), slab = slabOf(d), have = g.lots.reduce((a, l) => a + l.q, 0), lines: Quote["lines"] = [];
@@ -203,7 +203,7 @@ export function quote(d: MoneyData, g: HoldGains, q0: number): Quote {
   for (const l of g.lots) {
     if (left <= EPS) break;
     const t = Math.min(left, l.q), gain = t * (g.price - l.p), long = isLong(g.kind, l.d, d.today);
-    lines.push({ d: l.d, q: t, of: l.q, p: l.p, gain, long, from: longFrom(g.kind, l.d) });
+    lines.push({ d: l.d, q: t, of: l.q, p: l.p, gain, long, from: longFrom(g.kind, l.d), ...(l.u ? { u: l.u } : {}) });
     put(b, g.kind, long, gain); if (!long) put(bs, g.kind, false, gain);
     if (long) lt += gain; else st += gain;
     left -= t;
