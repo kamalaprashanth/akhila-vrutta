@@ -110,7 +110,7 @@ export const stmtUpTo = (h: Holding): Day => [h.unitsAsOf, h.nps?.stmtDate].redu
 const dayAdd = (d: Day, n: number): Day => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
 /** Each payment in a statement and his entry for it: money leaves the bank some days before, and the charge may have come off it. */
 export function matchPaid(d: MoneyData, h: Holding, paid: StPaid[]): NpsNews["paid"] {
-  // older history has them as spending under "NPS" (29 Dec 2026: two were offered as missing, and adding them took the money from the bank twice)
+  // older history has them as spending under "NPS" (else they're offered as missing, and adding them takes the money from the bank twice)
   const named = (t: Txn): boolean => t.type === "expense" && /^nps\b/i.test(String(d.byId<Rec & { name?: string }>("categories", String(t.categoryId ?? ""))?.name ?? "").trim());
   const E: Txn[] = [...npsCalc(d, h).entries, ...d.live<Txn>("txns").filter(named)];
   return [...paid].sort((a, b) => a.d.localeCompare(b.d)).map((p) => {

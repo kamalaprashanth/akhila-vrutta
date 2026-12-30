@@ -67,9 +67,9 @@ test("history: matched from 1 April 2026, older ones not called missing", () => 
   assert.deepEqual(H.map((y) => [y.fy, y.total]), [[2026, 1050000], [2025, 900000]]); assert.deepEqual(H[0]!.paid.map((p) => p.entry).sort(), ["", "2026-12-05"]); assert.equal(H[1]!.paid[0]!.entry, null);
 });
 test("a payment that older history has as spending under NPS isn't missing", () => {
-  const h = takeYears(hold, [readYear(table(2026, "December 28, 2026", [["05-Oct-2026", "1,000.00"], ["15-Sep-2026", "500.00"]]))!], "2026-12-29"), e = (id: string, date: string, amount: number, categoryId: string) => ({ id, type: "expense", date, amount, categoryId, accountId: "b", hist: true });
-  const D = (cat: string) => new MoneyData({ holdings: [hold], accounts: [], settings: [], categories: [{ id: "n", name: "NPS" }, { id: "f", name: "Food" }], txns: [e("1", "2026-10-03", 100000, cat), e("2", "2026-09-13", 50000, cat)] } as never);
-  assert.deepEqual(npsHistory(D("n"), h)[0]!.paid.map((p) => p.entry), ["2026-10-03", "2026-09-13"]); assert.deepEqual(npsHistory(D("f"), h)[0]!.paid.map((p) => p.entry), ["", ""]);
+  const h = takeYears(hold, [readYear(table(2026, "December 28, 2026", [["20-Aug-2026", "3,000.00"], ["09-Jul-2026", "2,000.00"]]))!], "2026-12-29"), e = (id: string, date: string, amount: number, categoryId: string) => ({ id, type: "expense", date, amount, categoryId, accountId: "b", hist: true });
+  const D = (cat: string) => new MoneyData({ holdings: [hold], accounts: [], settings: [], categories: [{ id: "n", name: "NPS" }, { id: "f", name: "Food" }], txns: [e("1", "2026-08-18", 300000, cat), e("2", "2026-07-07", 200000, cat)] } as never);
+  assert.deepEqual(npsHistory(D("n"), h)[0]!.paid.map((p) => p.entry), ["2026-08-18", "2026-07-07"]); assert.deepEqual(npsHistory(D("f"), h)[0]!.paid.map((p) => p.entry), ["", ""]);
 });
 test("what Protean's words after a sign-in mean: a doubtful one is never taken for the captcha alone", () => {
   for (const [w, r] of [["Captcha entered is incorrect", "captcha"], ["Invalid User ID or Password", "password"], ["Invalid User ID, Password or Captcha", "either"], ["Your password has expired", "expired"], ["Your account is locked", "locked"], ["Service unavailable", "other"]]) assert.equal(npsReads(w!), r);

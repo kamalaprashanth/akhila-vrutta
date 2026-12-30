@@ -43,20 +43,44 @@ export interface DivRow { key: string; x: KDiv; tx?: KTxn; tds: Paise; state: "i
 const gap = (a: Day, b: Day): number => (Date.parse(b) - Date.parse(a)) / 864e5;
 /** By about when it reaches the bank. */
 export const dueBy = (d: Day): Day => new Date(Date.parse(d) + 60 * 864e5).toISOString().slice(0, 10);
+/** REITs and InvITs: the file has only the dividend part of what they pay, and they pay within weeks. */
+const TRUST = /^(nxst|embassy|mindspace|biret|krt|indigrid|pginvit|irbinvit)/;
+/** Older history often has them under "Stocks", with a word for the stock that isn't its name. */
+const stockCat = (d: MoneyData, id: unknown): boolean => { const c = d.byId<Rec & { name?: string; parentId?: string }>("categories", String(id ?? "")), r = /^(stocks?|shares?|equity)\b/i; return !!c && (r.test(String(c.name)) || (!!c.parentId && r.test(String(d.byId<Rec & { name?: string }>("categories", c.parentId)?.name)))); };
+type T2 = KTxn & { divOf?: string; hist?: boolean; deleted?: boolean };
+/** Each dividend's entry. own: leave out the ones the app itself recorded, to see whether he had it already. */
+function matched(d: MoneyData, own: boolean): Map<string, T2> {
+  const R = divRec(d), L = Object.entries(R.list).sort((a, b) => a[1].d.localeCompare(b[1].d)), named = new Map(dividends(d).map((x) => [x.t.id, x.hid])), got = new Map<string, T2>(), used = new Set<string>(), pins = new Map<string, T2>(), word = new Map<string, string>(), w = (t: T2): string => norm(t.note);
+  // its note says the symbol, or the start of it ("Alpha" for ALPHAFERT)
+  const says = (t: T2, x: KDiv): boolean => { const a = w(t).replace(/(dividend|div)$/, "").replace(/^nexus/, "nxst"), b = norm(x.sym); return a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)); }, sure = (t: T2, x: KDiv): boolean => num(t.amount) === x.amt && says(t, x);
+  for (const [key, x] of L) { const t = x.pin ? d.byId<T2>("txns", x.pin) : undefined; if (t && !t.deleted && !(own && t.src === "kite") && (says(t, x) || !L.some(([k, y]) => k !== key && sure(t, y) && gap(y.d, t.date ?? "") >= -3 && gap(y.d, t.date ?? "") <= 150))) { pins.set(key, t); used.add(t.id); if (w(t)) word.set(w(t), x.isin || x.sym); } }
+  // income that could be one: in a dividend or stocks category, or with no better name than the stock's
+  const T = d.live<T2>("txns").filter((t) => t.type === "income" && num(t.amount) > 0 && !(own && t.src === "kite") && (isDivCat(d, t.categoryId) || stockCat(d, t.categoryId) || isDividend(d, t) || !!clearMatch(d, String(t.note ?? ""))));
+  const near = (x: KDiv, ok: (t: T2, g: number) => boolean): T2 | undefined => T.filter((t) => { const g = gap(x.d, t.date ?? ""); return !used.has(t.id) && g >= -3 && g <= 150 && ok(t, g); }).sort((a, b) => Math.abs(num(a.amount) - x.amt) - Math.abs(num(b.amount) - x.amt) || gap(x.d, a.date!) - gap(x.d, b.date!))[0];
+  const take = (key: string, t?: T2): void => { if (t) { got.set(key, t); used.add(t.id); } };
+  for (const [key, x] of L) if (!pins.has(key) && x.pin !== "") take(key, near(x, (t) => sure(t, x)));
+  for (const [key, x] of L) {
+    if (got.has(key)) continue; if (pins.has(key)) { got.set(key, pins.get(key)!); continue; } if (x.pin === "") continue; const H = holdsOf(d, x), me = x.isin || x.sym;
+    take(key, near(x, (t, g) => { const a = num(t.amount), hid = named.get(t.id) || clearMatch(d, String(t.note ?? "")), part = a <= x.amt + 100 && a >= x.amt * 0.65; return says(t, x) ? part || (TRUST.test(norm(x.sym)) && a > x.amt && a <= x.amt * 1.35 && g <= 45) : hid ? part && H.some((h) => h.id === hid) : word.get(w(t)) === me ? part : Math.abs(a - x.amt) <= 100 && !L.some(([k, y]) => k !== key && says(t, y)); }));
+  }
+  // older history names the wrong stock at times: the exact amount, within two months
+  for (const [key, x] of L) if (!got.has(key) && x.pin !== "") take(key, near(x, (t, g) => !!t.hist && t.src !== "kite" && num(t.amount) === x.amt && g <= 62));
+  return got;
+}
 export function divRows(d: MoneyData): DivRow[] {
   return d.memo("kitedivs", () => {
-    const R = divRec(d), used = new Set(Object.values(R.list).map((x) => x.pin).filter(Boolean)), named = new Map(dividends(d).map((x) => [x.t.id, x.hid])), out: DivRow[] = [];
-    // income that could be one: in a dividend category, or with no better name than the stock's
-    const T = d.live<KTxn & { divOf?: string }>("txns").filter((t) => t.type === "income" && num(t.amount) > 0 && (isDivCat(d, t.categoryId) || isDividend(d, t) || !!clearMatch(d, String(t.note ?? ""))));
-    for (const [key, x] of Object.entries(R.list).sort((a, b) => a[1].d.localeCompare(b[1].d))) {
-      const hold = holdsOf(d, x)[0]; let tx = x.pin ? d.byId<KTxn & { deleted?: boolean }>("txns", x.pin) : undefined; if (tx?.deleted) tx = undefined;
-      if (!tx && x.pin !== "") {
-        const c = T.filter((t) => { if (used.has(t.id)) return false; const g = gap(x.d, t.date ?? ""), a = num(t.amount), hid = named.get(t.id) || clearMatch(d, String(t.note ?? "")); if (!(g >= -3 && g <= 150)) return false; return hid ? !!hold && holdsOf(d, x).some((h) => h.id === hid) && a <= x.amt + 100 && a >= x.amt * 0.65 : Math.abs(a - x.amt) <= 100; });
-        tx = c.sort((a, b) => Math.abs(num(a.amount) - x.amt) - Math.abs(num(b.amount) - x.amt) || gap(x.d, a.date!) - gap(x.d, b.date!))[0]; if (tx) used.add(tx.id);
-      }
-      const short = tx ? x.amt - num(tx.amount) : 0; out.push({ key, x, ...(tx ? { tx } : {}), tds: short > 100 ? short : 0, state: tx ? "in" : x.off ? "off" : d.today <= dueBy(x.d) ? "due" : "missing", ...(hold ? { hold } : {}) });
-    }
-    return out.reverse();
+    const M = matched(d, false);
+    return Object.entries(divRec(d).list).sort((a, b) => b[1].d.localeCompare(a[1].d)).map(([key, x]) => {
+      const hold = holdsOf(d, x)[0], tx = M.get(key), short = tx ? x.amt - num(tx.amount) : 0;
+      return { key, x, ...(tx ? { tx } : {}), tds: short > 100 && !TRUST.test(norm(x.sym)) ? short : 0, state: tx ? "in" : x.off ? "off" : d.today <= dueBy(x.d) ? "due" : "missing", ...(hold ? { hold } : {}) } as DivRow;
+    });
+  });
+}
+/** Recorded from Kite though he had it already: the app's entry, and his own. */
+export function divTwice(d: MoneyData): Map<string, KTxn> {
+  return d.memo("kitedivtwice", () => {
+    const now = matched(d, false), own = matched(d, true), taken = new Set([...now.values()].map((t) => t.id)), out = new Map<string, KTxn>();
+    for (const [key, t] of now) { const o = own.get(key); if (t.src === "kite" && o && !taken.has(o.id)) out.set(t.id, o); } return out;
   });
 }
 /** Not in his entries, of this tax year and the last. */
