@@ -4,11 +4,11 @@ import { test } from "node:test";
 import { MoneyData, type Rec } from "../../app/modules/money/calc/data.ts";
 import { holdGains, yearGains, type GHold } from "../../app/modules/money/calc/gains.ts";
 import { sbiRate } from "../../app/modules/money/calc/sbi.ts";
-import { addMonths, depKey, monthsOf, putUs, readUs, US_SITES, usCheck, work, type Cell, type UsMonth, type UsRec } from "../../app/modules/money/calc/us.ts";
+import { addMonths, depKey, monthsOf, putUs, readDivs, readUs, US_SITES, usCheck, work, type Cell, type UsMonth, type UsRec } from "../../app/modules/money/calc/us.ts";
 import { caPack, caYears, formNo, inrOf } from "../../app/modules/money/calc/usca.ts";
 import { caLines, caSheets } from "../../app/modules/money/calc/casheets.ts";
 // @ts-expect-error a plain script
-import { INDSTORY, rows, rowsOf, STORY } from "../e2e/_statement.mjs";
+import { DIVREPORT, INDSTORY, rows, rowsOf, STORY } from "../e2e/_statement.mjs";
 
 const M = (): UsMonth[] => (STORY as unknown[]).map((s) => readUs(rows(s) as Cell[][])!), S = US_SITES[0]!, near = (a: number, b: number, e = 0.01): void => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
 const rec = (L = M()): UsRec => { const r = addMonths({ id: "us:ves", name: "Vested", months: {}, dep: {} }, L), d = L[0]!.lines.find((l) => l.k === "in"); if (d) r.dep[depKey(d)] = { bank: "b", inr: 867000, gst: 5000 }; return r; };
@@ -69,4 +69,10 @@ test("a split nobody writes down is seen from the shares", () => {
 test("INDmoney's Indian shares are left alone, and the CA is told where the account is", () => {
   const r = addMonths({ id: "us:ind", name: "INDmoney", months: {}, dep: {} }, IM()), d = data({ trades: [{ id: "in1", broker: "INDmoney", sym: "NSEONE", side: "buy", date: "2025-01-01", qty: 4 }, { id: "us1", broker: "INDmoney", sym: "GAMA", side: "buy", date: "2025-02-04", qty: 2, ccy: "USD" }] }); const e = apply(d, putUs(d, r, I, () => "n").ops);
   assert.ok(e.live("trades").some((t) => t.id === "in1")); assert.ok(!e.live("trades").some((t) => t.id === "us1")); const P = caPack(e, 2026); assert.match(P.accounts[0]!.who, /IFSC/); assert.match(P.accounts[0]!.at, /GIFT City/); assert.equal(caPack(e, 2025).accounts[0]!.who, "DriveWealth, LLC");
+});
+test("the Dividends Report names what the statement calls Others", () => {
+  const L = readDivs(DIVREPORT as unknown[][])!; assert.equal(L.length, 4); assert.deepEqual(L[1], { d: "2026-03-27", sym: "GAMA", name: "Gama Tech ETF", g: 0.4, t: 0.1 }); assert.equal(readDivs([["Holdings Report"], ["Symbol", "Name"]]), null);
+  const r = addMonths({ ...ir(), divs: L }, []), m = r.months["2026-04-01"]!; assert.deepEqual(usCheck(r), []); assert.ok(!m.lines.some((l) => l.k === "other")); assert.deepEqual(m.lines.filter((l) => l.d === "2026-03-27").map((l) => [l.k, l.amt, l.s]), [["div", 0.4, "2026-04-01"], ["tax", -0.1, "2026-04-01"]]);
+  const W = work(data(), r, "ind"); assert.equal(W.odd.length, 0); near(W.divs.reduce((a, v) => a + v.usd, 0), 6.3); near(W.divs.reduce((a, v) => a + v.tax, 0), 1.55); assert.equal(W.cash, 2.4);
+  assert.deepEqual(addMonths(r, IM()).months, r.months, "loading the statements again keeps it"); assert.deepEqual(addMonths({ ...ir(), divs: [{ ...L[1]!, g: 0.41 }] }, []).months, ir().months, "an amount that isn't exactly it is left alone");
 });

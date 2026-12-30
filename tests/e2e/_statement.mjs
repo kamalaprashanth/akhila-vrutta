@@ -36,6 +36,8 @@ export const INDSTORY = [
   // the account moves: it opens at nothing, "Others" brings the 0.70 over with 0.30 more, and shares are shown to two places
   { ym: "2026-04", ind: true, last: 0, cash: 2.4, others: 1, hold: [["GAMA", "Gama Tech ETF", 6.10203, 92, 20]], inc: [["2026-04-10", "Dividend", "GAMA", 5], ["2026-04-10", "Dividend Withholding Tax", "GAMA", -1.25]], tx: [["2026-04-13", "Buy", "GAMA", "Gama Tech ETF", "0.10", 20, 2]], fee: 0.35 },
 ];
+/** INDmoney's Dividends Report as an Excel's rows: the made-up "Others" of 0.30 is GAMA's 0.40 less 0.10 of tax; the last one is after the statements. */
+export const DIVREPORT = [["Dividends Report"], ["Period From", "2019-01-01"], ["Account Number", ""], ["Symbol", "Name", "Date of Credit", "($) Gross Dividend", "($) Tax Withheld", "($) Net Dividend"], ["GAMA", "Gama Tech ETF", "2025-08-13", 0.9, 0.2, 0.7], ["GAMA", "Gama Tech ETF", "2026-03-27", 0.4, 0.1, 0.3], ["GAMA", "Gama Tech ETF", "2026-04-11", 5, 1.25, 3.75], ["GAMA", "Gama Tech ETF", "2026-06-20", 0.08, 0.02, 0.06], ["Disclaimer:-"]];
 export const rowsOf = (s) => (s.ind ? indRows(s) : rows(s));
 const esc = (s) => s.replace(/([()\\])/g, "\\$1");
 export function pdf(st) {

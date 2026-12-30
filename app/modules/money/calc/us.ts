@@ -14,7 +14,9 @@ export interface UsHold { q: number; p: number; cost: number; name: string }
 export interface UsMonth { from: string; to: string; last: number; cash: number; hold: Record<string, UsHold>; lines: UsLine[]; /** Whose statement: ves, ind, or not known. */ by?: string; /** Who holds the account, when it isn't DriveWealth. */ who?: string }
 /** What a deposit cost: rupees exchanged and GST (paise), and the bank. `none`: he has no receipt, the day's rate is used. */
 export interface UsDep { bank?: string; inr?: Paise; gst?: Paise; none?: boolean; tx?: string; fee?: string }
-export interface UsRec extends Rec { name: string; wallet?: string; months: Record<string, UsMonth>; dep: Record<string, UsDep> }
+export interface UsRec extends Rec { name: string; wallet?: string; months: Record<string, UsMonth>; dep: Record<string, UsDep>; /** INDmoney's Dividends Report: it says which dividends the statements' "Others" are. */ divs?: UsDiv[] }
+/** One dividend in a broker's own report: before tax, and the US tax. */
+export interface UsDiv { d: string; sym: string; name: string; g: number; t: number }
 export interface UsSite { key: string; name: string; re: RegExp; who: string; at: string }
 export const US_SITES: UsSite[] = [{ key: "ves", name: "Vested", re: /vested/i, who: "DriveWealth, LLC", at: "United States of America" },
   { key: "ind", name: "INDmoney", re: /ind\s*money|indstocks|indwealth/i, who: "DriveWealth, LLC", at: "United States of America" }];
@@ -116,13 +118,30 @@ function readDw(R: Cell[][]): UsMonth | null {
   return { ...out, lines: tidy(out) };
 }
 const FACTORS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 40, 50, 1.5].flatMap((f) => [f, 1 / f]);
+/** "Others" that is exactly some of the report's dividends after tax becomes those dividends. One that isn't stays as it is. */
+function named(m: UsMonth, p: UsMonth | undefined, divs: UsDiv[], all: UsMonth[]): UsMonth {
+  const o = m.lines.find((l) => l.text === OTHERS); if (!o || o.amt <= 0 || !divs.length) return m;
+  const near = (a: string, b: string): boolean => Math.abs(Date.parse(a) - Date.parse(b)) <= 10 * 864e5, there = (v: UsDiv): boolean => all.some((x) => x.lines.some((l) => l.k === "div" && l.sym === v.sym && near(l.d, v.d))), C = divs.filter((v) => v.d <= m.to && v.d >= (p?.from ?? m.from) && !there(v)).slice(-12);
+  let best: UsDiv[] | undefined; const cost = (L: UsDiv[]): number => L.reduce((a, v) => a + Math.abs(Date.parse(v.d) - Date.parse(m.from)), 0);
+  for (let i = 1; i < 1 << C.length; i++) { const L = C.filter((_, k) => i & (1 << k)); if (Math.abs(L.reduce((a, v) => a + v.g - v.t, 0) - o.amt) < 0.005 && (!best || cost(L) < cost(best))) best = L; }
+  if (!best) return m; const add = best.flatMap((v): UsLine[] => { const s = v.d < m.from ? m.from : v.d, x = { d: v.d, s, sym: v.sym, name: m.hold[v.sym]?.name ?? v.name, text: "" }; return [{ ...x, k: "div", amt: v.g }, ...(v.t ? [{ ...x, k: "tax" as const, amt: -v.t }] : [])]; });
+  return { ...m, lines: m.lines.flatMap((l) => (l === o ? add : [l])) };
+}
+/** INDmoney's Dividends Report (Excel), or null when it's another file. */
+export function readDivs(R: unknown[][]): UsDiv[] | null {
+  const h = R.findIndex((r) => r.some((c) => /^Date of Credit$/i.test(String(c ?? "").trim()))); if (h < 0 || !R.slice(0, h).some((r) => r.some((c) => /Dividends Report/i.test(String(c ?? ""))))) return null;
+  const col = (re: RegExp): number => R[h]!.findIndex((c) => re.test(String(c ?? ""))), a = [col(/^Symbol/i), col(/^Name/i), col(/^Date/i), col(/Gross/i), col(/Tax/i)] as const; if (a.some((i) => i < 0)) return null;
+  const day = (v: unknown): string => (typeof v === "number" ? new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10) : v instanceof Date ? v.toISOString().slice(0, 10) : anyDay(String(v ?? ""), "", "9999"));
+  return R.slice(h + 1).flatMap((r) => { const sym = String(r[a[0]] ?? "").trim(), d = day(r[a[2]]), g = Number(r[a[3]]), t = Math.abs(Number(r[a[4]] ?? 0)); return /^[A-Z][A-Z0-9.]*$/.test(sym) && d && g > 0 && Number.isFinite(t) ? [{ d, sym, name: String(r[a[1]] ?? sym), g: r2(g), t: r2(t) }] : []; });
+}
 /** What only shows when a month is put after the one before it. */
-function joined(M: Record<string, UsMonth>): Record<string, UsMonth> {
+function joined(M: Record<string, UsMonth>, divs: UsDiv[] = []): Record<string, UsMonth> {
   const out: Record<string, UsMonth> = {}; let prev: UsMonth | undefined;
   for (const m0 of Object.values(M).sort((a, b) => a.from.localeCompare(b.from))) {
     let m = m0; const p = prev, o = m.lines.find((l) => l.text === OTHERS);
     // INDmoney moved the accounts to its own company: that month opens at nothing, and what was there comes in as "Others"
     if (p && m.who && !p.who && m.last === 0 && p.cash > 0 && o && o.amt >= p.cash - 0.005) { const left = r2(o.amt - p.cash); m = { ...m, last: p.cash, lines: m.lines.flatMap((l) => (l !== o ? [l] : left > 0.004 ? [{ ...l, amt: left }] : [])) }; }
+    m = named(m, p, divs, [...Object.values(out), ...Object.values(M)]);
     // its purchases show shares to two places only: the exact number is what the holding grew by
     if (p && m.who) m = { ...m, lines: m.lines.map((l) => { if (!l.sym || !l.q || !/^(buy|sell)$/.test(l.k) || m.lines.filter((x) => x.sym === l.sym && x.q).length !== 1) return l; const q = Math.abs((m.hold[l.sym]?.q ?? 0) - (p.hold[l.sym]?.q ?? 0)); return q > 0 && Math.abs(q - l.q) <= 0.00501 ? { ...l, q: Math.round(q * 1e8) / 1e8 } : l; }) };
     out[m.from] = m; prev = m;
@@ -145,7 +164,7 @@ function withSplits(M: Record<string, UsMonth>): Record<string, UsMonth> {
 /** Puts statements into the record: a month read again takes the place of the one before. */
 export function addMonths(r: UsRec, L: UsMonth[]): UsRec {
   const months = { ...r.months }; for (const m of L) { for (const [k, o] of Object.entries(months)) if (o.from <= m.to && o.to >= m.from) delete months[k]; months[m.from] = m; }
-  return { ...r, months: withSplits(joined(months)) };
+  return { ...r, months: withSplits(joined(months, r.divs)) };
 }
 export const monthsOf = (r: UsRec): UsMonth[] => Object.values(r.months ?? {}).sort((a, b) => a.from.localeCompare(b.from));
 export const linesOf = (r: UsRec): UsLine[] => monthsOf(r).flatMap((m) => m.lines.map((l, i) => ({ l, i }))).sort((a, b) => a.l.d.localeCompare(b.l.d)).map((x) => x.l);

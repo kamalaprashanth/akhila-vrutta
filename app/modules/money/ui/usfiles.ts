@@ -4,13 +4,14 @@ import { balances } from "../calc/accounts.ts";
 import { MoneyData, num, type Paise, type Rec, type Txn } from "../calc/data.ts";
 import { feeCat } from "../calc/insights.ts";
 import { sbiRate } from "../calc/sbi.ts";
-import { addMonths, depKey, depRate, monthsOf, OTHERS, putUs, readUs, usCheck, usRec, usSite, work, type UsDep, type UsIssue, type UsLine, type UsMonth, type UsRec, type UsSite, type UsTrade, type UsWork } from "../calc/us.ts";
+import { addMonths, depKey, depRate, monthsOf, OTHERS, putUs, readDivs, readUs, usCheck, usRec, usSite, work, type UsDep, type UsDiv, type UsIssue, type UsLine, type UsMonth, type UsRec, type UsSite, type UsTrade, type UsWork } from "../calc/us.ts";
 import { money } from "../views/txlist.ts";
 import { E, uid } from "./env.ts";
 import { closeModal, field, openSheet, toast, val } from "./kit.ts";
 import { on, TICK } from "./kitefiles.ts";
 import { long } from "./npsset.ts";
 import { pdfRows } from "./pdf.ts";
+import { xlsxRows } from "./trades.ts";
 import { sbiUpTo } from "./sbi.ts";
 
 const N = (id: string): number => { const v = parseFloat(val(id).replace(/,/g, "")); return isFinite(v) ? v : 0; };
@@ -28,18 +29,38 @@ interface Run { site: UsSite; rec: UsRec; was: UsRec | undefined; n: number; bad
 /** Statements read but not saved yet, because a month between them is missing: the next files are added to them. */
 const held = new Map<string, UsRec>();
 export async function loadUs(files: File[], key: string): Promise<void> {
-  if (!files.length) return; const site = usSite(key), M: UsMonth[] = []; let bad = 0, other = ""; toast("Reading the statements…");
+  if (!files.length) return; const site = usSite(key), M: UsMonth[] = []; let bad = 0, other = ""; if (files.some((f) => !/\.xlsx$/i.test(f.name))) toast("Reading the statements…");
+  let divs: UsDiv[] | null = null, wrong = "";
+  const X = files.filter((f) => /\.xlsx$/i.test(f.name)); if (X.length) {
+    files = files.filter((f) => !X.includes(f));
+    for (const f of X) try { const rows = await xlsxRows(f), v = readDivs(rows); if (v) divs = [...(divs ?? []), ...v]; else wrong = /Holdings/i.test(rows.slice(0, 3).flat().join(" ")) ? "the Holdings report" : /Total Trades/i.test(rows.slice(0, 3).flat().join(" ")) ? "the Trades report" : "another file"; } catch (e) { console.warn("us report", (e as Error).message); wrong = "a file the app can't read"; }
+    if (key !== "ind") { toast(`${site.name}'s statements are PDFs. This Excel isn't one the app needs.`); return; }
+    if (!divs) { toast(`That's ${wrong}. The one needed here is INDmoney's Dividends Report.`); return; }
+    const base = held.get(key) ?? usRec(E().data(), key); if (!files.length) { if (base && Object.keys(base.months).length && !held.has(key)) divSheet(site, base, divs); else toast("Load the statements first, then the Dividends Report."); return; }
+  }
   for (const f of files) try { const m = readUs(await pdfRows(f)); if (m?.by && m.by !== key) { other = usSite(m.by).name; bad++; } else if (m) M.push(m); else bad++; } catch (e) { console.warn("us statement", (e as Error).message); bad++; }
   if (!M.length && other) { toast(`That's ${/^[AEIOU]/.test(other) ? "an" : "a"} ${other} statement. Load it on ${other}'s page.`); return; }
   if (!M.length) { toast(files.length === 1 ? `That isn't a ${site.name} account statement the app can read.` : `None of these are ${site.name} account statements the app can read.`); return; }
   await sbiUpTo(M.reduce((a, m) => (m.to > a ? m.to : a), ""));
-  const d = E().data(), was = usRec(d, key), rec = addMonths(held.get(key) ?? was ?? { id: `us:${key}`, name: site.name, months: {}, dep: {} }, M);
+  const d = E().data(), was = usRec(d, key), from = held.get(key) ?? was ?? { id: `us:${key}`, name: site.name, months: {}, dep: {} }, rec = addMonths(divs ? { ...from, divs: allDivs(from.divs, divs) } : from, M);
   held.set(key, rec); readSheet({ site, rec, was, n: M.length, bad, work: work(d, rec, key), issues: usCheck(rec), pick: {} });
+}
+const allDivs = (a: UsDiv[] = [], b: UsDiv[] = []): UsDiv[] => [...new Map([...a, ...b].map((v) => [`${v.d}|${v.sym}|${v.g}`, v])).values()].sort((x, y) => x.d.localeCompare(y.d));
+/** The Dividends Report by itself (approved 30 Dec 2026): which dividends the statements' unexplained amounts are, before anything is saved. */
+function divSheet(site: UsSite, was: UsRec, L: UsDiv[]): void {
+  const d = E().data(), rec = addMonths({ ...was, divs: allDivs(was.divs, L) }, []), Q = monthsOf(rec).map((m) => [was.months[m.from], m] as const).filter(([a]) => a?.lines.some((l) => l.text === OTHERS)), and = (x: string[]): string => (x.length > 1 ? `${x.slice(0, -1).join(", ")} and ${x.at(-1)}` : x[0] ?? "");
+  const now = Q.map(([a, m]) => { const o = a!.lines.find((l) => l.text === OTHERS)!, old = new Set(a!.lines.map((l) => `${l.k}|${l.d}|${l.sym}`)), D = m.lines.filter((l) => /^(div|tax)$/.test(l.k) && !old.has(`${l.k}|${l.d}|${l.sym}`)); return { o, D, left: m.lines.some((l) => l.text === OTHERS) }; });
+  const all = now.flatMap((x) => x.D), g = all.filter((l) => l.k === "div").reduce((a, l) => a + l.amt, 0), t = -all.filter((l) => l.k === "tax").reduce((a, l) => a + l.amt, 0), good = now.some((x) => !x.left);
+  openSheet("Dividends report read", `<div class="list">${now.map((x) => { const S = x.D.filter((l) => l.k === "div"); return x.left ? row("", `${month(x.o.d)}'s ${usd(x.o.amt)}`, "No dividends in the report come to this", LOOK) : row(TICK, `${month(x.o.d)}'s ${usd(x.o.amt)} is ${and(S.map((l) => esc(l.sym ?? "")))}`, S.map((l) => `${esc(l.sym ?? "")}, ${long(l.d)}, ${usd(l.amt)}`).join(". ")); }).join("") || row(TICK, "Nothing to explain", "The statements already have every dividend")}</div>
+    ${good ? `<div class="card kgap">${kv(["Dividends", usd(g)], ["US tax", usd(t), "Counts against your tax in India"], ["Wallet and banks", "No change"])}</div>` : ""}
+    <div class="btns"><button class="btn${good ? "" : " pri"}" type="button" id="vN">${good ? "Cancel" : "OK"}</button>${good ? '<button class="btn pri" type="button" id="vY">Save</button>' : ""}</div>`, (s) => {
+    on(s, "vN", () => closeModal()); if (good) on(s, "vY", () => { const X = usOps(d, rec, site, {}, uid); write(X.ops); openSheet("Dividends saved", `<div class="list">${row(TICK, `${n(all.filter((l) => l.k === "div").length, "dividend")}, ${usd(g)}`, `US tax ${usd(t)}`)}</div><div class="btns"><button class="btn" type="button" id="zU">Undo</button><button class="btn pri" type="button" id="zD">Done</button></div>`, (q) => { on(q, "zD", () => closeModal()); on(q, "zU", () => { closeModal(); write(X.back); toast("Undone. It's as it was."); }); }); });
+  });
 }
 function readSheet(R: Run): void {
   const d = E().data(), W = R.work, M = monthsOf(R.rec), P = putUs(d, R.rec, R.site, uid), b = W.trades.filter((t) => t.side === "buy").length, pay = W.trades.filter((t) => t.payout).length, sold = W.trades.length - b - pay;
   const seen = new Set<string>(), iss = R.issues.filter((x) => { const k = `${x.from}|${x.to}`; return seen.has(k) ? false : !!seen.add(k); }).slice(0, 6), first = P.differ.filter((x) => x.was < 1e-9).length, off = P.differ.filter((x) => x.was >= 1e-9);
-  const small = [W.fees.length ? n(W.fees.length, "fee") : "", W.bonus.length ? `${W.bonus.length} ${W.bonus.length === 1 ? "bonus" : "bonuses"}` : "", W.ints.length ? n(W.ints.length, "interest payment") : "", pay ? n(pay, "payout") : ""].filter(Boolean);
+  const extra = W.bonus.filter((l) => !W.odd.includes(l)), small = [W.fees.length ? n(W.fees.length, "fee") : "", extra.length ? `${extra.length} ${extra.length === 1 ? "bonus" : "bonuses"}` : "", W.ints.length ? n(W.ints.length, "interest payment") : "", pay ? n(pay, "payout") : ""].filter(Boolean);
   // purchases that are in the app now would be lost if a month between is missing: nothing is saved until it's here
   const odd = R.work.odd, lastM = new Date(Date.UTC(+d.today.slice(0, 4), +d.today.slice(5, 7) - 1, 0)).toISOString().slice(0, 10), early = !R.was && W.to < lastM && off.length > 0;
   const wait = early || R.issues.some((x) => x.what === "gap" || (x.what === "units" && month(x.from) !== month(x.to)));
@@ -47,8 +68,8 @@ function readSheet(R: Run): void {
     ${iss.length ? iss.map((x) => { const [t, s] = issueText(x); return row("", t, s, LOOK); }).join("") : early ? row("", `Up to ${month(W.to)} only`, `The app has later purchases. Load up to ${month(lastM)}`, LOOK) : row(TICK, "No month is missing", "If one is, it's named here")}
     ${P.match.length ? row(TICK, `${n(P.match.length, "stock")} ${P.match.length === 1 ? "matches" : "match"}`, "Same shares as in the app") : ""}${first ? row(TICK, `${n(first, "stock")} new in the app`, P.differ.filter((x) => x.was < 1e-9).map((x) => esc(x.sym)).join(", ")) : ""}
     ${off.map((x) => row("", `${esc(x.sym)}: ${x.now ? "other shares" : "not held now"}`, `${+x.was.toFixed(6)} in the app, ${+x.now.toFixed(6)} in the statement`, LOOK)).join("")}
-    ${odd.length ? row("", `${n(odd.length, "amount")} ${odd.every((l) => l.text === OTHERS) ? "the statement doesn't explain" : "the app doesn't know"}`, `${odd.slice(0, 4).map((l) => `${month(l.d)}, ${l.text === OTHERS ? "" : `${esc(l.text || l.sym || "no words")}, `}${usd(l.amt)}`).join(". ")}. Counted as other income`, LOOK) : ""}
-    ${row(TICK, [n(b, "purchase"), sold ? n(sold, "sale") : "", n(W.divs.length, "dividend")].filter(Boolean).join(", "), "With the US tax taken")}${small.length ? row(TICK, small.join(", "), usd([...W.fees, ...W.bonus, ...W.ints].reduce((a, l) => a + l.amt, 0) + W.trades.filter((t) => t.payout).reduce((a, t) => a + t.amt, 0)) + " in all") : ""}</div>
+    ${odd.length ? row("", `${n(odd.length, "amount")} ${odd.every((l) => l.text === OTHERS) ? "the statement doesn't explain" : "the app doesn't know"}`, `${odd.slice(0, 4).map((l) => `${month(l.d)}, ${l.text === OTHERS ? "" : `${esc(l.text || l.sym || "no words")}, `}${usd(l.amt)}`).join(". ")}. Counted as other income${odd.some((l) => l.text === OTHERS) ? ". INDmoney's Dividends Report can name them: load it after this" : ""}`, LOOK) : ""}
+    ${row(TICK, [n(b, "purchase"), sold ? n(sold, "sale") : "", n(W.divs.length, "dividend")].filter(Boolean).join(", "), "With the US tax taken")}${small.length ? row(TICK, small.join(", "), usd([...W.fees, ...extra, ...W.ints].reduce((a, l) => a + l.amt, 0) + W.trades.filter((t) => t.payout).reduce((a, t) => a + t.amt, 0)) + " in all") : ""}</div>
     <div class="card kgap">${kv([`${R.site.name} in the app`, "Replaced", "By what the statements say. You can undo it"], ["Your banks and everything else", "No change"])}</div>
     ${wait ? `<p class="cnote"><b>Nothing is saved yet.</b> Add the missing months to these, and the app carries on from here.</p>` : iss.length ? `<p class="cnote">You can carry on. Check that month against the PDF.</p>` : ""}
     <div class="btns"><button class="btn" type="button" id="uN">Cancel</button>${wait ? `<label class="btn pri" for="uMore" tabindex="0" role="button">Add statements</label><input type="file" id="uMore" accept=".pdf,application/pdf" multiple hidden>` : `<button class="btn pri" type="button" id="uY">Next</button>`}</div><p class="cnote">After this, load one new statement a month. Lines already in are skipped.</p>`, (s) => { on(s, "uN", () => { held.delete(R.site.key); closeModal(); }); if (!wait) on(s, "uY", () => next(R)); s.querySelector<HTMLInputElement>("#uMore")?.addEventListener("change", (e) => { void loadUs([...((e.target as HTMLInputElement).files ?? [])], R.site.key); }); });

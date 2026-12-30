@@ -82,7 +82,7 @@ export const NOT_MONEY: Record<string, string[]> = {
     // the record "kdiv": dividends from Console's file, made in paise by the app; shares
     "list.*.amt", "list.*.q",
     // us:… , a US broker's statements: dollars, units and prices; what a deposit cost is paise made by the app. "sbi": rupees a dollar
-    "months.*.last", "months.*.cash", "months.*.hold.*.q", "months.*.hold.*.p", "months.*.hold.*.cost", "months.*.lines[].amt", "months.*.lines[].q", "months.*.lines[].p", "dep.*.inr", "dep.*.gst", "r.*"],
+    "divs[].g", "divs[].t", "months.*.last", "months.*.cash", "months.*.hold.*.q", "months.*.hold.*.p", "months.*.hold.*.cost", "months.*.lines[].amt", "months.*.lines[].q", "months.*.lines[].p", "dep.*.inr", "dep.*.gst", "r.*"],
   // Units bought with an investment entry
   txns: ["units", "split.*"],
   // Broker trades are in their own currency (ccy), with per-unit prices.
