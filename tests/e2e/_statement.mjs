@@ -19,19 +19,22 @@ export const STORY = [
   { ym: "2026-05", last: 2.5, cash: 52.5, hold: [["ALFA", "ALFA MOTORS INC", 4, 60, 26]], act: [["2026-05-05", "2026-05-05", "MAC", "BETA - BETA GAMES INC COM", -1, "50.00", 50]] },
 ];
 /** INDmoney Global's own layout. { inc: [[day, type, sym, amount]], tx: [[day, side, sym, name, qty, price, amount]], dep: [[day, type, text, amount]] } */
-export function indRows({ ym, last, cash, hold = [], inc = [], tx = [], dep = [], fee = 0 }) {
+export function indRows({ ym, last, cash, hold = [], inc = [], tx = [], dep = [], fee = 0, others = 0 }) {
   const [y, m] = ym.split("-").map(Number), end = new Date(Date.UTC(y, m, 0)).getUTCDate(), mon = MON[m - 1].slice(0, 3), c = (...L) => L.map(([x, v]) => ({ x, v: String(v) })), dm = (d) => `${d.slice(8, 10)} ${mon} ${y}`;
-  return [c([540, "Statement Period"]), c([501, `01 ${mon} ${y} - ${end} ${mon} ${y}`]), c([13, "INDmoney Global (IFSC) Private Limited, Made up"]), c([13, "Monthly Account Statement"]), c([13, "Cash Summary (in USD)"]), c([19, "Beginning Balance (Trade Balance)"], [579, last.toFixed(2)]), c([19, "Net Commissions And Charges"], [577, `-${fee.toFixed(2)}`]), c([19, "Closing Balance (Trade Balance)"], [579, cash.toFixed(2)]), c([13, "Account Summary (in USD)"]), c([19, "Equity Long"], [571, "9.00"]),
+  return [c([540, "Statement Period"]), c([501, `01 ${mon} ${y} - ${end} ${mon} ${y}`]), c([13, "INDmoney Global (IFSC) Private Limited, Made up"]), c([13, "Monthly Account Statement"]), c([13, "Cash Summary (in USD)"]), c([19, "Beginning Balance (Trade Balance)"], [579, last.toFixed(2)]), c([19, "Net Commissions And Charges"], [577, `-${fee.toFixed(2)}`]), c([19, "Others"], [579, others.toFixed(2)]), c([19, "Closing Balance (Trade Balance)"], [579, cash.toFixed(2)]), c([13, "Account Summary (in USD)"]), c([19, "Equity Long"], [571, "9.00"]),
     c([13, "Holdings"]), c([302, "Invested"], [360, "Market"], [481, "Unrealized"]), c([19, "Symbol"], [56, "Name"], [184, "Quantity"], [234, "Cost Price"], [399, "Market Value"], [529, "Broker"]), c([313, "Value"], [366, "Price"], [491, "Returns"]),
     ...hold.flatMap(([s, n, q, cost, p]) => [c([529, "INDMONEY"]), c([19, s], [56, n], [176, q], [225, (cost / q).toFixed(6)], [282, cost.toFixed(9)], [366, p.toFixed(2)], [395, (q * p).toFixed(9)], [472, (q * p - cost).toFixed(9)]), c([529, "GLOBAL"])]),
     c([13, "Income"]), c([19, "Date"], [92, "Entry Type"], [224, "Symbol"], [442, "Amount (in USD)"], [511, "Broker"]), ...inc.map(([d, t, s, a]) => c([19, dm(d)], [92, t], [224, s], [470, a.toFixed(2)], [511, "INDMONEY GLOBAL"])),
     c([13, "Transactions"]), c([19, "Trade Date"], [102, "Side"], [147, "Symbol"], [209, "Name"], [290, "Quantity"], [371, "Price (in USD)"], [478, "Amount (in USD)"], [546, "Broker"]), ...tx.map(([d, side, s, n, q, p, a]) => c([19, dm(d)], [102, side], [147, s], [209, n], [292, q], [390, p], [505, a.toFixed(2)], [546, "INDMONEY GLOBAL"])),
     c([13, "Deposits & Withdrawals"]), c([19, "Date"], [84, "Entry Type"], [200, "Description"], [439, "Net Amount (in USD)"], [522, "Broker"]), ...dep.map(([d, t, x, a]) => c([19, dm(d)], [84, t], [200, x], [480, a.toFixed(2)], [522, "INDMONEY GLOBAL"])), c([13, "Disclosures"]), c([13, "Holdings:"], [44, "This section sets forth the details."])];
 }
-/** INDmoney: two payments under the old layout; a split nobody writes down, a dividend put back into shares and a new payment under the new one. */
+/** INDmoney: two payments and a split under the old layout, then the move to the new one. */
 export const INDSTORY = [
   { ym: "2025-02", by: "INDmoney Global (IFSC) Limited", last: 0, cash: 0, hold: [["GAMA", "GAMA TECH ETF", 3, 90, 31]], act: [["2025-02-04", "2025-02-04", "CDEP", "External WIRE", 0, 0, 60], ["2025-02-04", "2025-02-05", "BUY", "GAMA - GAMA TECH ETF", 2, "30.00", -60], ["2025-02-18", "2025-02-18", "CDEP", "External WIRE", 0, 0, 30], ["2025-02-18", "2025-02-19", "BUY", "GAMA - GAMA TECH ETF", 1, "30.00", -30]] },
-  { ym: "2026-04", ind: true, last: 0, cash: 1.4, hold: [["GAMA", "Gama Tech ETF", 6.1, 92, 20]], inc: [["2026-04-10", "Dividend", "GAMA", 5], ["2026-04-10", "Dividend Withholding Tax", "GAMA", -1.25]], tx: [["2026-04-13", "Buy", "GAMA", "Gama Tech ETF", 0.1, 20, 2]], fee: 0.35 },
+  // the split as DriveWealth writes it: two lines, dated by the last purchase
+  { ym: "2025-08", by: "INDmoney Global (IFSC) Limited", last: 0, cash: 0.7, hold: [["GAMA", "GAMA TECH ETF", 6, 90, 16]], act: [["2025-02-18", "2025-02-19", "SSP", "GAMA - GAMA TECH ETF - CA-SSP. Surrender old.", -3, "30.00", 0], ["2025-02-18", "2025-02-19", "SSP", "GAMA - GAMA TECH ETF - CA-SSP. Add New.(GAMA:1->2)", 6, "15.00", 0], ["2025-08-12", "2025-08-12", "DIV", "GAMA - GAMA TECH ETF", 0, 0, 0.9], ["2025-08-12", "2025-08-12", "DIVNRA", "GAMA - GAMA TECH ETF", 0, 0, -0.2]] },
+  // the account moves: it opens at nothing, "Others" brings the 0.70 over with 0.30 more, and shares are shown to two places
+  { ym: "2026-04", ind: true, last: 0, cash: 2.4, others: 1, hold: [["GAMA", "Gama Tech ETF", 6.10203, 92, 20]], inc: [["2026-04-10", "Dividend", "GAMA", 5], ["2026-04-10", "Dividend Withholding Tax", "GAMA", -1.25]], tx: [["2026-04-13", "Buy", "GAMA", "Gama Tech ETF", "0.10", 20, 2]], fee: 0.35 },
 ];
 export const rowsOf = (s) => (s.ind ? indRows(s) : rows(s));
 const esc = (s) => s.replace(/([()\\])/g, "\\$1");

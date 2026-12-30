@@ -4,7 +4,7 @@ import { balances } from "../calc/accounts.ts";
 import { MoneyData, num, type Paise, type Rec, type Txn } from "../calc/data.ts";
 import { feeCat } from "../calc/insights.ts";
 import { sbiRate } from "../calc/sbi.ts";
-import { addMonths, depKey, depRate, monthsOf, putUs, readUs, usCheck, usRec, usSite, work, type UsDep, type UsIssue, type UsLine, type UsMonth, type UsRec, type UsSite, type UsTrade, type UsWork } from "../calc/us.ts";
+import { addMonths, depKey, depRate, monthsOf, OTHERS, putUs, readUs, usCheck, usRec, usSite, work, type UsDep, type UsIssue, type UsLine, type UsMonth, type UsRec, type UsSite, type UsTrade, type UsWork } from "../calc/us.ts";
 import { money } from "../views/txlist.ts";
 import { E, uid } from "./env.ts";
 import { closeModal, field, openSheet, toast, val } from "./kit.ts";
@@ -22,7 +22,7 @@ const FULL = "January February March April May June July August September Octobe
 const n = (c: number, a: string): string => `${c} ${a}${c === 1 ? "" : "s"}`, row = (left: string, t: string, s: string, right = ""): string => `<div class="row">${left}<div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${right}</div>`;
 const LOOK = '<span class="pill warn">Look</span>', kv = (...L: [string, string, string?][]): string => `<div class="kv" style="margin-top:0">${L.map(([a, b, s]) => `<span>${a}${s ? `<small>${s}</small>` : ""}</span><b>${b}</b>`).join("")}</div>`;
 export const issueText = (x: UsIssue): [string, string] => x.what === "gap" ? [`A statement is missing: ${month(x.from || x.to)}${x.from && month(x.from) !== month(x.to) ? ` to ${month(x.to)}` : ""}`, `${usd(Math.abs(x.off))} ${x.off > 0 ? "came in" : "went out"} in between`]
-  : x.what === "units" ? [`${month(x.from) === month(x.to) ? month(x.to) : `Between ${month(x.from)} and ${month(x.to)}`}: ${esc(x.sym)} changed`, "Load the statements in between to see why"] : [`${month(x.to)} doesn't add up`, `By ${usd(Math.abs(x.off))}`];
+  : x.what === "units" ? [`${month(x.from) === month(x.to) ? month(x.to) : `Between ${month(x.from)} and ${month(x.to)}`}: ${esc(x.sym)} changed`, month(x.from) === month(x.to) ? "Its lines don't say why. Check it against the PDF" : "Load the statements in between to see why"] : [`${month(x.to)} doesn't add up`, `By ${usd(Math.abs(x.off))}`];
 
 interface Run { site: UsSite; rec: UsRec; was: UsRec | undefined; n: number; bad: number; work: UsWork; issues: UsIssue[]; pick: Record<string, string> }
 /** Statements read but not saved yet, because a month between them is missing: the next files are added to them. */
@@ -47,7 +47,7 @@ function readSheet(R: Run): void {
     ${iss.length ? iss.map((x) => { const [t, s] = issueText(x); return row("", t, s, LOOK); }).join("") : early ? row("", `Up to ${month(W.to)} only`, `The app has later purchases. Load up to ${month(lastM)}`, LOOK) : row(TICK, "No month is missing", "If one is, it's named here")}
     ${P.match.length ? row(TICK, `${n(P.match.length, "stock")} ${P.match.length === 1 ? "matches" : "match"}`, "Same shares as in the app") : ""}${first ? row(TICK, `${n(first, "stock")} new in the app`, P.differ.filter((x) => x.was < 1e-9).map((x) => esc(x.sym)).join(", ")) : ""}
     ${off.map((x) => row("", `${esc(x.sym)}: ${x.now ? "other shares" : "not held now"}`, `${+x.was.toFixed(6)} in the app, ${+x.now.toFixed(6)} in the statement`, LOOK)).join("")}
-    ${odd.length ? row("", `${n(odd.length, "line")} the app doesn't know`, odd.slice(0, 3).map((l) => `${long(l.d)}: ${esc(l.text || l.sym || "no words")}, ${usd(l.amt)}`).join(". "), LOOK) : ""}
+    ${odd.length ? row("", `${n(odd.length, "amount")} ${odd.every((l) => l.text === OTHERS) ? "the statement doesn't explain" : "the app doesn't know"}`, `${odd.slice(0, 4).map((l) => `${month(l.d)}, ${l.text === OTHERS ? "" : `${esc(l.text || l.sym || "no words")}, `}${usd(l.amt)}`).join(". ")}. Counted as other income`, LOOK) : ""}
     ${row(TICK, [n(b, "purchase"), sold ? n(sold, "sale") : "", n(W.divs.length, "dividend")].filter(Boolean).join(", "), "With the US tax taken")}${small.length ? row(TICK, small.join(", "), usd([...W.fees, ...W.bonus, ...W.ints].reduce((a, l) => a + l.amt, 0) + W.trades.filter((t) => t.payout).reduce((a, t) => a + t.amt, 0)) + " in all") : ""}</div>
     <div class="card kgap">${kv([`${R.site.name} in the app`, "Replaced", "By what the statements say. You can undo it"], ["Your banks and everything else", "No change"])}</div>
     ${wait ? `<p class="cnote"><b>Nothing is saved yet.</b> Add the missing months to these, and the app carries on from here.</p>` : iss.length ? `<p class="cnote">You can carry on. Check that month against the PDF.</p>` : ""}

@@ -50,12 +50,21 @@ test("the CA's Excel works each rupee out from the rates sheet", () => {
   assert.ok(caLines(P).some(([k]) => /Table A3: ALFA/.test(k)));
 });
 const I = US_SITES.find((s) => s.key === "ind")!, IM = (): UsMonth[] => (INDSTORY as unknown[]).map((s) => readUs(rowsOf(s) as Cell[][])!);
+const ir = (L = IM()): UsRec => addMonths({ id: "us:ind", name: "INDmoney", months: {}, dep: {} }, L);
 test("INDmoney: both of its layouts are read, and whose statement it is", () => {
-  const [a, b] = IM(); assert.equal(a!.by, "ind"); assert.equal(b!.by, "ind"); assert.equal(a!.who, undefined); assert.match(b!.who!, /IFSC/); assert.deepEqual([b!.from, b!.to, b!.last, b!.cash], ["2026-04-01", "2026-04-30", 0, 1.4]); assert.deepEqual(b!.hold.GAMA, { q: 6.1, cost: 92, p: 20, name: "Gama Tech ETF" });
-  assert.deepEqual(b!.lines.map((l) => [l.k, l.d, l.amt]), [["div", "2026-04-10", 5], ["tax", "2026-04-10", -1.25], ["buy", "2026-04-13", -2], ["fee", "2026-04-30", -0.35]]); assert.equal(b!.lines[2]!.q, 0.1); assert.equal(M()[0]!.by, "");
+  const [a, , b] = IM(); assert.equal(a!.by, "ind"); assert.equal(b!.by, "ind"); assert.equal(a!.who, undefined); assert.match(b!.who!, /IFSC/); assert.deepEqual([b!.from, b!.to, b!.last, b!.cash], ["2026-04-01", "2026-04-30", 0, 2.4]); assert.deepEqual(b!.hold.GAMA, { q: 6.10203, cost: 92, p: 20, name: "Gama Tech ETF" });
+  assert.deepEqual(b!.lines.map((l) => [l.k, l.d, l.amt]), [["div", "2026-04-10", 5], ["tax", "2026-04-10", -1.25], ["buy", "2026-04-13", -2], ["fee", "2026-04-30", -0.35], ["other", "2026-04-30", 1]]); assert.equal(M()[0]!.by, "");
+});
+test("a split written as two lines with an old date is one split, in its own month", () => {
+  const b = IM()[1]!, L = b.lines.filter((l) => l.k === "split"); assert.equal(L.length, 1); assert.deepEqual([L[0]!.d, L[0]!.s, L[0]!.q, L[0]!.amt], ["2025-08-01", "2025-08-01", 3, 0]); assert.match(L[0]!.text!, /doesn't give the day/);
+  const W = work(data(), ir(), "ind"); assert.equal(W.splits.length, 1); near(W.splits[0]!.f, 2, 1e-9); assert.equal(W.trades.filter((x) => x.side === "buy").length, 3);
+});
+test("the account's move: what was there isn't new money, and shares shown to two places are exact", () => {
+  const r = ir(); assert.deepEqual(usCheck(r), []); const m = r.months["2026-04-01"]!; assert.equal(m.last, 0.7); assert.deepEqual(m.lines.filter((l) => l.k === "other").map((l) => l.amt), [0.3]); near(m.lines.find((l) => l.k === "buy")!.q!, 0.10203, 1e-9);
+  assert.deepEqual(addMonths(r, IM()).months, r.months, "read again: the same"); assert.deepEqual(addMonths(ir([IM()[2]!]), IM().slice(0, 2)).months, r.months, "in any order"); assert.equal(work(data(), r, "ind").odd.length, 1);
 });
 test("a split nobody writes down is seen from the shares", () => {
-  const r = addMonths({ id: "us:ind", name: "INDmoney", months: {}, dep: {} }, IM()); assert.deepEqual(usCheck(r), []); const W = work(data(), r, "ind"); assert.equal(W.splits.length, 1); near(W.splits[0]!.f, 2, 1e-6); assert.equal(W.deps.length, 2); assert.equal(addMonths(r, IM()).months["2026-04-01"]!.lines.filter((l) => l.k === "split").length, 1);
+  const L = IM(); L[1]!.lines = L[1]!.lines.filter((l) => l.k !== "split"); const r = ir(L); assert.deepEqual(usCheck(r), []); near(work(data(), r, "ind").splits[0]!.f, 2, 1e-6);
 });
 test("INDmoney's Indian shares are left alone, and the CA is told where the account is", () => {
   const r = addMonths({ id: "us:ind", name: "INDmoney", months: {}, dep: {} }, IM()), d = data({ trades: [{ id: "in1", broker: "INDmoney", sym: "NSEONE", side: "buy", date: "2025-01-01", qty: 4 }, { id: "us1", broker: "INDmoney", sym: "GAMA", side: "buy", date: "2025-02-04", qty: 2, ccy: "USD" }] }); const e = apply(d, putUs(d, r, I, () => "n").ops);

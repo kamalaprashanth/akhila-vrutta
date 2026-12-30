@@ -22,6 +22,9 @@ export const usSite = (key: string): UsSite => US_SITES.find((s) => s.key === ke
 export const usRec = (d: MoneyData, key: string): UsRec | undefined => { const r = d.byId<UsRec>("settings", `us:${key}`); return r && !r.deleted ? r : undefined; };
 
 /* ---------- reading one statement ---------- */
+const NODAY = "The statement doesn't give the day";
+/** Money the statement has in its totals only. */
+export const OTHERS = "Others, which the statement doesn't explain";
 const MON = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const usd = (s: string | undefined): number => { const m = /^\(?-?\$?\(?([\d,]*\.?\d+)\)?$/.exec(String(s ?? "").trim()); if (!m) return NaN; const v = parseFloat(m[1]!.replace(/,/g, "")); return /[(-]/.test(String(s)) ? -v : v; };
 const iso = (s: string): string => { const m = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(s); return m ? `${m[3]}-${m[1]}-${m[2]}` : ""; };
@@ -70,8 +73,19 @@ function readInd(R: Cell[][]): UsMonth | null {
     else if (at === "tx") { const q = Math.abs(usd(col(/^Quantity/i))), p = Math.abs(usd(col(/^Price/i))), sell = /sell|sold|^s$/i.test(word) || (!/buy|bought|^b$/i.test(word) && usd(col(/^Quantity/i)) < 0); if (!sym || !(q > 0)) continue; out.lines.push({ d, s: d, k: sell ? "sell" : "buy", amt: sell ? Math.abs(amt) : -Math.abs(amt), sym, name: col(/^Name/i) || nm, q, ...(p > 0 ? { p } : {}), text: "" }); }
     else { const t = `${word} ${col(/^Description/i)}`.trim(), gone = amt < 0 || /withdraw|debit/i.test(word), fee = /fee|charge|commission/i.test(t); out.lines.push({ d, s: d, k: fee ? "fee" : gone ? "out" : /deposit|wire/i.test(word) ? "in" : /interest/i.test(t) ? "int" : "bonus", amt: gone ? -Math.abs(amt) : amt, text: t }); }
   }
-  // commissions are only in the summary: taken as one fee, when they are what's missing
-  const fee = sum(/^Net Commissions/i), off = r2(out.cash - out.last - out.lines.reduce((a, l) => a + l.amt, 0)); if (fee && Math.abs(Math.abs(fee) - Math.abs(off)) < 0.015 && off < 0) out.lines.push({ d: to, s: to, k: "fee", amt: off, text: "Commission" });
+  // commissions and "Others" can be in the summary with no line of their own
+  const own = (k: Kind[]): number => out.lines.filter((l) => k.includes(l.k)).reduce((a, l) => a + l.amt, 0), fee = -Math.abs(sum(/^Net Commissions/i) || 0) - own(["fee"]), rest = (sum(/^Others$/i) || 0) - out.lines.filter((l) => l.k === "bonus" || (l.k === "int" && !l.sym)).reduce((a, l) => a + l.amt, 0);
+  if (fee < -0.004) out.lines.push({ d: to, s: to, k: "fee", amt: r2(fee), text: "Commission" }); if (Math.abs(rest) > 0.004) out.lines.push({ d: to, s: to, k: "other", amt: r2(rest), text: OTHERS });
+  return out;
+}
+/** A split is two lines, the old shares given up and the new ones added, dated by the last purchase and not by the split: made one, in the month whose statement has it.
+ *  A line settled before the statement begins belongs to its first day, for the same reason. */
+function tidy(m: UsMonth): UsLine[] {
+  const pair = (l: UsLine): boolean => /Surrender old|Add New/i.test(l.text ?? ""), out: UsLine[] = m.lines.filter((l) => !pair(l)).map((l) => (l.s < m.from ? { ...l, s: m.from } : l));
+  for (const sym of new Set(m.lines.filter(pair).map((l) => l.sym ?? ""))) {
+    const L = m.lines.filter((l) => pair(l) && (l.sym ?? "") === sym), sum = (re: RegExp): number => L.filter((l) => re.test(l.text ?? "")).reduce((a, l) => a + Math.abs(l.q ?? 0), 0), d = L[0]!.d >= m.from && L[0]!.d <= m.to ? L[0]!.d : m.from;
+    out.push({ d, s: d, k: "split", amt: 0, sym, name: L[0]!.name ?? sym, q: sum(/Add New/i) - sum(/Surrender old/i), text: d === L[0]!.d ? "" : NODAY });
+  }
   return out;
 }
 /** A DriveWealth account statement's rows; null when it isn't one. */
@@ -99,16 +113,29 @@ function readDw(R: Cell[][]): UsMonth | null {
       out.lines.push({ d, s: iso(r[1]?.v ?? "") || d, k, amt, ...(m && !/^(fee|bonus|in|out|int)$/.test(k) ? { sym: m[1]!, name: m[2]!.trim() } : {}), ...(q ? { q: Math.abs(q) * (k === "split" && q < 0 ? -1 : 1) } : {}), ...(p ? { p } : {}), text: m && k !== "other" ? "" : text });
     }
   }
-  return out;
+  return { ...out, lines: tidy(out) };
 }
 const FACTORS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 40, 50, 1.5].flatMap((f) => [f, 1 / f]);
+/** What only shows when a month is put after the one before it. */
+function joined(M: Record<string, UsMonth>): Record<string, UsMonth> {
+  const out: Record<string, UsMonth> = {}; let prev: UsMonth | undefined;
+  for (const m0 of Object.values(M).sort((a, b) => a.from.localeCompare(b.from))) {
+    let m = m0; const p = prev, o = m.lines.find((l) => l.text === OTHERS);
+    // INDmoney moved the accounts to its own company: that month opens at nothing, and what was there comes in as "Others"
+    if (p && m.who && !p.who && m.last === 0 && p.cash > 0 && o && o.amt >= p.cash - 0.005) { const left = r2(o.amt - p.cash); m = { ...m, last: p.cash, lines: m.lines.flatMap((l) => (l !== o ? [l] : left > 0.004 ? [{ ...l, amt: left }] : [])) }; }
+    // its purchases show shares to two places only: the exact number is what the holding grew by
+    if (p && m.who) m = { ...m, lines: m.lines.map((l) => { if (!l.sym || !l.q || !/^(buy|sell)$/.test(l.k) || m.lines.filter((x) => x.sym === l.sym && x.q).length !== 1) return l; const q = Math.abs((m.hold[l.sym]?.q ?? 0) - (p.hold[l.sym]?.q ?? 0)); return q > 0 && Math.abs(q - l.q) <= 0.00501 ? { ...l, q: Math.round(q * 1e8) / 1e8 } : l; }) };
+    out[m.from] = m; prev = m;
+  }
+  return out;
+}
 /** Splits, told by the shares: when a month ends with exactly 2, 3… times what its lines come to, that's a split, however the statement writes it (or doesn't). */
 function withSplits(M: Record<string, UsMonth>): Record<string, UsMonth> {
   const L = Object.values(M).sort((a, b) => a.from.localeCompare(b.from)), out: Record<string, UsMonth> = {}, have = new Map<string, number>();
   for (const m0 of L) {
     let m = m0; for (const sym of new Set([...have.keys(), ...Object.keys(m0.hold)])) {
       const prev = have.get(sym) ?? 0, now = m0.hold[sym]?.q ?? 0, T = m0.lines.filter((l) => l.sym === sym && l.q && /^(buy|sell|payout)$/.test(l.k)), said = m0.lines.find((l) => l.sym === sym && l.q && (l.k === "split" || (l.k === "other" && !l.amt))), D = said?.d ?? m0.from, net = (a: typeof T): number => a.reduce((x, l) => x + (l.k === "buy" ? l.q! : -l.q!), 0), b1 = prev + net(T.filter((l) => l.d < D)), b2 = net(T.filter((l) => l.d >= D));
-      if (b1 > 1e-6 && now > 1e-6 && Math.abs(b1 + b2 - now) > 2e-5) { const f = FACTORS.find((x) => Math.abs(b1 * x + b2 - now) <= 2e-5); if (f) m = { ...m, lines: [...m.lines.filter((l) => !(l.sym === sym && l.q && (l.k === "split" || (l.k === "other" && !l.amt)))), { d: D, s: D, k: "split" as const, amt: 0, sym, name: m0.hold[sym]!.name, q: b1 * (f - 1), text: "" }].sort((a, b) => a.d.localeCompare(b.d)) }; }
+      if (b1 > 1e-6 && now > 1e-6 && Math.abs(b1 + b2 - now) > 2e-5) { const f = FACTORS.find((x) => Math.abs(b1 * x + b2 - now) <= 2e-5); if (f) m = { ...m, lines: [...m.lines.filter((l) => !(l.sym === sym && l.q && (l.k === "split" || (l.k === "other" && !l.amt)))), { d: D, s: D, k: "split" as const, amt: 0, sym, name: m0.hold[sym]!.name, q: b1 * (f - 1), text: said ? said.text ?? "" : NODAY }].sort((a, b) => a.d.localeCompare(b.d)) }; }
       have.set(sym, now);
     }
     out[m.from] = m;
@@ -118,7 +145,7 @@ function withSplits(M: Record<string, UsMonth>): Record<string, UsMonth> {
 /** Puts statements into the record: a month read again takes the place of the one before. */
 export function addMonths(r: UsRec, L: UsMonth[]): UsRec {
   const months = { ...r.months }; for (const m of L) { for (const [k, o] of Object.entries(months)) if (o.from <= m.to && o.to >= m.from) delete months[k]; months[m.from] = m; }
-  return { ...r, months: withSplits(months) };
+  return { ...r, months: withSplits(joined(months)) };
 }
 export const monthsOf = (r: UsRec): UsMonth[] => Object.values(r.months ?? {}).sort((a, b) => a.from.localeCompare(b.from));
 export const linesOf = (r: UsRec): UsLine[] => monthsOf(r).flatMap((m) => m.lines.map((l, i) => ({ l, i }))).sort((a, b) => a.l.d.localeCompare(b.l.d)).map((x) => x.l);
