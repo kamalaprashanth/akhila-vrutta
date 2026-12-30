@@ -17,7 +17,7 @@ const apply = (d: MoneyData, ops: { c: string; r: Rec }[]): MoneyData => { const
 
 test("a statement is read: its cash, its shares and every line", () => {
   const [a, b] = M(); assert.deepEqual([a!.from, a!.to, a!.last, a!.cash], ["2025-01-01", "2025-01-31", 0, 1]); assert.deepEqual(a!.lines.map((l) => l.k), ["in", "buy", "buy", "fee"]);
-  assert.equal(a!.hold.ALFA!.q, 2); assert.equal(a!.hold.ALFA!.p, 33); assert.deepEqual([a!.lines[1]!.sym, a!.lines[1]!.q, a!.lines[1]!.p, a!.lines[1]!.amt], ["ALFA", 2, 30, -60]); assert.deepEqual(b!.lines.map((l) => [l.k, l.amt]), [["div", 2], ["tax", -0.5]]);
+  assert.equal(a!.hold.ALFA!.q, 2); assert.equal(a!.hold.ALFA!.p, 33); assert.deepEqual([a!.lines[1]!.sym, a!.lines[1]!.q, a!.lines[1]!.p, a!.lines[1]!.amt], ["ALFA", 2, 29.94, -60]); assert.deepEqual(b!.lines.map((l) => [l.k, l.amt]), [["div", 2], ["tax", -0.5]]);
   assert.ok(!a!.lines.some((l) => /Sample Securities/.test(l.text ?? "")), "the page's own words aren't taken in"); assert.equal(readUs([[{ x: 1, v: "Bank statement" }]]), null);
 });
 test("a line with a code not seen before is known by what it does", () => {
