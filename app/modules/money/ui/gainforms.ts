@@ -5,6 +5,7 @@
  */
 import { esc } from "../../../core/dom.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
+import { kiteStock } from "../calc/kitelink.ts";
 import { todayOf } from "../calc/dates.ts";
 import { mainAcc } from "../calc/forecast.ts";
 import { fyOf, holdingSum } from "../calc/invest.ts";
@@ -152,9 +153,9 @@ export function slabSheet(): void {
 
 /* ---------- which stock a dividend came from ---------- */
 /** The choices: found from the note, not linked, or one of your holdings. */
-export function divOptions(d: MoneyData, note: string): [string, string][] {
-  const m = clearMatch(d, note), nm = m ? d.byId<GHold>("holdings", m)?.name : "";
-  return [["auto", nm ? `From the note: ${nm}` : "From the note: no clear match"], ["", "Not linked"], ...holds(d).filter((h) => h.type !== "Gold").map((h) => [h.id, `${h.name} · ${h.type}`] as [string, string])];
+export function divOptions(d: MoneyData, note: string, id = ""): [string, string][] {
+  const k = kiteStock(d).get(id), m = clearMatch(d, note), nm = m ? d.byId<GHold>("holdings", m)?.name : "";
+  return [["auto", k ? `From Kite: ${k.name}` : nm ? `From the note: ${nm}` : "From the note: no clear match"], ["", "Not a stock's dividend"], ...holds(d).filter((h) => h.type !== "Gold").map((h) => [h.id, `${h.name} · ${h.type}`] as [string, string])];
 }
 export function linkDiv(id: string, hid: string | undefined): void {
   const t = E().data().byId<Txn & { divOf?: string }>("txns", id); if (!t) return;

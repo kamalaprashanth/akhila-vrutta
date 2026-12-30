@@ -245,9 +245,11 @@ export const isDivCat = (d: MoneyData, id: string | undefined): boolean => {
   const c = id ? d.byId<Rec & { name?: string; parentId?: string }>("categories", id) : undefined;
   return !!c && (/dividend/i.test(String(c.name)) || (!!c.parentId && /dividend/i.test(String(d.byId<Rec & { name?: string }>("categories", c.parentId)?.name))));
 };
+/** Older history often has dividends, and buys, under "Stocks". */
+export const stockCat = (d: MoneyData, id: unknown): boolean => { const c = d.byId<Rec & { name?: string; parentId?: string }>("categories", String(id ?? "")), r = /^(stocks?|shares?|equity)\b/i; return !!c && (r.test(String(c.name)) || (!!c.parentId && r.test(String(d.byId<Rec & { name?: string }>("categories", c.parentId)?.name)))); };
 /** One category for both ("Interest & dividend"): an entry in it is a dividend only when it says so, or has a stock. */
 export function isDividend(d: MoneyData, t: { categoryId?: string; note?: string; divOf?: string }): boolean {
-  if (!isDivCat(d, t.categoryId)) return false;
+  if (!isDivCat(d, t.categoryId)) return !!t.divOf && stockCat(d, t.categoryId);   // kept under Stocks, and he said which one
   const c = d.byId<Rec & { name?: string; parentId?: string }>("categories", t.categoryId!), own = String(c?.name), both = /interest/i.test(own) ? /dividend/i.test(own) : !/dividend/i.test(own) && /interest/i.test(String(d.byId<Rec & { name?: string }>("categories", c?.parentId ?? "")?.name));
   if (/interest/i.test(own) && !/dividend/i.test(own)) return false;
   return !both || !!t.divOf || /\bdiv(idend)?s?\b/i.test(String(t.note ?? "")) || (!/\bint(erest)?\b/i.test(String(t.note ?? "")) && !!clearMatch(d, String(t.note ?? "")));

@@ -5,7 +5,7 @@
  */
 import type { Day } from "./dates.ts";
 import { num, type MoneyData, type Paise, type Rec } from "./data.ts";
-import { clearMatch, dividends, isDivCat, isDividend, type GHold } from "./gains.ts";
+import { clearMatch, dividends, isDivCat, isDividend, stockCat, type GHold } from "./gains.ts";
 import { fyOf } from "./invest.ts";
 import { holdsOf, type KTxn } from "./kite.ts";
 
@@ -45,14 +45,14 @@ const gap = (a: Day, b: Day): number => (Date.parse(b) - Date.parse(a)) / 864e5;
 export const dueBy = (d: Day): Day => new Date(Date.parse(d) + 60 * 864e5).toISOString().slice(0, 10);
 /** REITs and InvITs: the file has only the dividend part of what they pay, and they pay within weeks. */
 const TRUST = /^(nxst|embassy|mindspace|biret|krt|indigrid|pginvit|irbinvit)/;
-/** Older history often has them under "Stocks", with a word for the stock that isn't its name. */
-const stockCat = (d: MoneyData, id: unknown): boolean => { const c = d.byId<Rec & { name?: string; parentId?: string }>("categories", String(id ?? "")), r = /^(stocks?|shares?|equity)\b/i; return !!c && (r.test(String(c.name)) || (!!c.parentId && r.test(String(d.byId<Rec & { name?: string }>("categories", c.parentId)?.name)))); };
+/** A note that is a stock's symbol or name, or the start of one. */
+export const noteSays = (note: unknown, sym: unknown): boolean => { const a = norm(note).replace(/(dividend|div)$/, "").replace(/^nexus/, "nxst"), b = norm(sym).replace(/^nexus/, "nxst"); return a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)); };
 type T2 = KTxn & { divOf?: string; hist?: boolean; deleted?: boolean };
 /** Each dividend's entry. own: leave out the ones the app itself recorded, to see whether he had it already. */
 function matched(d: MoneyData, own: boolean): Map<string, T2> {
   const R = divRec(d), L = Object.entries(R.list).sort((a, b) => a[1].d.localeCompare(b[1].d)), named = new Map(dividends(d).map((x) => [x.t.id, x.hid])), got = new Map<string, T2>(), used = new Set<string>(), pins = new Map<string, T2>(), word = new Map<string, string>(), w = (t: T2): string => norm(t.note);
   // its note says the symbol, or the start of it ("Alpha" for ALPHAFERT)
-  const says = (t: T2, x: KDiv): boolean => { const a = w(t).replace(/(dividend|div)$/, "").replace(/^nexus/, "nxst"), b = norm(x.sym); return a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)); }, sure = (t: T2, x: KDiv): boolean => num(t.amount) === x.amt && says(t, x);
+  const says = (t: T2, x: KDiv): boolean => noteSays(t.note, x.sym), sure = (t: T2, x: KDiv): boolean => num(t.amount) === x.amt && says(t, x);
   for (const [key, x] of L) { const t = x.pin ? d.byId<T2>("txns", x.pin) : undefined; if (t && !t.deleted && !(own && t.src === "kite") && (says(t, x) || !L.some(([k, y]) => k !== key && sure(t, y) && gap(y.d, t.date ?? "") >= -3 && gap(y.d, t.date ?? "") <= 150))) { pins.set(key, t); used.add(t.id); if (w(t)) word.set(w(t), x.isin || x.sym); } }
   // income that could be one: in a dividend or stocks category, or with no better name than the stock's
   const T = d.live<T2>("txns").filter((t) => t.type === "income" && num(t.amount) > 0 && !(own && t.src === "kite") && (isDivCat(d, t.categoryId) || stockCat(d, t.categoryId) || isDividend(d, t) || !!clearMatch(d, String(t.note ?? ""))));
@@ -87,9 +87,9 @@ export function divTwice(d: MoneyData): Map<string, KTxn> {
 export const divMissing = (d: MoneyData): DivRow[] => divRows(d).filter((r) => r.state === "missing" && fyOf(r.x.d) >= fyOf(d.today) - 1);
 /** When it most likely reached the bank: five weeks after the company's day. */
 export const likelyDay = (d: MoneyData, x: KDiv): Day => { const t = new Date(Date.parse(x.d) + 35 * 864e5).toISOString().slice(0, 10); return t < d.today ? t : d.today; };
-/** The year's dividends for tax: what the entries miss of the full amounts, and the tax the companies took. */
-export function divTax(d: MoneyData, fy: number): { full: Paise; tds: Paise; more: Paise } {
+/** The year's dividends for tax: what the entries miss of the full amounts, and the tax the companies took. `had`: the entries counted already. */
+export function divTax(d: MoneyData, fy: number, had = new Set(dividends(d).map((x) => x.t.id))): { full: Paise; tds: Paise; more: Paise } {
   let full = 0, tds = 0, more = 0;
-  for (const r of divRows(d)) { if (r.state === "off" || fyOf(r.tx?.date ?? r.x.d) !== fy) continue; full += r.x.amt; tds += r.tds; const counted = r.tx && dividends(d).some((x) => x.t.id === r.tx!.id) ? num(r.tx.amount) : 0; more += Math.max(0, r.tds || !r.tx || !counted ? r.x.amt - counted : 0); }
+  for (const r of divRows(d)) { if (r.state === "off" || fyOf(r.tx?.date ?? r.x.d) !== fy) continue; full += r.x.amt; tds += r.tds; const counted = r.tx && had.has(r.tx.id) ? num(r.tx.amount) : 0; more += Math.max(0, r.tds || !r.tx || !counted ? r.x.amt - counted : 0); }
   return { full, tds, more };
 }

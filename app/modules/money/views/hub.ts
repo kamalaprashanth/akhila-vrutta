@@ -2,6 +2,7 @@
 import { esc } from "../../../core/dom.ts";
 import type { MoneyData, Rec } from "../calc/data.ts";
 import { holdingSum, type Holding } from "../calc/invest.ts";
+import { links } from "../calc/kitelink.ts";
 import { kiteRec, unitsOff, walletCheck } from "../calc/kite.ts";
 import { divMissing } from "../calc/kitediv.ts";
 import { divFix } from "../ui/kitediv.ts";
@@ -32,7 +33,7 @@ export function whereHtml(d: MoneyData): string {
   const H = d.live<Holding & { platform?: string }>("holdings").filter((h) => holdingSum(d, h).units > 1e-6 || h.type === "EPF" || h.type === "NPS"), out: string[] = [], K = kiteRec(d), kh = onKite(d).filter((h) => holdingSum(d, h).units > 1e-6);
   const trades = d.live<Rec & { broker?: string }>("trades").filter((t) => t.broker === "Kite").length, what = (L: Holding[]): string => { const f = L.filter((h) => h.type === "Mutual Fund").length, s = L.length - f; return [s ? n(s, "stock") : "", f ? n(f, "fund") : ""].filter(Boolean).join(" and "); };
   if (K) {
-    const w = walletCheck(d, K), asks = Object.keys(K.ask ?? {}).length, off = unitsOff(d, K).length, up = kitePast(d, K), bad = asks ? `${n(asks, "payment")} to answer` : w?.diff ? `Wallet differs by ${money(Math.abs(w.diff))}` : off ? `${n(off, "stock")} with other units in Kite` : "";
+    const w = walletCheck(d, K), asks = Object.keys(K.ask ?? {}).length, off = unitsOff(d, K).length, up = kitePast(d, K), lk = links(d).ask, bad = asks ? `${n(asks, "payment")} to answer` : w?.diff ? `Wallet differs by ${money(Math.abs(w.diff))}` : off ? `${n(off, "stock")} with other units in Kite` : lk ? `${n(lk, "link")} to answer` : "";
     out.push(tap("Kite", `${what(kh) || "No stocks now"}. ${bad || (up ? `Up to ${up}` : "No file yet")}`, 'data-go="kite"', bad ? '<span class="pill warn">Look</span>' : up ? TICK : CHEV));
   } else if (ownApp() && kh.length) out.push(tap("Kite", `${what(kh)}. No file yet`, 'data-go="kite"', CHEV));
   // someone without the Kite pages still has the Tradebook import

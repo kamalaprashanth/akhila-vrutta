@@ -1,4 +1,5 @@
 /** This year's tax (approved mockups, 26 Dec 2026): the whole year, salary month by month, interest and dividends. Sums: calc/tax.ts. */
+import { allDivs } from "../calc/kitelink.ts";
 import { esc } from "../../../core/dom.ts";
 import { num, type MoneyData, type Paise } from "../calc/data.ts";
 import { mLabel, ymOf, type YM } from "../calc/dates.ts";
@@ -7,7 +8,7 @@ import { accName, fmtD } from "../calc/plan.ts";
 import { payYear, type PayMonth } from "../calc/salary.ts";
 import { advanceDue, interestYear, taxYear, usDivs, usInr, type TaxYear } from "../calc/tax.ts";
 import { divTax } from "../calc/kitediv.ts";
-import { dividends, GAIN_TYPES, holdGains, yearGains, type GHold } from "../calc/gains.ts";
+import { GAIN_TYPES, holdGains, yearGains, type GHold } from "../calc/gains.ts";
 import { divCat, NO_DIVCAT, bonusForm, handMonth, otherForm, payslipFile, usDivForm } from "../ui/taxforms.ts";
 import { divSheet, signed } from "../ui/gainforms.ts";
 import { txnForm } from "../ui/txform.ts";
@@ -29,7 +30,7 @@ const slipIn = (l: string, pri = true): string => `<label class="btn ${pri ? "pr
 export function taxHub(d: MoneyData): string {
   const fy = fyOf(d.today), has = payYear(d, fy).length > 0, H = d.live<GHold>("holdings").filter((h) => GAIN_TYPES.includes(String(h.type))), un = H.filter((h) => holdGains(d, h).undated > 0).length;
   const row = (t: string, s: string, at: string): string => `<div class="row tap" ${at} role="button" tabindex="0"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${chev}</div>`;
-  const nDiv = usDivs(d).filter((x) => fyOf(x.date ?? "") === fy).length + dividends(d).filter((x) => fyOf(x.t.date ?? "") === fy).length;
+  const nDiv = usDivs(d).filter((x) => fyOf(x.date ?? "") === fy).length + allDivs(d).filter((x) => fyOf(x.t.date ?? "") === fy).length;
   return head(`Tax year ${fyL(fy)}`) + `<div class="list ginv">${row("This year's tax", has ? `Still to pay, estimated: ${r0(Math.max(0, calc(d, fy).left))}` : "Salary, interest, dividends and gains. New and old regime side by side", 'data-taxgo="tax"')}
       ${epfHubRow(d)}
       ${row("Tax if you sell", H.length ? `LTCG and STCG for each fund and stock · ${r0(yearGains(d).freeLeft)} of tax-free gain left` : "LTCG and STCG, once you add funds or stocks under Accounts, Invest", 'data-taxgo="gains"')}
@@ -66,11 +67,11 @@ function payHtml(d: MoneyData, S: TState): string {
 }
 
 function intHtml(d: MoneyData): string {
-  const fy = fyOf(d.today), T = calc(d, fy), I = interestYear(d, fy), U = usDivs(d).filter((x) => fyOf(x.date ?? "") === fy), D = dividends(d).filter((x) => fyOf(x.t.date ?? "") === fy), hold = (id?: string): GHold | undefined => (id ? d.byId<GHold>("holdings", id) : undefined);
+  const fy = fyOf(d.today), T = calc(d, fy), I = interestYear(d, fy), U = usDivs(d).filter((x) => fyOf(x.date ?? "") === fy), D = allDivs(d).filter((x) => fyOf(x.t.date ?? "") === fy), hold = (id?: string): GHold | undefined => (id ? d.byId<GHold>("holdings", id) : undefined);
   const us = D.filter((x) => hold(x.hid)?.type === "US Stocks"), ind = D.filter((x) => hold(x.hid)?.type !== "US Stocks");
   const twice = us.some((x) => U.some((u) => u.hold === x.hid && Math.abs(Date.parse(String(u.date)) - Date.parse(String(x.t.date))) <= 5 * 864e5));
   const tot = (v: Paise, s = "Taxed at your slab"): string => `<div class="row"><div class="main"><div class="t">This tax year</div><div class="s">${s}</div></div><div class="amt">${r0(v)}</div></div>`;
-  const KD = divTax(d, fy);
+  const KD = divTax(d, fy, new Set(allDivs(d).map((x) => x.t.id)));
   const usd = (v: number): string => `$${v.toFixed(2)}`;
   const dr = (x: (typeof D)[number]): string => `<div class="row tap" data-gdiv="${esc(x.t.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(hold(x.hid)?.name ?? (x.t.note || "Dividend"))}</div><div class="s">${fmtD(d, x.t.date ?? "")}${x.hid ? "" : " · no stock linked"}</div></div><div class="amt">${money(num(x.t.amount))}</div></div>`;
   return head("Savings interest") + `<div class="list">${I.length ? I.map((r) => `<div class="row"><div class="main"><div class="t">${esc(r.acc ? accName(d, r.acc) : "Other")}</div><div class="s">${money(r.got)} recorded${r.due > 50 ? ` · about ${r0(r.due)} to come by March` : ""}</div></div><div class="amt">${r0(r.got + r.due)}</div></div>`).join("") + tot(T.interest) : '<div class="empty">No interest recorded this year.</div>'}</div>

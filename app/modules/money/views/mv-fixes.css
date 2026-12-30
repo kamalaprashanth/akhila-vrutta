@@ -780,3 +780,6 @@ body.kb .mv .txsum{top:55px;z-index:1}   /* under Save and Cancel, which are at 
 .mv .gpage .card+.sh{margin-top:18px}.mv #ewRes{margin-top:12px}html.big .mv .gpage .row:has(>.epd)>.main{flex:1 1 55%;min-width:0}
 /* NPS, every year (29 Dec 2026) */
 html.big .mv .row.npy>.main{flex:1 1 55%;min-width:0}
+.mv .kpbig{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}.mv .kradio input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)}
+.mv .row:has(>.sp1.ok:first-child)>.main,html.big .mv .kradio .main{flex:1 1 50%;min-width:0}
+html.big .mv .row.npy>.amt{margin-left:auto}

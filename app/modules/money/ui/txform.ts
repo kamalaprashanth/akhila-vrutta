@@ -19,8 +19,11 @@ import { allTags, money, payers, type Tx } from "../views/txlist.ts";
 import { calcValue } from "../calc/expr.ts";
 import { INFO_ICON } from "../../../core/helpview.ts";
 import { $, $$, accOpts, askConfirm, attachInstPicker, attachPickers, type InstOpt, catOpts, closeModal, field, openSheet, paiseOf, rs, toast, val, inrFmt } from "./kit.ts";
+import { kiteSays } from "../calc/kitelink.ts";
+import { kiteRec } from "../calc/kite.ts";
+import { TICK } from "./kitefiles.ts";
 import { divOptions, saleForm } from "./gainforms.ts";
-import { isDivCat } from "../calc/gains.ts";
+import { isDivCat, stockCat } from "../calc/gains.ts";
 import { E, del, uid, upsert } from "./env.ts";
 void _U;
 
@@ -204,7 +207,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     ${field(["toAccountId", "To account", "select", { value: t.toAccountId, options: accOpts(d, "", t.toAccountId), hint: "Use transfers for card bill payments, moving money to savings, or withdrawing cash. They don't count as spending." }])}
     ${field(["toAtom", "In the account it goes to", "select", { value: (t as { toAtom?: string }).toAtom || "", options: [["", "Savings"]] }])}
     ${field(["categoryId", "Category", "select", { value: t.categoryId, options: catOpts(d, "expense") }])}
-    ${field(["divOf", "Which stock?", "select", { value: t.divOf === undefined ? "auto" : t.divOf, options: divOptions(d, String(t.note ?? "")), hint: "Shows this dividend on that stock's page." }])}
+    ${field(["divOf", "Stock", "select", { value: t.divOf === undefined ? "auto" : t.divOf, options: divOptions(d, String(t.note ?? ""), String(t.id ?? "")), hint: "Shows on this stock's page and in your dividends for tax." }])}<div id="kMatch"></div>
     ${field(["instrument", "Investment", "text", { value: t.instrument, ph: "e.g. Nifty 50 index fund SIP", list: "instl", hint: "Only for new money leaving your account. For what you'd already invested, use Accounts → Investments → + Add." }])}<datalist id="instl">${instruments(d).map((i) => `<option value="${esc(i)}">`).join("")}</datalist>
     ${field(["invType", "Investment type", "select", { value: t.invType || "", options: [["", "Choose a type"], ...INV_TYPES.map((x) => [x, x] as [string, string])] }])}
     ${field(["units", "Units bought (optional)", "number", { value: t.units ?? "", step: "any", ph: "e.g. 12.345", hint: "Adds to the holding's units for units × price." }])}
@@ -263,7 +266,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     el("f_charges").addEventListener("input", () => { chgTouched = true; });
     el("f_amount").addEventListener("input", chgAuto); el("f_invType").addEventListener("change", chgAuto); el("f_instrument").addEventListener("input", chgAuto);
     // the investment picker (9 Dec 2026): picking a holding fills in its type
-    attachInstPicker(s, el<HTMLInputElement>("f_instrument"), () => instOptions(d), (o) => {
+    attachInstPicker(s, el<HTMLInputElement>("f_instrument"), () => { const L = instOptions(d), k = (o: InstOpt): number => Number(/kite|zerodha/i.test(String(o.platform ?? ""))); return val("accountId") && val("accountId") === kiteRec(d)?.wallet ? L.sort((a, b) => k(b) - k(a)) : L; }, (o) => {
       if (o?.type && INV_TYPES.includes(o.type)) { const ts = el<HTMLSelectElement>("f_invType"); ts.value = o.type; ts.dispatchEvent(new Event("change", { bubbles: true })); }
     });
     // savings or one of the account's atoms (approved 9 Dec 2026), only for an account that has atoms
@@ -281,7 +284,7 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
       atomSel("atom", val("accountId"), (t as { atom?: string }).atom || ""); atomSel("toAtom", val("toAccountId"), (t as { toAtom?: string }).toAtom || "");
       if (type !== "transfer") el("w_toAtom").hidden = true;
       el("w_categoryId").hidden = type === "transfer" || type === "investment";
-      el("w_instrument").hidden = type !== "investment"; el("w_invType").hidden = type !== "investment"; el("w_units").hidden = type !== "investment"; el("w_charges").hidden = type !== "investment";
+      el("w_instrument").hidden = type !== "investment"; el("w_instrument").querySelector("label")!.textContent = val("accountId") && val("accountId") === kiteRec(d)?.wallet ? "Stock" : "Investment"; el("w_invType").hidden = type !== "investment"; el("w_units").hidden = type !== "investment"; el("w_charges").hidden = type !== "investment";
       {
         const gl = (): void => {
           const ty = val("invType") || holdingFor(d, val("instrument"))?.type, g = ty === "Gold", us = ty === "US Stocks";
@@ -347,8 +350,9 @@ export function txnForm(t0: TxIn = {}, preset: TxIn = {}): void {
     el("f_categoryId").addEventListener("change", forSync);
     // a dividend's stock (approved 26 Dec 2026): found from the note, or picked
     const divSync = (): void => {
-      el("w_divOf").hidden = !(type === "income" && isDivCat(d, val("categoryId"))) || !d.live("holdings").length;
-      const o = el<HTMLSelectElement>("f_divOf").options[0]; if (o) o.textContent = divOptions(d, val("note"))[0]![1];
+      el("w_divOf").hidden = !(type === "income" && (isDivCat(d, val("categoryId")) || stockCat(d, val("categoryId")))) || !d.live("holdings").length;
+      const o = el<HTMLSelectElement>("f_divOf").options[0]; if (o) o.textContent = divOptions(d, val("note"), String(t.id ?? ""))[0]![1];
+      { const m = kiteSays(d, String(t.id ?? "")), b = el("kMatch"); b.innerHTML = m && type === t.type ? `<div class="list" style="margin-bottom:12px"><div class="row">${TICK}<div class="main"><div class="t">${m[0]}</div><div class="s">${esc(m[1])}</div></div></div></div>` : ""; }
     };
     el("f_categoryId").addEventListener("change", divSync); el("f_note").addEventListener("input", divSync);
     $$("#tseg button", s).forEach((b) => b.onclick = () => { type = b.dataset.k!; sync(); });

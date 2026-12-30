@@ -1,0 +1,51 @@
+// HDFC → Kite wallet → stock, and each dividend with its stock (30 Dec 2026). Made up.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { balances } from "../../app/modules/money/calc/accounts.ts";
+import { MoneyData, type Rec } from "../../app/modules/money/calc/data.ts";
+import { holdingSum } from "../../app/modules/money/calc/invest.ts";
+import { kiteRec, take } from "../../app/modules/money/calc/kite.ts";
+import { allDivs, directs, kiteSays, links, linkOlder, looseDivs, olders, pathOf, stepOf, viaWallet } from "../../app/modules/money/calc/kitelink.ts";
+import { taxYear } from "../../app/modules/money/calc/tax.ts";
+import { unclassified } from "../../app/modules/money/paise.ts";
+const AA = "INE000A01011", BB = "INE000B01022", NOW = "2026-12-29";
+const buy = (d: string, sym: string, isin: string, q: number, amt: number, o: object = {}) => ({ k: "buy", d, sym, isin, q, amt, ...o });
+const EV = { o1: buy("2026-09-08", "ALPHA", AA, 2, 70000, { no: true }), o2: buy("2026-09-08", "BETA", BB, 5, 45000, { no: true }), n1: buy("2026-10-15", "ALPHA", AA, 3, 111000, { no: true }), n2: buy("2026-10-16", "ALPHA", AA, 1, 38000, { no: true }), n3: buy("2026-10-15", "BETA", BB, 10, 92000, { no: true, tx: "i2", own: true }), d1: buy("2026-12-10", "ALPHA", AA, 4, 160000, { tx: "k1" }), d2: buy("2026-12-10", "BETA", BB, 7, 63000, { tx: "k2" }) };
+const T = [
+  { id: "x1", type: "expense", date: "2026-09-08", amount: 120000, accountId: "h", categoryId: "st", hist: true },
+  { id: "i1", type: "investment", date: "2026-10-15", amount: 150000, units: 4, accountId: "h", instrument: "Alpha Ltd", invType: "Stock" }, { id: "i2", type: "investment", date: "2026-10-15", amount: 90000, units: 10, accountId: "h", instrument: "Beta Foods", invType: "Stock" },
+  { id: "t1", type: "transfer", date: "2026-12-10", amount: 230000, accountId: "h", toAccountId: "w" }, { id: "k1", type: "investment", date: "2026-12-10", amount: 160000, units: 4, accountId: "w", instrument: "Alpha Ltd", invType: "Stock" }, { id: "k2", type: "investment", date: "2026-12-10", amount: 63000, units: 7, accountId: "w", instrument: "Beta Foods", invType: "Stock" },
+  { id: "v1", type: "income", date: "2026-08-20", amount: 24000, accountId: "h", categoryId: "st", hist: true }, { id: "v2", type: "income", date: "2026-07-20", amount: 5000, accountId: "h", categoryId: "st", note: "Beta", hist: true }, { id: "v3", type: "income", date: "2026-07-25", amount: 700, accountId: "h", categoryId: "st", hist: true }];
+const K = { id: "kite", wallet: "w", bank: "h", start: "2026-12-10", ev: EV, led: {}, units: {} };
+const base = { categories: [{ id: "dv", name: "Dividends", kind: "income" }, { id: "st", name: "Stocks" }], accounts: [{ id: "h", name: "HDFC", type: "bank", opening: 1000000 }, { id: "w", name: "Kite", type: "wallet", opening: 5000 }], settings: [K, { id: "kdiv", list: { a: { d: "2026-07-16", isin: AA, sym: "ALPHA", q: 30, amt: 24000 } }, fys: {} }], txns: T,
+  holdings: [{ id: "a", type: "Stock", name: "Alpha Ltd", instrument: "Alpha Ltd", platform: "Kite", px: `stk:${AA}`, openUnits: 30, openInvested: 900000, inclTo: "2026-11-01", price: 400 }, { id: "b", type: "Stock", name: "Beta Foods", instrument: "Beta Foods", platform: "Kite", px: `stk:${BB}`, openUnits: 15, openInvested: 130000, inclTo: "2026-11-01", price: 90 }] };
+const mk = (o: object = {}) => new MoneyData({ ...structuredClone(base), ...o } as never, NOW);
+const put = (d: MoneyData, L: { c: string; r: Rec }[]): MoneyData => new MoneyData(Object.fromEntries(Object.keys(base).map((c) => { const m = new Map(d.all(c).map((r) => [r.id, r])); for (const x of L) if (x.c === c) m.set(x.r.id, x.r); return [c, [...m.values()]]; })) as never, NOW);
+let n = 0; const id = () => `new${++n}`, B = (d: MoneyData) => [balances(d).get("h"), balances(d).get("w")], H = (d: MoneyData) => d.live("holdings").map((h) => { const x = holdingSum(d, h as never); return [x.units, x.inv]; });
+
+test("what's linked by itself, and what is asked", () => {
+  const d = mk(), L = links(d); assert.deepEqual([L.direct.length, L.older.length, L.loose.length], [1, 1, 2]); assert.deepEqual(L.loose.map((x) => [x.t.id, x.pick.map((p) => p.h.id)]), [["v3", []], ["v2", ["b"]]]); assert.deepEqual([L.buys.n, L.buys.amt, L.moves.n, L.divs.n], [2, 223000, 1, 1]); assert.equal(L.all, L.done + L.ask);
+  assert.deepEqual(directs(d)[0]!.E.map(([k]) => k).sort(), ["n1", "n2", "n3"]); assert.equal(olders(d)[0]!.spent, 115000);
+});
+test("purchases put through the wallet: Kite's figures, and no balance or holding changes; Undo", () => {
+  const d = mk(), F = viaWallet(d, directs(d)[0]!, id)!; assert.deepEqual([F.hdfc, F.opening], [0, 1000]); const a = put(d, F.ops); assert.deepEqual(B(a), B(d)); assert.deepEqual(H(a), H(d)); assert.equal(links(a).direct.length, 0);
+  const W = a.live<{ id: string; type?: string; accountId?: string; date?: string; amount?: number; src?: string; instrument?: string }>("txns").filter((t) => t.type === "investment" && t.accountId === "w" && t.date! < "2026-12-01"); assert.deepEqual(W.map((t) => t.amount).sort(), [111000, 38000, 92000].sort()); assert.ok(W.every((t) => !t.src));
+  const P = pathOf(a, "n1")!; assert.equal(P.pay?.amount, 240000); assert.deepEqual(P.sibs.map(([k]) => k).sort(), ["n2", "n3"]); const back = put(a, F.back); assert.deepEqual(B(back), B(d)); assert.equal(links(back).direct.length, 1);
+});
+test("with the Funds statement the transfer is Kite's own, and the bank's difference is told", () => {
+  const d = mk({ settings: [{ ...K, ev: { ...EV, in1: { k: "in", d: "2026-10-14", amt: 245000, no: true } } }] }), F = viaWallet(d, directs(d)[0]!, id)!, a = put(d, F.ops); assert.equal(F.hdfc, -5000); assert.deepEqual(F.moves, [{ d: "2026-10-14", amt: 245000 }]); assert.equal(B(a)[0], B(d)[0]! - 5000); assert.equal(B(a)[1], B(d)[1]);
+});
+test("a Funds statement after that sets the starting balance with the older steps counted", () => {
+  const d = mk(), a = put(d, viaWallet(d, directs(d)[0]!, id)!.ops), l = (day: string, text: string, dr: number, cr: number, bal: number) => ({ d: day, text, dr, cr, bal, ref: "" });
+  const R = take(a, kiteRec(a)!, { trades: [], shares: [], led: [l("2026-12-01", "Opening", 0, 0, 7000), l("2026-12-10", "Funds added", 0, 230000, 237000), l("2026-12-11", "Net settlement for Equity", 223000, 0, 14000)] } as never, id), b = put(a, R.ops); assert.equal(balances(b).get("w"), 14000); assert.equal(R.added.length, 0);
+});
+test("one older payment for several shares: linked, nothing else changes", () => {
+  const d = mk(), r = linkOlder(kiteRec(d)!, olders(d)[0]!), a = mk({ settings: [r, base.settings[1]] }); assert.deepEqual(B(a), B(d)); assert.equal(olders(a).length, 0); assert.equal(links(a).pays.steps, 2); assert.equal(pathOf(a, "o1")!.pay?.id, "x1"); assert.deepEqual(kiteSays(a, "x1"), ["Linked to Kite", "Paid for Alpha Ltd, Beta Foods"]); assert.deepEqual(unclassified("settings", r), []);
+});
+test("dividends kept under Stocks: on the stock's page and in tax, once; his answer wins", () => {
+  const d = mk(), of = (x: MoneyData) => Object.fromEntries(allDivs(x).map((v) => [v.t.id, v.hid])); assert.equal(of(d).v1, "a"); assert.equal(of(d).v3, undefined); assert.deepEqual(kiteSays(d, "v1"), ["Matches Kite", "₹8 a share, 30 shares"]);
+  const no = mk({ txns: T.map((t) => (t.id === "v3" ? { ...t, divOf: "" } : t.id === "v2" ? { ...t, divOf: "b" } : t)) }); assert.equal(looseDivs(no).length, 0); assert.equal(of(no).v3, undefined); assert.equal(of(no).v2, "b"); assert.equal(taxYear(no, 2026, () => 0).indDiv, 29000);
+});
+test("a step of a stock's history, and where its money came from", () => {
+  const d = mk(), h = d.byId("holdings", "a") as never; assert.equal(stepOf(d, h, "buy", "2026-12-10", 4, "k1"), "d1"); assert.equal(stepOf(d, h, "buy", "2020-01-01", 4, ""), ""); const P = pathOf(d, "d1")!; assert.equal(P.pay?.id, "t1"); assert.deepEqual(P.sibs.map(([k]) => k), ["d2"]); assert.deepEqual(kiteSays(d, "k1"), ["Matches Kite", "4 shares at ₹400"]);
+});

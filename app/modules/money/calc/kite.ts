@@ -4,7 +4,7 @@
  * figures, linked to one entry. An event is added by itself only from `start` on (the wallet's first day in the app); older ones are
  * matched and shown, never added unasked, as his balances already include them. Money is in paise; a trade's price is rupees a unit.
  */
-import { balances } from "./accounts.ts";
+import { accEff, balances } from "./accounts.ts";
 import type { Day } from "./dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { holdGains, isLong, kindOfTax, type GHold } from "./gains.ts";
@@ -15,7 +15,7 @@ export type Row = { x: number; v: string }[];
 export type KKind = "in" | "out" | "buy" | "sell" | "chg";
 /** tx: the entry it is; own: his own entry, matched; no: not added (undone, deleted or older than `start`). */
 export interface KEv { k: KKind; d: Day; amt: Paise; isin?: string; sym?: string; q?: number; ref?: string; tx?: string; own?: boolean; no?: boolean; est?: boolean }
-export interface KiteRec extends Rec { wallet: string; bank: string; start: Day; got?: Day; ev: Record<string, KEv>; led: Record<Day, Paise>; units: Record<string, { d: Day; q: number; sym: string }>; /** what each day's shares came to in the wallet's statement: with the trades it tells the charges, whichever is loaded first */ bill?: Record<Day, Paise>; ask?: Record<string, string> }
+export interface KiteRec extends Rec { wallet: string; bank: string; start: Day; got?: Day; ev: Record<string, KEv>; led: Record<Day, Paise>; units: Record<string, { d: Day; q: number; sym: string }>; /** what each day's shares came to in the wallet's statement: with the trades it tells the charges, whichever is loaded first */ bill?: Record<Day, Paise>; ask?: Record<string, string>; /** an older payment from the bank, and the buys it paid for (his answer) */ pays?: Record<string, string[]>; /** entries he left as they are */ keep?: Record<string, boolean>; /** buys from before the wallet's first day were moved through it */ moved?: boolean }
 export interface KTrade extends Rec { broker: string; sym: string; isin: string; date: Day; side: string; qty: number; price: number; ex: string; at: string; note?: boolean }
 export interface LedLine { d: Day; text: string; dr: Paise; cr: Paise; bal: Paise; ref: string }
 export const MATCH_FROM: Day = "2026-04-01";
@@ -189,7 +189,7 @@ export function take(d: MoneyData, K0: KiteRec, p: Papers, id: Id): Taken {
     if (hit) {
       used.add(hit.id); K.ev[key] = { ...e, tx: hit.id, own: true }; R.matched.push(key);
       if (e.q && !num(hit.units)) { R.before.push({ c: "txns", r: hit }); R.ops.push({ c: "txns", r: { ...hit, units: e.k === "sell" ? -e.q : e.q } as Rec }); }
-    } else if (e.d < K.start) K.ev[key] = { ...e, no: true };
+    } else if (e.d < K.start && !(K.moved && ask && e.k === "in")) K.ev[key] = { ...e, no: true };
     else if (ask) { K.ev[key] = { ...e, no: true }; R.asks.push({ key, ev: e, tx: ask }); K.ask = { ...K.ask, [key]: ask.id }; used.add(ask.id); }
     else { add(key, e); }
   }
@@ -207,7 +207,7 @@ export function take(d: MoneyData, K0: KiteRec, p: Papers, id: Id): Taken {
   for (const s of p.shares) if (!K.units[s.isin] || K.units[s.isin]!.d <= s.d) K.units[s.isin] = { d: s.d, q: s.q, sym: K.units[s.isin]?.sym || Object.values(K.ev).find((e) => e.isin === s.isin)?.sym || "" };
   // the wallet's starting balance, the first time its statement is seen: what Kite had just before the wallet's first day here
   const a = d.byId<Acc>("accounts", W), first = p.led.find((l) => l.d >= K.start), prev = first && [...p.led].filter((l) => l.d < K.start).pop();
-  if (a && first && !Object.keys(K0.led).length && firstDay(d, W) >= first.d) { const now = prev ? prev.bal : first.bal - first.cr + first.dr, was = num(a.opening); if (now !== was && Math.abs(now - was) <= 100000) { R.before.push({ c: "accounts", r: a }); R.ops.push({ c: "accounts", r: { ...a, opening: now } as Rec }); R.opening = { was, now }; } }
+  if (a && first && !Object.keys(K0.led).length && (K.moved || firstDay(d, W) >= first.d)) { const pre = K.moved ? d.live<KTxn>("txns").filter((t) => String(t.date) < K.start && !(t as { hist?: boolean }).hist).reduce((s, t) => s + accEff(W, t), 0) : 0, now = -pre + (prev ? prev.bal : first.bal - first.cr + first.dr), was = num(a.opening); if (now !== was && Math.abs(now - was) <= 100000) { R.before.push({ c: "accounts", r: a }); R.ops.push({ c: "accounts", r: { ...a, opening: now } as Rec }); R.opening = { was, now }; } }
   K.got = d.today; return R;
 }
 
