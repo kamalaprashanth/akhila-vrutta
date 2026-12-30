@@ -113,7 +113,7 @@ function happened(d: MoneyData, g: HoldGains): string[] {
   for (const e of g.evs) {
     if (e.side === "buy") {
       const l = g.lots.find((x) => x.id === e.id && x.d === e.d), L = longFrom(g.kind, e.d), on = isLong(g.kind, e.d, d.today);
-      put(e.d, 1, e.p > 0 ? `Bought ${qty(e.q)} at ${per(g, e.p)}` : `${qty(e.q)} bonus ${unitName(h, e.q)}`, `${src(e)}${l ? (e.q - l.q > 0.0001 ? `, ${qty(l.q)} left` : "") : ", since sold"}${l && L && !on ? `. Long-term from ${day(L)}` : ""}`, at(e), l ? `<span class="pill ${on ? "good" : "warn"}">${on ? "Long-term" : L ? "Short-term" : "Slab"}</span>` : "");
+      put(e.d, 1, e.p > 0 ? `Bought ${qty(e.q)} at ${per(g, e.p)}` : `${qty(e.q)} bonus ${unitName(h, e.q)}`, `${src(e)}${l ? (e.q - l.q > 0.0001 ? `, ${qty(l.q)} left` : "") : ", since sold"}${l && l.p < e.p - 0.5 ? `. Cost now ${per(g, l.p)}, as ${esc(g.offs.filter((o) => e.d < o.d).map((o) => o.to).join(" and "))} was split off` : ""}${l && L && !on ? `. Long-term from ${day(L)}` : ""}`, at(e), l ? `<span class="pill ${on ? "good" : "warn"}">${on ? "Long-term" : L ? "Short-term" : "Slab"}</span>` : "");
     } else {
       const S = g.sold.filter((x) => x.id === e.id), v = S.reduce((a, x) => a + x.got - x.cost, 0), lg = S.filter((x) => isLong(g.kind, x.bought, x.d)).length, miss = g.short.some((x) => x.id === e.id);
       put(e.d, 2, `Sold ${qty(e.q)} at ${per(g, e.p)}`, S.length ? `${v < -50 ? "Loss" : "Profit"} ${money(Math.round(Math.abs(v) / 100) * 100)}, ${lg === S.length ? "long-term" : lg ? "part long-term" : "short-term"}${miss ? ". Some have no purchase" : ""}` : miss ? "Its purchase isn't here, so there's no profit yet" : `${src(e)}. Bought and sold the same day`, at(e));

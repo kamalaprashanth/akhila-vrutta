@@ -1,4 +1,5 @@
 /** Dividends from Console's file (approved mockups 69 and 70, 29 Dec 2026): what a file brought, adding one that's missing, and choosing the entry. */
+import { isDivCat, stockCat } from "../calc/gains.ts";
 import { esc } from "../../../core/dom.ts";
 import { num, type Rec } from "../calc/data.ts";
 import { divMissing, divRec, divRows, dueBy, likelyDay, takeDivs, type DivRow, type KDiv } from "../calc/kitediv.ts";
@@ -69,8 +70,8 @@ export function divAdd(key: string): void {
 /** His own entry for it, from the income of those months. */
 export function divPick(key: string): void {
   const d = E().data(), R = divRows(d), r = R.find((x) => x.key === key); if (!r) return; const used = new Set(R.filter((x) => x.key !== key).map((x) => x.tx?.id)), end = new Date(Date.parse(r.x.d) + 200 * 864e5).toISOString().slice(0, 10);
-  const L = d.live<KTxn>("txns").filter((t) => t.type === "income" && !used.has(t.id) && t.date! >= r.x.d && t.date! <= end && num(t.amount) > 0 && num(t.amount) <= r.x.amt + 100).sort((a, b) => Math.abs(num(a.amount) - r.x.amt) - Math.abs(num(b.amount) - r.x.amt)).slice(0, 12);
-  openSheet("Which entry is it?", `<p class="note" style="margin-top:0">${esc(divName(r))}, ${money(r.x.amt)}. Income after ${long(r.x.d)}, the nearest amounts first.</p>${L.length ? `<div class="list">${L.map((t) => row(money(num(t.amount)), `${long(t.date!)}${t.note ? `. ${esc(t.note)}` : ""}`, `<button class="btn sm" type="button" data-dp="${esc(t.id)}">This one</button>`)).join("")}</div>` : '<div class="empty">No income of that size in those months.</div>'}
+  const L = d.live<KTxn>("txns").filter((t) => t.type === "income" && !used.has(t.id) && t.date! >= r.x.d && t.date! <= end && num(t.amount) > 0 && (num(t.amount) <= r.x.amt + 100 || ((isDivCat(d, t.categoryId) || stockCat(d, t.categoryId)) && Date.parse(t.date!) - Date.parse(r.x.d) <= 75 * 864e5))).sort((a, b) => Math.abs(num(a.amount) - r.x.amt) - Math.abs(num(b.amount) - r.x.amt)).slice(0, 12);
+  openSheet("Which entry is it?", `<p class="note" style="margin-top:0">${esc(divName(r))}, ${money(r.x.amt)}. Income after ${long(r.x.d)}, the nearest amounts first. A bigger one can have several dividends in it.</p>${L.length ? `<div class="list">${L.map((t) => row(money(num(t.amount)), `${long(t.date!)}${t.note ? `. ${esc(t.note)}` : ""}`, `<button class="btn sm" type="button" data-dp="${esc(t.id)}">This one</button>`)).join("")}</div>` : '<div class="empty">No income of that size in those months.</div>'}
     <div class="btns"><button class="btn" type="button" id="dX">Cancel</button></div>`, (s) => { on(s, "dX", () => closeModal()); s.querySelectorAll<HTMLElement>("[data-dp]").forEach((b) => { b.onclick = () => { closeModal(); pin(key, b.dataset.dp!); toast("Matched"); }; }); });
 }
 export function divOpen(key: string): void {

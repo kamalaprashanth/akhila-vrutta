@@ -80,7 +80,7 @@ export function buyForm(t0: Partial<HandTrade> = {}, how = "For units you alread
 type SaleTxn = Txn & { instrument?: string; invType?: string; units?: number; sale?: boolean; pastIncl?: string; salePrice?: number; saleFee?: Paise; note?: string; hist?: boolean };
 /** What one sale makes: its long- and short-term gain, units it has no purchase for, and the tax it adds this year. */
 function saleMakes(d: MoneyData, h: GHold, date: string, q: number, p: number, skip?: string): { lt: number; st: number; short: number; tax: number | null } {
-  const g = holdGains(d, h), F = fifo([...g.evs.filter((e) => e.id !== skip), { d: date, side: "sell", q, p, src: "entry", id: "new" }]), kind = kindOfTax(h);
+  const g = holdGains(d, h), F = fifo([...g.evs.filter((e) => e.id !== skip), { d: date, side: "sell", q, p, src: "entry", id: "new" }], g.offs), kind = kindOfTax(h);
   let lt = 0, st = 0; const Y = yearGains(d, fyOf(date)), b = { ...Y.b };
   for (const x of F.sold) if (x.id === "new") { const long = isLong(kind, x.bought, x.d), v = x.got - x.cost; if (long) lt += v; else st += v; b[long ? (kind === "equity" ? "ltFree" : "lt") : kind === "equity" ? "st20" : "slab"] += v; }
   return { lt, st, short: F.short.filter((x) => x.id === "new").reduce((a, x) => a + x.q, 0), tax: skip ? null : taxOn(b, slabOf(d)) - Y.tax };

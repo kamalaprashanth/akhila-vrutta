@@ -54,8 +54,12 @@ export interface Ev { d: string; side: "buy" | "sell"; q: number; p: number; src
 export interface Lot { d: string; q: number; q0: number; p: number; src: Ev["src"]; id: string }
 export interface Sold { d: string; bought: string; q: number; cost: number; got: number; id: string }
 const EPS = 1e-6;
+/** Companies that split off a business: that part of what was paid went with it, for shares held on the day. The purchase day stays. */
+export interface Off { d: string; keep: number; to: string }
+const OFFS: (Off & { isin: string; sym: string })[] = [{ isin: "INE154A01025", sym: "ITC", d: "2025-01-06", keep: 0.8649, to: "ITC Hotels" }];
+export const offsOf = (isin: string, syms: string[]): Off[] => OFFS.filter((o) => (isin ? o.isin === isin : syms.includes(o.sym)));
 /** Matches sales to purchases. Bought and sold on the same day at a broker is day trading: left out. `p` is paise a unit. */
-export function fifo(evs: Ev[]): { open: Lot[]; sold: Sold[]; short: { d: string; q: number; id: string }[]; intra: number } {
+export function fifo(evs: Ev[], offs: Off[] = []): { open: Lot[]; sold: Sold[]; short: { d: string; q: number; id: string }[]; intra: number } {
   const L = evs.filter((e) => e.q > EPS).map((e) => ({ ...e }));
   let intra = 0;
   for (const d of new Set(L.filter((e) => e.src === "broker" && e.side === "sell").map((e) => e.d))) {
@@ -67,7 +71,9 @@ export function fifo(evs: Ev[]): { open: Lot[]; sold: Sold[]; short: { d: string
   }
   const S = L.filter((e) => e.q > EPS).sort((a, b) => a.d.localeCompare(b.d) || (a.side === b.side ? 0 : a.side === "buy" ? -1 : 1));
   const open: Lot[] = [], sold: Sold[] = [], short: { d: string; q: number; id: string }[] = [];
+  const wait = [...offs].sort((a, b) => a.d.localeCompare(b.d)), until = (d: string): void => { while (wait.length && wait[0]!.d <= d) { const o = wait.shift()!; for (const l of open) l.p *= o.keep; } };
   for (const e of S) {
+    until(e.d);
     if (e.side === "buy") { open.push({ d: e.d, q: e.q, q0: e.q, p: e.p, src: e.src, id: e.id }); continue; }
     let left = e.q;
     while (left > EPS && open.length) {
@@ -77,7 +83,7 @@ export function fifo(evs: Ev[]): { open: Lot[]; sold: Sold[]; short: { d: string
     }
     if (left > EPS) short.push({ d: e.d, q: left, id: e.id });
   }
-  return { open, sold, short, intra };
+  until("9999"); return { open, sold, short, intra };
 }
 
 const sym = (s: unknown): string => String(s || "").toUpperCase().replace(/-(E|RR|BE|EQ)$/, "").replace(/\s*\(.*\)$/, "").trim();
@@ -93,7 +99,7 @@ const splitsOf = (T: GTrade[]): { d: string; f: number }[] => T.filter((t) => t.
 const split = (evs: Ev[], S: { d: string; f: number }[]): Ev[] => (S.length ? evs.map((e) => { const f = S.filter((s) => e.d < s.d).reduce((a, s) => a * s.f, 1); return f === 1 ? e : { ...e, q: e.q * f, p: e.p / f }; }) : evs);
 const near = (a: string, b: string): boolean => Math.abs(Date.parse(a) - Date.parse(b)) <= 5 * 864e5;
 
-export interface HoldGains { h: GHold; kind: TaxKind; units: number; price: number; value: Paise; lots: Lot[]; sold: Sold[]; short: { d: string; q: number; id: string }[]; intra: number; undated: number; over: number; noUnits: number; old: boolean; fxMissing: boolean; evs: Ev[] }
+export interface HoldGains { h: GHold; kind: TaxKind; units: number; price: number; value: Paise; lots: Lot[]; sold: Sold[]; short: { d: string; q: number; id: string }[]; intra: number; undated: number; over: number; noUnits: number; old: boolean; fxMissing: boolean; evs: Ev[]; offs: Off[] }
 /** One holding's dated purchases still held, its past sales, and what's missing. */
 export function holdGains(d: MoneyData, h: GHold): HoldGains {
   return d.memo(`gains:${h.id}`, () => {
@@ -113,14 +119,14 @@ export function holdGains(d: MoneyData, h: GHold): HoldGains {
       if ((last && date <= last) || (B.length && covered(e))) continue;
       own.push(e);
     }
-    const evs = split([...T, ...own], splitsOf(T0)), f = fifo(evs), dated = f.open.reduce((a, l) => a + l.q, 0), tol = Math.max(0.001, x.units * 1e-5);
+    const evs = split([...T, ...own], splitsOf(T0)), offs = h.type === "Stock" ? offsOf(String(h.px || "").startsWith("stk:") ? h.px!.slice(4) : "", [sym(h.name), sym(h.instrument)]) : [], f = fifo(evs, offs), dated = f.open.reduce((a, l) => a + l.q, 0), tol = Math.max(0.001, x.units * 1e-5);
     let over = dated - x.units > tol ? dated - x.units : 0, cut = over;
     // more dated units than you hold: a sale isn't recorded. The oldest would have gone first.
     while (cut > EPS && f.open.length) { const l = f.open[0]!, t = Math.min(cut, l.q); l.q -= t; cut -= t; if (l.q <= EPS) f.open.shift(); }
     if (!(x.units > 0)) over = 0;
     const kind = kindOfTax(h), value = x.value - x.atCost;
     return { h, kind, units: x.units, price: x.units > 0 ? value / x.units : 0, value, lots: f.open, sold: f.sold, short: f.short, intra: f.intra, undated: x.units - dated > tol ? x.units - dated : 0, over, noUnits,
-      old: kind === "equity" && f.open.some((l) => l.d < "2018-02-01"), fxMissing: x.fxMissing, evs };
+      old: kind === "equity" && f.open.some((l) => l.d < "2018-02-01"), fxMissing: x.fxMissing, evs, offs };
   });
 }
 
@@ -170,7 +176,7 @@ export function yearGains(d: MoneyData, fy: number = fyOf(d.today)): YearGains {
     const fx = num(d.live<GHold>("holdings").find((h) => h.type === "US Stocks" && num(h.fx) > 0)?.fx), rest = new Map<string, GTrade[]>();
     for (const t of d.live<GTrade>("trades")) if (t.side !== "split" && !seen.has(t.id)) { const k = t.hold || t.isin || sym(t.sym); rest.set(k, [...(rest.get(k) ?? []), t]); }
     for (const T of rest.values()) {
-      const f = fifo(T.map((t) => tradeEv(t, fx))), us = T[0]!.ccy === "USD", name = String(T[0]!.sym ?? "");
+      const f = fifo(T.map((t) => tradeEv(t, fx)), offsOf(String(T[0]!.isin ?? ""), [sym(T[0]!.sym)])), us = T[0]!.ccy === "USD", name = String(T[0]!.sym ?? "");
       add(name, "", us ? "us" : kindOfTax({ id: "", type: "Stock", name } as GHold), f.sold, f.short);
     }
     // a holding removed after it was sold off, with its entries still there

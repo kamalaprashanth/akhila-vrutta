@@ -7,6 +7,7 @@ import { holdingSum } from "../../app/modules/money/calc/invest.ts";
 import { kiteRec, take } from "../../app/modules/money/calc/kite.ts";
 import { allDivs, directs, kiteSays, links, linkOlder, looseDivs, olders, pathOf, paysOf, stepOf, viaWallet } from "../../app/modules/money/calc/kitelink.ts";
 import { divRows, takeDivs } from "../../app/modules/money/calc/kitediv.ts";
+import { fifo } from "../../app/modules/money/calc/gains.ts";
 import { taxYear } from "../../app/modules/money/calc/tax.ts";
 import { unclassified } from "../../app/modules/money/paise.ts";
 const AA = "INE000A01011", BB = "INE000B01022", NOW = "2026-12-29";
@@ -68,4 +69,11 @@ test("several that came as one older entry: found when only one way adds up, on 
   const x = (sym: string, isin: string, d: string, amt: number) => ({ d, isin, sym, q: 1, amt }), D = { a: x("ALPHA", AA, "2026-07-16", 3100), b: x("BETA", BB, "2026-07-18", 4700) }, lump = { id: "l1", type: "income", date: "2026-08-20", amount: 7800, accountId: "h", categoryId: "dv", hist: true };
   const d = divs(D, [lump]); assert.deepEqual(divRows(d).map((r) => [r.state, r.part, r.tx?.id]), [["in", true, "l1"], ["in", true, "l1"]]); assert.equal(taxYear(d, 2026, () => 0).indDiv, 7800); assert.equal(looseDivs(d).length, 0);
   assert.ok(divRows(divs(D, [{ ...lump, amount: 9000 }])).every((r) => !r.tx)); assert.ok(divRows(divs({ ...D, c: x("BETA", BB, "2026-07-20", 4700) }, [lump])).every((r) => !r.tx), "two ways: not guessed");
+});
+test("a business split off takes its part of the cost, for shares held that day only", () => {
+  const o = [{ d: "2025-01-06", keep: 0.8, to: "X" }], b = (d: string, q: number, p: number, side = "buy") => ({ d, side, q, p, src: "broker", id: d + side }) as never;
+  const f = fifo([b("2024-01-01", 2, 10000), b("2024-06-01", 1, 11000, "sell"), b("2025-01-06", 1, 9000), b("2025-02-01", 1, 9500)], o); assert.deepEqual(f.open.map((l) => l.p), [8000, 9000, 9500]); assert.equal(f.sold[0]!.cost, 10000); assert.equal(fifo([b("2024-01-01", 1, 10000), b("2025-03-01", 1, 9000, "sell")], o).sold[0]!.cost, 8000);
+});
+test("a dividend matched by hand to a bigger entry is a part of it", () => {
+  const d = divs({ a: { d: "2026-07-16", isin: AA, sym: "ALPHA", q: 1, amt: 3100, pin: "l1" } }, [{ id: "l1", type: "income", date: "2026-08-20", amount: 7800, accountId: "h", categoryId: "dv" }]), r = divRows(d)[0]!; assert.deepEqual([r.state, r.part, r.tds], ["in", true, 0]); assert.equal(taxYear(d, 2026, () => 0).indDiv, 7800);
 });
