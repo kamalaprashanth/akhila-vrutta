@@ -7,6 +7,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ClipData;
 import android.content.IntentFilter;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
@@ -820,14 +821,25 @@ public class AkhilaNativePlugin extends Plugin {
             File dir = shareDir();
             dir.mkdirs();
             File[] old = dir.listFiles();
-            if (old != null) for (File x : old) if (!x.getName().equals(".incoming")) x.delete();
+            // several files, one call each: "more" keeps the ones before, "hold" waits for the rest (30 Dec 2026)
+            boolean more = call.getBoolean("more", false), hold = call.getBoolean("hold", false);
+            if (old != null && !more) for (File x : old) if (!x.getName().equals(".incoming")) x.delete();
             File f = new File(dir, name);
             if (pieces) { if (!pieceFile().renameTo(f)) throw new Exception("Couldn't get the file ready"); }
             else try (FileOutputStream o = new FileOutputStream(f)) { o.write(Base64.decode(data, Base64.DEFAULT)); }
+            if (hold) { call.resolve(); return; }
+            ArrayList<Uri> uris = new ArrayList<>();
+            File[] all = dir.listFiles();
+            if (more && all != null) for (File x : all) if (!x.getName().equals(".incoming")) uris.add(FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", x));
             Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
-            Intent send = new Intent(Intent.ACTION_SEND);
-            send.setType(mime);
-            send.putExtra(Intent.EXTRA_STREAM, uri);
+            Intent send = new Intent(uris.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
+            send.setType(uris.size() > 1 ? "*/*" : mime);
+            if (uris.size() > 1) {
+                send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+                ClipData clip = ClipData.newRawUri(null, uris.get(0));
+                for (int i = 1; i < uris.size(); i++) clip.addItem(new ClipData.Item(uris.get(i)));
+                send.setClipData(clip);   // so the app picked may read every one
+            } else send.putExtra(Intent.EXTRA_STREAM, uri);
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             Intent chooser = Intent.createChooser(send, name);
             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

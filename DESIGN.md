@@ -216,6 +216,10 @@ device; someone who had switched the new one off stays there. Everything above s
   Paused ones are a card of their own under the list, each with Resume. A habit's page has Pause, Edit and Stop in one row under its numbers (26 Dec 2026).
 - **Documents:** your own headings come first, each a card with its two newest papers. A paper has a day tile (18 over Dec) on its heading's
   page and a round page icon at the end that opens it full screen; the eye stays for hidden numbers only (26 Dec 2026).
+- **Hide details (Documents, approved 30 Dec 2026):** `documents/hide/`. Lays its own page out (`.hd.s-keep`, glass cards `.hdc`), with switches
+  (`.hdsw`) for what to hide. On a phone the files, then each file to look at (a PDF full screen and dark, like an open paper; an Excel file as
+  its cells), then the copies; on a laptop the files and switches at the left, the open file at the right. Black is hidden, yellow with a dashed
+  edge is shown again, a pink edge is the one picked. A small box answers a tap near it.
 - **On a laptop (Part 6):** the side list has the glass pictures; Search and Add sit at the top right of every page; Money's tabs have
   Pay by Tuesday; cards stand in two columns, left, right, left (`columns()` in `sun/group.ts`), and never change sides when one opens;
   the lock has the name at the left and its card at the right; the private space keeps your chats beside the open one.

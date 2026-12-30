@@ -13,6 +13,24 @@ interface PdfPage {
 }
 interface PdfDoc { numPages: number; getPage(n: number): Promise<PdfPage> }
 
+/** A PDF kept open, for a page that shows and works on it (Documents › Hide details). */
+export interface OpenPdf { pages: number; page(n: number): Promise<OpenPage>; close(): Promise<void> }
+export interface OpenPage {
+  getViewport(o: { scale: number }): { width: number; height: number; transform: number[] };
+  getTextContent(): Promise<{ items: { str?: string; transform: number[]; width: number; height: number }[] }>;
+  getAnnotations(): Promise<{ subtype?: string; fieldValue?: unknown; contentsObj?: { str?: string }; rect?: number[]; hidden?: boolean }[]>;
+  render(o: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }): { promise: Promise<void> };
+  cleanup?(): void;
+}
+/** Thrown when the PDF needs a password, or the one given is wrong. */
+export class PdfLocked extends Error { wrong: boolean; constructor(wrong: boolean) { super(wrong ? "That password didn't open it." : "It needs its password."); this.wrong = wrong; } }
+export async function openPdf(data: Uint8Array, password?: string): Promise<OpenPdf> {
+  const pdfjs = await load(), task = pdfjs.getDocument({ data: data.slice(), verbosity: 0, isEvalSupported: false, ...(password ? { password } : {}) });
+  let doc: PdfDoc;
+  try { doc = await task.promise; } catch (e) { void task.destroy().catch(() => {}); if ((e as { name?: string }).name === "PasswordException") throw new PdfLocked((e as { code?: number }).code === 2); throw e; }
+  return { pages: doc.numPages, page: async (n) => (await doc.getPage(n)) as unknown as OpenPage, close: async () => { try { await task.destroy(); } catch { /* already gone */ } } };
+}
+
 let lib: Promise<PdfJs> | null = null;
 const load = (): Promise<PdfJs> => (lib ??= (async () => {
   const base = new URL("/money/vendor/pdfjs/", location.href).href;

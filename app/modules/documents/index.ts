@@ -20,6 +20,7 @@ import { docLimit } from "../../core/plan.ts";
 import { attention, checklist, docCount, loadMyTypes, maskNum, myTypes, TYPES_PREF, typesOf, type MyType, type TypePref, docNotes, docsOf, fyLabel, groups, keyScore, ownerInfo, prefId, recentFys, search, taxRemind, typeOf, TYPES, byMonth, headingsOf, labelOf, papersFor, papersOf, type Doc, type DocOwner, type DocPref, type Owner, type OwnerInfo, type Reader } from "./data.ts";
 import { addPicker, canAdd, docForm, ICONS, orderSheet, ownerForm, setNotNeeded } from "./forms.ts";
 import { openPaper } from "./paper.ts";
+import { drawHide, HIDE, hideBack, hideFiles, hideTitle, hiding, wireHide } from "./hide/ui.ts";
 
 /** Line icons in copper tiles, by what the papers belong to (approved mockup, 10 Dec 2026; was emoji). */
 function kindIcon(info: { kind: string; owner: { c: string } }): string {
@@ -98,6 +99,7 @@ function mainPage(r: Reader, t: string): string {
   const lim = docLimit(), used = lim === null ? 0 : docCount(r);
   const quota = lim === null ? "" : html`<a class="dquota" href="#/plans"><span class="r"><b>${String(Math.min(used, lim))} of ${String(lim)} free documents</b><span>Unlimited with Web ›</span></span><span class="dbar"><i style="width:${String(Math.min(100, Math.round((used / lim) * 100)))}%"></i></span></a>`;
   return html`${raw(quota)}<div class="dsearch"><input id="dq" type="search" placeholder="Search: khata, passport, RC, 2025…" value="${query}" aria-label="Search documents" autocomplete="off"></div>
+    ${raw(query ? "" : html`<a class="card hdentry" href="${HIDE}">${raw(sunOn() ? ownTile({}, "🙈") : html`<span class="dico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6v4h-6z"/></svg></span>`)}<span class="main"><b>Hide details in a file</b><span>Black out names and numbers in a PDF or Excel file before you share it</span></span><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>`)}
     ${raw(query ? html`<div class="sh"><h3 aria-level="2">${hits.length ? `${hits.length} found` : "Nothing found"}</h3></div>${raw(hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}">${raw(dico(h.info))}<div class="main"><div class="t" role="button" tabindex="0">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div>${raw(viewBtn(h.doc, h.label))}</div>`).join(""))}</div>` : "")}` : html`
     ${raw(att.length ? html`<div class="sh"><h3 aria-level="2">Needs attention</h3></div><div class="datt">${raw(att.map((a) => html`<button type="button" class="card" ${raw(a.docId ? `data-doc="${a.docId}"` : `data-owner="${a.owner.c}/${a.owner.id}"`)}><b>${a.title}</b><span class="${a.level}">${a.sub}</span></button>`).join(""))}</div>` : "")}
     ${raw(headingsHtml(r))}
@@ -201,6 +203,7 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
 
 function draw(root: HTMLElement): void {
   if (!ctx.store) { root.innerHTML = html`<section class="card"><h2>Documents</h2><p>Property papers, ID documents, vehicle, insurance and loan papers, encrypted in your Drive, with expiry reminders. Sign in to open it.</p></section>`; return; }
+  if (hiding()) return drawHide(root);
   const r = reader(), t = today(), o = pageOwner();
   const focused = document.activeElement?.id === "dq", caret = (document.activeElement as HTMLInputElement | null)?.selectionStart ?? null;
   // the + sits outside .mv (Money's styles hide a .fab inside it)
@@ -231,7 +234,7 @@ function onTap(e: Event): void {
   if (vw && rootEl?.contains(vw)) {
     e.stopPropagation();
     const r = reader(), x = r.get<Doc>("docs", vw.dataset.view!), info = x && ownerInfo(r, x.owner); if (!x || !info) return;
-    return openPaper(filesOf({ c: "docs", id: x.id }), labelOf(info.kind, x), [x.date ? dayLbl(x.date) : "", whoOf(r, x) || info.name].filter(Boolean).join(" · "), () => docForm(x.id));
+    return openPaper(filesOf({ c: "docs", id: x.id }), labelOf(info.kind, x), [x.date ? dayLbl(x.date) : "", whoOf(r, x) || info.name].filter(Boolean).join(" · "), () => docForm(x.id), (l) => hideFiles(l, { owner: x.owner, type: x.type, title: labelOf(info.kind, x) }));
   }
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-paper],[data-forwho],[data-theirs],#dOrder,#dOlder,[data-owner],[data-doc],[data-add],[data-na],[data-need],[data-addowner],[data-appl],#addDoc,#dBack,#dAddHere,#dEditOwner,#dKeyMore");
   if (!el || !rootEl?.contains(el) || document.body.dataset.mod !== "docs") return;
@@ -307,8 +310,8 @@ export const documents: Module = {
   tab: "Docs",
   icon: ICON,
   // a paper's owner (a property, a person…) is a page of its own: its name on top, a back arrow to Documents
-  title: () => { const o = ctx.store ? pageOwner() : null; return (o && ownerInfo(reader(), o)?.name) || "Documents"; },
-  back: () => (ctx.store && pageOwner() ? "#/docs" : ""),
+  title: () => { if (hiding()) return hideTitle(); const o = ctx.store ? pageOwner() : null; return (o && ownerInfo(reader(), o)?.name) || "Documents"; },
+  back: () => (hiding() ? hideBack() : ctx.store && pageOwner() ? "#/docs" : ""),
   render(root) {
     ensureLayer();
     startMoney();   // Money's properties, accounts and loans are owners
@@ -319,6 +322,7 @@ export const documents: Module = {
       root.addEventListener("input", onInput);
       root.addEventListener("change", onChange);
       root.addEventListener("keydown", onKey);
+      wireHide(root);
     }
     draw(root);
   },

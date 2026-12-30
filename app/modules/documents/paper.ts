@@ -11,6 +11,7 @@ import { askConfirm, ensureLayer, toast } from "../../core/ui.ts";
 import { pdfCanvases } from "../money/ui/pdf.ts";
 
 interface Page { f: FileRec; b: Blob; el: HTMLElement; url?: string }
+let hide: ((l: { name: string; blob: Blob }[]) => void) | null = null;
 let box: HTMLElement | null = null, pages: Page[] = [], at = 0, left = 0, run = 0, more: (() => void) | null = null, hooked = false, back: HTMLElement | null = null;
 let scale = 1, tx = 0, ty = 0;
 const why = (e: unknown): string => (e instanceof Error ? e.message : "error");
@@ -20,27 +21,27 @@ export function closePaper(): void {
   if (!box) return;
   run++; box.remove(); box = null;
   for (const p of pages) if (p.url) URL.revokeObjectURL(p.url);
-  pages = []; more = null;
+  pages = []; more = hide = null;
   window.removeEventListener("keydown", onKey, true); window.removeEventListener("hashchange", closePaper);
   if (back?.isConnected) back.focus({ preventScroll: true }); back = null;
 }
 const asking = (): boolean => !!document.querySelector("#mvLayer #modal")?.firstElementChild;
 
-/** Opens a paper's files. `details`: its form. */
-export function openPaper(files: FileRec[], name: string, sub: string, details: () => void): void {
+/** Opens a paper's files. `details`: its form; `toHide`: Hide details, with the files as they are. */
+export function openPaper(files: FileRec[], name: string, sub: string, details: () => void, toHide?: (l: { name: string; blob: Blob }[]) => void): void {
   closePaper();
   if (!files.length) return;
   ensureLayer();
   if (!hooked) { hooked = true; onBackClose(() => { if (!box || asking()) return false; closePaper(); return true; }); }
   back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  more = details; at = 0; left = files.length;
+  more = details; hide = toHide ?? null; at = 0; left = files.length;
   const I = (d: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   box = document.createElement("div"); box.className = "pvfs dpview"; box.id = "paperView";
   box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", name);
   box.innerHTML = html`<div class="pvftop"><button type="button" class="pvfb" data-p="close" aria-label="Back">${raw(I("M15 5l-7 7 7 7"))}</button><div class="pvfwho"><b>${name}</b><span>${sub}</span></div></div>
     <div class="pvfstage" id="ppStage"><p class="pvfnote" role="status">Opening…</p></div>
     <div class="dpnav"><button type="button" class="pvfb" data-p="prev" aria-label="The one before">${raw(I("M15 5l-7 7 7 7"))}</button><span id="ppAt" aria-live="polite"></span><button type="button" class="pvfb" data-p="next" aria-label="The next one">${raw(I("M9 5l7 7-7 7"))}</button></div>
-    <div class="pvfbar"><button type="button" data-p="share" id="ppShare" hidden>${raw(I("M12 15V3M7 8l5-5 5 5M5 13v8h14v-8"))}<span>Share</span></button><button type="button" data-p="save" disabled>${raw(I("M12 4v11M7 10l5 5 5-5M5 20h14"))}<span>Save</span></button><button type="button" data-p="more">${raw(I("M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"))}<span>Details</span></button></div>`;
+    <div class="pvfbar"><button type="button" data-p="share" id="ppShare" hidden>${raw(I("M12 15V3M7 8l5-5 5 5M5 13v8h14v-8"))}<span>Share</span></button><button type="button" data-p="hide" id="ppHide" hidden>${raw(I("M3 3l18 18M10.6 6.1A9 9 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3 3.4M6.5 7.6A16 16 0 0 0 2 12s4 6 10 6a9.600 9.600 0 0 0 4-.9M9.900 9.900a3 3 0 0 0 4.200 4.200"))}<span>Hide</span></button><button type="button" data-p="save" disabled>${raw(I("M12 4v11M7 10l5 5 5-5M5 20h14"))}<span>Save</span></button><button type="button" data-p="more">${raw(I("M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"))}<span>Details</span></button></div>`;
   document.body.appendChild(box);
   box.addEventListener("click", onClick); wire(q("#ppStage"));
   window.addEventListener("keydown", onKey, true); window.addEventListener("hashchange", closePaper);
@@ -76,7 +77,9 @@ function nav(): void {
   q<HTMLButtonElement>('[data-p="prev"]').disabled = !p || at === 0; q<HTMLButtonElement>('[data-p="next"]').disabled = !p || at >= n - 1;
   q(".dpnav").classList.toggle("one", !left && n < 2);
   q<HTMLButtonElement>('[data-p="save"]').disabled = !ok; q("#ppShare").hidden = !ok || !canShareFile(p.f);
+  q("#ppHide").hidden = !hide || !!left || !pages.some(canHide);
 }
+const canHide = (p: Page): boolean => p.b.size > 0 && (p.f.mime === "application/pdf" || /^image\/(jpeg|png|webp)$/.test(p.f.mime));
 function onClick(e: Event): void {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-p]"); if (!b || b.disabled) return;
   const p = pages[at], f = b.dataset.p;
@@ -84,6 +87,7 @@ function onClick(e: Event): void {
   if (f === "prev") return show(at - 1);
   if (f === "next") return show(at + 1);
   if (f === "more") { const go = more; closePaper(); go?.(); return; }
+  if (f === "hide") { const go = hide, l = [...new Map(pages.filter(canHide).map((x) => [x.f.id, { name: x.f.name, blob: x.b }])).values()]; closePaper(); go?.(l); return; }
   if (!p) return;
   if (f === "save") askConfirm(`Save ${p.f.name}? This copy won't be encrypted. ${isNative() ? "Anyone who can open your phone's Downloads can read it." : "Anyone who can open your downloads can read it."}`, "Save copy", () => void saveCopy(p.f, p.b).then(toast, (x) => toast(`Couldn't save: ${why(x)}`)));
   if (f === "share") askConfirm(`Share ${p.f.name}? This copy won't be encrypted. The app you share it to, and anyone it reaches, can read it.`, "Share", () => void shareCopy(p.f, p.b).catch((x) => toast(`Couldn't share: ${why(x)}`)));

@@ -415,3 +415,8 @@ html.sun .s-pickf .btn.pri{width:100%;min-height:54px;margin:0;border:0;border-r
 /* Documents: papers by date and the page icon (approved 26 Dec 2026) */
 .onsky .mv .ddt{background:rgba(255,255,255,.75);border-radius:14px;margin-right:4px}.onsky .mv .dvw{width:46px;height:46px;margin-left:0;background:rgba(255,253,251,.92);border:1.5px solid var(--line2)}.onsky .mv .dnb.tx{background:rgba(255,253,251,.92);border:1.5px solid var(--line2);color:var(--ink)}.onsky .mv .dpaper .btn.sm{margin-left:0}
 html.big .onsky .mv .row:is(.dpaper,:has(>.dvw)){flex-wrap:nowrap}
+
+/* Hide details: its cards are glass like the others (it lays its page out itself) */
+.onsky .mv .hd .hdc{border:1.5px solid var(--glass-edge);background:linear-gradient(150deg,var(--glass-hi),transparent 42%),var(--glass);box-shadow:0 8px 20px var(--glass-sh);border-radius:30px;padding:14px 16px;color:var(--ink)}
+.onsky .mv .hd .hdc.hdwarn{background:var(--warn-soft);color:var(--warn)}.onsky .mv .hd .hdl .row{border:0;border-top:1.5px solid var(--rule);background:none;border-radius:0}.onsky .mv .hd .hdl .row:first-child{border-top:0}
+.onsky .hd .hdsw:checked,html.sun #mvLayer .hdsw:checked{background:var(--go)}.onsky .hdlast{text-shadow:0 0 10px rgba(255,240,235,.9),0 0 4px rgba(255,240,235,.8)}

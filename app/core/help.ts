@@ -162,6 +162,8 @@ export const ARTICLES: Article[] = [
     "Give a document an expiry date (a passport, an insurance policy) and it reminds you before it runs out. Each property has a checklist of the usual papers, so you can see what's missing.",
     "<b>Your headings</b> are for any other papers: bills, visits, a pet, a bank locker. Tap <b>+ Heading</b>, then <b>+ Paper</b> with what it is, the date on it and whose it is. A date never expires; add a valid till date only if it needs one. The newest come first, by month, and a person's papers show on their page too.",
     "The <b>page icon</b> next to a paper opens it straight away. Tap its name for the details.",
+    "<b>Hide details in a file</b> blacks out names and numbers before you share a PDF, a picture or an Excel file. Add your files, choose what to hide, look at each one, then share or save the copies. Your own files never change, and nothing is uploaded. You can also start from an open paper with <b>Hide</b>.",
+    "It finds your name, address, phone and email once you've added them, the ID numbers kept in Documents, long account and card numbers, UPI IDs and, if you switch it on, every amount. Words inside pictures and scans can't be read: draw a box over them. Always look at each page before sharing.",
   ] },
   { id: "household", area: "things", title: "Household", sub: "Maintenance, appliances, vehicles, lists", body: [
     { list: [
@@ -232,6 +234,7 @@ export const FAQS: Faq[] = [
   { id: "family", q: "Can my family see my money?", a: "Only what you share. In a family space, transactions with a shared tag (Home, unless you change it) are visible to both of you; everything else stays yours.", more: "family" },
   { id: "invite", q: "The invite words don't work.", a: "Invites last a day and work once. Make a new one in Profile › Family and type the 6 words exactly, in order.", more: "family" },
   { id: "files", q: "Where do my document files go?", a: "Into a folder called Akhila Vrutta in your own Google Drive, encrypted. They can only be opened through the app.", more: "documents" },
+  { id: "hide", q: "Can the other person see what I hid?", a: "No. In a PDF each page becomes a picture with the black boxes painted in, so there are no words under them. In an Excel file the hidden words are taken out of the cells, comments and formulas. Each copy is opened again and checked before you get it.", more: "documents" },
   { id: "drive", q: "Why does it ask for Google Drive?", a: "To keep your files and weekly backups in your own Drive. It can see only the files it made, nothing else in your Drive.", more: "backups" },
   { id: "offline", q: "Does it work without the internet?", a: "Mostly. Once a device is set up you can look at and add things offline; they're saved to the cloud when you're back online. Setting up a new device needs the internet.", more: "devices" },
   { id: "export", q: "Can I get my data out?", a: "Yes. Settings › Your data › Download my data, or Excel for a spreadsheet. Backups can be downloaded from Settings › Backup.", more: "backups" },

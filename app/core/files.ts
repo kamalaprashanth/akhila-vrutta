@@ -468,3 +468,13 @@ export async function shareCopy(r: FileRec, b: Blob): Promise<boolean> {
   try { await navigator.share({ files: [new File([b], r.name, { type: r.mime })], title: r.name }); return true; }
   catch (e) { if ((e as Error)?.name === "AbortError") return false; throw e; }
 }
+/** Several files to the share sheet at once (Documents › Hide details, 30 Dec 2026). */
+const asFiles = (l: { name: string; blob: Blob }[]): File[] => l.map((x) => new File([x.blob], x.name, { type: x.blob.type }));
+export function canShareBlobs(l: { name: string; blob: Blob }[]): boolean {
+  if (isNative()) return true;
+  try { return !!navigator.canShare?.({ files: asFiles(l) }); } catch { return false; }
+}
+export async function shareBlobs(l: { name: string; blob: Blob }[]): Promise<boolean> {
+  if (isNative()) { for (const [i, x] of l.entries()) { await sendPieces(x.blob); await nativeCall("AkhilaNative", "shareFile", { name: x.name, mime: x.blob.type, pieces: true, more: i > 0, hold: i < l.length - 1 }); } return true; }
+  try { await navigator.share({ files: asFiles(l) }); return true; } catch (e) { if ((e as Error)?.name === "AbortError") return false; throw e; }
+}

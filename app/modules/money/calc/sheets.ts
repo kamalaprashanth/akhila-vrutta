@@ -19,8 +19,15 @@ export function textRows(t: string): Row[] {
   return rowsOf(out.map((r) => r.map((x) => x.replace(/^="(.*)"$/, "$1"))));
 }
 
-/** The first sheet of an old .xls (BIFF8 in an OLE file): text and numbers only. */
+/** The first sheet of an old .xls that has anything in it: text and numbers only. */
 export function xlsRows(buf: Uint8Array): Row[] {
+  const R: unknown[][] = []; for (const [r, c, v] of xlsSheets(buf).find((s) => s.cells.length)?.cells ?? []) (R[r] ??= [])[c] = v;
+  return rowsOf([...R].map((x) => x ?? []));
+}
+/** One cell of an old .xls: row, column, value, and whether it's a date. */
+export type XlsCell = [row: number, col: number, value: string | number, date?: boolean];
+/** Every sheet of an old .xls (BIFF8 in an OLE file). */
+export function xlsSheets(buf: Uint8Array): { name: string; cells: XlsCell[] }[] {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), u16 = (p: number): number => dv.getUint16(p, true), u32 = (p: number): number => dv.getUint32(p, true);
   const ss = 1 << u16(30), mini = 1 << u16(32), sec = (n: number): number => (n + 1) * ss, END = 0xfffffffa;
   const fatSecs: number[] = []; for (let i = 0; i < 109; i++) { const s = u32(76 + i * 4); if (s < END) fatSecs.push(s); }
@@ -40,13 +47,19 @@ export function xlsRows(buf: Uint8Array): Row[] {
     for (let s = wb.s, q = 0; s < END && q < o.length; s = md.getUint32(s * 4, true), q += mini) o.set(ms.subarray(s * mini, s * mini + mini), q);
     W = o.subarray(0, wb.n);
   }
-  const w = new DataView(W.buffer, W.byteOffset, W.byteLength), sst: string[] = [], cells: [number, number, string | number][] = [];
+  const w = new DataView(W.buffer, W.byteOffset, W.byteLength), sst: string[] = [], out: { name: string; cells: XlsCell[] }[] = [], names = new Map<number, string>(), fmts = new Map<number, string>(), xfs: number[] = [];
+  let cells: XlsCell[] = [];
+  /** Is a cell's look a date's? The built-in ones, or a format with a day, month or year in it. */
+  const isDate = (xf: number): boolean => { const f = xfs[xf] ?? 0, t = fmts.get(f); return t === undefined ? (f >= 14 && f <= 17) || f === 22 : /[dy]|m{3}/i.test(t.replace(/"[^"]*"|\[[^\]]*\]|\\./g, "")) && !/[#0]/.test(t); };
   const rkv = (v: number): number => { if (v & 2) { const i = (v | 0) >> 2; return v & 1 ? i / 100 : i; } const b = new DataView(new ArrayBuffer(8)); b.setUint32(0, (v & 0xfffffffc) >>> 0); const f = b.getFloat64(0); return v & 1 ? f / 100 : f; };
   const plain = (p: number, n: number, wide: boolean): string => wide ? new TextDecoder("utf-16le").decode(W.subarray(p, p + n * 2)) : new TextDecoder("windows-1252").decode(W.subarray(p, p + n));
-  let sheet = 0, last: [number, number] | null = null;
+  let last: [number, number] | null = null;
   for (let p = 0; p + 4 <= W.length;) {
     const id = w.getUint16(p, true), n = w.getUint16(p + 2, true), b = p + 4; p = b + n;
-    if (id === 0x809) { if (w.getUint16(b + 2, true) === 0x10) { sheet++; if (sheet > 1 && cells.length) break; } }
+    if (id === 0x809) { if (w.getUint16(b + 2, true) === 0x10) { cells = []; out.push({ name: names.get(b - 4) ?? `Sheet${out.length + 1}`, cells }); } }
+    else if (id === 0x85) names.set(w.getUint32(b, true), plain(b + 8, W[b + 6]!, !!(W[b + 7]! & 1)));
+    else if (id === 0x41e) fmts.set(w.getUint16(b, true), plain(b + 5, w.getUint16(b + 2, true), !!(W[b + 4]! & 1)));
+    else if (id === 0xe0) xfs.push(w.getUint16(b + 2, true));
     else if (id === 0xfc) {   // shared strings, which run on into CONTINUE records
       const seg: [number, number][] = [[b, b + n]]; while (p + 4 <= W.length && w.getUint16(p, true) === 0x3c) { const m = w.getUint16(p + 2, true); seg.push([p + 4, p + 4 + m]); p += 4 + m; }
       let si = 0, q = b + 8; const total = w.getUint32(b + 4, true), hop = (): void => { while (q >= seg[si]![1] && si < seg.length - 1) { q = seg[++si]![0] + (q - seg[si - 1]![1]); } };
@@ -61,18 +74,17 @@ export function xlsRows(buf: Uint8Array): Row[] {
         }
         q += rich * 4 + ext; sst.push(s);
       }
-    } else if (sheet <= 1 || !cells.length) {
-      const r = (): number => w.getUint16(b, true), c = (): number => w.getUint16(b + 2, true);
+    } else if (out.length) {
+      const r = (): number => w.getUint16(b, true), c = (): number => w.getUint16(b + 2, true), dt = (at = b + 4): boolean => isDate(w.getUint16(at, true));
       if (id === 0xfd) cells.push([r(), c(), sst[w.getUint32(b + 6, true)] ?? ""]);
-      else if (id === 0x203) cells.push([r(), c(), w.getFloat64(b + 6, true)]);
-      else if (id === 0x27e) cells.push([r(), c(), rkv(w.getUint32(b + 6, true))]);
-      else if (id === 0xbd) for (let i = 0; i < (n - 6) / 6; i++) cells.push([r(), c() + i, rkv(w.getUint32(b + 4 + i * 6 + 2, true))]);
+      else if (id === 0x203) cells.push([r(), c(), w.getFloat64(b + 6, true), dt()]);
+      else if (id === 0x27e) cells.push([r(), c(), rkv(w.getUint32(b + 6, true)), dt()]);
+      else if (id === 0xbd) for (let i = 0; i < (n - 6) / 6; i++) cells.push([r(), c() + i, rkv(w.getUint32(b + 4 + i * 6 + 2, true)), dt(b + 4 + i * 6)]);
       else if (id === 0x204) { const l = w.getUint16(b + 6, true); cells.push([r(), c(), plain(b + 9, l, !!(W[b + 8]! & 1))]); }
-      else if (id === 0x06) { if (w.getUint16(b + 12, true) !== 0xffff) cells.push([r(), c(), w.getFloat64(b + 6, true)]); else if (W[b + 6] === 0) last = [r(), c()]; }
+      else if (id === 0x06) { if (w.getUint16(b + 12, true) !== 0xffff) cells.push([r(), c(), w.getFloat64(b + 6, true), dt()]); else if (W[b + 6] === 0) last = [r(), c()]; }
       else if (id === 0x207 && last) { cells.push([...last, plain(b + 3, w.getUint16(b, true), !!(W[b + 2]! & 1))]); last = null; }
     }
   }
-  const R: unknown[][] = []; for (const [r, c, v] of cells) (R[r] ??= [])[c] = v;
-  return rowsOf([...R].map((x) => x ?? []));
+  return out;
 }
 
