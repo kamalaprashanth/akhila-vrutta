@@ -28,7 +28,7 @@ export function lookHtml(d: MoneyData): string {
 
 /** The other brokers: files only, and their files can't be read yet. */
 const SITES = {
-  ind: { name: "INDmoney", re: /ind\s*money|indstocks|indwealth/i, steps: ["For US stocks: open the <b>US Stocks</b> tab in INDmoney and tap <b>Manage</b>", "Tap <b>US Stocks Reports</b>, then <b>US Trades Report</b>", "Choose <b>Since inception</b>. INDmoney sends it to your email", "For Indian stocks and funds: tap your profile picture, <b>Tax and Other Reports</b>, <b>Download Report</b>, then <b>Other Reports</b>", "Pick <b>INDstocks</b>, then <b>Mutual Funds</b>, and get the transactions report of each"] },
+  ind: { name: "INDmoney", re: /ind\s*money|indstocks|indwealth/i, steps: ["Tap your profile picture, <b>Tax and Other Reports</b>, <b>Download Report</b>, then <b>Other Reports</b>", "Pick <b>INDstocks</b>, then <b>Mutual Funds</b>, and get the transactions report of each"] },
 } as const;
 export function whereHtml(d: MoneyData): string {
   const H = d.live<Holding & { platform?: string }>("holdings").filter((h) => holdingSum(d, h).units > 1e-6 || h.type === "EPF" || h.type === "NPS"), out: string[] = [], K = kiteRec(d), kh = onKite(d).filter((h) => holdingSum(d, h).units > 1e-6);
@@ -39,9 +39,11 @@ export function whereHtml(d: MoneyData): string {
   } else if (ownApp() && kh.length) out.push(tap("Kite", `${what(kh)}. No file yet`, 'data-go="kite"', CHEV));
   // someone without the Kite pages still has the Tradebook import
   if (!K && (trades || H.some((h) => h.type === "Stock"))) out.push(`<div class="row"><div class="main"><div class="t">Kite Tradebook</div><div class="s">${trades ? `${n(trades, "trade")}, also in Transactions under Trades` : "Gives your Indian stocks their buy dates"}</div></div><label class="btn sm" for="trFile" tabindex="0" role="button">Load</label><input type="file" id="trFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden></div>`);
-  { const s = usSite("ves"), L = H.filter((h) => s.re.test(String(h.platform ?? ""))), r = usRec(d, "ves"), bad = r ? usCheck(r).length : 0, W = usWork(d, "ves");
-    if (L.length || r) out.push(tap(s.name, `${what(L) || "No stocks now"}. ${bad ? "A statement is missing" : W ? `Up to ${long(W.to)}` : "No statement yet"}`, 'data-go="vested"', bad ? '<span class="pill warn">Look</span>' : r ? TICK : '<span class="pill">Load</span>')); }
-  for (const [k, s] of Object.entries(SITES)) { const L = H.filter((h) => s.re.test(String(h.platform ?? ""))); if (L.length) out.push(tap(s.name, `${what(L)}. No file yet`, `data-ivs="${k}"`, '<span class="pill">Get file</span>')); }
+  for (const [key, page] of [["ves", "vested"], ["ind", "indus"]] as const) {
+    const s = usSite(key), L = H.filter((h) => h.type === "US Stocks" && s.re.test(String(h.platform ?? ""))), r = usRec(d, key), bad = r ? usCheck(r).length : 0, W = usWork(d, key);
+    if (L.length || r) out.push(tap(key === "ind" ? "INDmoney US stocks" : s.name, `${what(L) || "No stocks now"}. ${bad ? "A statement is missing" : W ? `Up to ${long(W.to)}` : "No statement yet"}`, `data-go="${page}"`, bad ? '<span class="pill warn">Look</span>' : r ? TICK : '<span class="pill">Load</span>'));
+  }
+  for (const [k, s] of Object.entries(SITES)) { const L = H.filter((h) => h.type !== "US Stocks" && s.re.test(String(h.platform ?? ""))); if (L.length) out.push(tap(s.name, `${what(L)}. No file yet`, `data-ivs="${k}"`, '<span class="pill">Get file</span>')); }
   for (const [ty, from] of [["NPS", "Protean"], ["EPF", "EPFO"]] as const) for (const h of H.filter((x) => x.type === ty)) out.push(tap(h.name && h.name !== ty ? `${ty}: ${esc(h.name)}` : ty, `From ${from}`, `data-hold="${esc(h.id)}"`, CHEV));
   return out.length ? head("Where they are") + `<div class="list">${out.join("")}</div>` : "";
 }

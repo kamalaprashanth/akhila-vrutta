@@ -11,12 +11,13 @@ export type Cell = { x: number; v: string };
 export type Kind = "in" | "out" | "buy" | "sell" | "payout" | "div" | "tax" | "fee" | "bonus" | "int" | "split" | "other";
 export interface UsLine { d: string; /** settled */ s: string; k: Kind; amt: number; sym?: string; name?: string; q?: number; p?: number; text?: string }
 export interface UsHold { q: number; p: number; cost: number; name: string }
-export interface UsMonth { from: string; to: string; last: number; cash: number; hold: Record<string, UsHold>; lines: UsLine[] }
+export interface UsMonth { from: string; to: string; last: number; cash: number; hold: Record<string, UsHold>; lines: UsLine[]; /** Whose statement: ves, ind, or not known. */ by?: string; /** Who holds the account, when it isn't DriveWealth. */ who?: string }
 /** What a deposit cost: rupees exchanged and GST (paise), and the bank. `none`: he has no receipt, the day's rate is used. */
 export interface UsDep { bank?: string; inr?: Paise; gst?: Paise; none?: boolean; tx?: string; fee?: string }
 export interface UsRec extends Rec { name: string; wallet?: string; months: Record<string, UsMonth>; dep: Record<string, UsDep> }
 export interface UsSite { key: string; name: string; re: RegExp; who: string; at: string }
-export const US_SITES: UsSite[] = [{ key: "ves", name: "Vested", re: /vested/i, who: "DriveWealth, LLC", at: "United States of America" }];
+export const US_SITES: UsSite[] = [{ key: "ves", name: "Vested", re: /vested/i, who: "DriveWealth, LLC", at: "United States of America" },
+  { key: "ind", name: "INDmoney", re: /ind\s*money|indstocks|indwealth/i, who: "DriveWealth, LLC", at: "United States of America" }];
 export const usSite = (key: string): UsSite => US_SITES.find((s) => s.key === key) ?? US_SITES[0]!;
 export const usRec = (d: MoneyData, key: string): UsRec | undefined => { const r = d.byId<UsRec>("settings", `us:${key}`); return r && !r.deleted ? r : undefined; };
 
@@ -36,8 +37,45 @@ const kindOf = (type: string, text: string, amt: number, q: number): Kind => {
   if (/withh|\btax\b/i.test(text) && amt < 0) return "tax"; if (/dividend/i.test(text) && amt > 0) return "div"; if (/interest/i.test(text) && amt > 0) return "int";
   return "other";
 };
-/** A DriveWealth account statement's rows; null when it isn't one. */
+/** Any broker's account statement the app knows; null when it isn't one. */
 export function readUs(R: Cell[][]): UsMonth | null {
+  const m = readDw(R) ?? readInd(R), t = R.slice(0, 14).flat().map((c) => c.v).join(" "); if (!m) return null;
+  return { ...m, by: /INDmoney/i.test(t) ? "ind" : /VF Securities|Vested/i.test(t) ? "ves" : "" };
+}
+/** A date in any of the ways a statement may write it; where day and month could be either way round, the one inside the period. */
+function anyDay(v: string, from: string, to: string): string {
+  const p = (n: string | number): string => String(n).padStart(2, "0"), t = v.trim(); let m = /^(\d{4})-(\d\d)-(\d\d)/.exec(t); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = /^(\d{1,2})[ -]([A-Za-z]{3,9})[ ,-]+(\d{4})/.exec(t); if (m) { const i = MON.findIndex((x) => x.startsWith(m![2]!.toLowerCase().slice(0, 3))); return i < 0 ? "" : `${m[3]}-${p(i + 1)}-${p(m[1]!)}`; }
+  m = /^([A-Za-z]{3,9}) (\d{1,2}),? (\d{4})/.exec(t); if (m) { const i = MON.findIndex((x) => x.startsWith(m![1]!.toLowerCase().slice(0, 3))); return i < 0 ? "" : `${m[3]}-${p(i + 1)}-${p(m[2]!)}`; }
+  m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(t); if (!m) return ""; const a = `${m[3]}-${p(m[2]!)}-${p(m[1]!)}`, b = `${m[3]}-${p(m[1]!)}-${p(m[2]!)}`; return a >= from && a <= to ? a : b >= from && b <= to ? b : a;
+}
+/** INDmoney Global's own statement (its layout in 2026): summaries, then Holdings, Income, Transactions, and Deposits & Withdrawals. */
+function readInd(R: Cell[][]): UsMonth | null {
+  const T = R.map((r) => r.map((c) => c.v).join(" ")); if (!T.slice(0, 20).some((t) => /^Monthly Account Statement/i.test(t)) || !T.some((t) => /INDmoney Global/i.test(t))) return null;
+  const pm = T.map((t) => /(\d{1,2} [A-Za-z]{3,9} \d{4}) - (\d{1,2} [A-Za-z]{3,9} \d{4})/.exec(t)).find(Boolean); if (!pm) return null; const from = anyDay(pm[1]!, "", ""), to = anyDay(pm[2]!, "", "");
+  const cash = new Map<string, number>(); for (const r of R) if (r.length === 2 && /^[A-Z]/.test(r[0]!.v) && Number.isFinite(usd(r[1]!.v)) && !cash.has(r[0]!.v)) cash.set(r[0]!.v, usd(r[1]!.v)); const sum = (re: RegExp): number => [...cash].find(([k]) => re.test(k))?.[1] ?? NaN;
+  const out: UsMonth = { from, to, last: sum(/^Beginning Balance/i), cash: sum(/^Closing Balance/i), hold: {}, lines: [], who: "INDmoney Global (IFSC) Private Limited" }; if (!from || !to || !Number.isFinite(out.last) || !Number.isFinite(out.cash)) return null;
+  let at = "", H: Cell[] = []; const SEC: [RegExp, string][] = [[/^Holdings$/i, "hold"], [/^Income$/i, "inc"], [/^Transactions$/i, "tx"], [/^Deposits & Withdrawals$/i, "dep"], [/^(Disclosures|Realized Returns.*|Account Summary.*|Cash Summary.*)$/i, ""]];
+  for (const [i, r0] of R.entries()) {
+    const sec = SEC.find(([re]) => re.test(T[i]!)); if (sec) { at = sec[1]; H = []; continue; } if (!at) continue; if (/^(Symbol|Date|Trade Date)$/.test(r0[0]!.v)) { H = r0; continue; } if (!H.length) continue;
+    // a cell belongs to the last heading that starts before it, numbers being pushed to the right of theirs
+    const col = (re: RegExp): string => { const k = H.findIndex((h) => re.test(h.v)); if (k < 0) return ""; const a = k ? (H[k - 1]!.x + H[k]!.x) / 2 : -1, b = H[k + 1] ? (H[k]!.x + H[k + 1]!.x) / 2 : 1e4; return r0.filter((c) => c.x > a && c.x <= b).map((c) => c.v).join(" "); };
+    if (at === "hold") {
+      const sym = r0[0]!.v, N = r0.filter((c) => c.x > 150 && Number.isFinite(usd(c.v))); if (r0[0]!.x > 50 || !/^[A-Z][A-Z0-9.]*$/.test(sym) || N.length < 5) continue;
+      const own = r0.filter((c) => c.x > 50 && c.x < 150).map((c) => c.v).join(" "), near = (j: number): string => (R[j] ?? []).filter((c) => c.x > 50 && c.x < 150).map((c) => c.v).join(" "); out.hold[sym] = { q: usd(N[0]!.v), cost: usd(N[2]!.v), p: usd(N[3]!.v), name: own || `${near(i - 1)} ${near(i + 1)}`.trim() }; continue;
+    }
+    const d = anyDay(r0[0]!.v, from, to); if (!d) continue; const nums = r0.filter((c) => Number.isFinite(usd(c.v))), v = usd(col(/^(Net )?Amount/i)), amt = Number.isFinite(v) ? v : usd(nums.at(-1)?.v);
+    if (!Number.isFinite(amt)) continue; const sym = (/[A-Z][A-Z0-9.]*/.exec(col(/^Symbol/i)) ?? [""])[0], nm = (out.hold[sym]?.name ?? "") || sym, word = col(/^(Entry Type|Side)/i);
+    if (at === "inc") { const k = /tax|withh/i.test(word) ? "tax" : /interest/i.test(word) ? "int" : amt < 0 ? "tax" : "div"; out.lines.push({ d, s: d, k, amt: k === "tax" ? -Math.abs(amt) : amt, ...(sym ? { sym, name: nm } : {}), text: "" }); }
+    else if (at === "tx") { const q = Math.abs(usd(col(/^Quantity/i))), p = Math.abs(usd(col(/^Price/i))), sell = /sell|sold|^s$/i.test(word) || (!/buy|bought|^b$/i.test(word) && usd(col(/^Quantity/i)) < 0); if (!sym || !(q > 0)) continue; out.lines.push({ d, s: d, k: sell ? "sell" : "buy", amt: sell ? Math.abs(amt) : -Math.abs(amt), sym, name: col(/^Name/i) || nm, q, ...(p > 0 ? { p } : {}), text: "" }); }
+    else { const t = `${word} ${col(/^Description/i)}`.trim(), gone = amt < 0 || /withdraw|debit/i.test(word), fee = /fee|charge|commission/i.test(t); out.lines.push({ d, s: d, k: fee ? "fee" : gone ? "out" : /deposit|wire/i.test(word) ? "in" : /interest/i.test(t) ? "int" : "bonus", amt: gone ? -Math.abs(amt) : amt, text: t }); }
+  }
+  // commissions are only in the summary: taken as one fee, when they are what's missing
+  const fee = sum(/^Net Commissions/i), off = r2(out.cash - out.last - out.lines.reduce((a, l) => a + l.amt, 0)); if (fee && Math.abs(Math.abs(fee) - Math.abs(off)) < 0.015 && off < 0) out.lines.push({ d: to, s: to, k: "fee", amt: off, text: "Commission" });
+  return out;
+}
+/** A DriveWealth account statement's rows; null when it isn't one. */
+function readDw(R: Cell[][]): UsMonth | null {
   const T = R.map((r) => r.map((c) => c.v).join(" "));
   if (!T.slice(0, 30).some((t) => /^Account Statement/i.test(t)) || !T.some((t) => /DriveWealth/i.test(t))) return null;
   const pm = T.map((t) => /^([A-Z][a-z]+) (\d{1,2}), (\d{4}) - ([A-Z][a-z]+) (\d{1,2}), (\d{4})/.exec(t)).find(Boolean); if (!pm) return null;
@@ -63,10 +101,24 @@ export function readUs(R: Cell[][]): UsMonth | null {
   }
   return out;
 }
+const FACTORS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 40, 50, 1.5].flatMap((f) => [f, 1 / f]);
+/** Splits, told by the shares: when a month ends with exactly 2, 3… times what its lines come to, that's a split, however the statement writes it (or doesn't). */
+function withSplits(M: Record<string, UsMonth>): Record<string, UsMonth> {
+  const L = Object.values(M).sort((a, b) => a.from.localeCompare(b.from)), out: Record<string, UsMonth> = {}, have = new Map<string, number>();
+  for (const m0 of L) {
+    let m = m0; for (const sym of new Set([...have.keys(), ...Object.keys(m0.hold)])) {
+      const prev = have.get(sym) ?? 0, now = m0.hold[sym]?.q ?? 0, T = m0.lines.filter((l) => l.sym === sym && l.q && /^(buy|sell|payout)$/.test(l.k)), said = m0.lines.find((l) => l.sym === sym && l.q && (l.k === "split" || (l.k === "other" && !l.amt))), D = said?.d ?? m0.from, net = (a: typeof T): number => a.reduce((x, l) => x + (l.k === "buy" ? l.q! : -l.q!), 0), b1 = prev + net(T.filter((l) => l.d < D)), b2 = net(T.filter((l) => l.d >= D));
+      if (b1 > 1e-6 && now > 1e-6 && Math.abs(b1 + b2 - now) > 2e-5) { const f = FACTORS.find((x) => Math.abs(b1 * x + b2 - now) <= 2e-5); if (f) m = { ...m, lines: [...m.lines.filter((l) => !(l.sym === sym && l.q && (l.k === "split" || (l.k === "other" && !l.amt)))), { d: D, s: D, k: "split" as const, amt: 0, sym, name: m0.hold[sym]!.name, q: b1 * (f - 1), text: "" }].sort((a, b) => a.d.localeCompare(b.d)) }; }
+      have.set(sym, now);
+    }
+    out[m.from] = m;
+  }
+  return out;
+}
 /** Puts statements into the record: a month read again takes the place of the one before. */
 export function addMonths(r: UsRec, L: UsMonth[]): UsRec {
   const months = { ...r.months }; for (const m of L) { for (const [k, o] of Object.entries(months)) if (o.from <= m.to && o.to >= m.from) delete months[k]; months[m.from] = m; }
-  return { ...r, months };
+  return { ...r, months: withSplits(months) };
 }
 export const monthsOf = (r: UsRec): UsMonth[] => Object.values(r.months ?? {}).sort((a, b) => a.from.localeCompare(b.from));
 export const linesOf = (r: UsRec): UsLine[] => monthsOf(r).flatMap((m) => m.lines.map((l, i) => ({ l, i }))).sort((a, b) => a.l.d.localeCompare(b.l.d)).map((x) => x.l);
@@ -104,7 +156,7 @@ export function work(d: MoneyData, r: UsRec, key: string): UsWork {
   const id = (l: UsLine, t: string): string => { const k = `us:${key}:${t}:${l.d}:${l.sym ?? ""}:${l.q ?? l.amt}`, n = seen.get(k) ?? 0; seen.set(k, n + 1); return n ? `${k}:${n}` : k; }, at = (day: string): number => { const x = sbiRate(d, day); if (!x) W.noRate = true; return x?.rate ?? 0; };
   const spend = (v: number, day: string): number => { let left = v, s = 0; const now = (): number => at(day); while (left > 0.004 && pool.length) { const p = pool[0]!, u = Math.min(left, p.usd); s += u * (p.rate || now()); p.usd -= u; left -= u; if (p.usd < 0.004) pool.shift(); } if (left > 0.004) s += left * now(); return v > 0 ? s / (v - (left > 0 && left <= 0.004 ? left : 0)) : 0; };
   for (const l of L) {
-    const sym = l.sym ?? "", amt = Math.abs(l.amt); if (l.k === "other") W.odd.push(l);
+    const sym = l.sym ?? "", amt = Math.abs(l.amt); if (l.k === "other" && l.amt) W.odd.push(l);
     if (l.k === "in") { W.deps.push(l); pool.push({ usd: l.amt, rate: depRate(r.dep?.[depKey(l)], l) || at(l.d) }); }
     else if (l.k === "buy") { const rate = spend(amt, l.d); W.trades.push({ d: l.d, side: "buy", sym, name: l.name ?? sym, q: l.q ?? 0, p: l.p ?? 0, amt, rate, payout: false, id: id(l, "b") }); units.set(sym, (units.get(sym) ?? 0) + (l.q ?? 0)); }
     else if (l.k === "sell" || l.k === "payout") { W.trades.push({ d: l.d, side: "sell", sym, name: l.name ?? sym, q: l.q ?? 0, p: l.p ?? 0, amt, rate: at(l.d), payout: l.k === "payout", id: id(l, "s") }); units.set(sym, (units.get(sym) ?? 0) - (l.q ?? 0)); pool.push({ usd: amt, rate: 0 }); }
@@ -114,7 +166,10 @@ export function work(d: MoneyData, r: UsRec, key: string): UsWork {
     else if (l.amt < 0) { (l.k === "fee" || l.k === "other" ? W.fees : []).push(l); spend(amt, l.d); }
     else if (l.amt > 0) { (l.k === "int" ? W.ints : W.bonus).push(l); pool.push({ usd: amt, rate: 0 }); }
   }
-  for (const [s, h] of Object.entries(M.at(-1)?.hold ?? {})) { const o = openOf(W, s); W.hold[s] = { ...h, usd: o.reduce((a, l) => a + l.cost, 0), inr: Math.round(o.reduce((a, l) => a + l.cost * l.rate, 0) * 100) }; }
+  for (const [s, h] of Object.entries(M.at(-1)?.hold ?? {})) {
+    const o = openOf(W, s), c = o.reduce((a, l) => a + l.cost, 0), v = o.reduce((a, l) => a + l.cost * l.rate, 0), all = o.reduce((a, l) => a + l.q, 0) > h.q - 1e-4;
+    // a purchase that isn't in the lines: the statement's own cost has it, at the others' rate
+    W.hold[s] = all ? { ...h, usd: c, inr: Math.round(v * 100) } : { ...h, usd: h.cost, inr: Math.round(h.cost * (c > 0 ? v / c : at(W.to)) * 100) }; }
   return W;
 }
 /** A stock's purchases still held, oldest sold first. */
@@ -133,7 +188,7 @@ export interface UsPut { ops: { c: string; r: Rec }[]; back: { c: string; r: Rec
 type H = Rec & { type?: string; name?: string; instrument?: string; platform?: string; openUnits?: number; openInvested?: Paise; usdCost?: number; fx?: number; ccy?: string; px?: string };
 const symOf = (h: H): string => (String(h.px ?? "").startsWith("us:") ? String(h.px).slice(3) : String(h.name ?? "").replace(/\s*\(.*$/, "")).toUpperCase().trim();
 export const usHolds = (d: MoneyData, s: UsSite): H[] => d.live<H>("holdings").filter((h) => h.type === "US Stocks" && s.re.test(String(h.platform ?? "")));
-export const title = (n: string): string => n.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\b(Inc|Com|Cl A|Shs|Ben Int|Corporation|Fds|Tr)\b/g, "").replace(/\b(Etf|Us|Usa|Adr|Reit)\b/g, (c) => c.toUpperCase()).replace(/\s+/g, " ").trim();
+export const title = (n: string): string => (/[a-z]/.test(n) ? n : n.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())).replace(/\b(Inc|Com|Cl A|Shs|Ben Int|Corporation|Fds|Tr)\b/g, "").replace(/\b(Etf|Us|Usa|Adr|Reit)\b/g, (c) => c.toUpperCase()).replace(/\s+/g, " ").trim();
 /** Everything the statements say, in the place of whatever was there for this broker: units, purchases and dividends. Nothing else is touched. */
 export function putUs(d: MoneyData, r: UsRec, s: UsSite, id: () => string): UsPut {
   const W = work(d, r, s.key), P: UsPut = { ops: [], back: [], match: [], differ: [] }, mine = usHolds(d, s), ids = new Set(mine.map((h) => h.id)), set = (c: string, x: Rec, old?: Rec): void => { P.ops.push({ c, r: x }); P.back.push({ c, r: old ?? ({ id: x.id, deleted: true } as unknown as Rec) }); };
@@ -149,7 +204,9 @@ export function putUs(d: MoneyData, r: UsRec, s: UsSite, id: () => string): UsPu
   for (const x of W.splits) put("trades", { id: `us:${s.key}:x:${x.d}:${x.sym}`, broker: s.name, sym: x.sym, date: x.d, side: "split", qty: Math.round(x.f * 1e6) / 1e6, ccy: "USD" } as unknown as Rec);
   for (const x of W.divs) put("settings", { id: `udiv:${x.id}`, hold: bySym.get(x.sym) ?? "", date: x.d, usd: x.usd, usTax: x.tax, rate: sbiRate(d, x.d)?.rate ?? fx } as unknown as Rec);
   const drop = (c: string, x: Rec): void => { if (!keep.has(x.id)) set(c, { ...x, deleted: true } as Rec, x); };
-  for (const t of d.live<Rec & { broker?: string; hold?: string }>("trades")) if (s.re.test(String(t.broker ?? "")) || (t.hold && ids.has(t.hold))) drop("trades", t);
+  const syms = new Set([...bySym.keys(), ...W.trades.map((t) => t.sym)]);
+  // INDmoney has Indian shares too: only the US ones are this statement's
+  for (const t of d.live<Rec & { broker?: string; hold?: string; ccy?: string; sym?: string }>("trades")) if ((s.re.test(String(t.broker ?? "")) && (t.ccy === "USD" || syms.has(String(t.sym ?? "").toUpperCase()))) || (t.hold && ids.has(t.hold))) drop("trades", t);
   for (const t of d.live<Rec & { hold?: string }>("settings")) if (t.id.startsWith(`udiv:us:${s.key}:`) || (t.id.startsWith("udiv:") && t.hold && ids.has(t.hold))) drop("settings", t);
   set("settings", r, usRec(d, s.key)); return P;
 }

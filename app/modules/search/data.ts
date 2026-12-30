@@ -36,6 +36,7 @@ const PAGES: [string, string, string, string, string][] = [
   ["kitelinks", "Kite links", "HDFC, the Kite wallet and each stock", "#/money/kitelinks", "zerodha link match purchase transfer dividend stock wallet"],
   ["kiteadded", "Added from Kite", "Find a wrong one and take it back", "#/money/kiteadded", "zerodha balance wrong twice double mistake undo"],
   ["vested", "Vested", "Your US stocks there and its dollar wallet", "#/money/vested", "us stocks dollar usd statement drivewealth wallet"],
+  ["indus", "INDmoney US stocks", "Your US stocks there and the dollar wallet", "#/money/indus", "us stocks dollar usd statement ind money wallet"],
   ["usca", "For your CA", "Foreign assets, income and US tax", "#/money/usca", "schedule fa fsi tr form 67 44 ca accountant tax return us stocks vested foreign"],
   ["kitediv", "Kite dividends", "Matched with your bank", "#/money/kitediv", "zerodha dividend income tds"],
   ["npsyears", "NPS, every year", "Payments from Protean, matched with your entries", "#/money/npsyears", "national pension protean pran history"],
@@ -55,7 +56,7 @@ export function searchAll(r: Reader, q: string, opts: { catName?: (id: string) =
 
   /* Money */
   // pages people look for by name (27 Dec 2026: tax sat four taps deep)
-  if (words.some((w) => w.length >= 3)) for (const [key, title, sub, href, also] of PAGES) if ((!key.startsWith("kite") || r.get("settings", "kite")) && (!/^(vested|usca)$/.test(key) || r.get("settings", "us:ves")) && hit([title, also], words)) out.push({ area: "Money", key: `p:${key}`, title, sub, href });
+  if (words.some((w) => w.length >= 3)) for (const [key, title, sub, href, also] of PAGES) if ((!key.startsWith("kite") || r.get("settings", "kite")) && (!/^(vested|indus|usca)$/.test(key) || (key !== "indus" && !!r.get("settings", "us:ves")) || (key !== "vested" && !!r.get("settings", "us:ind"))) && hit([title, also], words)) out.push({ area: "Money", key: `p:${key}`, title, sub, href });
   // hidden loans (21 Dec 2026): neither they nor entries naming them are found until the secret key is typed
   const hidLoans = loansVisible() ? [] : live(r, "loans").filter((l) => (l as { hidden?: boolean }).hidden), hidIds = new Set(hidLoans.map((l) => l.id)), hidNames = hidLoans.map((l) => s(l.name).toLowerCase()).filter((x) => x.length >= 2);
   const namesHidden = (...xs: string[]): boolean => hidNames.some((n) => xs.some((x) => x.toLowerCase().includes(n)));

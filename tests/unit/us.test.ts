@@ -8,7 +8,7 @@ import { addMonths, depKey, monthsOf, putUs, readUs, US_SITES, usCheck, work, ty
 import { caPack, caYears, formNo, inrOf } from "../../app/modules/money/calc/usca.ts";
 import { caLines, caSheets } from "../../app/modules/money/calc/casheets.ts";
 // @ts-expect-error a plain script
-import { rows, STORY } from "../e2e/_statement.mjs";
+import { INDSTORY, rows, rowsOf, STORY } from "../e2e/_statement.mjs";
 
 const M = (): UsMonth[] => (STORY as unknown[]).map((s) => readUs(rows(s) as Cell[][])!), S = US_SITES[0]!, near = (a: number, b: number, e = 0.01): void => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
 const rec = (L = M()): UsRec => { const r = addMonths({ id: "us:ves", name: "Vested", months: {}, dep: {} }, L), d = L[0]!.lines.find((l) => l.k === "in"); if (d) r.dep[depKey(d)] = { bank: "b", inr: 867000, gst: 5000 }; return r; };
@@ -48,4 +48,16 @@ test("the CA's Excel works each rupee out from the rates sheet", () => {
   const P = caPack(data({ settings: [rec()] }), 2025), B = caSheets(P); assert.deepEqual(B.map((s) => s.name), ["Accounts abroad (A2)", "Shares abroad (A3)", "Income (FSI)", "US tax (TR, Form 67)", "SBI rates", "Every transaction", "Notes"]);
   for (const s of B) for (const r of s.rows) assert.equal(r.length <= s.cols.length, true, s.name); const c = B[1]!.rows[0]![9] as { f: string; v: number }; assert.equal(c.f, "ROUND(H2*I2,2)"); assert.match((B[1]!.rows[0]![8] as { f: string }).f, /'SBI rates'!\$C\$\d+/);
   assert.ok(caLines(P).some(([k]) => /Table A3: ALFA/.test(k)));
+});
+const I = US_SITES.find((s) => s.key === "ind")!, IM = (): UsMonth[] => (INDSTORY as unknown[]).map((s) => readUs(rowsOf(s) as Cell[][])!);
+test("INDmoney: both of its layouts are read, and whose statement it is", () => {
+  const [a, b] = IM(); assert.equal(a!.by, "ind"); assert.equal(b!.by, "ind"); assert.equal(a!.who, undefined); assert.match(b!.who!, /IFSC/); assert.deepEqual([b!.from, b!.to, b!.last, b!.cash], ["2026-04-01", "2026-04-30", 0, 1.4]); assert.deepEqual(b!.hold.GAMA, { q: 6.1, cost: 92, p: 20, name: "Gama Tech ETF" });
+  assert.deepEqual(b!.lines.map((l) => [l.k, l.d, l.amt]), [["div", "2026-04-10", 5], ["tax", "2026-04-10", -1.25], ["buy", "2026-04-13", -2], ["fee", "2026-04-30", -0.35]]); assert.equal(b!.lines[2]!.q, 0.1); assert.equal(M()[0]!.by, "");
+});
+test("a split nobody writes down is seen from the shares", () => {
+  const r = addMonths({ id: "us:ind", name: "INDmoney", months: {}, dep: {} }, IM()); assert.deepEqual(usCheck(r), []); const W = work(data(), r, "ind"); assert.equal(W.splits.length, 1); near(W.splits[0]!.f, 2, 1e-6); assert.equal(W.deps.length, 2); assert.equal(addMonths(r, IM()).months["2026-04-01"]!.lines.filter((l) => l.k === "split").length, 1);
+});
+test("INDmoney's Indian shares are left alone, and the CA is told where the account is", () => {
+  const r = addMonths({ id: "us:ind", name: "INDmoney", months: {}, dep: {} }, IM()), d = data({ trades: [{ id: "in1", broker: "INDmoney", sym: "NSEONE", side: "buy", date: "2025-01-01", qty: 4 }, { id: "us1", broker: "INDmoney", sym: "GAMA", side: "buy", date: "2025-02-04", qty: 2, ccy: "USD" }] }); const e = apply(d, putUs(d, r, I, () => "n").ops);
+  assert.ok(e.live("trades").some((t) => t.id === "in1")); assert.ok(!e.live("trades").some((t) => t.id === "us1")); const P = caPack(e, 2026); assert.match(P.accounts[0]!.who, /IFSC/); assert.match(P.accounts[0]!.at, /GIFT City/); assert.equal(caPack(e, 2025).accounts[0]!.who, "DriveWealth, LLC");
 });

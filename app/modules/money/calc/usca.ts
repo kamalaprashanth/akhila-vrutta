@@ -11,7 +11,7 @@ import { linesOf, lotsOf, monthsOf, usCheck, usRec, usWork, US_SITES, type UsSit
 
 /** Dollars at a rate: `on` is the day whose rate is wanted. */
 export interface Amt { usd: number; on: string }
-export interface CaAccount { site: UsSite; /** The first deposit's day. */ opened: string; peak: Amt; close: Amt; cred: { k: "div" | "int" | "sale" | "other"; usd: number; on: string }[] }
+export interface CaAccount { site: UsSite; who: string; at: string; /** The first deposit's day. */ opened: string; peak: Amt; close: Amt; cred: { k: "div" | "int" | "sale" | "other"; usd: number; on: string }[] }
 export interface CaLot { site: UsSite; name: string; sym: string; d: string; q: number; etf: boolean; first: Amt; peak: Amt; close: Amt; divs: { usd: number; on: string }[]; sale: { usd: number; on: string }[]; id: string }
 export interface CaDiv { site: UsSite; name: string; d: string; usd: number; tax: number; on: string }
 export interface CaGain { site: UsSite; name: string; bought: string; sold: string; q: number; cost: Amt; got: Amt; long: boolean }
@@ -36,7 +36,7 @@ export function caPack(d: MoneyData, fy: number): CaPack {
     const dec = [...M].reverse().find((m) => m.to <= c1), cred = L.filter((l) => inC(l.d) && l.amt > 0 && /^(div|int|sell|payout|bonus)$/.test(l.k)).map((l) => ({ k: (l.k === "div" ? "div" : l.k === "int" ? "int" : l.k === "bonus" ? "other" : "sale") as "div", usd: l.amt, on: need(l.d) }));
     if (dec && (ends.length || total(dec) > 0)) {
       const tops: Amt[] = ends.map((m) => ({ usd: r2(total(m)), on: m.to })); tops.push({ usd: r2(total(dec)), on: c1 }); const peak = tops.reduce((a, b) => (val(b) > val(a) ? b : a));
-      need(peak.on); P.accounts.push({ site, opened: W.deps[0]?.d ?? M[0]!.from, peak, close: { usd: r2(total(dec)), on: need(c1) }, cred });
+      need(peak.on); const who = [...new Set((ends.length ? ends : [dec]).map((m) => m.who ?? site.who))], gift = who.some((w) => /IFSC/.test(w)); P.accounts.push({ site, who: who.join(", then "), at: gift ? (who.length > 1 ? "United States of America, then GIFT City (IFSC), India" : "GIFT City (IFSC), India. Shares kept in the USA") : site.at, opened: W.deps[0]?.d ?? M[0]!.from, peak, close: { usd: r2(total(dec)), on: need(c1) }, cred });
     }
     for (const b of W.trades.filter((t) => t.side === "buy" && t.d <= c1)) {
       const { sold } = lotsOf(W, b.sym), f = (x: string): number => W.splits.filter((s) => s.sym === b.sym && b.d < s.d && s.d <= x).reduce((a, s) => a * s.f, 1), out = sold.filter((s) => s.lot === b.id), fEnd = f("9999"), q0 = b.q * fEnd, left = (x: string): number => ((q0 - out.filter((s) => s.d <= x).reduce((a, s) => a + s.q, 0)) / fEnd) * f(x);

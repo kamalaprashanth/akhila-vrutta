@@ -25,28 +25,33 @@ export const issueText = (x: UsIssue): [string, string] => x.what === "gap" ? [`
   : x.what === "units" ? [`${month(x.from) === month(x.to) ? month(x.to) : `Between ${month(x.from)} and ${month(x.to)}`}: ${esc(x.sym)} changed`, "Load the statements in between to see why"] : [`${month(x.to)} doesn't add up`, `By ${usd(Math.abs(x.off))}`];
 
 interface Run { site: UsSite; rec: UsRec; was: UsRec | undefined; n: number; bad: number; work: UsWork; issues: UsIssue[]; pick: Record<string, string> }
+/** Statements read but not saved yet, because a month between them is missing: the next files are added to them. */
+const held = new Map<string, UsRec>();
 export async function loadUs(files: File[], key: string): Promise<void> {
-  if (!files.length) return; const site = usSite(key), M: UsMonth[] = []; let bad = 0; toast("Reading the statements…");
-  for (const f of files) try { const m = readUs(await pdfRows(f)); if (m) M.push(m); else bad++; } catch (e) { console.warn("us statement", (e as Error).message); bad++; }
+  if (!files.length) return; const site = usSite(key), M: UsMonth[] = []; let bad = 0, other = ""; toast("Reading the statements…");
+  for (const f of files) try { const m = readUs(await pdfRows(f)); if (m?.by && m.by !== key) { other = usSite(m.by).name; bad++; } else if (m) M.push(m); else bad++; } catch (e) { console.warn("us statement", (e as Error).message); bad++; }
+  if (!M.length && other) { toast(`That's ${/^[AEIOU]/.test(other) ? "an" : "a"} ${other} statement. Load it on ${other}'s page.`); return; }
   if (!M.length) { toast(files.length === 1 ? `That isn't a ${site.name} account statement the app can read.` : `None of these are ${site.name} account statements the app can read.`); return; }
   await sbiUpTo(M.reduce((a, m) => (m.to > a ? m.to : a), ""));
-  const d = E().data(), was = usRec(d, key), rec = addMonths(was ?? { id: `us:${key}`, name: site.name, months: {}, dep: {} }, M);
-  readSheet({ site, rec, was, n: M.length, bad, work: work(d, rec, key), issues: usCheck(rec), pick: {} });
+  const d = E().data(), was = usRec(d, key), rec = addMonths(held.get(key) ?? was ?? { id: `us:${key}`, name: site.name, months: {}, dep: {} }, M);
+  held.set(key, rec); readSheet({ site, rec, was, n: M.length, bad, work: work(d, rec, key), issues: usCheck(rec), pick: {} });
 }
 function readSheet(R: Run): void {
   const d = E().data(), W = R.work, M = monthsOf(R.rec), P = putUs(d, R.rec, R.site, uid), b = W.trades.filter((t) => t.side === "buy").length, pay = W.trades.filter((t) => t.payout).length, sold = W.trades.length - b - pay;
   const seen = new Set<string>(), iss = R.issues.filter((x) => { const k = `${x.from}|${x.to}`; return seen.has(k) ? false : !!seen.add(k); }).slice(0, 6), first = P.differ.filter((x) => x.was < 1e-9).length, off = P.differ.filter((x) => x.was >= 1e-9);
   const small = [W.fees.length ? n(W.fees.length, "fee") : "", W.bonus.length ? `${W.bonus.length} ${W.bonus.length === 1 ? "bonus" : "bonuses"}` : "", W.ints.length ? n(W.ints.length, "interest payment") : "", pay ? n(pay, "payout") : ""].filter(Boolean);
-  const odd = R.work.odd;
-  openSheet(`${n(R.n, "statement")} read`, `<p class="note" style="margin-top:0">${month(M[0]!.from)} to ${month(M.at(-1)!.to)}.${R.bad ? ` ${n(R.bad, "file")} couldn't be read.` : ""} ${iss.length ? "" : "Each month's lines add up to its closing balance."}</p><div class="list">
-    ${iss.length ? iss.map((x) => { const [t, s] = issueText(x); return row("", t, s, LOOK); }).join("") : row(TICK, "No month is missing", "If one is, it's named here")}
+  // purchases that are in the app now would be lost if a month between is missing: nothing is saved until it's here
+  const odd = R.work.odd, lastM = new Date(Date.UTC(+d.today.slice(0, 4), +d.today.slice(5, 7) - 1, 0)).toISOString().slice(0, 10), early = !R.was && W.to < lastM && off.length > 0;
+  const wait = early || R.issues.some((x) => x.what === "gap" || (x.what === "units" && month(x.from) !== month(x.to)));
+  openSheet(`${n(M.length, "statement")} read`, `<p class="note" style="margin-top:0">${month(M[0]!.from)}${M.length > 1 ? ` to ${month(M.at(-1)!.to)}` : ""}.${R.bad ? ` ${n(R.bad, "file")} couldn't be read.` : ""} ${iss.length ? "" : "Each month's lines add up to its closing balance."}</p><div class="list">
+    ${iss.length ? iss.map((x) => { const [t, s] = issueText(x); return row("", t, s, LOOK); }).join("") : early ? row("", `Up to ${month(W.to)} only`, `The app has later purchases. Load up to ${month(lastM)}`, LOOK) : row(TICK, "No month is missing", "If one is, it's named here")}
     ${P.match.length ? row(TICK, `${n(P.match.length, "stock")} ${P.match.length === 1 ? "matches" : "match"}`, "Same shares as in the app") : ""}${first ? row(TICK, `${n(first, "stock")} new in the app`, P.differ.filter((x) => x.was < 1e-9).map((x) => esc(x.sym)).join(", ")) : ""}
     ${off.map((x) => row("", `${esc(x.sym)}: ${x.now ? "other shares" : "not held now"}`, `${+x.was.toFixed(6)} in the app, ${+x.now.toFixed(6)} in the statement`, LOOK)).join("")}
     ${odd.length ? row("", `${n(odd.length, "line")} the app doesn't know`, odd.slice(0, 3).map((l) => `${long(l.d)}: ${esc(l.text || l.sym || "no words")}, ${usd(l.amt)}`).join(". "), LOOK) : ""}
     ${row(TICK, [n(b, "purchase"), sold ? n(sold, "sale") : "", n(W.divs.length, "dividend")].filter(Boolean).join(", "), "With the US tax taken")}${small.length ? row(TICK, small.join(", "), usd([...W.fees, ...W.bonus, ...W.ints].reduce((a, l) => a + l.amt, 0) + W.trades.filter((t) => t.payout).reduce((a, t) => a + t.amt, 0)) + " in all") : ""}</div>
     <div class="card kgap">${kv([`${R.site.name} in the app`, "Replaced", "By what the statements say. You can undo it"], ["Your banks and everything else", "No change"])}</div>
-    ${iss.length ? `<p class="cnote">You can carry on and load the missing one later. Until then, its purchases and dividends won't show here.</p>` : ""}
-    <div class="btns"><button class="btn" type="button" id="uN">Cancel</button><button class="btn pri" type="button" id="uY">Next</button></div><p class="cnote">After this, load one new statement a month. Lines already in are skipped.</p>`, (s) => { on(s, "uN", () => closeModal()); on(s, "uY", () => next(R)); });
+    ${wait ? `<p class="cnote"><b>Nothing is saved yet.</b> Add the missing months to these, and the app carries on from here.</p>` : iss.length ? `<p class="cnote">You can carry on. Check that month against the PDF.</p>` : ""}
+    <div class="btns"><button class="btn" type="button" id="uN">Cancel</button>${wait ? `<label class="btn pri" for="uMore" tabindex="0" role="button">Add statements</label><input type="file" id="uMore" accept=".pdf,application/pdf" multiple hidden>` : `<button class="btn pri" type="button" id="uY">Next</button>`}</div><p class="cnote">After this, load one new statement a month. Lines already in are skipped.</p>`, (s) => { on(s, "uN", () => { held.delete(R.site.key); closeModal(); }); if (!wait) on(s, "uY", () => next(R)); s.querySelector<HTMLInputElement>("#uMore")?.addEventListener("change", (e) => { void loadUs([...((e.target as HTMLInputElement).files ?? [])], R.site.key); }); });
 }
 const undone = (R: Run): UsLine[] => R.work.deps.filter((l) => !R.rec.dep[depKey(l)]);
 function next(R: Run): void {
@@ -58,10 +63,12 @@ const since = (d: MoneyData, id: string): string => d.live<T1>("txns").reduce((m
 /** An entry of his that may be the same money: near the day, about the amount. */
 const likely = (d: MoneyData, l: UsLine): T1[] => { const v = l.amt * (sbiRate(d, l.d)?.rate ?? 0) * 100; return d.live<T1>("txns").filter((t) => (t.type === "expense" || t.type === "investment") && t.date && Date.parse(l.d) - Date.parse(t.date) <= 7 * 864e5 && Date.parse(l.d) - Date.parse(t.date) >= -2 * 864e5 && Math.abs(num(t.amount) - v) <= v * 0.05).slice(0, 4); };
 function depSheet(R: Run, l: UsLine): void {
-  const d = E().data(), B = d.live<Acc>("accounts").filter((a) => a.type === "bank"), day = sbiRate(d, l.d)?.rate ?? 0, own = likely(d, l), last = Object.values(R.rec.dep).at(-1)?.bank, start = B.find((a) => a.id === last) ?? B.find((a) => /hdfc/i.test(String(a.name))) ?? B[0], who = R.site.name;
+  const d = E().data(), B = d.live<Acc>("accounts").filter((a) => a.type === "bank"), day = sbiRate(d, l.d)?.rate ?? 0, own = likely(d, l).filter((t) => !Object.values(R.pick).includes(t.id)), last = Object.values(R.rec.dep).at(-1)?.bank, start = B.find((a) => a.id === last) ?? B.find((a) => /hdfc/i.test(String(a.name))) ?? B[0], who = R.site.name;
+  // only one that says it's for stocks is taken by itself; the others are there to pick
+  const about = own.filter((t) => /\bstocks?\b|\bshares?\b|invest/i.test([d.byId<Rec & { name?: string }>("categories", String(t.categoryId ?? ""))?.name, t.note, t.type].join(" ")) || R.site.re.test(String(t.note ?? ""))), sure = about.length === 1 ? about[0] : undefined;
   const fee = R.work.fees.find((f) => Math.abs(Date.parse(f.d) - Date.parse(l.d)) <= 3 * 864e5);
   openSheet(`What did the ${usd(l.amt)} cost you?`, `<p class="note" style="margin-top:0">Reached ${who} on ${long(l.d)}. It's on your bank or ${who} receipt.</p>
-    ${own.length ? field(["upre", "Is it already in your entries?", "select", { value: "", options: [["", "No, add it"], ...own.map((t): [string, string] => [t.id, `${money(num(t.amount))} on ${long(t.date!)}`])] }]) : ""}
+    ${own.length ? field(["upre", "Is it already in your entries?", "select", { value: sure ? sure.id : "", options: [["", "No, add it"], ...own.map((t): [string, string] => [t.id, `${money(num(t.amount))} on ${long(t.date!)}${t.note || t.categoryId ? `, ${t.note || d.byId<Rec & { name?: string }>("categories", String(t.categoryId))?.name || ""}` : ""}`])] }]) : ""}
     ${field(["ubank", "Paid from", "select", { value: start?.id ?? "", options: B.map((a): [string, string] => [a.id, String(a.name)]) }])}
     <div class="grid2">${field(["uinr", "Rupees exchanged (₹)", "number", { value: "", step: "0.01" }])}${field(["ugst", "GST (₹)", "number", { value: "", step: "0.01" }])}</div>
     <div class="card gsum" id="uS" aria-live="polite"></div>
@@ -69,11 +76,13 @@ function depSheet(R: Run, l: UsLine): void {
     const mine = (): T1 | undefined => own.find((t) => t.id === s.querySelector<HTMLSelectElement>("#f_upre")?.value);
     const draw = (): void => {
       const o = mine(), i = N("uinr"), g = N("ugst") || 0, bank = val("ubank"), nm = esc(B.find((a) => a.id === bank)?.name ?? "the bank"), st = since(d, bank), before = !o && (!st || l.d < st), rate = i > 0 ? i / l.amt : 0;
-      s.querySelector("#uS")!.innerHTML = i > 0 ? `${kv(["Your rate", `₹${rate.toFixed(2)} a dollar`, day && Math.abs(rate / day - 1) > 0.08 ? `SBI's was ₹${day.toFixed(2)}. Check the amount` : undefined], [`Left ${nm}`, money(Math.round((i + g) * 100))], [`Into the ${who} wallet`, usd(l.amt)], ["Charges, kept apart", money(Math.round((g + (fee ? -fee.amt * rate : 0)) * 100)), [g ? `GST ${money(Math.round(g * 100))}` : "", fee ? `${who}'s fee ${usd(-fee.amt)}` : ""].filter(Boolean).join(", ") || undefined])}<p class="cnote">${o ? "Your entry becomes a move to the wallet. Its amount and your balance stay the same." : before ? `This was before your ${nm} balance began in the app, so today's balance doesn't change.` : `${nm} goes down by ${money(Math.round((i + g) * 100))}.`}</p>` : `<p class="note" style="margin:0">Type the rupees to see your rate.</p>`;
+      s.querySelector("#uS")!.innerHTML = i > 0 ? `${kv(["Your rate", `₹${rate.toFixed(2)} a dollar`, day && Math.abs(rate / day - 1) > 0.08 ? `SBI's was ₹${day.toFixed(2)}. Check the amount` : undefined], [`Left ${nm}`, money(Math.round((i + g) * 100)), o ? `Your entry of ${long(o.date!)}` : undefined], [`Into the ${who} wallet`, usd(l.amt)], ["Charges, kept apart", money(Math.round((g + (fee ? -fee.amt * rate : 0)) * 100)), [g ? `GST ${money(Math.round(g * 100))}` : "", fee ? `${who}'s fee ${usd(-fee.amt)}` : ""].filter(Boolean).join(", ") || undefined])}<p class="cnote">${o ? "Your entry becomes a move to the wallet, so it isn't counted twice. Its amount and your balance stay the same." : before ? `This was before your ${nm} balance began in the app, so today's balance doesn't change.` : `${nm} goes down by ${money(Math.round((i + g) * 100))}.`}</p>` : `<p class="note" style="margin:0">Type the rupees to see your rate.</p>`;
     };
-    s.addEventListener("input", draw); s.addEventListener("change", () => { const o = mine(); if (o && !(N("uinr") > 0)) { const f = s.querySelector<HTMLInputElement>("#f_uinr")!; f.value = String(num(o.amount) / 100); } draw(); }); draw();
+    // an entry of his has the whole payment: the GST typed is taken out of it
+    const fill = (): void => { const o = mine(); if (o) s.querySelector<HTMLInputElement>("#f_uinr")!.value = String(Math.round(num(o.amount) - (N("ugst") || 0) * 100) / 100); };
+    s.addEventListener("input", (e) => { if ((e.target as HTMLElement).id === "f_ugst") fill(); draw(); }); s.addEventListener("change", (e) => { if ((e.target as HTMLElement).id === "f_upre") { fill(); const o = mine(), b = s.querySelector<HTMLSelectElement>("#f_ubank"); if (o?.accountId && b) b.value = o.accountId; } draw(); }); fill(); draw();
     const put = (x: UsDep): void => { R.rec = { ...R.rec, dep: { ...R.rec.dep, [depKey(l)]: x } }; R.work = work(d, R.rec, R.site.key); next(R); };
-    on(s, "dB", () => { R.rec = { ...R.rec, dep: { ...(R.was?.dep ?? {}) } }; R.work = work(d, R.rec, R.site.key); readSheet(R); }); on(s, "dX", () => put({ none: true }));
+    on(s, "dB", () => { R.pick = {}; R.rec = { ...R.rec, dep: { ...(R.was?.dep ?? {}) } }; R.work = work(d, R.rec, R.site.key); readSheet(R); }); on(s, "dX", () => put({ none: true }));
     on(s, "dN", () => { const i = N("uinr"), g = N("ugst") || 0; if (!(i > 0)) { toast("Type the rupees exchanged, or use that day's rate."); return; } if (!val("ubank")) { toast("Choose the bank."); return; } const o = mine(); if (o) R.pick[depKey(l)] = o.id; put({ bank: val("ubank"), inr: Math.round(i * 100), gst: Math.round(g * 100) }); });
   });
 }
@@ -101,6 +110,7 @@ export function usOps(d: MoneyData, rec0: UsRec, site: UsSite, pick: Record<stri
 }
 const write = (L: Op[]): void => { const at = Date.now(); E().write(L.map((o) => ({ c: o.c, r: { ...o.r, updatedAt: at } }))); E().refresh(); };
 function save(R: Run): void {
+  held.delete(R.site.key);
   const X = usOps(E().data(), R.rec, R.site, R.pick, uid); write(X.ops); const d = E().data(), W = R.work;
   openSheet(`${R.site.name} is up to date`, `<div class="list">${row(TICK, `Up to ${month(W.to)}`, `${n(Object.keys(W.hold).length, "stock")}, ${usd(W.cash)} in the wallet`)}</div>${R.work.noRate ? `<p class="cnote">SBI's rate for some days isn't here yet. Load again when you're online.</p>` : ""}<div class="btns"><button class="btn" type="button" id="zU">Undo</button><button class="btn pri" type="button" id="zD">Done</button></div>`, (s) => {
     on(s, "zD", () => closeModal()); on(s, "zU", () => { closeModal(); write(X.back); toast("Undone. It's as it was."); });
