@@ -11,7 +11,7 @@ import { closeModal, openSheet, toast } from "../ui/kit.ts";
 import { on, TICK } from "../ui/kitefiles.ts";
 import { long } from "../ui/npsset.ts";
 import { sbiUpTo } from "../ui/sbi.ts";
-import { issueText, loadUs, usd } from "../ui/usfiles.ts";
+import { editDep, issueText, loadUs, usd } from "../ui/usfiles.ts";
 import { rs0 } from "./accounts.ts";
 import { openStock } from "./gains.ts";
 import type { Page } from "./pages.ts";
@@ -43,7 +43,7 @@ export function vestedHtml(d: MoneyData): string {
     <h2>If you sold today</h2><div class="card">${kv(["LTCG, over 24 months", sg(lt)], ["STCG, 24 months or less", sg(st)], ["Tax", tax > 50 ? `about ${rs0(tax)}` : "None"])}</div>
     <h2>This tax year</h2><div class="card">${kv(...won.map((x): [string, string, string?] => { const p = pays.some((t) => t.d === x.d), g = x.lt + x.st; return [`${esc(x.name.replace(/\s*\(.*$/, ""))} ${p ? "payout" : "sold"}, ${x.lt ? "long" : "short"}-term`, sg(g), x.lt ? "Taxed at 12.5%" : "Taxed at your slab rate"]; }), ["Dividends, counted as income", rs(sum((x) => x.usd * at(x.d))), usd(sum((x) => x.usd))], ["US tax already taken", rs(sum((x) => x.tax * at(x.d))), `${usd(sum((x) => x.tax))}. Counts against your tax in India`])}</div>
     <h2>Stocks</h2><div class="list">${H.map(({ h, x }) => row(esc(String(h.name)), `${+x.units.toFixed(4)} ${x.units === 1 ? "share" : "shares"}`, amt(rs0(x.value)), `data-ghold="${esc(h.id)}"`)).join("")}</div>
-    <h2>Where the money went</h2><div class="list">${W.deps.map((l) => { const x = r.dep[depKey(l)]; return row(`${bank(x?.bank)} → ${s.name} wallet`, x?.inr ? `${long(l.d)}. ${money(num(x.inr))} at ₹${depRate(x, l).toFixed(2)}` : `${long(l.d)}. At SBI's rate that day`, amt(usd(l.amt))); }).join("")}
+    <h2>Where the money went</h2><div class="list">${W.deps.map((l) => { const x = r.dep[depKey(l)]; return row(`${bank(x?.bank)} → ${s.name} wallet`, x?.inr ? `${long(l.d)}. ${money(num(x.inr))} at ₹${depRate(x, l).toFixed(2)}` : `${long(l.d)}. At SBI's rate that day`, `<div class="amt usgo">${usd(l.amt)}${CHEV}</div>`, `data-usd="${esc(depKey(l))}"`); }).join("")}
       ${chg > 0.5 ? row("Charges", `GST and ${s.name}'s fee`, amt(rs(chg))) : ""}${row(`${s.name} wallet`, iss.length ? "Every line of each month" : "Matches the last statement", `<div class="amt usgo">${usd(W.cash)}${CHEV}</div>`, `data-go="${isInd() ? "induswal" : "vestedwal"}"`)}${row("Statements", `Up to ${mName(W.to)}, ${n(monthsOf(r).length, "month")}`, iss.length ? "" : TICK)}${row("For your CA", "Foreign assets, income and US tax", CHEV, 'data-go="usca"')}</div>`;
 }
 function lineRow(d: MoneyData, l: UsLine, L: UsLine[]): string {
@@ -90,6 +90,7 @@ export const usPage: Page = {
   act(el, h, redraw) {
     const x = el.dataset, S = h.state() as unknown as S1, d = h.data(); siteOf(S);
     if (x.ghold) { openStock(h, x.ghold, isInd() ? "indus" : "vested"); return; } if (x.cap) { S.caPart = x.cap; h.go("uscap"); return; } if (x.cal) { lotSheet(pack(d, caYear(d, S)), x.cal); return; }
+    if (x.usd) { editDep(KEY, x.usd); return; }
     if (x.us === "how") { openSheet(`${usSite(KEY).name}'s statements`, `<ol class="gol">${(isInd() ? IND : VES).map((t) => `<li>${t}</li>`).join("")}</ol><p class="cnote">The app never asks for your ${usSite(KEY).name} sign-in or PIN.</p><div class="btns"><button class="btn pri" type="button" id="cD">OK</button></div>`, (s) => on(s, "cD", () => closeModal())); return; }
     if (x.us === "year") { openSheet("Which return?", `<div class="list">${caYears(d).map((y) => row(fyName(y), `Assets of January to December ${y}`, y === caYear(d, S) ? TICK : "", `data-y="${y}"`)).join("")}</div>`, (s) => s.querySelectorAll<HTMLElement>("[data-y]").forEach((b) => { const go = (): void => { S.caFy = +b.dataset.y!; closeModal(); redraw(); }; b.addEventListener("click", go); b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }); })); return; }
     if (x.us === "xlsx" || x.us === "pdf") { void caShare(pack(d, caYear(d, S)), x.us); return; } return false;

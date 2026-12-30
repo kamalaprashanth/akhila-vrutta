@@ -25,7 +25,7 @@ const LOOK = '<span class="pill warn">Look</span>', kv = (...L: [string, string,
 export const issueText = (x: UsIssue): [string, string] => x.what === "gap" ? [`A statement is missing: ${month(x.from || x.to)}${x.from && month(x.from) !== month(x.to) ? ` to ${month(x.to)}` : ""}`, `${usd(Math.abs(x.off))} ${x.off > 0 ? "came in" : "went out"} in between`]
   : x.what === "units" ? [`${month(x.from) === month(x.to) ? month(x.to) : `Between ${month(x.from)} and ${month(x.to)}`}: ${esc(x.sym)} changed`, month(x.from) === month(x.to) ? "Its lines don't say why. Check it against the PDF" : "Load the statements in between to see why"] : [`${month(x.to)} doesn't add up`, `By ${usd(Math.abs(x.off))}`];
 
-interface Run { site: UsSite; rec: UsRec; was: UsRec | undefined; n: number; bad: number; work: UsWork; issues: UsIssue[]; pick: Record<string, string> }
+interface Run { site: UsSite; rec: UsRec; was: UsRec | undefined; n: number; bad: number; work: UsWork; issues: UsIssue[]; pick: Record<string, string>; /** One payment opened from the page, not a load. */ one?: boolean }
 /** Statements read but not saved yet, because a month between them is missing: the next files are added to them. */
 const held = new Map<string, UsRec>();
 export async function loadUs(files: File[], key: string): Promise<void> {
@@ -103,7 +103,7 @@ function depSheet(R: Run, l: UsLine): void {
     const fill = (): void => { const o = mine(); if (o) s.querySelector<HTMLInputElement>("#f_uinr")!.value = String(Math.round(num(o.amount) - (N("ugst") || 0) * 100) / 100); };
     s.addEventListener("input", (e) => { if ((e.target as HTMLElement).id === "f_ugst") fill(); draw(); }); s.addEventListener("change", (e) => { if ((e.target as HTMLElement).id === "f_upre") { fill(); const o = mine(), b = s.querySelector<HTMLSelectElement>("#f_ubank"); if (o?.accountId && b) b.value = o.accountId; } draw(); }); fill(); draw();
     const put = (x: UsDep): void => { R.rec = { ...R.rec, dep: { ...R.rec.dep, [depKey(l)]: x } }; R.work = work(d, R.rec, R.site.key); next(R); };
-    on(s, "dB", () => { R.pick = {}; R.rec = { ...R.rec, dep: { ...(R.was?.dep ?? {}) } }; R.work = work(d, R.rec, R.site.key); readSheet(R); }); on(s, "dX", () => put({ none: true }));
+    on(s, "dB", () => { if (R.one) { closeModal(); return; } R.pick = {}; R.rec = { ...R.rec, dep: { ...(R.was?.dep ?? {}) } }; R.work = work(d, R.rec, R.site.key); readSheet(R); }); on(s, "dX", () => put({ none: true }));
     on(s, "dN", () => { const i = N("uinr"), g = N("ugst") || 0; if (!(i > 0)) { toast("Type the rupees exchanged, or use that day's rate."); return; } if (!val("ubank")) { toast("Choose the bank."); return; } const o = mine(); if (o) R.pick[depKey(l)] = o.id; put({ bank: val("ubank"), inr: Math.round(i * 100), gst: Math.round(g * 100) }); });
   });
 }
@@ -128,6 +128,33 @@ export function usOps(d: MoneyData, rec0: UsRec, site: UsSite, pick: Record<stri
   // the wallet shows the statement's dollars at today's rate
   const fx = d.live<Rec & { type?: string; fx?: number }>("holdings").find((h) => h.type === "US Stocks" && num(h.fx) > 0)?.fx ?? sbiRate(d, d.today)?.rate ?? 0, now = old ? balances(d).get(wid) ?? 0 : 0;
   put("accounts", { ...(old ?? { id: wid, name: `${site.name} wallet`, type: "wallet" }), opening: num(old?.opening) + Math.round(W.cash * num(fx) * 100) - now - add } as unknown as Rec, old); return { ops, back };
+}
+/** One payment corrected later (approved 30 Dec 2026): its rupees, charges and bank. The entries it made follow, and so does the cost of what it bought. */
+export function depOps(d: MoneyData, was: UsRec, site: UsSite, k: string, v: { bank: string; inr: Paise; gst: Paise }, id: () => string): { ops: Op[]; back: Op[]; left: Paise } {
+  const x = was.dep[k]!, l = work(d, was, site.key).deps.find((q) => depKey(q) === k)!, tx = d.byId<T1>("txns", x.tx ?? ""), fee = x.fee ? d.byId<T1>("txns", x.fee) : undefined, made = /^\$[\d.,]+ at ₹/.test(String(tx?.note ?? "")), h = tx?.hist ? { hist: true } : {}, ops: Op[] = [], back: Op[] = [], dep: UsDep = { ...x, bank: v.bank, inr: v.inr, gst: v.gst }; let more = 0;
+  const put = (r: Rec, o?: Rec): void => { ops.push({ c: "txns", r }); back.push({ c: "txns", r: o ?? ({ id: r.id, deleted: true } as unknown as Rec) }); };
+  if (tx && !tx.deleted) {
+    // his own entry holds the whole payment; one the app made has the charges beside it
+    const amount = made || fee ? v.inr : v.inr + v.gst; if (!tx.hist) more = amount - num(tx.amount); put({ ...tx, amount, accountId: v.bank, ...(made ? { note: `${usd(l.amt)} at ₹${depRate(dep, l).toFixed(2)}` } : {}) } as Rec, tx);
+    if (fee && !fee.deleted) put({ ...fee, amount: v.gst, accountId: v.bank, ...(v.gst > 0 ? {} : { deleted: true }) } as Rec, fee); else if (made && v.gst > 0) { const f = id(); put({ id: f, type: "expense", date: l.d, amount: v.gst, accountId: v.bank, categoryId: feeCat(d) ?? undefined, note: "GST on buying dollars", ...h } as unknown as Rec); dep.fee = f; } if (!(v.gst > 0)) delete dep.fee;
+  }
+  const X = usOps(d, { ...was, dep: { ...was.dep, [k]: dep } }, site, {}, id), w = X.ops.find((o) => o.c === "accounts" && o.r.id === was.wallet); if (w && more) w.r = { ...w.r, opening: num((w.r as Acc).opening) - more } as Rec;
+  const bal = (id0: string): Paise => [...ops].reduce((a, o, i) => { const n = o.r as T1, p = back[i]!.r as T1; const out = (t: T1): number => (t.deleted || t.hist || t.accountId !== id0 ? 0 : num(t.amount)); return a + out(n) - out(p); }, 0);
+  return { ops: [...ops, ...X.ops], back: [...back, ...X.back], left: bal(v.bank) };
+}
+export function editDep(key: string, k: string): void {
+  const d = E().data(), site = usSite(key), was = usRec(d, key), l = was && work(d, was, key).deps.find((q) => depKey(q) === k); if (!was || !l) return; const x = was.dep[k];
+  if (!x?.inr) { const { [k]: _, ...dep } = was.dep, rec = { ...was, dep }; void _; depSheet({ site, rec, was, n: 0, bad: 0, work: work(d, rec, key), issues: [], pick: {}, one: true }, l); return; }
+  const B = d.live<Acc>("accounts").filter((a) => a.type === "bank" || a.id === x.bank), old = depRate(x, l), R0 = (p: Paise): string => String(num(p) / 100);
+  openSheet(`What did the ${usd(l.amt)} cost you?`, `<p class="note" style="margin-top:0">Reached ${site.name} on ${long(l.d)}.</p>${field(["ubank", "Paid from", "select", { value: x.bank ?? "", options: B.map((a): [string, string] => [a.id, String(a.name)]) }])}
+    <div class="grid2">${field(["uinr", "Rupees exchanged (₹)", "number", { value: R0(x.inr), step: "0.01" }])}${field(["ugst", "GST and charges (₹)", "number", { value: R0(num(x.gst)), step: "0.01" }])}</div><div class="card gsum" id="uS" aria-live="polite"></div>
+    <div class="btns"><button class="btn" type="button" id="eN">Cancel</button><button class="btn pri" type="button" id="eY">Save</button></div>`, (s) => {
+    const v = (): { bank: string; inr: Paise; gst: Paise } => ({ bank: val("ubank"), inr: Math.round(N("uinr") * 100), gst: Math.max(0, Math.round((N("ugst") || 0) * 100)) }), same = (a = v()): boolean => a.bank === x.bank && a.inr === num(x.inr) && a.gst === num(x.gst);
+    const draw = (): void => { const a = v(), nm = esc(B.find((b) => b.id === a.bank)?.name ?? "Bank"), rate = a.inr / 100 / l.amt, left = a.inr > 0 ? depOps(d, was, site, k, a, () => "x").left : 0; s.querySelector("#uS")!.innerHTML = a.inr > 0 ? kv(["Your rate", `₹${rate.toFixed(2)} a dollar`, rate.toFixed(2) === old.toFixed(2) ? undefined : `Was ₹${old.toFixed(2)}`], [`Left ${nm}`, money(a.inr + a.gst), a.inr + a.gst === num(x.inr) + num(x.gst) ? undefined : `Was ${money(num(x.inr) + num(x.gst))}`], [`${nm} balance today`, left ? `${left > 0 ? "Down" : "Up"} ${money(Math.abs(left))}` : "No change"]) : `<p class="note" style="margin:0">Type the rupees to see your rate.</p>`; };
+    s.addEventListener("input", draw); s.addEventListener("change", draw); draw(); on(s, "eN", () => closeModal());
+    on(s, "eY", () => { const a = v(); if (!(a.inr > 0)) { toast("Type the rupees exchanged."); return; } if (same(a)) { closeModal(); return; } const X = depOps(d, was, site, k, a, uid); write(X.ops);
+      openSheet("Payment corrected", `<div class="list">${row(TICK, `${usd(l.amt)} at ₹${(a.inr / 100 / l.amt).toFixed(2)}`, "The shares it bought have their new cost")}</div><div class="btns"><button class="btn" type="button" id="zU">Undo</button><button class="btn pri" type="button" id="zD">Done</button></div>`, (q) => { on(q, "zD", () => closeModal()); on(q, "zU", () => { closeModal(); write(X.back); toast("Undone. It's as it was."); }); }); });
+  });
 }
 const write = (L: Op[]): void => { const at = Date.now(); E().write(L.map((o) => ({ c: o.c, r: { ...o.r, updatedAt: at } }))); E().refresh(); };
 function save(R: Run): void {
