@@ -210,6 +210,9 @@ colours and type.
 - **Left at month end** (Money's ring, Entries) is the main account's, the same figure as Today's. Insights adds up every account and says so.
 - **Wealth** (`app/orbit/wealth.ts`): the net worth ring is owed out of owned; Investments is a ring with a piece for each kind, largest first, in the
   colour of its row. Loans shows what is owed now and after this month's payments, the second being net worth's figure.
+- **Life**: its first page is a ring of today's habits, the week, what's coming up, then everything in Life. Household's appliances, vehicles and lists,
+  and Calendar's family days, are pages of their own with a name and an arrow. A page's own add button is in the page, and first in the + menu.
+- **Paise** on every amount, ".00" too, also in the parts not drawn again (`paiseAlways` in `core/money.ts`).
 - **Check**: `tests/e2e/newlook.mjs`.
 
 ## Keyboard and screen reader (Phase 5, approved 23 Dec 2026)

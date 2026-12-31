@@ -7,6 +7,8 @@ export interface HabitDay {
   /** "Today", "Yesterday", "Wed 30 Dec" */ day: string; date: string; done: number; due: number; off: number; best: string; week: string; last: string; thisWeek: boolean;
   bars: DayBar[]; groups: string[]; group: string; look: string; finished: string; rows: string; paused: string; todos: string; ahead: string; stopped: string; empty: string; nudge: string; hint: string; any: boolean;
 }
+/** Seven days, each a bar as full as its habits are done. */
+export const weekBars = (l: DayBar[]): string => `<div class="o-panel o-wk">${l.map((b) => html`<button type="button" class="o-wkd${b.on ? " on" : ""}" data-day="${b.d}"${raw(b.future ? " disabled" : "")} aria-pressed="${String(b.on)}" aria-label="${b.says}"><span>${b.today ? "Today" : b.name}</span><b>${String(b.n)}</b><i><i style="height:${String(Math.round((b.share ?? 0) * 100))}%"></i></i><span>${b.share == null ? "" : `${Math.round(b.share * 100)}%`}</span></button>`).join("")}</div>`;
 /** A rows' list that can still be held and dragged. */
 const list = (body: string, kind = ""): string => `<div class="o-panel o-hbl"${kind ? ` data-list="${kind}"` : ""}>${body}</div>`;
 export function newHabits(x: HabitDay): string {
@@ -20,7 +22,7 @@ export function newHabits(x: HabitDay): string {
   if (x.paused) L.push(section("Paused", list(x.paused), { n: n++ }));
   if (x.ahead) L.push(`<div class="o-sec" style="--n:${n++}">${list(x.ahead)}</div>`);
   if (x.hint) L.push(html`<p class="o-mut" style="padding:0 6px;--n:${String(n++)}">${x.hint}</p>`);
-  R.push(section(x.thisWeek ? "This week" : "Last week", `<div class="o-panel o-wk">${x.bars.map((b) => html`<button type="button" class="o-wkd${b.on ? " on" : ""}" data-day="${b.d}"${raw(b.future ? " disabled" : "")} aria-pressed="${String(b.on)}" aria-label="${b.says}"><span>${b.today ? "Today" : b.name}</span><b>${String(b.n)}</b><i><i style="height:${String(Math.round((b.share ?? 0) * 100))}%"></i></i><span>${b.share == null ? "" : `${Math.round(b.share * 100)}%`}</span></button>`).join("")}</div>`, { countHtml: html`<button type="button" class="o-link" id="${x.thisWeek ? "hbPrev" : "hbNext"}">${x.thisWeek ? "‹ Last week" : "This week ›"}</button>`, n: n++ }));
+  R.push(section(x.thisWeek ? "This week" : "Last week", weekBars(x.bars), { countHtml: html`<button type="button" class="o-link" id="${x.thisWeek ? "hbPrev" : "hbNext"}">${x.thisWeek ? "‹ Last week" : "This week ›"}</button>`, n: n++ }));
   R.push(section("More", panel(...(x.any ? [row("Statistics and challenge", { tile: tile("bars", "blue"), sub: "Your best runs, month and year", href: "#/habits/stats" }), row("Your week", { tile: tile("cal", "amber"), sub: "A look back, and one thing for next week", href: "#/habits/week" })] : []), html`<button type="button" class="o-row" id="hbNudge">${raw(tile("bell", "pink"))}<span class="o-grow"><span class="o-name">Evening reminder</span><span class="o-mut">${x.nudge}</span></span></button>`), { n: n++ }));
   if (x.stopped) R.push(`<details class="o-more" style="--n:${n++}"><summary>Stopped or finished</summary><div class="o-old" style="margin-top:12px">${x.stopped}</div></details>`);
   return `<div class="o-pg"><div class="o-cols half"><div class="o-col">${L.join("")}</div><div class="o-col">${R.join("")}</div></div></div>`;

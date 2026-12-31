@@ -59,7 +59,7 @@ function columns(box: Element): void {
 }
 
 /** The sections whose pages are drawn on the sky so far (redesign, Part by Part). */
-const ON_SKY = new Set(["money", "habits", "records", "docs", "household", "calendar", "health", "family", "profile", "more", "search", "activity", "plans", "settings", "help", "private"]);
+const ON_SKY = new Set(["money", "life", "habits", "records", "docs", "household", "calendar", "health", "family", "profile", "more", "search", "activity", "plans", "settings", "help", "private"]);
 export const onSky = (mod: string): boolean => ON_SKY.has(mod);
 
 const roots = (): Element[] => {

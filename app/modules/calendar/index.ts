@@ -5,6 +5,9 @@
  */
 import { upcoming as recUpcoming } from "../records/data.ts";
 import type { Module } from "../types.ts";
+import { isNew } from "../../core/look.ts";
+import { newFamily, newMonth, type Ev, type FamRow } from "../../orbit/cal.ts";
+import { sumBy } from "../money/calc/lists.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
 import type { Rec } from "../../core/store.ts";
@@ -45,7 +48,6 @@ function billsHtml(t: string): string {
   return html`<h2>Bills and payments · next 30 days</h2><div class="list">${raw(L.map((o) => { const dt = new Date(`${o.date}T00:00`); return html`<a class="row tap" href="#/money/plan"><span class="dbday"><small>${o.date === t ? "Today" : wd[dt.getDay()]!}</small><b>${String(dt.getDate())}</b><small>${dt.toLocaleString("en-IN", { month: "short" })}</small></span><div class="main"><div class="t">${o.name}</div><div class="s">${o.auto ? "Auto-debit" : o.type === "investment" ? "Investment" : o.budget ? "Budget" : "To pay"}${o.date < t ? " · was due" : ""}</div></div><span class="amt">${formatINR(o.amount)}</span></a>`; }).join(""))}</div>`;
 }
 /* ---------- the month (approved mockup, 10 Dec 2026) ---------- */
-type Ev = { k: "bill" | "fam" | "job" | "rec"; title: string; sub: string; amt?: number; fam?: string; href?: string };
 let tab: "month" | "days" = "month", vym = "", sel = "";
 const ymAdd = (ym: string, n: number): string => { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
 const daysIn = (ym: string): number => new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
@@ -84,8 +86,30 @@ function monthHtml(t: string): string {
     ${raw(rows ? html`<div class="list">${raw(rows)}</div>` : html`<p class="note">Nothing on this day.</p>`)}`;
 }
 
+const tithiOf = (d: string): string => { const p = panchang(d); return `${p.adhika ? "Adhika " : ""}${MONTHS[p.month]!} ${p.tithi === 14 || p.tithi === 29 ? "" : `${p.paksha} `}${p.name}`; };
+/** The next 30 days' bills, for the list beside the month. */
+function nextBills(t: string): { title: string; when: string; amt: number }[] {
+  try { startMoney(); return obligations(moneyNow(), 30).filter((o) => o.type !== "income" && !o.anyDay).map((o) => ({ title: o.name, amt: o.amount, when: `${o.date < t ? "Was due " : ""}${o.date === t ? "Today" : new Date(`${o.date}T00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}${o.auto ? ", paid by itself" : ""}` })); } catch { return []; }
+}
+function drawNew(root: HTMLElement): void {
+  const t = today(), r = reader(), all = famDays(r), byId = new Map(all.map((f) => [f.id, f])); document.body.dataset.drawn = "1";
+  if (tab === "month") {
+    if (!vym) vym = t.slice(0, 7); if (!sel || sel.slice(0, 7) !== vym) sel = vym === t.slice(0, 7) ? t : `${vym}-01`;
+    const ev = monthEvents(vym, t), lead = (new Date(+vym.slice(0, 4), +vym.slice(5, 7) - 1, 1).getDay() + 6) % 7, bills = nextBills(t), nx = upcoming(r, t, 60)[0];
+    root.innerHTML = newMonth({ title: new Date(`${vym}-01T00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" }), lead, bills, total: sumBy(bills, (b) => b.amt), tithi: tithiOf(sel), list: ev.get(sel) ?? [],
+      day: `${sel === t ? "Today, " : ""}${new Date(`${sel}T00:00`).toLocaleDateString("en-IN", sel === t ? { day: "numeric", month: "long" } : { weekday: "long", day: "numeric", month: "long" })}`, family: nx ? `Next: ${nx.title}, ${when(nx.date, t)}` : all.length ? "None in the next 60 days" : "Birthdays, anniversaries and shraddha",
+      days: Array.from({ length: daysIn(vym) }, (_, i) => { const d = `${vym}-${pad(i + 1)}`, l = ev.get(d) ?? []; return { d, n: i + 1, kinds: [...new Set(l.map((e) => e.k))].slice(0, 3), sel: d === sel, today: d === t, says: `${dLbl(d)}${l.length ? `, ${l.length} thing${l.length === 1 ? "" : "s"}` : ""}` }; }) });
+    return;
+  }
+  const line = (f: FamDay): FamRow => { const nx = occurrences(f, t, 400), nd = nx.find((x) => x.by === "date"), nt = nx.find((x) => x.by === "tithi"); return { id: f.id, title: famTitle(f), sub: [f.date ? `${f.kind === "birthday" ? "Born " : ""}${dLbl(f.date, true)}` : "", f.kind === "shraddha" && f.tithi ? tithiLabel(f.tithi) : ""].filter(Boolean).join(", "), when: [nd ? `Next ${when(nd.date, t)}` : "", nt ? `By tithi ${when(nt.date, t)}` : ""].filter(Boolean).join(", "), soon: false }; };
+  root.innerHTML = newFamily({ today: tithiOf(t), place: PLACE.name, soon: upcoming(r, t, 60).map((o) => ({ id: o.id, title: o.title, sub: how(o, byId.get(o.id)).replace(/ · /g, ", "), when: when(o.date, t), soon: daysTo(t, o.date) <= 7 })), all: all.slice().sort((a, b) => famTitle(a).localeCompare(famTitle(b))).map(line) });
+}
+const daysTo = (a: string, b: string): number => Math.round((+new Date(`${b}T00:00`) - +new Date(`${a}T00:00`)) / 864e5);
+const shell = (): void => { if (isNew()) queueMicrotask(() => window.dispatchEvent(new Event("av:shell"))); };
+
 function draw(root: HTMLElement): void {
   if (!ctx.store) { root.innerHTML = html`<section class="card"><h2>Calendar</h2><p>Family days open once the app is unlocked.</p></section>`; return; }
+  if (isNew()) return drawNew(root);
   const tabs = html`<div class="seg caltabs" role="group"><button type="button" data-ctab="month" aria-pressed="${String(tab === "month")}">Month</button><button type="button" data-ctab="days" aria-pressed="${String(tab === "days")}">Family days</button></div>`;
   if (tab === "month") {
     root.innerHTML = html`<div class="mv calv"><div class="wrap">${raw(tabs)}${raw(monthHtml(today()))}</div></div>
@@ -177,7 +201,7 @@ function onTap(e: Event): void {
   if (document.body.dataset.mod !== "calendar") return;
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-fam],#calAdd,[data-ctab],[data-cday],#cmPrev,#cmNext");
   if (!el || !rootEl?.contains(el)) return;
-  if (el.dataset.ctab) { tab = el.dataset.ctab as "month" | "days"; draw(rootEl); return; }
+  if (el.dataset.ctab) { tab = el.dataset.ctab as "month" | "days"; draw(rootEl); shell(); return; }
   if (el.dataset.cday) { sel = el.dataset.cday; draw(rootEl); return; }
   if (el.id === "cmPrev" || el.id === "cmNext") { vym = ymAdd(vym || today().slice(0, 7), el.id === "cmNext" ? 1 : -1); sel = ""; draw(rootEl); return; }
   if (el.id === "calAdd") return famForm();
@@ -212,6 +236,10 @@ export const calendar: Module = {
   id: "calendar",
   label: "Calendar",
   icon: ICON,
+  // in the new design Family days is a page of its own, with its name and arrow
+  title: () => (isNew() && tab === "days" ? "Family days" : "Calendar"),
+  back: () => (isNew() && tab === "days" ? "#/calendar" : ""),
+  up: () => { if (!isNew() || tab !== "days" || !rootEl) return false; tab = "month"; draw(rootEl); shell(); return true; },
   render(root) {
     if (ctx.store) ensureLayer();
     if (rootEl !== root) { rootEl = root; root.addEventListener("click", onTap); root.addEventListener("keydown", onKey); }

@@ -6,6 +6,8 @@
 
 import { guess, ownButton, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
+import { isNew } from "../../core/look.ts";
+import { newInner, newName, newNames } from "../../orbit/records.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
 import type { Rec } from "../../core/store.ts";
@@ -57,6 +59,7 @@ const RC_EMO: Record<string, string> = { details: "🪪", values: "📈", routin
 /* ---------- pages ---------- */
 function namesPage(r: Reader, t: string): string {
   const ns = names(r), up = upcoming(r, t);
+  if (isNew()) return newNames(ns.map((n) => { const hs = headsOf(r, n.id), next = up.find((u) => u.who === n.id); return { id: n.id, name: n.name, sub: `${hs.length} heading${hs.length === 1 ? "" : "s"}`, next: next ? `${next.title}, ${dayLabel(next.date, t)}` : "" }; }), places(r).length);
   return html`${raw(ns.length ? html`<div class="list">${raw(ns.map((n) => { const hs = headsOf(r, n.id), next = up.find((u) => u.who === n.id); return html`<a class="row morow" href="#/records/${n.id}">${raw(((n as OwnLook).icon || (n as OwnLook).pic) ? ownTile(n as OwnLook, "🧑") : html`<span class="moic rcav">${n.name.slice(0, 1).toUpperCase()}</span>`)}<span class="main"><span class="t">${n.name}</span><span class="s">${hs.length} heading${hs.length === 1 ? "" : "s"}${next ? ` · next: ${next.title} · ${dayLabel(next.date, t)}` : ""}</span></span>${raw(chev)}</a>`; }).join(""))}</div>`
       : html`<div class="card rcstart"><b>Keep a journal for anyone</b><p class="note">Add a name (Me, Dad…), then your own headings under it: details you fill in once, values that change over time, a daily routine, dated entries with files, and lists. You choose every word.</p></div>`)}
     <button type="button" class="btn addw" id="rcAddName">+ Add a name</button>
@@ -74,6 +77,9 @@ function namePage(r: Reader, n: RName, t: string): string {
   };
   // pinned Details headings as cards (17 Dec 2026)
   const pins = hs.filter((h) => h.kind === "details" && h.pin).map((h) => { const ls = pinLines(r, h, t); return html`<div class="card rcpin"><div class="rcpinh"><b>${h.title}</b><button type="button" class="lnk" data-showcard="${h.id}">Show</button></div>${raw(ls.length ? html`<div class="rcpinl">${raw(ls.slice(0, 6).map(([k, v]) => html`<span>${k}: <b>${v}</b></span>`).join(""))}</div>` : html`<a class="note" href="#/records/${n.id}/h/${h.id}">Fill in its fields</a>`)}</div>`; }).join("");
+  if (isNew()) { const p = dayParts(r, n.id); return newName({ id: n.id, name: n.name, pins, day: !!(p.items.length || p.fields.length), up: up.slice(0, 4).map((u) => ({ title: u.title, when: dayLabel(u.date, t), late: !!u.late, href: u.href })),
+    heads: hs.map((h) => { const c = h.kind === "details" || h.kind === "values" ? fieldsOf(r, h.id).length : h.kind === "routine" ? itemsOf(r, h.id).filter((x) => running(x, t)).length : h.kind === "events" ? eventsOf(r, h.id).length : h.kind === "files" ? docsOf(r, h.id).length : h.kind === "due" ? dueOf(r, h.id).length : listOf(r, h.id).length;
+      return { href: `#/records/${n.id}/h/${h.id}`, title: h.title, kind: h.kind, sub: `${kindOf(h.kind).label}, ${c}${h.kind === "routine" ? " running" : ""}`, off: h.kind === "values" ? fieldsOf(r, h.id).filter((f) => { const vs = shownVals(r, f); return !!offOf(f, vs[vs.length - 1]); }).length : 0 }; }) }); }
   return html`${raw(back("#/records", n.name, html`${raw(ownButton("rcNames", n as RName & OwnLook, n.name, "🧑", 52))}<button type="button" class="lnk" id="rcEditName">Edit</button>`))}
     ${raw(pins)}
     ${raw(up.length ? html`<div class="card rcup"><b>Coming up</b>${raw(up.slice(0, 4).map((u) => html`<a class="rcupr${u.late ? " late" : ""}" href="${u.href}"><span>${u.title}</span><span>${u.late ? "was " : ""}${dayLabel(u.date, t)}</span></a>`).join(""))}</div>` : "")}
@@ -230,7 +236,8 @@ function draw(root: HTMLElement): void {
     const hid = part === "h" ? id : (r.get<REvent>("rcEvents", id) ?? r.get<Doc>("rcDocs", id))?.head ?? "", h = r.get<Head>("rcHeads", hid);
     body = h && !h.deleted ? headPage(r, n, h, t) : namePage(r, n, t);
   } else body = namePage(r, n, t);
-  root.innerHTML = html`<div class="mv rcv"><div class="wrap" id="rcView">${raw(body)}</div></div>`;
+  if (isNew()) { root.innerHTML = body.startsWith('<div class="o-pg') ? body : newInner(body); document.body.dataset.drawn = "1"; }
+  else root.innerHTML = html`<div class="mv rcv"><div class="wrap" id="rcView">${raw(body)}</div></div>`;
   // an entry or a file opened from elsewhere (Home, Calendar, the timeline): its sheet, once
   if ((part === "e" || part === "d") && id && opened !== location.hash) {
     opened = location.hash;

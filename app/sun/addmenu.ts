@@ -23,7 +23,7 @@ function openAt(at: string, button?: string): void {
 export function addMenu(moneyReady: boolean): void {
   const list = ADDS.filter((a) => !a.money || moneyReady);
   // in the new design a page's own + is here, first (Money's is Spent)
-  const own = isNew() && document.body.dataset.mod !== "money" ? document.querySelector<HTMLElement>("#main :is(.fab,.hbadd,.hhfab)") : null, says = own?.getAttribute("aria-label") ?? "";
+  const own = isNew() && document.body.dataset.mod !== "money" ? document.querySelector<HTMLElement>("#main :is(.fab,.hbadd,.hhfab,#addHabit,#addJob,#addAppl,#addVeh,#addDoc,#calAdd,#rcAddName,#rcAddHead)") : null, says = own ? own.getAttribute("aria-label") ?? { addHabit: "Add a habit or to-do", addJob: "Add a job" }[own.id] ?? own.textContent!.replace(/›/, "").trim() : "";
   openSheet("Add something", html`${raw(own && says ? html`<button type="button" class="o-gold o-here" id="addHere">${says}</button>` : "")}<div class="s-adds">${raw(list.map((a) => html`<button type="button" data-add="${a.id}">${raw(pic(a.pic, 76))}<span>${a.label}</span></button>`).join(""))}</div>
     <div class="btns"><button type="button" class="btn" id="cx">Cancel</button></div>`, (s) => {
     s.querySelector<HTMLElement>("#cx")!.onclick = closeModal;

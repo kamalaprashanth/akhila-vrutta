@@ -6,6 +6,8 @@
 
 import { guess, ownButton, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
+import { isNew } from "../../core/look.ts";
+import { newDocs, newOwner, type Owned } from "../../orbit/docs.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
 import type { Rec } from "../../core/store.ts";
@@ -91,6 +93,15 @@ function mainPage(r: Reader, t: string): string {
   // the free app keeps 10 (approved design Q-DocsCount, 3 Dec 2026)
   const lim = docLimit(), used = lim === null ? 0 : docCount(r);
   const quota = lim === null ? "" : html`<a class="dquota" href="#/plans"><span class="r"><b>${String(Math.min(used, lim))} of ${String(lim)} free documents</b><span>Unlimited with Web ›</span></span><span class="dbar"><i style="width:${String(Math.min(100, Math.round((used / lim) * 100)))}%"></i></span></a>`;
+  const hitRows = (): string => (hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}">${raw(dico(h.info))}<div class="main"><div class="t" role="button" tabindex="0">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div>${raw(viewBtn(h.doc, h.label))}</div>`).join(""))}</div>` : "");
+  if (isNew()) {
+    let missing = 0; const EMPTY: Record<string, string> = { People: "Add yourself and family to keep Aadhaar, PAN, passport, licence and certificates.", Insurance: "Add health, term or other policies to keep the policy and its receipts, with renewal reminders." };
+    const G = groups(r).filter(([g, l]) => g !== "Your headings" && (l.length || adds[g])).map(([g, l]) => ({ name: g, empty: EMPTY[g] ?? "Nothing here yet.", ...(adds[g] ? { add: { key: adds[g]!, label: g === "People" ? "Add a person" : "Add a policy" } } : {}),
+      rows: l.map((o): Owned => { const edu = g === "Education & work", k = o.kind === "property" ? keyScore(checklist(r, o.owner, t)) : null, gone = k ? k.of - k.have : 0; missing += gone;
+        const s = edu ? [...new Set(docsOf(r, o.owner).filter((d) => typeOf("person", d.type).edu && !d.na).map((d) => typeOf("person", d.type).label))].join(", ") : summary(o)[0];
+        return { attr: `data-owner="${o.owner.c}/${o.owner.id}"`, name: o.name, sub: s, count: k ? `${k.have} of ${k.of} in place` : "", missing: gone, kind: o.kind }; }) }));
+    return newDocs({ query, hits: query ? hitRows() : null, found: hits.length, quota, att: att.map((a) => ({ attr: a.docId ? `data-doc="${a.docId}"` : `data-owner="${a.owner.c}/${a.owner.id}"`, title: a.title, sub: a.sub, level: a.level })), papers: r.all<Doc>("docs").filter((d) => !d.deleted && !d.na).length, missing, groups: G, headings: headingsHtml(r), order: headingsOf(r).length > 1, types: myTypesHtml(r), hide: HIDE });
+  }
   return html`${raw(quota)}<div class="dsearch"><input id="dq" type="search" placeholder="Search: khata, passport, RC, 2025…" value="${query}" aria-label="Search documents" autocomplete="off"></div>
     ${raw(query ? "" : html`<a class="card hdentry" href="${HIDE}">${raw(ownTile({}, "🙈"))}<span class="main"><b>Hide details in a file</b><span>Black out names and numbers in a PDF or Excel file before you share it</span></span><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>`)}
     ${raw(query ? html`<div class="sh"><h3 aria-level="2">${hits.length ? `${hits.length} found` : "Nothing found"}</h3></div>${raw(hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}">${raw(dico(h.info))}<div class="main"><div class="t" role="button" tabindex="0">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div>${raw(viewBtn(h.doc, h.label))}</div>`).join(""))}</div>` : "")}` : html`
@@ -200,7 +211,8 @@ function draw(root: HTMLElement): void {
   const r = reader(), t = today(), o = pageOwner();
   const focused = document.activeElement?.id === "dq", caret = (document.activeElement as HTMLInputElement | null)?.selectionStart ?? null;
   // the + sits outside .mv (Money's styles hide a .fab inside it)
-  root.innerHTML = html`<div class="mv dv"><div class="wrap" id="dView">${raw(o ? ownerPage(r, o, t) : mainPage(r, t))}</div></div>${raw(o ? "" : html`<button class="fab" type="button" id="addDoc" aria-label="Add a document"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`)}`;
+  if (!isNew()) root.innerHTML = html`<div class="mv dv"><div class="wrap" id="dView">${raw(o ? ownerPage(r, o, t) : mainPage(r, t))}</div></div>${raw(o ? "" : html`<button class="fab" type="button" id="addDoc" aria-label="Add a document"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`)}`;
+  if (isNew()) { root.innerHTML = o ? newOwner(ownerPage(r, o, t)) : mainPage(r, t); document.body.dataset.drawn = "1"; }
   if (focused) { const q = root.querySelector<HTMLInputElement>("#dq"); q?.focus(); if (q && caret != null) q.setSelectionRange(caret, caret); }
 }
 
