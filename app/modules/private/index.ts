@@ -9,6 +9,7 @@
  * (read inside the app); 🎤 records a voice note; "typing…" while someone types. Screenshots are blocked app-wide.
  */
 
+import { isNew } from "../../core/look.ts";
 import { petals } from "../../sun/parts.ts";
 import type { Module } from "../types.ts";
 import { config } from "../../core/firebase.ts";
@@ -54,7 +55,7 @@ function pinPad(title: string, sub: string): string {
     k === "" ? "<span></span>" : html`<button type="button" class="pvk" data-k="${k}" ${busy ? "disabled" : ""} aria-label="${k === "del" ? "Delete" : k}">${k === "del" ? "Delete" : k}</button>`).join("");
   // approved mockup RvPin (10 Dec 2026): a dark top with a lock tile, big round keys, full screen
   // each digit lights a petal
-  return html`<div class="pvlock"><div class="pvhero s-card"><a class="pvx topb" href="#/" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>${raw(petals(pin.length, 6, [], `${String(pin.length)} of 6`))}<h2 aria-level="1">${title}</h2><p>${sub}</p></div><div class="pvkeys">${raw(keys)}</div>
+  return html`<div class="pvlock"><div class="pvhero s-card"><a class="pvx topb" href="#/" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>${raw(isNew() ? html`<div class="o-pin" role="img" aria-label="${String(pin.length)} of 6">${raw([0, 1, 2, 3, 4, 5].map((i) => `<i${i < pin.length ? ' class="on"' : ""}></i>`).join(""))}</div>` : petals(pin.length, 6, [], `${String(pin.length)} of 6`))}<h2 aria-level="1">${title}</h2><p>${sub}</p></div><div class="pvkeys">${raw(keys)}</div>
     <p class="note pvc">${pvWait() ? `Too many wrong tries. Wait ${pvWait()} minute${pvWait() === 1 ? "" : "s"}.` : "5 wrong tries: it closes, and Search stops answering the word for 30 minutes."}</p></div>`;
 }
 
@@ -117,7 +118,7 @@ function drawView(): void {
     root.innerHTML = pinPad(first ? "Once more" : "Choose a PIN", first ? "The same 6 digits again" : "6 digits, only for this. Not your phone's PIN.");
     return;
   }
-  if (!pvOpen()) { document.body.classList.add("pvchat"); root.innerHTML = pinPad("Private", "Enter its PIN"); return; }
+  if (!pvOpen()) { document.body.classList.add("pvchat"); root.innerHTML = pinPad(isNew() ? "Enter PIN" : "Private", isNew() ? "" : "Enter its PIN"); return; }
   // the list, a chat and its media fill the screen (approved mockups PvList / ChatMain / PvMedia, 10 Dec 2026)
   document.body.classList.add("pvchat");
   if (!pvActive()) { if (setOpen) drawSettings(); else drawList(); return; }
@@ -183,6 +184,13 @@ function listHtml(): string {
   const its = new Map(pvItems().map((x) => [x.id, x]));
   const prev = (m?: PvMsg): string => { if (!m) return "No messages yet"; const it = m.item ? its.get(m.item) : undefined;
     return `${m.by === pvMe() ? "You: " : ""}${m.gone ? "Deleted" : it ? (isMedia(it) ? (isVideo(it) ? "Video" : "Photo") : it.mime.startsWith("audio/") ? "Voice note" : it.once ? "View once" : it.name) : m.item ? "Photo or video" : (m.text ?? "").slice(0, 60)}`; };
+  // the new design (drawing ChatList): each chat has its own PIN, so its last message doesn't show here
+  if (isNew()) return html`<div class="pvwrap pvchatwrap" data-view="list">
+    <div class="pvhead"><span class="pvroom pvlisttitle" role="heading" aria-level="1"><b>Chats</b></span><button type="button" class="pvhb o-lockb" id="pvClose">${raw(ic("lock"))}Lock</button></div>
+    <div class="pvlistbody o-stack">${raw(rooms.length ? html`<div class="list pvrooms">${raw(rooms.map(({ r, i }) => html`<button type="button" class="row pvroomrow" data-room="${r.home}"><span class="pvav">${(i.name || "?").slice(0, 1).toUpperCase()}</span><span class="main"><span class="t">${i.name}</span><span class="s">${i.last ? hm(i.last.at) : "No messages yet"}</span></span><span class="pvrt">${raw(i.unread ? html`<span class="o-new">${String(i.unread)} new</span>` : "")}</span></button>`).join(""))}</div>` : html`<p class="note pvempty">${owner ? "No chats yet." : "No chats yet. The owner adds you to one."}</p>`)}
+    ${raw(owner ? `<button type="button" class="o-ob" id="pvNewChat">New chat</button>` : "")}
+    <div class="list pvrooms"><button type="button" class="row pvroomrow" id="pvSet"><span class="main"><span class="t">Settings</span><span class="s">Word, PIN, copies and notifications</span></span><span class="chev" aria-hidden="true">›</span></button></div>
+    <p class="note pvlistnote">Each chat has its own PIN, so its messages do not show here. It locks after one minute without a tap.</p></div></div>`;
   return html`<div class="pvwrap pvchatwrap" data-view="list">
     <div class="pvhead"><span class="pvroom pvlisttitle" role="heading" aria-level="1"><b>Private</b></span><button type="button" class="pvhb" id="pvSet" aria-label="Settings">${raw(ic("gear"))}</button><button type="button" class="pvhb" id="pvClose" aria-label="Close and lock">${raw(ic("lock"))}</button></div>
     <div class="pvlistbody">${raw(rooms.length ? html`<div class="list pvrooms">${raw(rooms.map(({ r, i }) => html`<button type="button" class="row pvroomrow" data-room="${r.home}">
