@@ -4,6 +4,7 @@
  * places and people. Forms are sheets (forms.ts). Only this account sees them.
  */
 
+import { installLines, lineOver } from "../../orbit/line.ts";
 import { guess, ownButton, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
 import { isNew } from "../../core/look.ts";
@@ -177,7 +178,9 @@ function fieldPage(r: Reader, n: RName, f: Field, t: string): string {
   const nums = vs.map((v) => Number(v.v)).filter(Number.isFinite), nums2 = f.shape === "pair" ? vs.map((v) => Number(v.v2)).filter(Number.isFinite) : [];
   const lo = Math.min(...nums, ...nums2, f.lo ?? Infinity, f.lo2 ?? Infinity), hi = Math.max(...nums, ...nums2, f.hi ?? -Infinity, f.hi2 ?? -Infinity), span = hi - lo || 1;
   const y = (v: number): number => 46 - ((v - lo) / span) * 40;
-  const chart = nums.length > 1 && f.type !== "text" ? html`<svg class="rcchart" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">${raw(f.lo != null && f.hi != null ? html`<rect class="band" x="0" y="${y(f.hi).toFixed(1)}" width="100" height="${(y(f.lo) - y(f.hi)).toFixed(1)}"/>` : "")}<polyline points="${nums.map((v, i) => `${((i / (nums.length - 1)) * 100).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>${raw(nums2.length > 1 ? html`<polyline class="two" points="${nums2.map((v, i) => `${((i / (nums2.length - 1)) * 100).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>` : "")}</svg>` : "";
+  if (isNew()) installLines();
+  const seen = vs.filter((v) => Number.isFinite(Number(v.v))).slice(-24), day = (d: string): string => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  const chart = isNew() ? (seen.length > 1 && f.type !== "text" ? lineOver({ aria: `${f.label} over time`, ticks: seen.map((v) => day(v.date)), full: seen.map((v) => dayLabel(v.date, t)), lines: [{ name: f.label, color: "#2F56D0", v: seen.map((v) => Number(v.v)), says: seen.map((v) => show(f, v)) }, ...(f.shape === "pair" ? [{ name: "Second number", color: "#C22E6E", v: seen.map((v) => (Number.isFinite(Number(v.v2)) ? Number(v.v2) : null)), says: seen.map((v) => show(f, v)) }] : [])], foot: `${rangeText(f) ? `Your range is ${rangeText(f)}. ` : ""}Tap a point for its value. The scale doesn't start at zero.` }) : "") : nums.length > 1 && f.type !== "text" ? html`<svg class="rcchart" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">${raw(f.lo != null && f.hi != null ? html`<rect class="band" x="0" y="${y(f.hi).toFixed(1)}" width="100" height="${(y(f.lo) - y(f.hi)).toFixed(1)}"/>` : "")}<polyline points="${nums.map((v, i) => `${((i / (nums.length - 1)) * 100).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>${raw(nums2.length > 1 ? html`<polyline class="two" points="${nums2.map((v, i) => `${((i / (nums2.length - 1)) * 100).toFixed(1)},${y(v).toFixed(1)}`).join(" ")}"/>` : "")}</svg>` : "";
   const h = r.get<Head>("rcHeads", f.head);
   return html`<div class="rcact"><span class="note">${h?.title ?? ""}${rangeText(f) ? ` · your range ${rangeText(f)}` : ""}</span><button type="button" class="lnk" data-fedit="${f.id}">Edit</button></div>
 ${raw(chart)}
