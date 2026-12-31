@@ -23,7 +23,7 @@ import { holdingForm } from "../ui/holdform.ts";
 import { money } from "./txlist.ts";
 import type { Page, PageHost } from "./pages.ts";
 import { isNew } from "../../../core/look.ts";
-import { newStock, newStocks } from "../../../orbit/stocks.ts";
+import { newDivs, newStock, newStocks } from "../../../orbit/stocks.ts";
 
 /** Each page and the one its back arrow goes to. */
 export const GAIN_UP: Record<string, string> = { gains: "accounts", gainhold: "gains", gainwd: "gainhold", gaindates: "gains", gaindivs: "gains", gainguide: "gaindates" };
@@ -220,9 +220,11 @@ export const gainsPage: Page = {
       S.view = "gains";
     }
     if (isNew() && S.view === "gains") return newStocks(d, S);
+    if (isNew() && S.view === "gaindivs") return newDivs(d, (S as { dvFy?: number }).dvFy, `<div class="gpage">${divsHtml(d)}</div>`);
     return `<div class="gpage">${S.view === "gaindates" ? datesHtml(d) : S.view === "gaindivs" ? divsHtml(d) : S.view === "gainguide" ? guideHtml() : listHtml(d)}</div>`;
   },
   act(el, h, redraw) {
+    if (el.dataset.dvfy) { (h.state() as { dvFy?: number }).dvFy = +el.dataset.dvfy; redraw(); return; }
     const S = h.state() as unknown as GState, x = el.dataset, d = h.data(), hold = S.view === "gainhold" || S.view === "gainwd" ? S.gHold : undefined;
     if (x.gundo !== undefined) { linkDiv(x.gundo, ""); h.toast("Not linked any more"); return; }
     if (x.gdiv !== undefined) { divSheet(x.gdiv); return; }

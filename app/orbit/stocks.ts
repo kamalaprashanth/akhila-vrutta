@@ -4,6 +4,7 @@ import { epfOf } from "../modules/money/calc/epftax.ts";
 import { fyOf, holdingSum } from "../modules/money/calc/invest.ts";
 import { num, type MoneyData, type Paise } from "../modules/money/calc/data.ts";
 import { GAIN_TYPES, holdGains, KIND_LBL, LT_FREE, profitSplit, quote, slabOf, yearGains, type GHold, type HoldGains } from "../modules/money/calc/gains.ts";
+import { divYears } from "../modules/money/calc/divyears.ts";
 import { allDivs } from "../modules/money/calc/kitelink.ts";
 import { divTotals, unitsLeft } from "../modules/money/calc/stocks.ts";
 import { usDivs } from "../modules/money/calc/tax.ts";
@@ -67,4 +68,14 @@ export function newStock(d: MoneyData, g: HoldGains, events: string[], note: str
   if (events.length > 12) R.push(fold(`The other ${events.length - 12}`, list(events.slice(12)), n++));
   R.push(section("Tax rule", panel(g.kind === "us" ? row(`Taxed as: ${KIND_LBL[g.kind]}`, { sub: "Long-term after 24 months" }) : row(`Taxed as: ${KIND_LBL[g.kind]}`, { sub: h.taxKind ? "Chosen by you" : "Guessed from its name. Tap to change", act: 'data-gact="kind"' })) + (g.kind === "us" ? `<div class="o-old">${note}</div>` : ""), { n: n++ }));
   return cols(L, R);
+}
+
+/** The dividends of one tax year, with the years to pick from; `link`: the present part that says which stock each came from. */
+export function newDivs(d: MoneyData, fy0: number | undefined, link: string): string {
+  const Y = divYears(d), y = Y.find((x) => x.fy === fy0) ?? Y[0]!, now = fyOf(d.today), lbl = (f: number): string => `${f}-${String((f + 1) % 100).padStart(2, "0")}`;
+  const pick = Y.length > 1 ? html`<div class="o-chips" role="group" aria-label="Tax year">${raw(Y.map((x) => html`<button type="button" class="o-pick1" data-dvfy="${String(x.fy)}" aria-pressed="${String(x.fy === y.fy)}">${lbl(x.fy)}${x.fy === now ? ", this year" : ""}</button>`).join(""))}</div>` : "";
+  const top = html`<section class="o-panel o-total o-sec"><p class="o-lbl">Dividends received in ${lbl(y.fy)}</p><p class="o-fig">${raw(big(y.total))}</p><p class="o-mut">${y.rows.length ? `${y.rows.length} payment${y.rows.length === 1 ? "" : "s"}${y.from ? ` from ${y.from} holding${y.from === 1 ? "" : "s"}` : ""}` : "None recorded in this year"}</p></section>`;
+  const line = (x: (typeof y.rows)[number]): string => { const h = x.hid ? d.byId<GHold>("holdings", x.hid) : undefined, where = String((h as { platform?: string } | undefined)?.platform ?? "");
+    return row(h?.name ?? (x.note || (x.us ? "US stock" : "Dividend")), { top: true, amount: `+ ${rs(x.amt)}`, sub: `${[dayOf(x.date), where, x.us && x.usd ? `$${x.usd.toFixed(2)} at $1 = ${rs(Math.round((x.rate ?? 0) * 100))}${x.usTax ? `. US tax $${x.usTax.toFixed(2)}` : ""}` : "", !x.hid ? "No stock linked" : ""].filter(Boolean).join(". ")}`, act: x.us ? (x.hid ? html`data-ghold="${x.hid}"` : undefined) : html`data-gdiv="${x.id}"` }); };
+  return `<div class="o-pg o-one">${pick ? `<div class="o-ord" style="--n:0">${pick}</div>` : ""}${top}${y.rows.length ? section("Each one", panel(...y.rows.map(line), stat("Received", rs(y.total), { bold: true })), { n: 2 }) : ""}${link ? fold("The stock each came from", link, 3) : ""}<p class="o-mut o-ord" style="padding:0 6px;--n:98">Dividends count as income for tax. They're added up in Tax, under Interest and dividends.</p></div>`;
 }
