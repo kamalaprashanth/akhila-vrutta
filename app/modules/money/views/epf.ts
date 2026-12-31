@@ -2,6 +2,8 @@
  * The EPF page, as in KP Money Planner: the balance and its shares, then Overview (where it came from, each
  * year's additions, member IDs), Passbook (by financial year), Projection and Pension.
  */
+import { sumBy } from "../calc/lists.ts";
+import { epfEntryRows, epfShareOf, epfYear, epfYears, type EpfRow as Row } from "../calc/funds.ts";
 import { esc } from "../../../core/dom.ts";
 import { dLabel, diffM, mLabel, ymOf } from "../calc/dates.ts";
 import type { MoneyData, Paise } from "../calc/data.ts";
@@ -16,8 +18,6 @@ import { service } from "../calc/epftax.ts";
 import { twinSheet } from "../ui/epfforms.ts";
 import { canFetch, epfoGet } from "../ui/epfofetch.ts";
 
-type Epf = NonNullable<ReturnType<typeof epfCalc>>;
-type Row = Epf["rows"][number] & { k: string; wm?: string; d?: string; from?: string; note?: string; manual?: boolean; mid?: string; internal?: boolean; fy: number };
 export interface EpfState { epfId?: string; epfTab?: string; epfFy?: number }
 
 const DOWN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>';
@@ -28,11 +28,6 @@ export function titleCase(s: unknown): string { return String(s || "").split(/\s
 const EPF_KIND: Record<string, string> = { cont: "Contribution", ipr: "Back-period credit", tin: "Transfer in", tout: "Moved to new account", wd: "Withdrawal", exp: "Expected", int: "Interest" };
 export const epfHold = (d: MoneyData, S: EpfState): Holding | undefined => (S.epfId ? d.byId<Holding>("holdings", S.epfId) : undefined) || d.live<Holding>("holdings").find((h) => h.type === "EPF" && h.epf);
 
-function epfEntryRows(e: Epf, fy: number): Row[] {
-  const nowFy = e.fyNow;
-  return (e.rows as Row[]).filter((r) => r.fy === fy).concat(fy === nowFy ? (e.expected as Row[]).map((r) => ({ ...r, fy })) : []).concat((e.ints as Row[]).filter((x) => x.fy === fy).map((x) => ({ ...x, k: "int" })))
-    .sort((a, b) => (b.d || "").localeCompare(a.d || "") || (a.k === "int" ? -1 : 1));
-}
 function epfRowHtml(d: MoneyData, r: Row): string {
   const out = r.k === "wd" || r.k === "tout", amt = r.emp + r.er;
   const title = r.k === "int" ? `Interest for FY ${fyLbl(r.fy)}` : r.k === "cont" || r.k === "exp" ? `${mLabel(r.wm ?? "")} contribution` : r.k === "tin" ? `Transfer in${r.from ? ` from …${r.from.slice(-5)}` : ""}` : r.k === "tout" ? "Moved to your new account" : r.k === "wd" ? "Withdrawal" : EPF_KIND[r.k] || "Entry";
@@ -53,14 +48,14 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
     : `<div class="btns epfacts"><button class="btn sm pri" type="button" data-ea="add">Add entry</button><button class="btn sm" type="button" data-ea="pdf">Load passbooks</button><button class="btn sm" type="button" data-ea="edit">Assumptions</button><input type="file" id="epfPdfV" accept="application/pdf,.pdf" multiple hidden></div>`;
   if (!e) return head + `<div class="list"><div class="empty">${canFetch() ? "Get your passbooks from EPFO, load their PDFs" : "Load your EPF passbooks (PDFs from the EPFO member passbook site)"} or add entries by hand to see your EPF here.</div></div>` + acts;
   const E = h.epf!, acc = e.accs[e.accs.length - 1], gain = e.value - e.inv;
-  const manual = e.manual as Row[], expected = e.expected as Row[];
+  const expected = e.expected as Row[];
   const hero = `<div class="hero epfh">
     <div class="lbl">EPF balance</div>
     <div class="big">${rs0(e.value)}</div>
     <div class="epfsub">${expected.length ? `Includes ${expected.length} expected month${expected.length > 1 ? "s" : ""} · ` : ""}last credit ${e.lastWm ? mLabel(e.lastWm) : "—"}${last ? ` · ${last}` : ""}${acc ? ` · ${esc(titleCase(acc.est.split(" ").slice(0, 3).join(" ")))}` : ""}</div>
     <div class="hrow epfsplit">
-      <div><div class="k">Your share</div><div class="hv">${shortR(e.accs.reduce((a, x) => a + x.emp, 0) + manual.reduce((a, r) => a + (r.k === "wd" ? -1 : 1) * r.emp, 0) + expected.reduce((a, r) => a + r.emp, 0))}</div></div>
-      <div><div class="k">Employer's share</div><div class="hv">${shortR(e.accs.reduce((a, x) => a + x.er, 0) + manual.reduce((a, r) => a + (r.k === "wd" ? -1 : 1) * r.er, 0) + expected.reduce((a, r) => a + r.er, 0))}</div></div>
+      <div><div class="k">Your share</div><div class="hv">${shortR(epfShareOf(e, "emp"))}</div></div>
+      <div><div class="k">Employer's share</div><div class="hv">${shortR(epfShareOf(e, "er"))}</div></div>
       <div><div class="k">Pension (EPS)</div><div class="hv">${shortR(e.epsBal + e.expEps)}</div></div>
     </div></div>`;
   const tile = (k: string, v: string, s = ""): string => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="ts">${s}</div>` : ""}</div>`;
@@ -71,7 +66,7 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
   let body = "";
   if (tab === "overview") {
     const parts: [string, Paise, string][] = [["Your contributions", e.contEmp, "var(--v1)"], ["Employer's contributions", e.contEr, "var(--v2)"], ["Interest", e.interest, "var(--v3)"]];
-    const tot = parts.reduce((a, p) => a + p[1], 0) || 1;
+    const tot = sumBy(parts, (p) => p[1]) || 1;
     const comp = `<div class="card"><b>Where the balance came from</b>
       <div class="stack" aria-hidden="true">${parts.map(([, v, c]) => `<i style="flex:${Math.max(v, 0) / tot};background:${c}"></i>`).join("")}</div>
       <div class="kv" style="margin-top:12px">${parts.map(([l, v, c]) => `<span><i class="dot" style="background:${c}"></i>${l}</span><b>${rs0(v)}</b>`).join("")}
@@ -79,14 +74,11 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
       ${e.wd ? `<span>Withdrawn</span><b>${rs0(-e.wd)}</b>` : ""}
       ${e.expAmt ? `<span>Expected months</span><b>${rs0(e.expAmt)}</b>` : ""}
       <span class="tot">Balance</span><b class="tot">${rs0(e.value)}</b></div></div>`;
-    const pfys = [...new Set([...rows.map((r) => r.fy), ...ints.map((x) => x.fy)])].sort((a, b) => a - b);
-    const by = (f: (r: Row) => boolean, k: "emp" | "er"): number[] => pfys.map((y) => rows.filter((r) => r.fy === y && f(r)).reduce((a, r) => a + r[k], 0));
-    const isC = (r: Row): boolean => r.k === "cont" || r.k === "ipr" || (r.k === "tin" && !r.internal);
-    const you = by(isC, "emp"), er = by(isC, "er"), intr = pfys.map((y) => ints.filter((x) => x.fy === y).reduce((a, x) => a + x.emp + x.er, 0)), wdE = by((r) => r.k === "wd", "emp"), wdR = by((r) => r.k === "wd", "er"), wdv = pfys.map((_, i) => -(wdE[i]! + wdR[i]!));
+    const { fys: pfys, you, er, interest: intr, out: wdv, net } = epfYears(e);
     const R = (a: number[]): number[] => a.map((v) => v / 100);
     const ser: Series[] = [{ name: "Your share", color: "var(--v1)", values: R(you) }, { name: "Employer", color: "var(--v2)", values: R(er) }, { name: "Interest", color: "var(--v3)", values: R(intr) }];
     if (wdv.some((v) => v < 0)) ser.push({ name: "Withdrawn", color: "var(--v4)", values: R(wdv) });
-    const chart = chartCard("Added each year", `${shortR(e.contEmp + e.contEr)} paid in · ${shortR(e.interest)} interest`, barChart({ labels: pfys.map(fyShort), ticks: pfys.map(fyShort), full: pfys.map((y) => `FY ${fyLbl(y)}`), series: ser, stack: true, h: 210, aria: "Contributions, interest and withdrawals in each financial year", foot: (i) => `Net ${rs0(you[i]! + er[i]! + intr[i]! + wdv[i]!)}` }), legendHtml(ser) + tableHtml(pfys.map((y) => "FY " + fyLbl(y)), ser, fmtMoney, true));
+    const chart = chartCard("Added each year", `${shortR(e.contEmp + e.contEr)} paid in · ${shortR(e.interest)} interest`, barChart({ labels: pfys.map(fyShort), ticks: pfys.map(fyShort), full: pfys.map((y) => `FY ${fyLbl(y)}`), series: ser, stack: true, h: 210, aria: "Contributions, interest and withdrawals in each financial year", foot: (i) => `Net ${rs0(net[i]!)}` }), legendHtml(ser) + tableHtml(pfys.map((y) => "FY " + fyLbl(y)), ser, fmtMoney, true));
     const accts = `<h2>Member IDs</h2><div class="list">${e.accs.map((a) => `<div class="row"><div class="main"><div class="t">${esc(titleCase(a.est))}</div><div class="s">${esc(a.acc)} · FY ${fyLbl(a.first).slice(0, 4)}–${String(a.last + 1)}${a.emp + a.er > 50 ? "" : " · moved to the next account"}</div></div><div class="amt">${rs0(a.emp + a.er)}</div></div>`).join("")}</div>`;
     const wds = rows.filter((r) => r.k === "wd");
     body = comp + chart + (wds.length ? `<h2>Withdrawals</h2><div class="list">${wds.map((r) => epfRowHtml(d, r)).join("")}</div>` : "") + accts
@@ -96,7 +88,7 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
     const fys = [...new Set([...rows.map((r) => r.fy), ...ints.map((x) => x.fy), e.fyNow])].sort((a, b) => b - a);
     const fy = fys.includes(S.epfFy!) ? S.epfFy! : fys[0]!;
     const er = epfEntryRows(e, fy), open = e.fyEnd.get(fy - 1) ?? null;
-    const paidIn = er.filter((r) => r.k === "cont" || r.k === "ipr" || r.k === "exp").reduce((a, r) => a + r.emp + r.er, 0), intr = er.filter((r) => r.k === "int").reduce((a, r) => a + r.emp + r.er, 0), wd = er.filter((r) => r.k === "wd").reduce((a, r) => a + r.emp + r.er, 0);
+    const { paidIn, interest: intr, out: wd } = epfYear(er);
     const close = fy === e.fyNow ? e.value : e.fyEnd.get(fy);
     body = `<div class="fychips" role="group" aria-label="Financial year">${fys.map((y) => `<button type="button" class="chip fchip ${y === fy ? "" : "mute"}" data-efy="${y}" aria-pressed="${y === fy}">FY ${fyLbl(y)}</button>`).join("")}</div>
       <div class="kp3 epfk"><div class="tile"><div class="k">Opening</div><div class="v">${open != null ? shortR(open) : "—"}</div></div><div class="tile"><div class="k">Paid in</div><div class="v">${shortR(paidIn)}</div></div><div class="tile"><div class="k">${fy === e.fyNow ? "Interest so far ≈" : "Interest"}</div><div class="v">${shortR(fy === e.fyNow && !intr ? e.accrued : intr)}</div></div><div class="tile"><div class="k">${fy === e.fyNow ? "Balance now" : "Closing"}</div><div class="v">${close != null ? shortR(close) : "—"}</div></div></div>

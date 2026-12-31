@@ -2,6 +2,8 @@
  * A property's page, as in KP Money Planner: Overview (what it cost, who paid, where the money went),
  * Payments, Expected (the payment plan and its fund) and Loan.
  */
+import { sumBy } from "../calc/lists.ts";
+import { planTotal } from "../calc/planfig.ts";
 import { esc } from "../../../core/dom.ts";
 import { diffM, mLabel, ymOf } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData } from "../calc/data.ts";
@@ -27,13 +29,13 @@ function propPlanTab(d: MoneyData, p: Property): string {
       <div class="s">${r.when ? (r.when.length === 10 ? fmtD(d, r.when) : `around ${mLabel(r.when)}`) : "not dated"}${num(r.gst) ? ` · incl. GST ${money(num(r.gst))}` : ""}${r.tds ? ` · +1% TDS ${money(t * 0.01)}` : ""} · ${r.who === "bank" ? "bank pays" : r.who === "you" ? "you pay" : "bank / you"}</div></div><div class="amt">${money(t)}</div></div>`; };
   const monthly = f.by ? Math.ceil(Math.max(0, need - propFundHeld(d, p)) / 100 / Math.max(1, diffM(ymOf(d.today), f.by))) * 100 : 0;
   return `<div class="card"><b>What's still to come</b><div class="kv" style="margin-top:8px">
-      <span>Still to pay in all</span><b>${money(rows.filter((r) => !r.done).reduce((s, r) => s + num(r.amt) + num(r.gst), 0))}</b>
+      <span>Still to pay in all</span><b>${money(planTotal(rows.filter((r) => !r.done)))}</b>
       <span>Your share (bank lends ${f.ltv ?? 75}%)</span><b>${money(need)}</b>
       <span>Fund: have it ready by</span><b>${f.by ? mLabel(f.by) : "not set"}</b>${f.by ? `<span>Put aside each month</span><b>${money(monthly)}</b>` : ""}</div>
       <div class="btns" style="margin-top:12px"><button class="btn sm pri" type="button" data-pact="planadd">+ Expected payment</button><button class="btn sm" type="button" data-pact="planpdf">Load payment plan (PDF)</button><button class="btn sm" type="button" data-pact="planest">Add usual costs</button><button class="btn sm" type="button" data-pact="planfund">Fund settings</button></div>
       <input type="file" id="planPdf" accept="application/pdf,.pdf" hidden></div>
     <input class="lsearch" type="search" data-lsearch placeholder="Search expected payments" aria-label="Search this list" autocomplete="off">
-    ${grp.map(([hd, L]) => `<div class="sh"><h3 aria-level="2">${hd}</h3><span class="note" style="margin:0">${money(L.reduce((s, r) => s + num(r.amt) + num(r.gst), 0))}</span></div><div class="list">${L.map(line).join("")}</div>`).join("") || '<div class="list"><div class="empty">Nothing expected yet. Load the payment plan from your agreement, or add payments one by one.</div></div>'}
+    ${grp.map(([hd, L]) => `<div class="sh"><h3 aria-level="2">${hd}</h3><span class="note" style="margin:0">${money(planTotal(L))}</span></div><div class="list">${L.map(line).join("")}</div>`).join("") || '<div class="list"><div class="empty">Nothing expected yet. Load the payment plan from your agreement, or add payments one by one.</div></div>'}
     <p class="note">When a builder demand arrives, tap its row and choose "Demand received": give the date and how much the bank pays. Your share goes on Pay by Tuesday, and the 1% TDS (Form 26QB, due within 30 days after the month you pay) is added for you once it's paid.</p>`;
 }
 
@@ -66,15 +68,15 @@ export function propHtml(d: MoneyData, S: PropState): string | null {
     const lines: string[] = [];
     for (const [g, lbl, how] of PG) {
       const cats = propCats(d).filter((x) => x.g === g && Math.abs(c.by[x.k] || 0) > 0.4 && pcHow(x) !== "int" && pcHow(x) !== "prin"); if (!cats.length) continue;
-      lines.push(`<span class="tot" style="border:0;padding-top:6px"><i class="dot" style="background:${COL[g]}"></i>${esc(lbl)} <span class="pill">${PG_TAG[how]}</span></span><b class="tot" style="border:0;padding-top:6px">${rs0(cats.reduce((a, x) => a + c.by[x.k]!, 0))}</b>`);
+      lines.push(`<span class="tot" style="border:0;padding-top:6px"><i class="dot" style="background:${COL[g]}"></i>${esc(lbl)} <span class="pill">${PG_TAG[how]}</span></span><b class="tot" style="border:0;padding-top:6px">${rs0(sumBy(cats, (x) => c.by[x.k]!))}</b>`);
       for (const x of cats) lines.push(`<span style="padding-left:16px">${esc(x.name)}</span><b>${rs0(c.by[x.k]!)}</b>`);
     }
     if (c.interest > 50) lines.push(`<span class="tot" style="border:0;padding-top:6px"><i class="dot" style="background:var(--v3)"></i>Interest &amp; Pre-EMI <span class="pill">interest</span></span><b class="tot" style="border:0;padding-top:6px">${rs0(c.interest)}</b>`);
-    const stk = ([["cost", c.cost, "var(--v1)"], ["int", c.interest, "var(--v3)"]] as [string, number, string][]).filter((x) => x[1] > 50), tot = stk.reduce((a, x) => a + x[1], 0) || 1;
+    const stk = ([["cost", c.cost, "var(--v1)"], ["int", c.interest, "var(--v3)"]] as [string, number, string][]).filter((x) => x[1] > 50), tot = sumBy(stk, (x) => x[1]) || 1;
     const who: [string, number, string][] = [[`Your own money`, c.mine, ""]];
     if (IL || c.bankPaid > 50) who.push([`${IL ? esc(IL.name) : "Bank loan"}${IL && IL.lender ? ` · ${esc(IL.lender)}` : ""}`, c.bankPaid, IL ? `still owed ${rs0(I.out)}` : ""]);
     for (const o of c.loans) who.push([`${esc(o.l.name)}${o.l.lender ? ` · ${esc(o.l.lender)}` : ""}`, o.amt, `${o.prep > 50 ? `${o.prep < o.amt - 50 ? `${rs0(o.prep)} of it ` : ""}prepaid ${IL ? esc(IL.name) : "the loan"} · ` : ""}${o.share < 0.995 ? `${Math.round(o.share * 100)}% of the loan · ` : ""}still owed ${rs0(o.owed)}${o.paid > 50 ? ` · repaid ${rs0(o.paid)}` : ""}`]);
-    const whoTot = who.reduce((a, w) => a + w[1], 0) - c.prinFunded;
+    const whoTot = sumBy(who, (w) => w[1]) - c.prinFunded;
     const whoCard = who.length > 1 ? `<div class="card"><b>Who paid</b><div class="kv" style="margin-top:8px">${who.map(([n, v, sub]) => `<span>${n}${sub ? `<br><small class="mut">${sub}</small>` : ""}</span><b>${rs0(v)}</b>`).join("")}<span class="tot">Total paid for the property</span><b class="tot">${rs0(whoTot)}</b></div>
       ${c.prinFunded > 50 ? `<p class="cnote">Prepayments of ${IL ? esc(IL.name) : "the property's loan"} made with other loans (${rs0(c.prinFunded)}) replace part of that loan, so they aren't added to the total again.</p>` : ""}
       <p class="cnote">As you repay a loan, that repayment counts as your money in. A loan used only partly for this property counts in proportion.</p></div>` : "";
@@ -112,7 +114,7 @@ export function propHtml(d: MoneyData, S: PropState): string | null {
   const l = IL;
   if (!l) { body = `${acts}${seg}<div class="epfb"><div class="list"><div class="empty">No loan linked. If this property has a loan, add it in Plan, then pick it here.</div></div><div class="btns" style="margin-top:12px"><button class="btn sm pri" type="button" data-pact="edit">Link a loan</button></div></div>`; return head + body; }
   const x = loanSum(d, l), st = I.st as (NonNullable<Property["stmt"]> & { bank?: string }) | null;
-  const chgItems = propCats(d).filter((k) => k.g === "loan" && pcHow(k) === "cost").reduce((a, k) => a + (c.by[k.k] || 0), 0);
+  const chgItems = sumBy(propCats(d).filter((k) => k.g === "loan" && pcHow(k) === "cost"), (k) => c.by[k.k] || 0);
   body = `${acts}${seg}<div class="epfb"><div class="card"><b>${esc(l.name)} · ${esc(l.lender || "")}</b><div class="kv">
       <span>Still owed</span><b>${rs0(x.out)}</b><span>EMI now</span><b>${x.emiNow ? rs0(x.emiNow) : "—"}</b><span>Rate now</span><b>${rateTxt(x.rateNow)}%</b><span>Ends</span><b>${x.end ? mLabel(x.end) : "—"}</b>
       <span class="tot">Interest so far</span><b class="tot">${rs0(c.interest)}</b><span>Principal repaid so far</span><b>${rs0(c.prin)}</b><span>Interest still to come</span><b>${rs0(I.toCome)}</b></div>

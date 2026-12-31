@@ -9,11 +9,11 @@ import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/dat
 import { bankOf } from "../calc/loans.ts";
 import { accName, catName, fmtD } from "../calc/plan.ts";
 import { mainAcc } from "../calc/forecast.ts";
-import { PG, pcHow, pcOf, propCats, propList, type PlanRow, type Property } from "../calc/properties.ts";
+import { fundsOf, PG, pcHow, pcOf, propCats, propList, type PlanRow, type Property } from "../calc/properties.ts";
 import { obligations } from "../calc/reserve.ts";
 import { money } from "../views/txlist.ts";
 import { PROP_ST, rs0 } from "../views/accounts.ts";
-import { fundsBox, fundsOf, fundsUI, legacyLoanOpt, txnForm } from "./txform.ts";
+import { fundsBox, fundsUI, legacyLoanOpt, txnForm } from "./txform.ts";
 import { askConfirm, closeModal, field, openSheet, rs, toast, val } from "./kit.ts";
 import { pdfLines } from "./pdf.ts";
 import { E, uid } from "./env.ts";

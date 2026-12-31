@@ -2,6 +2,7 @@
  * EPF and tax (approved mockups 23 to 30, 28 Dec 2026): interest on your own share, "If I withdraw", your service, and payslips against
  * the passbook. Sums: calc/epftax.ts.
  */
+import { slipTotals } from "../calc/funds.ts";
 import { esc } from "../../../core/dom.ts";
 import type { MoneyData, Paise } from "../calc/data.ts";
 import { mLabel, type YM } from "../calc/dates.ts";
@@ -83,7 +84,7 @@ function svcHtml(d: MoneyData, h: Holding, e: EpfC): string {
 }
 
 function slipHtml(d: MoneyData, h: Holding, e: EpfC): string {
-  const fy = fyOf(d.today), R = slipCheck(d, h, e), P = R.filter((r) => r.slip !== null && r.st !== "wait"), s = P.reduce((a, r) => a + r.slip!, 0), b = P.reduce((a, r) => a + (r.st === "vpf" || r.st === "more" ? r.slip! : r.book ?? 0), 0), miss = s - b;
+  const fy = fyOf(d.today), R = slipCheck(d, h, e), { rows: P, slip: s, book: b, short: miss } = slipTotals(R);
   const T: Record<SlipRow["st"], (r: SlipRow) => [string, string, string]> = {
     ok: (r) => ["Matches", `${r0(r.slip!)} on both`, TICK], vpf: (r) => ["Matches, with VPF", `Payslip ${r0(r.slip!)} EPF, passbook ${r0(r.book!)}`, TICK],
     more: (r) => ["More in your passbook", `Payslip ${r0(r.slip!)}, passbook ${r0(r.book!)}. It may include VPF or arrears`, ""],

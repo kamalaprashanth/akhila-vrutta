@@ -8,6 +8,7 @@
  * the parking account pays without parked money behind them (from its own savings: the main account is spared them),
  * and the main account's interest on the money while it's parked (it earns in the parking account instead).
  */
+import { sumBy } from "../calc/lists.ts";
 import { MoneyData, num, type Paise, type Rec } from "../calc/data.ts";
 import { MONEY_COLLECTIONS } from "../../../core/store.ts";
 import { mainAcc } from "../calc/forecast.ts";
@@ -27,7 +28,7 @@ export function unparked(d: MoneyData): MoneyData {
     if (t.type === "transfer" && t.back === "park") continue;
     const pk = t.type === "transfer" && t.toAccountId === a.id ? (t.parts ?? []).filter((p) => p.park) : [];
     if (pk.length) {
-      const amt = num(t.amount) - pk.reduce((x, p) => x + num(p.amt), 0), parts = (t.parts ?? []).filter((p) => !p.park);
+      const amt = num(t.amount) - sumBy(pk, (p) => num(p.amt)), parts = (t.parts ?? []).filter((p) => !p.park);
       if (amt > 0) txns.push({ ...t, amount: amt, parts });
       continue;
     }
@@ -57,9 +58,9 @@ export function parkCheck(d: MoneyData): ParkCheck | null {
   const a = parkAcc(d), m = mainAcc(d);
   if (!a || !m || a.id === m.id) return null;
   const shown = mainFigures(d)?.end ?? 0;
-  const kept = Object.values(a.parkKept ?? {}).reduce((x, v) => x + num(v), 0), h = parkHeldRaw(d);
+  const kept = sumBy(Object.values(a.parkKept ?? {}), (v) => num(v)), h = parkHeldRaw(d);
   // the account's own bills still waiting for this month's park are funded by it (the Park card), not from its savings
-  const msa = monthSetAside(d), pend = msa?.park ? Math.min(msa.bills, [...msa.park.cards, ...msa.park.budgets].filter((l) => l.acc !== m.id).reduce((x, l) => x + l.amt, 0)) : 0;
+  const msa = monthSetAside(d), pend = msa?.park ? Math.min(msa.bills, sumBy([...msa.park.cards, ...msa.park.budgets].filter((l) => l.acc !== m.id), (l) => l.amt)) : 0;
   const moved = kept + Math.max(0, h - parkNeed(d)) - Math.max(0, parkOwnNeed(d) - h - pend);
   // interest (20 Dec 2026, KP's phone): parked money earns in the parking account, not the main one, so the main
   // account's interest estimate is lower by what that money would have earned there. A real difference, not a fault.

@@ -2,6 +2,7 @@
  * A credit card's page, as in KP Money Planner: what's payable and when, credit used and the year's charges,
  * then the billed statement (any earlier one) or the unbilled spends, grouped by day.
  */
+import { cardDay, cardYear, type CardTxn } from "../calc/spend.ts";
 import { esc } from "../../../core/dom.ts";
 import { MN } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Txn } from "../calc/data.ts";
@@ -13,20 +14,11 @@ import type { Page } from "./pages.ts";
 import { morePage } from "./more.ts";
 
 const ACT_LBL: Record<string, string> = { borrow: "Borrowed", repay: "Repaid", prepay: "Part payment", missed: "Missed EMI", catchup: "Paid missed EMIs" };
-const CHARGE_RX = /interest|finance charge|service charge|late|fee|gst|charges|penal/i;
-type Cat = { id: string; name: string; parentId?: string | null };
-interface CardTxn extends BalTxn { categoryId?: string; note?: string; instrument?: string; act?: string; cemi?: unknown }
 interface Card extends Account { limit?: Paise; reward?: number; apr?: number; fee?: Paise; feeWaive?: Paise; rewardNote?: string }
 const addDay = (x: string): string => { const t = new Date(x + "T00:00"); t.setDate(t.getDate() + 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
 
-function isCharge(d: MoneyData, t: CardTxn): boolean {
-  const c = t.categoryId ? d.byId<Cat>("categories", t.categoryId) : undefined;
-  const p = c?.parentId ? d.byId<Cat>("categories", c.parentId) : undefined;
-  return CHARGE_RX.test(c ? c.name : "") || CHARGE_RX.test(p?.name || "") || /\b(interest|late fee|annual fee|finance charge)\b/i.test(t.note || "");
-}
 function cardDetails(d: MoneyData, a: Card, bal: Paise): string {
-  const y = d.today.slice(0, 4), tx = d.live<CardTxn>("txns").filter((t) => t.type === "expense" && t.accountId === a.id && (t.date ?? "").slice(0, 4) === y);
-  const charges = tx.filter((t) => isCharge(d, t)), spend = tx.filter((t) => !isCharge(d, t) && !t.cemi).reduce((s, t) => s + num(t.amount), 0), ch = charges.reduce((s, t) => s + num(t.amount), 0);
+  const y = d.today.slice(0, 4), { charges, spend, chargesTotal: ch } = cardYear(d, a);
   const owed = Math.max(0, -(bal || 0)), lim = num(a.limit), p = lim ? owed / lim * 100 : 0, rw = num(a.reward);
   const st = p >= 75 ? "bad" : p >= 30 ? "warn" : "";
   const fee = num(a.fee), waive = num(a.feeWaive);
@@ -56,7 +48,7 @@ export function cardHtml(d: MoneyData, S: { cardId?: string; cyc?: number; cardT
     if (!list.length && !lead) return '<div class="list"><div class="empty">No transactions in this period.</div></div>';
     const g = new Map<string, CardTxn[]>(); for (const t of list) { if (!g.has(t.date!)) g.set(t.date!, []); g.get(t.date!)!.push(t); }
     return [...g.entries()].map(([day, ts]) => {
-      const dt = new Date(day + "T00:00"), sp = ts.reduce((x, t) => x + Math.max(0, -cardEff(a, t)), 0), pd = ts.reduce((x, t) => x + Math.max(0, cardEff(a, t)), 0);
+      const dt = new Date(day + "T00:00"), { spent: sp, paid: pd } = cardDay(a, ts);
       return `<div class="dayhd"><span class="dd">${dt.getDate()}</span><span class="dw">${dt.toLocaleDateString("en-IN", { weekday: "short" })}</span><span class="dm">${MN[dt.getMonth()]} ${dt.getFullYear()}</span><span class="sp"></span>${pd ? `<span class="amt in">+${money(pd)}</span>` : ""}${sp ? `<span class="amt">${money(sp)}</span>` : ""}</div><div class="list">${ts.map(txRow).join("")}</div>`;
     }).join("") + lead;
   };

@@ -4,10 +4,12 @@
  * month, 12 months or a year; a slice opens its subcategories; past six, "Other" opens the rest) and its Trend
  * (spending month by month for whatever is filtered: the last 12 months, or a calendar year).
  */
+import { sumBy } from "../calc/lists.ts";
+import { spendBy, spendMonths, spendShares } from "../calc/spend.ts";
 import { esc } from "../../../core/dom.ts";
 import { formatINR } from "../../../core/money.ts";
 import { addM, lastDay, MN, mLabel, ymOf, type YM } from "../calc/dates.ts";
-import { num, type MoneyData, type Paise } from "../calc/data.ts";
+import { type MoneyData, type Paise } from "../calc/data.ts";
 import { catTop } from "../calc/plan.ts";
 import { barChart, chartCard, legendHtml, mTick, tableHtml, tipRows, fmtMoney, AX, VC } from "./charts.ts";
 import { money, txMatches, type Tx, type TxFilter } from "./txlist.ts";
@@ -30,13 +32,8 @@ const nameOf = (d: MoneyData, id: string): string => d.byId<Cat>("categories", i
 /** The rows of the card: main categories, or the subcategories of the main one picked. */
 export function catRows(d: MoneyData, f: TxFilter, month: YM, counts: (t: Tx) => boolean): { rows: [string, Paise][]; group: string; sub: string } {
   const { group, sub } = catLevel(d, f.cat);
-  const g = { ...f, cat: group }, by = new Map<string, Paise>();
-  for (const t of d.live<Tx>("txns")) {
-    if (t.type !== "expense" || !counts(t) || !txMatches(d, t, g, month)) continue;
-    const k = group ? String(t.categoryId) : catTop(d, t.categoryId ?? "") || "none";
-    by.set(k, (by.get(k) ?? 0) + num(t.amount));
-  }
-  return { rows: [...by.entries()].sort((a, b) => b[1] - a[1]), group, sub };
+  const g = { ...f, cat: group };
+  return { rows: spendBy(d, (t) => counts(t) && txMatches(d, t, g, month), (t) => (group ? String(t.categoryId) : catTop(d, t.categoryId ?? "") || "none")), group, sub };
 }
 
 /** The whole card. `counts` says whether an expense counts (paid-by-others ones only under a tag). */
@@ -63,20 +60,10 @@ export function catCard(d: MoneyData, f: TxFilter, month: YM, v: CatView, counts
 function catChart(d: MoneyData, f: TxFilter, v: CatView, counts: (t: Tx) => boolean, others: (t: Tx) => boolean, othersName: string): string {
   const now = ymOf(d.today), yNow = +d.today.slice(0, 4), yr = v.yr || yNow, twelve = (v.range || "12") === "12";
   const M: YM[] = twelve ? Array.from({ length: 12 }, (_, i) => addM(now, i - 11)) : Array.from({ length: 12 }, (_, i) => `${yr}-${String(i + 1).padStart(2, "0")}` as YM);
-  const idx = new Map(M.map((m, i) => [m, i])), you = M.map(() => 0), her = M.map(() => 0);
-  const g = { ...f, period: "all", from: "", to: "" };
-  for (const t of d.live<Tx>("txns")) {
-    if (t.type !== "expense" || !counts(t) || !txMatches(d, t, g, now)) continue;
-    const i = idx.get(ymOf(t.date ?? "")); if (i === undefined) continue;
-    if (others(t)) her[i]! += num(t.amount); else you[i]! += num(t.amount);
-  }
+  const g = { ...f, period: "all", from: "", to: "" }, { you, her, both: tot, total: sum, average: avg } = spendMonths(d, M, (t) => counts(t) && txMatches(d, t, g, now), others);
   const split = !!f.tag && her.some((x) => x > 50), R = (p: number): number => Math.round(p) / 100;
   const ser = split ? [{ name: "You", color: "var(--v1)", values: you.map(R) }, { name: othersName, color: "var(--v2)", values: her.map(R) }]
-    : [{ name: "Spent", color: "var(--v1)", values: you.map((x, i) => R(x + her[i]!)) }];
-  const tot = M.map((_, i) => you[i]! + her[i]!), first = tot.findIndex((x) => x > 50);
-  // the average over the months from the first one with spending up to this month (not the empty months before it)
-  const past = M.map((m, i) => (m <= now && first >= 0 && i >= first ? tot[i]! : null)).filter((x): x is number => x !== null);
-  const avg = past.length ? past.reduce((a, b) => a + b, 0) / past.length : 0, sum = tot.reduce((a, b) => a + b, 0);
+    : [{ name: "Spent", color: "var(--v1)", values: tot.map(R) }];
   const years = (() => { let lo = yNow; for (const t of d.live<Tx>("txns")) if (t.type === "expense" && t.date) lo = Math.min(lo, +t.date.slice(0, 4)); return lo; })();
   const range = `<div class="catrange"><div class="seg" role="group" aria-label="Range"><button type="button" data-ccr="12" aria-pressed="${twelve}">12 months</button><button type="button" data-ccr="yr" aria-pressed="${!twelve}">Year</button></div>
     ${twelve ? "" : `<div class="monthbar" style="margin:0"><button class="btn sm" type="button" data-ccy="${yr - 1}" aria-label="Previous year" ${yr <= years ? "disabled" : ""}>‹</button><div class="m">${yr}</div><button class="btn sm" type="button" data-ccy="${yr + 1}" aria-label="Next year" ${yr >= yNow ? "disabled" : ""}>›</button></div>`}</div>`;
@@ -101,23 +88,14 @@ function arc(cx: number, cy: number, r0: number, r1: number, a0: number, a1: num
 function catShare(d: MoneyData, f: TxFilter, month: YM, v: CatView, counts: (t: Tx) => boolean, others: (t: Tx) => boolean, othersName: string): string {
   const { group, sub } = catLevel(d, f.cat), per = sharePer(v, f), now = ymOf(d.today), yNow = +d.today.slice(0, 4), yr = v.syr || yNow;
   const g: TxFilter = per === "month" ? { ...f, cat: group, period: "month" } : per === "12" ? { ...f, cat: group, period: "custom", from: `${addM(now, -11)}-01`, to: lastDay(now) } : { ...f, cat: group, period: "custom", from: `${yr}-01-01`, to: `${yr}-12-31` };
-  const by = new Map<string, { v: Paise; you: Paise; her: Paise }>();
-  for (const t of d.live<Tx>("txns")) {
-    if (t.type !== "expense" || !counts(t) || !txMatches(d, t, g, month)) continue;
-    const k = group ? String(t.categoryId) : catTop(d, t.categoryId ?? "") || "none", e = by.get(k) ?? { v: 0, you: 0, her: 0 }, a = num(t.amount);
-    e.v += a; if (others(t)) e.her += a; else e.you += a; by.set(k, e);
-  }
-  let all = [...by.entries()].filter(([, e]) => e.v > 0).sort((a, b) => b[1].v - a[1].v);
-  if (v.other && !group) all = all.slice(TOPN);
-  const top = all.length > TOPN + 1 ? all.slice(0, TOPN) : all, rest = all.length > TOPN + 1 ? all.slice(TOPN) : [];
-  const restSum = rest.reduce((a, [, e]) => ({ v: a.v + e.v, you: a.you + e.you, her: a.her + e.her }), { v: 0, you: 0, her: 0 });
+  const { top, rest, restSum } = spendShares(d, (t) => counts(t) && txMatches(d, t, g, month), others, (t) => (group ? String(t.categoryId) : catTop(d, t.categoryId ?? "") || "none"), TOPN, !!v.other && !group);
   type Sl = { k: string; name: string; e: { v: Paise; you: Paise; her: Paise }; color: string; tap: string };
   const slices: Sl[] = top.map(([k, e], i) => {
     const general = !!group && k === group, on = !!sub && k === sub;
     return { k, e, color: VC[i]!, name: general ? `${nameOf(d, group)} (general)` : k === "none" ? "Uncategorised" : nameOf(d, k), tap: general || k === "none" ? "" : `data-fcat="${esc(on ? group : k)}"` };
   });
   if (rest.length) slices.push({ k: "_other", e: restSum, color: "var(--vO)", name: `Other (${rest.length})`, tap: !group && !v.other ? 'data-ccother="1"' : "" });
-  const total = slices.reduce((a, x) => a + x.e.v, 0), split = !!f.tag && slices.some((x) => x.e.her > 50);
+  const total = sumBy(slices, (x) => x.e.v), split = !!f.tag && slices.some((x) => x.e.her > 50);
   const years = (() => { let lo = yNow; for (const t of d.live<Tx>("txns")) if (t.type === "expense" && t.date) lo = Math.min(lo, +t.date.slice(0, 4)); return lo; })();
   const perLbl = per === "month" ? mLabel(month) : per === "12" ? "the last 12 months" : String(yr);
   const nav = per === "month" ? `<div class="monthbar" style="margin:0"><button class="btn sm" type="button" data-ccsm="-1" aria-label="Previous month">‹</button><div class="m">${mLabel(month)}</div><button class="btn sm" type="button" data-ccsm="1" aria-label="Next month" ${month >= now ? "disabled" : ""}>›</button></div>`

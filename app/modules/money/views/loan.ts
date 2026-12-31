@@ -2,6 +2,8 @@
  * A loan's page, as in KP Money Planner: where it stands, its actions, then Overview (balance chart and the
  * part-payment calculator, missed EMIs, rate changes, planned repayments), Schedule and History.
  */
+import { paidByLoan } from "../calc/spend.ts";
+import { sumBy } from "../calc/lists.ts";
 import { moneyExtras } from "./extras.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, mLabel, mShort, ymOf, type YM } from "../calc/dates.ts";
@@ -14,9 +16,7 @@ import { KIND_LBL } from "./accounts.ts";
 import { planPage } from "./plan.ts";
 import { chartCard, legendHtml, lineChart, mTicks, tipRows, type Series } from "./charts.ts";
 import { field } from "../ui/kit.ts";
-import { fundsOf } from "../ui/txform.ts";
 import type { Page } from "./pages.ts";
-import type { Tx } from "./txlist.ts";
 
 /** The calculator's inputs, kept in rupees as typed (shared with the planner's page state). */
 export interface LoanSim { id?: string; amt: number | ""; ym: YM; extra: number | ""; mode: string }
@@ -37,7 +37,7 @@ function simLoan(d: MoneyData, l: Loan, sim: LoanSim | null): SimOut | null {
     const emi = keepEnd ? pmt(bal, r, Math.max(1, left - i)) : r0.emi, it = bal * r, pay = Math.min(emi + extra, bal + it);
     bal = Math.max(0, bal - (pay - it)); int += it; rows.push({ ym, bal, emi: pay, e: Math.min(emi, pay), int: it, prin: pay - it }); ym = addM(ym, 1);
   }
-  const baseInt = base.reduce((a, x) => a + x.int, 0);
+  const baseInt = sumBy(base, (x) => x.int);
   return { from, rows, int, saved: baseInt - int, months: base.length - rows.length, end: rows.length ? rows[rows.length - 1]!.ym : from, newEmi: keepEnd ? rows[0]?.e ?? r0.emi : null, oldEmi: r0.emi, extra, baseEnd: base[base.length - 1]!.ym, keepEnd };
 }
 
@@ -75,10 +75,9 @@ function loanCharts(d: MoneyData, l: L, x: LoanSum, S: LoanState): string {
 }
 
 function loanSpends(d: MoneyData, l: L): string {
-  const sp = d.live<Tx>("txns").map((t) => [t, fundsOf(t).filter((f) => f.loan === l.id).reduce<{ loan: string; amt: number } | null>((a, f) => (a ? { ...a, amt: a.amt + f.amt } : f), null)] as const)
-    .filter((e): e is readonly [Tx, { loan: string; amt: number }] => !!e[1]).sort((a, b) => (b[0].date ?? "").localeCompare(a[0].date ?? ""));
+  const { rows: sp, total: used } = paidByLoan(d, l.id);
   if (!sp.length) return "";
-  const x = loanSum(d, l), b = bankOf(l), borrowed = (x.own.borrowed || 0) + (b && kindOf(l) === "hybrid" ? num(b.principal) : isEmiLike(kindOf(l)) ? num(l.principal) : 0), used = sp.reduce((a, [, f]) => a + f.amt, 0);
+  const x = loanSum(d, l), b = bankOf(l), borrowed = (x.own.borrowed || 0) + (b && kindOf(l) === "hybrid" ? num(b.principal) : isEmiLike(kindOf(l)) ? num(l.principal) : 0);
   const pi = new Map(d.live<Rec & { txnId?: string; prop?: string; cat?: string }>("propItems").filter((i) => i.txnId).map((i) => [i.txnId!, i]));
   return `<h2>Where the money went<span class="sp"></span><span class="chip mute">${sp.length}</span></h2>
   <div class="list">${sp.map(([t, f]) => { const it = pi.get(t.id), pr = it && it.prop ? d.byId<Rec & { name?: string }>("props", it.prop) : undefined;
@@ -161,7 +160,7 @@ export function loanHtml(d: MoneyData, S: LoanState): string | null {
   ${months.length > 6 ? `<p class="note">The last 6 months. Older ones are in History.${unmarked.some((r) => !shown.includes(r)) ? ` ${unmarked.filter((r) => !shown.includes(r)).length} older not recorded yet, from ${mShort(unmarked[0]!.ym)}.` : ""}</p>` : ""}
   ${mi.owed > 50 ? `<p class="note">You owe ${esc(lender)} ${money(mi.owed)} for ${missedN} EMI${missedN > 1 ? "s" : ""} they paid, interest-free.</p>` : ""}` : "";
   const rates = (b && (b as { rates?: { id: string; rate: number; ym: YM; mode?: string }[] }).rates) || [];
-  const fp = famPlan(d, l).filter((p) => p.ym >= now), unpaidPlan = fp.filter((p) => !paidM.has(p.key)), planSum = unpaidPlan.reduce((a, p) => a + p.amount, 0);
+  const fp = famPlan(d, l).filter((p) => p.ym >= now), unpaidPlan = fp.filter((p) => !paidM.has(p.key)), planSum = sumBy(unpaidPlan, (p) => p.amount);
   const upcoming = s ? s.rows.filter((r) => r.ym >= now).slice(0, 6) : [];
   const LT: [string, string][] = [["overview", "Overview"], ...(s ? [["schedule", "Schedule"] as [string, string]] : []), ["history", "History"]];
   const lt = LT.some(([v]) => v === S.loanTab) ? S.loanTab : "overview";

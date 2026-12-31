@@ -16,7 +16,7 @@ import { netWorth, npsKey, npsLines, type Holding, type HoldingSum } from "../ca
 import { propRegd } from "../calc/properties.ts";
 import { reserveState } from "../calc/reserve.ts";
 import { CREDIT_LBL, interestNow, type IntAccount } from "../calc/interest.ts";
-import { atomBals, atomsOf, type AtomAcc } from "../calc/atoms.ts";
+import { atomBals, atomsOf, atomsTotal, type AtomAcc } from "../calc/atoms.ts";
 import { money } from "./txlist.ts";
 import { AX, chartCard, donutChart, fmtMoney, legendHtml, lineChart, barChart, mTick, mTicks, tableHtml, tipRows, VC } from "./charts.ts";
 import { field } from "../ui/kit.ts";
@@ -27,7 +27,7 @@ import { GAIN_TYPES } from "../calc/gains.ts";
 import { hubAct, lookHtml, whereHtml } from "./hub.ts";
 import type { Page } from "./pages.ts";
 import { INV_TYPES, lastMonths } from "../calc/lists.ts";
-import { allLoans, atomInterest, atomsTotal, banksTotal, byType, cardLimits, cardsOwed, cardSpend, cardTotals, holdings, investTotal, isClosed, nwHistory, openLoans, ownOwe, payoffLoans, propTotals, putIn, runPayoff, shownBanks, shownCards, typeGroup, whereItIs, type Acc, type LoanX } from "../calc/wealth.ts";
+import { allLoans, atomInterest, banksTotal, byType, cardLimits, cardsOwed, cardSpend, cardTotals, holdings, investTotal, isClosed, nwHistory, openLoans, ownOwe, payoffLoans, propTotals, putIn, runPayoff, shownBanks, shownCards, typeGroup, whereItIs, type Acc, type LoanX } from "../calc/wealth.ts";
 
 
 /** The planner's page state this page uses (shared with the planner until it is gone). */

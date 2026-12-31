@@ -2,6 +2,7 @@
  * The PPF page, as in KP Money Planner: the balance from the bank statement and your entries, then Overview,
  * Statement (by financial year) and Projection to maturity.
  */
+import { ppfYear, ppfYears } from "../calc/funds.ts";
 import { esc } from "../../../core/dom.ts";
 import type { MoneyData } from "../calc/data.ts";
 import { ppfCalc, type Holding } from "../calc/invest.ts";
@@ -46,11 +47,11 @@ export function ppfHtml(d: MoneyData, S: PpfState): string | null {
   const R = (a: (number | null)[]): (number | null)[] => a.map((v) => (v == null ? null : v / 100));
   if (tab === "overview") {
     const parts: [string, number, string][] = [["Deposits", p.dep, "var(--v1)"], ["Interest", p.int, "var(--v3)"]], tot = p.dep + p.int || 1;
-    const depv = fys.map((y) => rows.filter((r) => r.k === "dep" && fyOfD(r.d) === y).reduce((a, r) => a + r.amt, 0)), intv = fys.map((y) => rows.filter((r) => r.k === "int" && fyOfD(r.d) === y).reduce((a, r) => a + r.amt, 0));
+    const { dep: depv, interest: intv, both } = ppfYears(p, fys);
     const ser: Series[] = [{ name: "Deposits", color: "var(--v1)", values: R(depv) }, { name: "Interest", color: "var(--v3)", values: R(intv) }];
     body = `<div class="card"><b>Where the balance came from</b><div class="stack" aria-hidden="true">${parts.map(([, v, c]) => `<i style="flex:${v / tot};background:${c}"></i>`).join("")}</div>
       <div class="kv" style="margin-top:12px">${parts.map(([l, v, c]) => `<span><i class="dot" style="background:${c}"></i>${l}</span><b>${rs0(v)}</b>`).join("")}${p.wd ? `<span>Withdrawn</span><b>${rs0(-p.wd)}</b>` : ""}<span class="tot">Balance</span><b class="tot">${rs0(p.bal)}</b></div></div>
-      ${chartCard("Added each year", `${shortR(p.dep)} deposited · ${shortR(p.int)} interest`, barChart({ labels: fys.map(fyShort), ticks: fys.map(fyShort), full: fys.map((y) => `FY ${fyLbl(y)}`), series: ser, stack: true, h: 200, aria: "PPF deposits and interest in each financial year", foot: (i) => `Total ${rs0(depv[i]! + intv[i]!)}` }), legendHtml(ser) + tableHtml(fys.map((y) => "FY " + fyLbl(y)), ser, fmtMoney, true))}
+      ${chartCard("Added each year", `${shortR(p.dep)} deposited · ${shortR(p.int)} interest`, barChart({ labels: fys.map(fyShort), ticks: fys.map(fyShort), full: fys.map((y) => `FY ${fyLbl(y)}`), series: ser, stack: true, h: 200, aria: "PPF deposits and interest in each financial year", foot: (i) => `Total ${rs0(both[i]!)}` }), legendHtml(ser) + tableHtml(fys.map((y) => "FY " + fyLbl(y)), ser, fmtMoney, true))}
       <div class="card"><b>Rules that apply now</b><div class="kv">
         <span>Deposit this year</span><b>${rs0(p.fyDepNow)} of ₹1,50,000</b>
         <span>Minimum to keep it active</span><b>₹500 a year ${p.fyDepNow >= 50000 ? "✓" : "· still due"}</b>
@@ -61,7 +62,7 @@ export function ppfHtml(d: MoneyData, S: PpfState): string | null {
   }
   if (tab === "statement") {
     const fy = fys.includes(S.ppfFy!) ? S.ppfFy! : p.fyNow, rs = rows.filter((r) => fyOfD(r.d) === fy).slice().reverse();
-    const open = fy === p.fy0 ? 0 : (p.fyEnd.get(fy - 1) ?? null), dd = rs.filter((r) => r.k === "dep").reduce((a, r) => a + r.amt, 0), i = rs.filter((r) => r.k === "int").reduce((a, r) => a + r.amt, 0), close = fy === p.fyNow ? p.bal : p.fyEnd.get(fy);
+    const open = fy === p.fy0 ? 0 : (p.fyEnd.get(fy - 1) ?? null), { dep: dd, interest: i } = ppfYear(p, fy), close = fy === p.fyNow ? p.bal : p.fyEnd.get(fy);
     body = `<div class="fychips" role="group" aria-label="Financial year">${fys.slice().reverse().map((y) => `<button type="button" class="chip fchip ${y === fy ? "" : "mute"}" data-pfy="${y}" aria-pressed="${y === fy}">FY ${fyLbl(y)}</button>`).join("")}</div>
       <div class="kp3 epfk"><div class="tile"><div class="k">Opening</div><div class="v">${open != null ? shortR(open) : "—"}</div></div><div class="tile"><div class="k">Deposited</div><div class="v">${shortR(dd)}</div></div><div class="tile"><div class="k">${fy === p.fyNow ? "Interest so far ≈" : "Interest"}</div><div class="v">${shortR(fy === p.fyNow && !i ? p.accrued : i)}</div></div><div class="tile"><div class="k">${fy === p.fyNow ? "Balance now" : "Closing"}</div><div class="v">${close != null ? shortR(close) : "—"}</div></div></div>
       <div class="list" style="margin-top:12px">${rs.length ? rs.map((r) => ppfRowHtml(d, r)).join("") : '<div class="empty">No entries this year.</div>'}</div>

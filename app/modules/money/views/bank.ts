@@ -3,6 +3,7 @@
  * and nothing is saved until the account's balance equals the bank's. The unfinished check is kept with the other records,
  * encrypted, and dropped once saved. Sums: calc/bankmatch.ts; reading files: calc/bankread.ts and ui/bankfile.ts.
  */
+import { sumBy } from "../calc/lists.ts";
 import { ctx } from "../../../core/app.ts";
 import { esc } from "../../../core/dom.ts";
 import { accEff, type Account } from "../calc/accounts.ts";
@@ -99,7 +100,7 @@ function splitHtml(d: MoneyData, S: St, x: Draft, P: Plan): string {
   return (left.length ? left.slice(0, n).map(card).join("") + moreBtn("split", left.length - n) : doneNote(ok.length ? "All of these are decided" : "Nothing was added as one"))
     + (ok.length ? `${head("Will be split")}<div class="list">${ok.map((s) => `<div class="row"><div class="main"><div class="t">${entryName(d, s.t)}</div><div class="s">${fmtD(d, s.t.date ?? "")} · into ${s.ks.length}</div></div><button class="btn sm" type="button" data-bkunsplit="${esc(s.t.id)}">Change</button></div>`).join("")}</div>` : "") + `<p class="note">Each new entry gets the bank's date and amount, and keeps your note and tags. The category you choose for a shop is remembered.</p>`;
 }
-const sumOf = (P: Plan, s: SplitP): Paise => Math.abs(s.ks.reduce((a, k) => a + P.byK.get(k)!.amt, 0));
+const sumOf = (P: Plan, s: SplitP): Paise => Math.abs(sumBy(s.ks, (k) => P.byK.get(k)!.amt));
 const picked = new Map<string, string>();   // "entry|line" → the category tapped before accepting
 const splitCat = (d: MoneyData, P: Plan, s: SplitP, k: string): string => picked.get(`${s.t.id}|${k}`) ?? (s.t.type === "expense" || s.t.type === "income" ? (P.byK.get(k)!.amt > 0) === (s.t.type === "income") ? catFor(d, P, P.byK.get(k)!) || s.t.categoryId || "" : s.t.categoryId || "" : "");
 const box = (on: boolean): string => `<span class="bkck ${on ? "on" : ""}" aria-hidden="true">${on ? "✓" : ""}</span>`;
@@ -207,7 +208,7 @@ function asSheet(d: MoneyData, acc: string, l: Line, a: AddAs, done: (a: AddAs) 
 function pickSheet(d: MoneyData, P: Plan, s: SplitP, done: (ks: string[] | null) => void): void {
   const own = new Set(s.ks), sg = Math.sign(P.byK.get(s.ks[0]!)!.amt), C = [...P.missing, ...s.ks.map((k) => P.byK.get(k)!)].filter((l) => Math.sign(l.amt) === sg && daysApart(l.d, s.t.date ?? "") >= -45 && daysApart(l.d, s.t.date ?? "") <= 10).sort((a, b) => a.d.localeCompare(b.d)), want = Math.abs(num(s.t.amount));
   openSheet("Choose the lines", `<p class="note" style="margin-top:0">Which payments make up ${moneyP(want)}, ${fmtD(d, s.t.date ?? "")}?</p><div class="bkpick">${C.map((l) => `<label class="opt"><input type="checkbox" value="${esc(l.k)}" ${own.has(l.k) ? "checked" : ""}><div><b>${moneyP(Math.abs(l.amt))} · ${esc(showName(l.text))}</b><span>${fmtD(d, l.d)}</span></div></label>`).join("")}</div><div class="card gsum" id="bkSum" aria-live="polite"></div><div class="btns"><button class="btn pri" id="sv" type="button">Use these</button><button class="btn" id="no" type="button">None of them</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (e) => {
-    const on = (): string[] => [...e.querySelectorAll<HTMLInputElement>(".bkpick input:checked")].map((i) => i.value), draw = (): void => { const v = on().reduce((a, k) => a + Math.abs(P.byK.get(k)!.amt), 0); e.querySelector("#bkSum")!.innerHTML = `<div class="kv" style="margin-top:0"><span>Chosen</span><b>${moneyP(v)}</b><span>${v === want ? "Same as your entry" : v > want ? "More than your entry by" : "Less than your entry by"}</span><b>${v === want ? "✓" : moneyP(Math.abs(v - want))}</b></div>`; };
+    const on = (): string[] => [...e.querySelectorAll<HTMLInputElement>(".bkpick input:checked")].map((i) => i.value), draw = (): void => { const v = sumBy(on(), (k) => Math.abs(P.byK.get(k)!.amt)); e.querySelector("#bkSum")!.innerHTML = `<div class="kv" style="margin-top:0"><span>Chosen</span><b>${moneyP(v)}</b><span>${v === want ? "Same as your entry" : v > want ? "More than your entry by" : "Less than your entry by"}</span><b>${v === want ? "✓" : moneyP(Math.abs(v - want))}</b></div>`; };
     e.addEventListener("change", draw); draw();
     e.querySelector<HTMLElement>("#sv")!.onclick = () => { const k = on(); if (!k.length) { toast("Choose at least one line."); return; } closeModal(); done(k); }; e.querySelector<HTMLElement>("#no")!.onclick = () => { closeModal(); done(null); }; e.querySelector<HTMLElement>("#cx")!.onclick = closeModal;
   });

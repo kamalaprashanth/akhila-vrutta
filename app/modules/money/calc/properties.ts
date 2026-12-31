@@ -47,7 +47,7 @@ export interface Property extends Rec {
 interface FundSplit { loan: string; amt: Paise; part: string }
 interface PropItemRec extends Rec { prop?: string; cat?: string; amt?: Paise; date?: Day; txnId?: string; accountId?: string; loanId?: string; loanAmt?: Paise; funds?: FundSplit[] }
 export interface PropItem extends PropItemRec { amt: Paise; date: Day; gone?: boolean; funds: FundSplit[]; fund: string; fundAmt: Paise; tnote?: string }
-interface FundTxn extends Txn { fundLoan?: string; fundAmt?: Paise; fromLoan?: string; funds?: { loan: string; amt?: Paise; part?: string }[]; note?: string; pot?: string; toAccountId?: string }
+interface FundTxn extends Txn { fundLoan?: string; fundAmt?: Paise; fromLoan?: string; funds?: { loan?: string; amt?: Paise; part?: string }[]; note?: string; pot?: string; toAccountId?: string }
 
 const propCfg = (d: MoneyData): PropCatsCfg => d.byId<PropCatsCfg>("props", "propcats") ?? { id: "propcats", custom: [], hide: [], names: {} };
 export const propList = (d: MoneyData): Property[] => d.live<Property>("props").filter((p) => p.rec !== "cats")
@@ -80,7 +80,7 @@ export function fundsOf(t: FundTxn | undefined): FundSplit[] {
   const tot = Math.abs(num(t.amount));
   if ((t.funds ?? []).length) {
     let left = tot;
-    return t.funds!.map((f) => { const a = Math.max(0, Math.min(num(f.amt), left)); left -= a; return { loan: f.loan, amt: a, part: f.part || "" }; })
+    return t.funds!.map((f) => { const a = Math.max(0, Math.min(num(f.amt), left)); left -= a; return { loan: f.loan ?? "", amt: a, part: f.part || "" }; })
       .filter((f) => f.loan && f.amt > 0);
   }
   const f = fundOf(t);

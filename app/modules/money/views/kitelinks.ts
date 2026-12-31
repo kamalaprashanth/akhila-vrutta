@@ -1,4 +1,5 @@
 /** Kite links: what is linked by itself and what needs his answer (approved mockups 82 to 84), and one step from start to end (86). 30 Dec 2026. Rules: calc/kitelink.ts. */
+import { sumBy } from "../calc/lists.ts";
 import { esc } from "../../../core/dom.ts";
 import { balances } from "../calc/accounts.ts";
 import { num, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
@@ -54,7 +55,7 @@ export function kitePathHtml(d: MoneyData, key: string): string {
 /* ---------- his answers ---------- */
 /** Buys that skipped the wallet: now and after, before anything changes. */
 function novSheet(g: Direct): void {
-  const d = E().data(), K = kiteRec(d), F = viaWallet(d, g, uid); if (!K || !F) return; const bank = accName(d, K.bank), wal = accName(d, K.wallet), B = balances(d), noStmt = !Object.keys(K.led).length, more = g.spent - F.moves.reduce((a, m) => a + m.amt, 0);
+  const d = E().data(), K = kiteRec(d), F = viaWallet(d, g, uid); if (!K || !F) return; const bank = accName(d, K.bank), wal = accName(d, K.wallet), B = balances(d), noStmt = !Object.keys(K.led).length, more = g.spent - sumBy(F.moves, (m) => m.amt);
   const by = new Map<string, { q: number; v: Paise; days: Set<string>; nm: string }>(); for (const [, e] of g.E) { const k = e.isin || e.sym || "", x = by.get(k) ?? { q: 0, v: 0, days: new Set<string>(), nm: stock(d, e) }; x.q += e.q ?? 0; x.v += e.amt; x.days.add(e.d); by.set(k, x); }
   const w0 = B.get(K.wallet) ?? 0, h0 = B.get(K.bank) ?? 0;
   openSheet(`${mon(g.day)}: through the Kite wallet`, `<h2 style="margin-top:0">Now</h2><div class="list">${g.T.map((t) => row(`${bank} → ${esc((t as { instrument?: string }).instrument)}`, long(t.date!), amt(num(t.amount)))).join("")}</div>

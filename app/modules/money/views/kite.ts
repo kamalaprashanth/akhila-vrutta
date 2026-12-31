@@ -1,4 +1,5 @@
 /** Kite: his stocks there and the wallet (approved mockup 55), every month's money from the bank to Kite to the stocks (60), and older trades from files (62). 29 Dec 2026. */
+import { divsTotal, heldNow } from "../calc/stocks.ts";
 import { addedFromKite } from "../calc/kiteadded.ts";
 import { links, paidBy } from "../calc/kitelink.ts";
 import { linkLine } from "./kitelinks.ts";
@@ -7,7 +8,7 @@ import { isNative } from "../../../core/native.ts";
 import { num, type MoneyData, type Rec } from "../calc/data.ts";
 import { divRows } from "../calc/kitediv.ts";
 import { holdGains, type GHold } from "../calc/gains.ts";
-import { fyOf, holdingSum } from "../calc/invest.ts";
+import { fyOf } from "../calc/invest.ts";
 import { differs, kiteRec, MATCH_FROM, txOf, unitsOff, walletCheck, type KEv, type KiteRec } from "../calc/kite.ts";
 import { kiteAdd, kiteAsk, kiteEdit, kiteFix, kiteSettings, kq, loadFiles, openConsole, said, TICK } from "../ui/kitefiles.ts";
 import { kiteNow } from "../ui/kitekey.ts";
@@ -27,10 +28,10 @@ const go = (t: string, s: string, attrs: string, right = CHEV): string => `<div 
 export const onKite = (d: MoneyData): GHold[] => d.live<GHold>("holdings").filter((h) => /kite|zerodha/i.test(String(h.platform ?? "")) && ["Stock", "Gold", "Mutual Fund"].includes(String(h.type)));
 export const fileBox = (id: string, label: string, cls = "btn sm"): string => `<label class="${cls}" for="${id}" tabindex="0" role="button">${label}</label><input type="file" id="${id}" class="kfile" accept=".xlsx,.csv,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>`;
 
-const dvLine = (d: MoneyData): string => { const R = divRows(d), y = R.filter((r) => fyOf(r.x.d) === fyOf(d.today)), m = R.filter((r) => r.state === "missing").length; return R.length ? `${money(y.reduce((a, r) => a + r.x.amt, 0))} this year${m ? `. ${m} not in your entries` : ""}` : "Matched with your bank, from Console's file"; };
+const dvLine = (d: MoneyData): string => { const R = divRows(d), y = R.filter((r) => fyOf(r.x.d) === fyOf(d.today)), m = R.filter((r) => r.state === "missing").length; return R.length ? `${money(divsTotal(y))} this year${m ? `. ${m} not in your entries` : ""}` : "Matched with your bank, from Console's file"; };
 const adLine = (d: MoneyData): string => { const A = addedFromKite(d), o = A.filter((x) => x.tick).length; return A.length ? go("Added from Kite", `${A.length} ${A.length === 1 ? "entry" : "entries"}${o ? `. ${o} may be counted twice` : ""}`, 'data-go="kiteadded"') : ""; };
 export function kiteHtml(d: MoneyData): string {
-  const K = kiteRec(d), H = onKite(d).map((h) => [h, holdingSum(d, h)] as const).filter(([, x]) => x.units > 1e-6).sort((a, b) => b[1].value - a[1].value), v = H.reduce((a, [, x]) => a + x.value, 0), inv = H.reduce((a, [, x]) => a + x.inv, 0), w = K ? walletCheck(d, K) : null;
+  const K = kiteRec(d), { rows: H, value: v, inv } = heldNow(d, onKite(d)), w = K ? walletCheck(d, K) : null;
   const E1 = K ? Object.values(K.ev) : [], last = E1.reduce((m, e) => (e.d > m ? e.d : m), ""), up = w && w.d > last ? w.d : last;
   const asks = Object.keys(K?.ask ?? {}).length, off = K ? unitsOff(d, K) : [];
   const look = [asks ? go(`${asks} ${asks === 1 ? "payment needs" : "payments need"} your answer`, "Kite and your entry aren't equal", 'data-kt="ask"') : "", w?.diff ? go(`The wallet differs by ${money(Math.abs(w.diff))}`, `In Kite ${money(w.kite)}, here ${money(w.app)} on ${long(w.d)}`, 'data-kt="fix"') : "", ...off.map((o) => `<div class="row"><div class="main"><div class="t">${esc(o.name)}: ${kq(o.kite)} in Kite</div><div class="s">Here it's ${kq(o.app)}. A bonus, a split or a missing entry can be why.</div></div></div>`)].join("");

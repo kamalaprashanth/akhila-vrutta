@@ -1,4 +1,5 @@
 /** Every year's NPS payments, as Protean has them (approved mockup 53, 29 Dec 2026): matched with his entries from 1 April 2026, history before. */
+import { sumBy } from "../calc/lists.ts";
 import { esc } from "../../../core/dom.ts";
 import type { MoneyData } from "../calc/data.ts";
 import { fyOf, npsCalc } from "../calc/invest.ts";
@@ -18,7 +19,7 @@ export function npsYearsHtml(d: MoneyData, S: S1): string | null {
   if (!Y.length) return `<div class="card"><p class="cnote" style="margin:0">Your payments show here after Get from Protean.</p></div>`;
   const pay = (p: P): string => `<div class="row npy"><span class="epd"><b>${+p.d.slice(8, 10)}</b>${MON[+p.d.slice(5, 7) - 1]}</span><div class="main"><div class="t">${rs0(p.amt)}</div><div class="s">${p.entry === null ? p.d.slice(0, 4) : p.entry ? `Your entry, ${+p.entry.slice(8, 10)} ${FULL[+p.entry.slice(5, 7) - 1]}` : "In the statement, not in your entries"}</div></div>${p.entry === null ? "" : p.entry ? TICK : `<button class="btn sm" type="button" data-na="addp" data-d="${p.d}" data-amt="${p.amt}">Add</button>`}</div>`;
   const cur = Y.find((y) => y.fy === now), old = Y.filter((y) => y.fy !== now), no = '<div class="empty">No payments.</div>';
-  const paid = N.contrib ?? Y.reduce((a, y) => a + y.total, 0);
+  const paid = N.contrib ?? sumBy(Y, (y) => y.total);
   return `<div class="hero epfh"><div class="lbl">Paid in since you joined</div><div class="big">${rs0(paid)}</div><div class="epfsub">Worth ${rs0(n.x.value)} now.${N.charges ? ` Charges so far ${rs0(N.charges)}` : ""}</div></div>
     ${cur ? `<h2>${fyLbl(now)}</h2><div class="list">${cur.paid.map(pay).join("") || no}</div>` : ""}
     ${old.length ? `<h2>Earlier years</h2><div class="list">${old.map((y) => { const on = S.npsFy === y.fy; return `<div class="row tap" data-ny="${y.fy}" role="button" tabindex="0" aria-expanded="${on}"><div class="main"><div class="t">${fyLbl(y.fy)}</div><div class="s">${y.paid.length ? `${rs0(y.total)} in ${y.paid.length} payment${y.paid.length === 1 ? "" : "s"}` : "No payments"}</div></div><span class="chev" ${on ? "" : 'style="transform:rotate(-90deg)"'} aria-hidden="true"></span></div>${on ? y.paid.map(pay).join("") : ""}`; }).join("")}</div>` : ""}

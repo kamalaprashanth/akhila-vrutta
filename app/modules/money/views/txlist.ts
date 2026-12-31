@@ -3,6 +3,8 @@
  * the same filters, rows, icons, totals and wording, so the HTML can be checked against the old one.
  * Pure: data and the page's state in, HTML out.
  */
+import { fundsOf } from "../calc/properties.ts";
+import { entriesTotal, sumBy } from "../calc/lists.ts";
 import { formatINR } from "../../../core/money.ts";
 import { atomsOf, type AtomAcc } from "../calc/atoms.ts";
 import { addM, MN, mLabel, mShort, ymOf, type Day, type YM } from "../calc/dates.ts";
@@ -70,17 +72,6 @@ export function allTags(d: MoneyData): string[] {
 }
 
 /* ---------- loans that paid for an expense ---------- */
-function fundsOf(t: Tx): { loan: string; amt: Paise }[] {
-  if (t.type !== "expense") return [];
-  const tot = Math.abs(num(t.amount));
-  if ((t.funds ?? []).length) {
-    let left = tot;
-    return t.funds!.map((f) => { const a = Math.max(0, Math.min(num(f.amt), left)); left -= a; return { loan: f.loan ?? "", amt: a }; }).filter((f) => f.loan && f.amt > 0);
-  }
-  if (t.fundLoan) return [{ loan: t.fundLoan, amt: Math.min(num(t.fundAmt) || num(t.amount), num(t.amount)) }];
-  if (t.fromLoan) return [{ loan: t.fromLoan, amt: num(t.amount) }];
-  return [];
-}
 const loanName = (d: MoneyData, id: string | undefined): string | undefined => (id ? d.byId<Rec & { name?: string }>("loans", id)?.name : undefined);
 const fundNames = (d: MoneyData, fs: { loan: string }[]): string => fs.map((f) => loanName(d, f.loan)).filter(Boolean).join(" + ");
 const fromLoanName = (d: MoneyData, t: Tx): string => { const n = t.fromLoan && loanName(d, t.fromLoan); return n ? `Paid from ${n} (loan)` : "Paid from a loan"; };
@@ -250,7 +241,7 @@ export function txLine(d: MoneyData, it: Item, st: TxState): string {
   { const f = forYmOf(t as Txn); if (f) ptag += ` <span class="chip">For ${esc(mLabel(f).split(" ")[0]!)}</span>`; }   // income in early (29 Dec 2026)
   { // atoms (9 Dec 2026): which atom an entry is in, and how a day's interest was shared
     const x = t as Tx & { atom?: string; toAtom?: string; split?: Record<string, Paise> }, nm = (accId: string | undefined, id: string): string => atomsOf(d.byId<AtomAcc>("accounts", accId ?? "")).find((q) => q.id === id)?.name ?? "";
-    if (x.split) { const parts = Object.entries(x.split).map(([id, v]) => [nm(t.accountId, id), num(v)] as [string, number]).filter(([n]) => n), sv = num(t.amount) - parts.reduce((q, [, v]) => q + v, 0);
+    if (x.split) { const parts = Object.entries(x.split).map(([id, v]) => [nm(t.accountId, id), num(v)] as [string, number]).filter(([n]) => n), sv = num(t.amount) - sumBy(parts, ([, v]) => v);
       if (parts.length) sub += ` · Savings ${moneyP(sv)} · ${parts.map(([n, v]) => `${n} ${moneyP(v)}`).join(" · ")}`; }
     if (x.atom && nm(t.accountId, x.atom)) sub += ` · ${nm(t.accountId, x.atom)} atom`;
     if (x.toAtom && nm(t.toAccountId, x.toAtom)) sub += ` · to ${nm(t.toAccountId, x.toAtom)} atom`;
@@ -324,10 +315,10 @@ export function activityHtml(d: MoneyData, st: TxState): string {
   for (const t of ints) { const k = `${(t as Tx).accountId}|${ymOf(t.date ?? "")}`; if (!intG.has(k)) intG.set(k, []); intG.get(k)!.push(t); }
   for (const t of shown) { if ((pk.length && isPk(t)) || (ints.length && isDailyInt(t as Tx & { auto?: string }))) continue; const k = t.date ?? ""; if (!g2.has(k)) g2.set(k, []); g2.get(k)!.push(t); }
   const intFold = [...intG.entries()].map(([k, ts]) => {
-    const [aid, ym] = k.split("|") as [string, YM], a = d.byId<Account & { rate?: number }>("accounts", aid), open = (st.intOpen ?? []).includes(k), tot = ts.reduce((x, t) => x + num((t as Tx).amount), 0);
+    const [aid, ym] = k.split("|") as [string, YM], a = d.byId<Account & { rate?: number }>("accounts", aid), open = (st.intOpen ?? []).includes(k), tot = entriesTotal(ts as Tx[]);
     return `<div class="list pkfold"><button type="button" class="row tap" data-intfold="${esc(k)}" aria-expanded="${open}"><div class="main"><div class="t">${open ? "▾" : "▸"} Interest · ${esc(a?.name ?? "")} · ${MN[Number(ym.slice(5)) - 1]}</div><div class="s">${ts.length} day${ts.length === 1 ? "" : "s"} · one a day${a?.rate ? `, worked out at ${esc(a.rate)}%` : ""}</div></div><div class="amt in">+${money(tot)}</div></button>${open ? ts.map((t) => txLine(d, t as Tx, st)).join("") : ""}</div>`;
   }).join("");
-  const pkIn = pk.filter((t) => (t as PkT).back !== "park").reduce((x, t) => x + num((t as Tx).amount), 0), pkBack = pk.reduce((x, t) => x + ((t as PkT).back === "park" ? num((t as Tx).amount) : 0), 0);
+  const pkIn = entriesTotal(pk.filter((t) => (t as PkT).back !== "park") as Tx[]), pkBack = entriesTotal(pk.filter((t) => (t as PkT).back === "park") as Tx[]);
   const pkFold = pk.length ? `<div class="list pkfold"><button type="button" class="row tap" id="pkFold" aria-expanded="${!!st.pkOpen}"><div class="main"><div class="t">${st.pkOpen ? "▾" : "▸"} Parked money · ${pk.length} move${pk.length === 1 ? "" : "s"}</div><div class="s">in ${money(pkIn)}${pkBack ? ` · back ${money(pkBack)}` : ""}</div></div></button>${st.pkOpen ? pk.map((t) => txLine(d, t as Tx, st)).join("") : ""}</div>` : "";
   const chip = (k: string, label: string): string => `<button type="button" class="chip fchip" data-fclear="${k}" aria-label="Remove filter ${esc(label)}">${esc(label)} ✕</button>`;
   const pyF = f.acc && f.acc.startsWith("@") ? payersAll(d).find((p) => "@" + p.id === f.acc) : null;

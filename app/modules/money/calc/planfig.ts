@@ -66,6 +66,8 @@ export function findRepeats(d: MoneyData, ignored: string[]): Repeat[] {
 
 /* ---------- the heavy months ---------- */
 interface PlanRow { amt?: Paise; gst?: Paise; who?: string; tds?: boolean; done?: boolean; when?: string; name?: string }
+/** Payments to the builder, GST included, added up. */
+export const planTotal = (L: { amt?: Paise; gst?: Paise }[]): Paise => L.reduce((s, r) => s + num(r.amt) + num(r.gst), 0);
 /** Your share of a payment to the builder: what the bank or family doesn't pay, and the TDS. */
 export const propRowYou = (p: Property & { fund?: { ltv?: number } }, r: PlanRow): number => {
   const t = num(r.amt) + num(r.gst);

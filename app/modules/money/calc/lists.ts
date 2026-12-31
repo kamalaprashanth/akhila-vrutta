@@ -1,11 +1,13 @@
 /** Small sums over lists, the same for every page and both designs. */
 import { addM, ymOf, type YM } from "./dates.ts";
-import type { MoneyData } from "./data.ts";
+import { num, type MoneyData, type Paise } from "./data.ts";
 
 /** Adds up one figure of each item, in the list's order. */
 export const sumBy = <T>(list: readonly T[], f: (x: T, i: number) => number): number => list.reduce((a, x, i) => a + f(x, i), 0);
 /** Plain total of a list of figures. */
 export const total = (list: readonly number[]): number => sumBy(list, (x) => x);
+/** The amounts of some entries, added up. */
+export const entriesTotal = (ts: readonly { amount?: Paise }[]): Paise => sumBy(ts, (t) => num(t.amount));
 /** The last n months, up to this one (or `end`). */
 export const lastMonths = (d: MoneyData, n: number, end: YM = ymOf(d.today)): YM[] => Array.from({ length: n }, (_, i) => addM(end, i - n + 1));
 /** The largest n-1 and "Other" for the rest: the parts always add up to the whole. */

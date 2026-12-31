@@ -3,6 +3,7 @@
  * (through Akhila Vrutta's askClaude function), and the monthly check-up. What Claude sees is built here,
  * from the stored data, in rupees (the same text the planner sent).
  */
+import { total } from "../calc/lists.ts";
 import { claudeOn, CLAUDE_OFF } from "../../../core/claudeswitch.ts";
 import { aiOn } from "../../../core/ai.ts";
 import { esc } from "../../../core/dom.ts";
@@ -117,7 +118,7 @@ function txSummary(d: MoneyData, from: string, r0: (p: unknown) => number): stri
     }
     if (!by.size) continue;
     L.push("", `${title} BY CATEGORY (₹ per month ${months[0]}…${now} | total of the 12 months before):`);
-    const rows = [...by].map(([k, o]) => ({ k, o, tot: [...o.m.values()].reduce((x, v) => x + v, 0) })).sort((a, b) => b.tot - a.tot);
+    const rows = [...by].map(([k, o]) => ({ k, o, tot: total([...o.m.values()]) })).sort((a, b) => b.tot - a.tot);
     for (const { k, o } of rows) L.push(`${k}: ${months.map((m) => r0(o.m.get(m) ?? 0)).join(",")} | ${r0(o.before)}`);
   }
   // investments by instrument, a year at a time

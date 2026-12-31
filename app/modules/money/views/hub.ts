@@ -1,4 +1,5 @@
 /** Investments as one place to start (approved mockup 72, 29 Dec 2026): what needs a look, and where the money is kept. The holdings, charts and tax line are in accounts.ts. */
+import { divsTotal } from "../calc/stocks.ts";
 import { usCheck, usRec, usSite, usWork } from "../calc/us.ts";
 import { long } from "../ui/npsset.ts";
 import { esc } from "../../../core/dom.ts";
@@ -22,7 +23,7 @@ const fix = '<span class="pill warn">Fix</span>', n = (c: number, w: string): st
 
 export function lookHtml(d: MoneyData): string {
   const D = divMissing(d), rows = undated(d).map((x) => tap(undatedTitle(x), `${n(x.H.length, x.u === "unit" ? "fund" : x.u === "gram" ? "holding" : "stock")}. ${x.H.length === 1 ? "Its" : "Their"} tax can't be worked out`, `data-ivf="${x.u}"`, fix));
-  if (D.length) rows.push(tap(D.length === 1 ? "1 dividend isn't in your entries" : `${D.length} dividends aren't in your entries`, `${money(D.reduce((a, r) => a + r.x.amt, 0))} from Kite's file`, 'data-ivf="div"', fix));
+  if (D.length) rows.push(tap(D.length === 1 ? "1 dividend isn't in your entries" : `${D.length} dividends aren't in your entries`, `${money(divsTotal(D))} from Kite's file`, 'data-ivf="div"', fix));
   return rows.length ? head("Need a look") + `<div class="list">${rows.join("")}</div>` : "";
 }
 

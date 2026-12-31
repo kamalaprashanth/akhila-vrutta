@@ -2,6 +2,7 @@
  * The NPS page, as in KP Money Planner: value by scheme (units × NAV), then Schemes, Contributions (by
  * financial year) and Projection to retirement.
  */
+import { sumBy } from "../calc/lists.ts";
 import { esc } from "../../../core/dom.ts";
 import { mLabel } from "../calc/dates.ts";
 import type { MoneyData } from "../calc/data.ts";
@@ -55,7 +56,7 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
   const yrs = N.years ? `<div class="list"><div class="row tap" data-go="npsyears" role="button" tabindex="0"><div class="main"><div class="t">Every year's payments</div><div class="s">From Protean, matched with your entries</div></div><span class="chev" style="transform:rotate(-90deg)" aria-hidden="true"></span></div></div>` : "";
   if (tab === "entries") {
     const g = new Map<number, typeof n.entries>(); for (const t of n.entries) { const y = fyOf(t.date ?? ""); if (!g.has(y)) g.set(y, []); g.get(y)!.push(t); }
-    body = n.entries.length ? [...g.entries()].map(([y, ts]) => `<h2>FY ${fyLbl(y)}<span class="sp"></span><span class="chip mute">${rs0(ts.reduce((a, t) => a + invNet(t), 0))}</span></h2><div class="list">${ts.map((t) => `<div class="row tap" data-tx="${esc(t.id)}" role="button" tabindex="0"><div class="main"><div class="t">Contribution</div><div class="s">${fmtD(d, t.date!)} · ${esc(accName(d, t.accountId))}</div></div><div class="amt">${rs0(invNet(t))}</div></div>`).join("")}</div>`).join("")
+    body = n.entries.length ? [...g.entries()].map(([y, ts]) => `<h2>FY ${fyLbl(y)}<span class="sp"></span><span class="chip mute">${rs0(sumBy(ts, invNet))}</span></h2><div class="list">${ts.map((t) => `<div class="row tap" data-tx="${esc(t.id)}" role="button" tabindex="0"><div class="main"><div class="t">Contribution</div><div class="s">${fmtD(d, t.date!)} · ${esc(accName(d, t.accountId))}</div></div><div class="amt">${rs0(invNet(t))}</div></div>`).join("")}</div>`).join("")
       + `<p class="note">Your NPS entries in Transactions. The statement says ${N.contrib ? rs0(N.contrib) : "—"} went in up to ${N.stmtDate ? fmtD(d, N.stmtDate) : "—"}; that is the invested figure used here.</p>`
       : `<div class="list"><div class="empty">No NPS entries yet.</div></div>`;
   }

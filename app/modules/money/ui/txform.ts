@@ -3,6 +3,7 @@
  * categories, and the month's carried balance. The same sheets as KP Money Planner, reading and saving
  * the stored records in paise.
  */
+import { fundsOf } from "../calc/properties.ts";
 import { atomsOf, type AtomAcc } from "../calc/atoms.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, lastDay, mLabel, todayOf, ymOf } from "../calc/dates.ts";
@@ -61,14 +62,6 @@ export function instOptions(d: MoneyData): InstOpt[] {
 
 /* ---------- money from loans ---------- */
 type Fund = { loan: string; amt: Paise; part?: string };
-export function fundsOf(t: Tx): Fund[] {
-  if (t.type !== "expense") return [];
-  const tot = Math.abs(num(t.amount));
-  if ((t.funds ?? []).length) { let left = tot; return t.funds!.map((f) => { const a = Math.max(0, Math.min(num(f.amt), left)); left -= a; return { loan: f.loan ?? "", amt: a, part: f.part || "" }; }).filter((f) => f.loan && f.amt > 0); }
-  if (t.fundLoan) return [{ loan: t.fundLoan, amt: Math.min(num(t.fundAmt) || num(t.amount), num(t.amount)), part: "" }];
-  if (t.fromLoan) return [{ loan: t.fromLoan, amt: num(t.amount), part: "" }];
-  return [];
-}
 const fundLoanOpts = (d: MoneyData): [string, string][] => [["", "No, my own money"], ...d.live<Loan & { name?: string; lender?: string }>("loans").filter((l) => kindOf(l) !== "cardemi").map((l) => [l.id, loanLbl(l)] as [string, string])];
 export const fundsBox = (): string => `<div class="f" id="w_funds"><label>Money from loans</label><div class="fundList"></div><button type="button" class="btn sm fundAdd">+ Add a loan</button><div class="note fundOwn" style="margin:6px 0 0"></div><div class="hint">For borrowed money (from family, a friend or a lender) that came into your account and paid for this.</div></div>`;
 /** The "Money from loans" rows. Amounts typed in rupees; `get` returns paise. */

@@ -9,7 +9,7 @@ import { bankOf, bankOut, isEmiLike, kindOf, loanSum, loanTx, schedule, type Loa
 import { invNet, monthFigures } from "./insights.ts";
 import { holdingSum, netWorth, type Holding, type HoldingSum } from "./invest.ts";
 import { propCalc, propList, propNw, propNwAt, type Property } from "./properties.ts";
-import { atomBals, type AtomAcc, type AtomTxn } from "./atoms.ts";
+import { type AtomAcc, type AtomTxn } from "./atoms.ts";
 import { INV_TYPES, sumBy, topN, total } from "./lists.ts";
 
 export interface Acc extends Account { hidden?: boolean; noTotal?: boolean; main?: boolean; reserve?: boolean; limit?: Paise; stmtDay?: number; dueDay?: number }
@@ -50,8 +50,6 @@ export function cardLimits(d: MoneyData, bal: Map<string, Paise>): { rows: { a: 
   const rows = shownCards(d).filter((a) => num(a.limit) > 0).map((a) => { const o = Math.max(0, -(bal.get(a.id) || 0)); return { a, o, l: num(a.limit), p: o / num(a.limit) * 100 }; }).sort((x, y) => y.p - x.p);
   return { rows, limit: sumBy(rows, (x) => x.l), owed: sumBy(rows, (x) => x.o) };
 }
-/** What's in an account's atoms, together. */
-export const atomsTotal = (d: MoneyData, a: AtomAcc): Paise => total([...atomBals(d, a).values()]);
 /** One atom's share of the interest its account got in a month. */
 export const atomInterest = (d: MoneyData, a: AtomAcc, id: string, mon: YM): Paise =>
   sumBy(d.live<AtomTxn>("txns").filter((t) => t.accountId === a.id && t.split && ymOf(t.date ?? "") === mon), (t) => num(t.split![id]));

@@ -20,6 +20,14 @@ import * as loans from "../../app/modules/money/calc/loans.ts";
 import * as plan from "../../app/modules/money/calc/plan.ts";
 import * as props from "../../app/modules/money/calc/properties.ts";
 import * as res from "../../app/modules/money/calc/reserve.ts";
+import * as months from "../../app/modules/money/calc/months.ts";
+import * as pf from "../../app/modules/money/calc/planfig.ts";
+import * as today from "../../app/modules/money/calc/today.ts";
+import * as wealth from "../../app/modules/money/calc/wealth.ts";
+import { epfYears, ppfYears } from "../../app/modules/money/calc/funds.ts";
+import { lastMonths } from "../../app/modules/money/calc/lists.ts";
+import { oldDeductions } from "../../app/modules/money/calc/olddeductions.ts";
+import { cardYear, spendBy, spendMonths, spendShares } from "../../app/modules/money/calc/spend.ts";
 import { owedOn, snapOf } from "../../app/modules/loanshare/data.ts";
 
 type R = Record<string, any>;
@@ -87,6 +95,16 @@ export function figures(d: MoneyData): Record<string, unknown> {
     nps: () => Hs.filter((h) => h.type === "NPS").map((h) => inv.npsCalc(d, h)),
     netWorth: () => { const n = inv.netWorth(d); return { ...n, mainAcc: n.mainAcc?.id }; },
     insights: () => [ins.emBase(d), ins.emMonths(d)],
+    // what the pages show, for every design (31 Dec 2026: moved out of the pages' drawings)
+    mainAccount: () => [today.mainFigures(d), today.weekBills(d), today.spentIn(d, now)],
+    wealth: () => { const b = acc.balances(d), H = wealth.holdings(d), nw = inv.netWorth(d), c = wealth.cardTotals(d, b), l = wealth.cardLimits(d, b), o = wealth.cardsOwed(d, b); return [wealth.banksTotal(d, b), [c.due, c.unbilled, c.owed], [o.owed, o.withBalance], [l.limit, l.owed, l.rows.map((r) => r.p)], wealth.investTotal(H), wealth.byType(H), wealth.whereItIs(H, nw), wealth.ownOwe(nw), wealth.nwHistory(d)]; },
+    owing: () => { const o = wealth.openLoans(d), a = wealth.allLoans(d), p = wealth.payoffLoans(d), r = wealth.runPayoff(d, p, 1000000, 5000000, "aval"), t = wealth.propTotals(d); return [o.owed, o.emi, a.owed, a.emi, r.int, r.end, r.bankEnd, r.tl.map((x) => x.tot), t.own, t.owedBank, t.owedFam]; },
+    putIn: () => wealth.putIn(d, lastMonths(d, 12)),
+    monthPages: () => [months.usualSpend(d), months.catJump(d), yms.map((ym) => [months.expenseTree(d, ym), months.investTree(d, ym), months.limitRows(d, ym).map((x) => [x.sp, x.lim]), months.dailySpend(d, ym), months.resvMonth(d, ym)?.put, months.resvMonth(d, ym)?.end])],
+    yearPages: () => { const y = +now.slice(0, 4), M = lastMonths(d, 12), F = M.map((ym) => ins.monthFigures(d, ym)); return [months.yearTotals(F), months.addUp(F.map((f) => f.byCat)), months.whereWent(d, M), months.runningSpend(d, y, 12), months.savingsRate(d, M, F.map((f) => f.income), F.map((f) => f.expense)), months.resvYearRows(d, y)?.rows, months.homeYear(d, String(y)), oldDeductions(d, inv.fyOf(d.today), 0)]; },
+    planPages: () => { const m = pf.monthList(d), b = pf.bigMonthFigures(d); return [m.total, m.left, m.pct, m.done.length, pf.monthlySips(d), pf.renewalsYear(d), b.big, b.prop, b.regular, b.total]; },
+    spending: () => { const M = lastMonths(d, 12), k = (t: { categoryId?: string }): string => t.categoryId ?? "none"; return [spendBy(d, () => true, k), spendShares(d, () => true, (t) => !!t.paidBy, k, 3), spendMonths(d, M, () => true, (t) => !!t.paidBy), A.filter((a) => a.type === "card").map((a) => { const c = cardYear(d, a); return [c.spend, c.chargesTotal]; })]; },
+    fundYears: () => Hs.map((h) => { if (h.type === "EPF" && h.epf) { const e = inv.epfCalc(d, h); return e && epfYears(e); } if (h.type === "PPF" && h.ppf) { const p = inv.ppfCalc(d, h); return p && ppfYears(p, Array.from({ length: p.fyNow - p.fy0 + 1 }, (_, i) => p.fy0 + i)); } return null; }),
   };
   return Object.fromEntries(Object.entries(F).map(([k, f]) => [k, plainOf(f())]));
 }
@@ -114,6 +132,12 @@ test("the figures add up in every household: no impossible numbers, and parts al
     props.propList(d).forEach((p, i) => { const c = f.property[i][0]; if (p.id !== "p1" && (!p.loanId || (d.byId("loans", p.loanId) && c.bankPaid > 0))) near(c.own + c.owed, c.cost + c.interest, 200, `${h}: ${p.id}, yours + owed = cost + interest`); });
     for (const l of f.loans) for (const r of l[10] ?? []) near(r.open + r.int - r.emi, r.bal, 1, `${h}: ${l[0]} ${r.ym}, opening + interest - EMI = closing`);
     for (const l of d.live("loans") as any[]) { const s = snapOf(d, l.id, "Me")!; near(owedOn(s).amount, s.out, 100, `${h}: ${l.id} as shared and as yours`); }
+    const [w, , , , it, bt, wh, oo] = f.wealth, sum = (l: any[]): number => l.reduce((a, x) => a + x[1], 0); void w;
+    near(sum(wh.parts), wh.total, 1, `${h}: where the money is`); near(sum(bt.top), bt.total, 0.01, `${h}: investments by kind`); near(it.value - it.inv, it.gain, 1, `${h}: the gain`);
+    near(oo.own - oo.owe, f.netWorth.total, 2, `${h}: owned less owed is net worth`);
+    for (const x of f.monthPages[2]) { const t = x[0].reduce((a: number, g: any) => a + g[1].total, 0); for (const [, g] of x[0]) near(g.cats.reduce((a: number, c: any) => a + c[1].total, 0), g.total, 1, `${h}: a group's categories make its total`); void t; }
+    near(sum(f.spending[0]), f.spending[1].top.concat(f.spending[1].rest).reduce((a: number, x: any) => a + x[1].v, 0), 1, `${h}: spending by category and by who paid`);
+    { const m = f.mainAccount[0]; if (m) near(m.cb + m.later + m.inS - m.outS - m.early, m.end, 1, `${h}: today to month-end`); }
     const r = f.reserve[0]; if (r.a) near(r.free + r.held + r.funds.reduce((a: number, x: any) => a + x.have, 0) + r.parked + r.inAtoms, r.bal, 2, `${h}: savings' parts and its balance`);
     for (const b of f.bills) for (const x of b) assert.ok(x[2].left >= 0, `${h}: a bill below zero`);
   }
