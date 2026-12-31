@@ -353,7 +353,8 @@ export const insightsPage: Page = {
     if (x.yr !== undefined) { S.year = (S.year || +h.data().today.slice(0, 4)) + +x.yr; return redraw(); }
     if (x.ypdf !== undefined) { void reviewPdf(h.data(), +x.ypdf); return; }
     if (x.yall !== undefined) { const s = S as unknown as { f: TxFilter; txLimit?: number }; s.f = { ...blankFilter("expense"), period: "custom", from: `${x.yall}-01-01`, to: `${x.yall}-12-31` }; s.txLimit = 0; return h.go("activity"); }
-    if (x.ytab !== undefined) { S.yearTab = x.ytab; return redraw(); }
+    if (x.ytab !== undefined) { S.yearTab = x.ytab; if (x.ytab === "review" && !S.year && now.endsWith("-01")) S.year = +now.slice(0, 4) - 1;   // in January, the year that has just ended
+      return redraw(); }
     if (x.taxfy !== undefined) { S.taxFy = (S.taxFy || fyOf(h.data().today)) + +x.taxfy; return redraw(); }
     if (x.trn !== undefined) { S.trN = +x.trn; return redraw(); }
     if (x.trp !== undefined) { S.trP = x.trp; S.trD = ""; return redraw(); }

@@ -20,9 +20,11 @@ export function newBanks(d: MoneyData, bal: Map<string, Paise>, st: AccState): s
   // an account's row opens it; what's inside it (big bills, atoms) and its interest are on its page
   const bankRow = (a: Acc): string => {
     const v = at(a), done = d.byId<Rec & { to?: string; deleted?: boolean }>("settings", `bankdone:${a.id}`), marks = [a.id === main ? "Main" : "", a.reserve ? "Big bills" : "", a.noTotal ? "Not in totals" : ""].filter(Boolean);
-    return row(a.name ?? "", { tile: a.type === "cash" ? tile("noent", "amber") : tile("bank", a.id === main ? "blue" : "aqua"), subHtml: marks.map(pill).join("") + (done?.to && !done.deleted ? doneMark("Matched") + html`<span>up to ${day(String(done.to))}</span>` : a.type === "cash" ? "" : html`<span>Not matched with the bank yet</span>`), amount: plain(v), act: html`data-acc="${a.id}"`, label: `${a.name ?? ""}, ${plain(v)}. Open` });
+    return row(a.name ?? "", { tile: a.type === "wallet" ? tile("wallet", "aqua") : a.type === "cash" ? tile("noent", "amber") : tile("bank", a.id === main ? "blue" : "aqua"), subHtml: marks.map(pill).join("") + (done?.to && !done.deleted ? doneMark("Matched") + html`<span>up to ${day(String(done.to))}</span>` : a.type === "cash" ? "" : html`<span>Not matched with the bank yet</span>`), amount: plain(v), act: html`data-acc="${a.id}"`, label: `${a.name ?? ""}, ${plain(v)}. Open` });
   };
-  add(L, "Banks and cash", panel(...(banks.length ? banks.map(bankRow) : [quiet("No bank accounts yet.")])), { count: String(banks.length) });
+  const wal = banks.filter((a) => a.type === "wallet"), own = banks.filter((a) => a.type !== "wallet");
+  add(L, "Banks and cash", panel(...(own.length ? own.map(bankRow) : [quiet("No bank accounts yet.")])), { count: String(own.length) });
+  if (wal.length) add(L, "Wallets", panel(...wal.map(bankRow)), { count: String(wal.length) });
   L.push(`<div class="o-sec" style="--n:${k++}">${outline("Add an account or card", 'id="addAcc" style="width:100%"')}</div>`);
   // cards: those with something to pay or spent first; the quiet ones fold
   const quietOnes = C.all.filter((r) => r.pay <= 50 && r.out <= 50 && r.c), fold = !st.allCards && quietOnes.length > 1, cards = fold ? C.all.filter((r) => !quietOnes.includes(r)) : C.all;

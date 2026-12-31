@@ -10,6 +10,8 @@
  * (lnShares: yours; lnSeen: theirs).
  */
 import type { Module } from "../types.ts";
+import { isNew } from "../../core/look.ts";
+import { newShared } from "../../orbit/shared.ts";
 import { ctx } from "../../core/app.ts";
 import { html, raw } from "../../core/dom.ts";
 import { aesKey, fromB64, open, rnd, seal, TD, TE, toB64, type Sealed } from "../../core/crypto.ts";
@@ -341,14 +343,15 @@ export function snapCard(s: LoanSnap): string {
 
 export const lnview: Module = {
   id: "lnview", label: "Shared loan", icon: "M4 12v8h16v-8M12 3v13M7 8l5-5 5 5", hidden: true,
-  place: () => "money", back: () => "#/money/accounts",
+  place: () => "money", back: () => (isNew() ? "#/money/loans" : "#/money/accounts"), spot: () => ({ place: "wealth", tab: "loans" }),
   title: () => { const r = seenRecs().find((x) => x.id === route()[1]); const s = theirs.get(route()[1] ?? "")?.snap; return `${s?.who ?? r?.who ?? "Shared"}'s loan`; },
   render(root) {
     const sid = route()[1] ?? "", rec = seenRecs().find((x) => x.id === sid), t = theirs.get(sid);
     if (!started) void startLoanShare();
     if (!rec) { root.innerHTML = html`<section class="card"><p>This loan isn't on your list.</p><a class="btn" href="#/money/accounts">Back</a></section>`; return; }
     const s = t?.snap;
-    root.innerHTML = html`<div class="lnview"><div class="lnban">${t?.gone ? `${rec.who ?? "They"} stopped sharing this loan` : `Shared by ${s?.who ?? rec.who ?? "them"} · view only`}</div>
+    if (isNew()) { root.innerHTML = newShared(s ?? null, s?.who ?? rec.who ?? "They", !!t?.gone, !rec.acc); document.body.dataset.drawn = "1"; }
+    else root.innerHTML = html`<div class="lnview"><div class="lnban">${t?.gone ? `${rec.who ?? "They"} stopped sharing this loan` : `Shared by ${s?.who ?? rec.who ?? "them"} · view only`}</div>
       ${raw(s ? snapCard(s) : html`<p class="note">Loading…</p>`)}
       <p class="note">Repayments that reach you are added to your Money as income${rec.acc ? "" : " (choose an account to switch this on)"}.</p>
       <button class="btn" type="button" id="lnLeave">Remove from my list</button></div>`;

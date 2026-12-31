@@ -1,0 +1,30 @@
+/** Wealth › Loans › a loan someone shares with you, in the new design (approved 31 Dec 2026). View only: the figures are the ones they sent. */
+import { html, raw } from "../core/dom.ts";
+import { owedOn, type EmiRow, type LoanSnap, type PlanRow } from "../modules/loanshare/data.ts";
+import { big, doneMark, due, ic, monthName, outline, over, panel, quiet, row, rs, section, stat, tile } from "./parts.ts";
+
+const day = (d: string, year = true): string => `${+d.slice(8)} ${monthName(d.slice(0, 7), year)}`;
+const more = (title: string, body: string, n: number): string => `<details class="o-more" style="--n:${n}"><summary>${title}${ic("chev")}</summary><div style="margin-top:12px">${body}</div></details>`;
+/** `s` is null while it loads, or after they stopped sharing. */
+export function newShared(s: LoanSnap | null, who: string, gone: boolean, noAcc: boolean): string {
+  const L: string[] = [], R: string[] = []; let n = 2;
+  const leave = `<div class="o-ord" style="--n:96">${outline("Remove from my list", 'id="lnLeave" style="width:100%"')}</div><p class="o-mut o-ord" style="padding:0 6px;--n:98">${html`It updates by itself when ${who} records a payment. You can't change anything here. Repayments that reach you are added to your Money as income${noAcc ? " once you choose an account for them" : ""}.`}</p>`;
+  L.push(`<div class="o-ord" style="--n:0">${panel(html`<div class="o-row">${raw(tile("people", "pink"))}<span class="o-grow"><span class="o-name">${gone ? `${who} stopped sharing this loan` : `${who} shares this loan with you`}</span><span class="o-mut">View only: you see what's on this page</span></span></div>`)}</div>`);
+  if (!s) return `<div class="o-pg o-one lnview">${L.join("")}${gone ? "" : panel(quiet("Loading…"))}${leave}</div>`;
+  const { amount: left, mine } = owedOn(s), plan = s.plan ?? [], next = plan.find((r) => r.st === "due" || r.st === "later"), ahead = plan.filter((r) => r.st === "due" || r.st === "later"), bl = s.bankLoan, em = s.emis ?? [], given = s.given ?? [], gave = given.reduce((x, g) => x + g.amount, 0), nextEmi = em.find((e) => e.st === "due"), toRepay = em.filter((e) => e.st === "lender").reduce((x, e) => x + e.amount, 0);
+  const says = bl && nextEmi ? `Next EMI ${rs(nextEmi.amount)}${bl.day ? ` on ${bl.day} ${monthName(nextEmi.ym)}` : ` in ${monthName(nextEmi.ym)}`}` : next ? `Next: ${rs(next.amount)} in ${monthName(next.ym)}` : "";
+  L.push(html`<section class="o-panel o-total o-sec" style="--n:1"><p class="o-lbl">${mine ? `${s.who} owes you` : `${s.who}'s loan, still owed`}</p><p class="o-fig">${raw(big(left))}</p><p class="o-mut">${[s.name, says].filter(Boolean).join(". ")}</p>${raw((bl ? stat(`Left on the ${bl.lender} loan`, rs(bl.left)) : "") + (gave ? stat("You gave", rs(gave), given.length === 1 ? { sub: `on ${day(given[0]!.date)}` } : {}) : "") + (toRepay ? stat("EMIs you paid, not yet repaid", rs(toRepay)) : "") + (s.repaid > 50 ? stat("Paid back so far", rs(s.repaid)) : ""))}</section>`);
+  if (bl) L.push(section(`${bl.lender} loan in your name`, panel(stat("Loan", rs(bl.principal)), bl.rate ? stat("Interest", `${Math.round(bl.rate * 100) / 100}% a year`) : "", stat("EMI", rs(bl.emi), bl.day ? { sub: `on day ${bl.day} of each month` } : {}), bl.start ? stat("Runs", `${monthName(bl.start)}${bl.end ? ` to ${monthName(bl.end)}` : ""}`) : ""), { n: n++ }));
+  if (given.length > 1) L.push(section("You gave", panel(...given.map((g) => row(day(g.date), { sub: g.purpose, amount: rs(g.amount), top: true }))), { n: n++ }));
+  const emi = (e: EmiRow): string => row(monthName(e.ym), { amount: rs(e.amount), top: true, subHtml: e.st === "lender" ? due("To repay you") + "<span>You paid it</span>" : e.st === "repaid" ? doneMark("Repaid") + html`<span>${e.on ? `${day(e.on)}. ` : ""}You paid it</span>` : e.st === "borrower" ? doneMark(`Paid by ${s.who.split(" ")[0]!}`) : html`<span>Due${bl?.day ? ` on ${String(bl.day)} ${monthName(e.ym, false)}` : ""}</span>` });
+  if (em.length) { R.push(section("EMIs", panel(...em.slice(0, 5).map(emi)), { count: String(em.length), n: n++ })); if (em.length > 5) R.push(more(`The other ${em.length - 5} EMIs`, panel(...em.slice(5).map(emi)), n++)); }
+  const pl = (r: PlanRow): string => row(monthName(r.ym), { amount: rs(r.amount), top: true, subHtml: r.st === "paid" ? doneMark("Paid") + (r.on ? html`<span>${day(r.on)}</span>` : "") : r.st === "missed" ? over("Missed") : r.st === "due" ? due("Due this month") : undefined });
+  if (ahead.length) { const last = ahead[ahead.length - 1]!, few = ahead.slice(0, 4); R.push(section("Still to come", panel(...few.map(pl), ahead.length > 5 ? html`<div class="o-row o-stat"><span class="o-name">Last one, ${monthName(last.ym)}</span><span class="o-amt">${rs(last.amount)}</span></div>` : ahead.slice(4).map(pl).join("")), { count: String(ahead.length), n: n++ })); }
+  if (plan.length > 1) R.push(more(`Whole plan, ${plan.length} months`, panel(...plan.map(pl)), n++));
+  if (s.missed?.length) R.push(section("Missed", panel(...s.missed.map((m) => row(`${monthName(m.ym)}${m.kind === "emi" ? " EMI" : ""}`, { sub: m.kind === "emi" ? `You paid ${s.who}'s bank EMI${m.repaid ? `. Repaid ${day(m.repaid)}` : ""}` : "A planned repayment", amount: rs(m.amount), top: true }))), { n: n++ }));
+  const pay = (p: LoanSnap["pays"][number]): string => row(day(p.date), { subHtml: doneMark("Paid") + (p.purpose ? html`<span>${p.purpose}</span>` : ""), amount: `+ ${rs(p.amount)}`, good: true, top: true });
+  R.push(section("Paid back", panel(...(s.pays.length ? s.pays.slice(0, 5).map(pay) : [quiet("No payments yet.")])), { count: s.pays.length ? String(s.pays.length) : "", n: n++ }));
+  if (s.pays.length > 5) R.push(more(`The other ${Math.min(s.pays.length, 36) - 5} payments`, panel(...s.pays.slice(5, 36).map(pay)), n++));
+  R.push(html`<p class="o-mut o-ord" style="padding:0 6px;--n:95">Updated ${day(s.asOf)}.</p>`);
+  return `<div class="o-pg lnview"><div class="o-cols half"><div class="o-col">${L.join("")}${leave}</div><div class="o-col">${R.join("")}</div></div></div>`;
+}
