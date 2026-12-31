@@ -1,6 +1,6 @@
 /** Life › Records in the new design (round "Life", approved 31 Dec 2026): the names, one name's headings, and the other pages in the new panels. */
 import { html, raw } from "../core/dom.ts";
-import { due, over, panel, row, section, tile, type Tint } from "./parts.ts";
+import { due, outline, over, panel, pill, quiet, row, section, tile, type Tint } from "./parts.ts";
 import type { Icon } from "./icons.ts";
 
 export interface NameRow { id: string; name: string; sub: string; next: string }
@@ -23,3 +23,27 @@ export function newName(o: { id: string; name: string; pins: string; up: { title
 }
 /** Any other Records page: its own lists, in the new panels. */
 export const newInner = (body: string): string => `<div class="o-pg o-one"><div class="mv rcv"><div class="o-old" id="rcView">${body}</div></div></div>`;
+/* ---------- a heading's own page: visits, details and files, and the places (drawings RVisits, RDetails, RFiles, RPlaces) ---------- */
+const TINTS: Tint[] = ["blue", "pink", "aqua", "amber"];
+/** `top`: its picture, kind and Edit; `rest`: what stays in its older form (an open episode's card). */
+const headed = (top: string, rest: string, secs: string[], add: string): string => `<div class="o-pg o-one"><div class="o-old">${top}${rest}</div>${secs.join("")}<div class="o-sec" style="--n:9">${add}</div></div>`;
+export interface VisitRow { id: string; title: string; when: string; note: string; ep: boolean; more: string; files: number }
+const nFiles = (n: number): string => (n ? pill(`${n} file${n === 1 ? "" : "s"}`) : "");
+export function newVisits(o: { top: string; open: string; next: { id: string; title: string; when: string; late: boolean; early: boolean }[]; past: VisitRow[]; add: string }): string {
+  const L: string[] = [];
+  if (o.next.length) L.push(section(o.next.length === 1 ? "Next one" : "Coming up", panel(...o.next.map((e) => row(e.title, { tile: tile("clock", e.late ? "pink" : "amber"), subHtml: `${e.late ? over(`Was due ${e.when}`) : due(e.when)}${e.early ? html`<span>Reminds you a day before</span>` : ""}`, act: html`data-event="${e.id}"` }))), { n: 1 }));
+  if (o.past.length) L.push(section("Past entries", panel(...o.past.map((e) => row(e.title, { tile: tile(e.ep ? "clock" : "cal", e.ep ? "pink" : "blue"), subHtml: html`<span>${e.when}</span>${raw(e.note ? html`<span class="o-rnote">${e.note}</span>` : "")}${raw(e.more ? html`<span>${e.more}</span>` : "")}${raw(e.ep ? pill("Episode") : "")}${raw(nFiles(e.files))}`, act: html`data-event="${e.id}"` }))), { count: String(o.past.length), n: 2 }));
+  if (!L.length && !o.open) L.push(panel(quiet("No entries yet.")));
+  return headed(o.top, o.open, L, o.add);
+}
+export function newDetails(o: { top: string; fields: { id: string; label: string; value: string; dated: number; hist: string }[] }): string {
+  const one = (f: (typeof o.fields)[number]): string => html`<div class="o-row"><button type="button" class="o-grow o-rval" data-field="${f.id}"><span class="o-mut">${f.label}</span><span class="o-name b">${f.value || "Not filled in"}</span>${raw(f.dated > 1 ? html`<span class="o-mut">${f.dated} dated</span>` : "")}</button><span class="o-side o-rbtn">${raw(f.hist ? html`<a class="o-link" href="${f.hist}">History</a>` : "")}<button type="button" class="o-link" data-fedit="${f.id}" aria-label="Change the field ${f.label}">Edit</button></span></div>`;
+  return headed(o.top, "", [o.fields.length ? panel(...o.fields.map(one)) : panel(quiet("No fields yet."))], outline("Add a detail", 'id="rcAddField"'));
+}
+export function newFiles(o: { top: string; docs: { id: string; title: string; when: string; files: number }[]; add: string }): string {
+  return headed(o.top, "", [o.docs.length ? section("All files", panel(...o.docs.map((d, i) => row(d.title, { tile: tile("file", TINTS[(i + 3) % 4]!), subHtml: html`<span>${d.when}</span>${raw(nFiles(d.files))}`, act: html`data-doc="${d.id}"` }))), { count: String(o.docs.length), n: 1 }) : panel(quiet("No files yet."))], o.add);
+}
+export function newPlaces(ps: { id: string; name: string; sub: string; tel: string }[]): string {
+  const one = (p: (typeof ps)[number], i: number): string => html`<div class="o-row">${raw(tile("pin", TINTS[(i + 2) % 4]!))}<button type="button" class="o-grow o-rval" data-place="${p.id}"><span class="o-name">${p.name}</span>${raw(p.sub ? html`<span class="o-mut">${p.sub}</span>` : "")}</button>${raw(p.tel ? html`<span class="o-side"><a class="o-link o-nochev" href="tel:${p.tel}" aria-label="Call ${p.name}">Call</a></span>` : "")}</div>`;
+  return `<div class="o-pg o-one">${ps.length ? section("Places and people", panel(...ps.map(one)), { count: String(ps.length), n: 1 }) : panel(quiet("None yet. Save a place or person once, then link entries and files to it."))}<div class="o-sec" style="--n:9">${outline("Add a place or person", 'id="rcAddPlace"')}<p class="o-mut o-foot">The address and phone number show when you open one.</p></div></div>`;
+}

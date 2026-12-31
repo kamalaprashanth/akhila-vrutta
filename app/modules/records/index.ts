@@ -8,7 +8,7 @@ import { installLines, lineOver } from "../../orbit/line.ts";
 import { guess, ownButton, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
 import { isNew } from "../../core/look.ts";
-import { newInner, newName, newNames } from "../../orbit/records.ts";
+import { newDetails, newFiles, newInner, newName, newNames, newPlaces, newVisits } from "../../orbit/records.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
 import type { Rec } from "../../core/store.ts";
@@ -93,7 +93,8 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
   const top = html`<div class="rcact">${raw(ownButton("rcHeads", h as Head & OwnLook, h.title, guess(h.title, RC_EMO[h.kind] ?? "📋"), 52))}<span class="note">${kindOf(h.kind).label} · ${n.name}</span><button type="button" class="lnk" id="rcEditHead" data-head="${h.id}">Edit</button></div>`;
   const sub = "";
   if (h.kind === "details") {
-    const fs = fieldsOf(r, h.id);
+    const fs = fieldsOf(r, h.id), says = (f: Field): string => { const v = latest(r, f.id); return f.type === "date" && v && /birth|born|dob/i.test(f.label) ? `${show(f, v)}, ${yearsSince(String(v.v), t)} years` : show(f, v); };
+    if (isNew()) return newDetails({ top, fields: fs.map((f) => ({ id: f.id, label: f.label, value: says(f), dated: f.hist ? valsOf(r, f.id).length : 0, hist: f.hist ? `#/records/${n.id}/f/${f.id}` : "" })) });
     return html`${raw(top)}${raw(sub)}${raw(fs.length ? html`<div class="list">${raw(fs.map((f) => {
       const v = latest(r, f.id), shown = f.type === "date" && v && /birth|born|dob/i.test(f.label) ? `${show(f, v)} · ${yearsSince(String(v.v), t)} years` : show(f, v);
       return html`<div class="row tap" data-field="${f.id}"><div class="main"><div class="t" role="button" tabindex="0">${f.label}${f.hist ? " ⟲" : ""}</div><div class="s">${shown || "Not filled in"}${f.hist && valsOf(r, f.id).length > 1 ? ` · ${String(valsOf(r, f.id).length)} dated` : ""}</div></div>${raw(f.hist ? html`<a class="lnk" href="#/records/${n.id}/f/${f.id}">History</a>` : "")}<button type="button" class="lnk rcfe" data-fedit="${f.id}" aria-label="Change the field ${f.label}">⋯</button></div>`;
@@ -155,10 +156,17 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
     const epCard = (e: REvent): string => { const sm = epSummary(e, t); return html`<div class="card rcep"><div class="rcsrow"><b class="tap" data-event="${e.id}" role="button" tabindex="0">Episode · ${e.title}</b><span>since ${dayLabel(e.date, t)}</span></div>
       ${raw(sm.map(([k, v]) => html`<div class="rcsrow"><span>${k}</span><span>${v}</span></div>`).join("") || html`<p class="note">Nothing logged yet.</p>`)}
       <div class="btns"><button type="button" class="btn pri sm" data-eplog="${e.id}">+ Add</button><button type="button" class="btn sm" data-epend="${e.id}">End episode</button>${raw(e.log?.length ? html`<button type="button" class="btn sm" data-eppdf="${e.id}">Save as PDF</button>` : "")}</div></div>`; };
+    if (isNew()) {
+      // what's next: each entry's own next date, unless a newer entry came on or after it
+      const next = all.filter((e) => e.next && !all.some((x) => x.id !== e.id && x.date > e.date && x.date >= e.next!)).sort((a, b) => a.next!.localeCompare(b.next!));
+      return newVisits({ top, open: open.map(epCard).join(""), next: next.map((e) => ({ id: e.id, title: e.nextWhat || `After ${e.title}`, when: dayLabel(e.next!, t), late: e.next! < t, early: !!e.early })), add: html`<button type="button" class="o-ob" id="rcAddEvent">Add an entry</button>`,
+        past: es.map((e) => ({ id: e.id, title: e.title, when: `${dayLabel(e.date, t)}${e.ep && e.end ? ` to ${dayLabel(e.end, t)}` : ""}${e.place && pl.get(e.place) ? `, ${pl.get(e.place)!}` : ""}`, note: e.notes?.split("\n")[0] ?? "", ep: !!e.ep, more: e.ep ? epSummary(e, t).map(([k, v]) => `${k} ${v}`).join(", ") : "", files: filesOf({ c: "rcEvents", id: e.id }).length })) });
+    }
     return html`${raw(top)}${raw(sub)}${raw(open.map(epCard).join(""))}${raw(es.length ? html`<div class="rctl">${raw(es.map((e) => { const nf = filesOf({ c: "rcEvents", id: e.id }).length; return html`<div class="rctle tap" data-event="${e.id}" role="button" tabindex="0"><span class="rcdot" aria-hidden="true"></span><div class="s">${dayLabel(e.date, t)}${e.place ? ` · ${pl.get(e.place) ?? ""}` : ""}</div><b>${e.title}</b>${raw(e.notes ? html`<div class="s">${e.notes.split("\n")[0]}</div>` : "")}${raw(e.ep ? html`<div class="s">${`Episode${e.end ? ` till ${dayLabel(e.end, t)}` : ""}`}${epSummary(e, t).map(([k, v]) => ` · ${k} ${v}`).join("")}</div>` : "")}<div class="s">${[nf ? `${nf} file${nf === 1 ? "" : "s"}` : "", e.next ? `next ${dayLabel(e.next, t)}${e.early ? " · remind 1 day before" : ""}` : ""].filter(Boolean).join(" · ")}</div></div>`; }).join(""))}</div>` : html`<p class="note">No entries yet.</p>`)}${raw(fab("rcAddEvent", "Add an entry"))}`;
   }
   if (h.kind === "files") {
     const ds = docsOf(r, h.id), pl = new Map(places(r).map((p) => [p.id, p.name]));
+    if (isNew()) return newFiles({ top, docs: ds.map((d) => ({ id: d.id, title: d.title, when: `${dayLabel(d.date, t)}${d.place && pl.get(d.place) ? `, ${pl.get(d.place)!}` : ""}`, files: filesOf({ c: "rcDocs", id: d.id }).length })), add: html`<button type="button" class="o-ob" id="rcAddDoc">Add a file</button>` });
     return html`${raw(top)}${raw(sub)}${raw(ds.length ? html`<div class="list">${raw(ds.map((d) => { const nf = filesOf({ c: "rcDocs", id: d.id }).length; return html`<div class="row tap" data-doc="${d.id}" role="button" tabindex="0"><div class="main"><div class="t">${d.title}</div><div class="s">${dayLabel(d.date, t)}${d.place ? ` · ${pl.get(d.place) ?? ""}` : ""}</div></div><span class="s">${nf} file${nf === 1 ? "" : "s"}</span>${raw(chev)}</div>`; }).join(""))}</div>` : html`<p class="note">No files yet.</p>`)}${raw(fab("rcAddDoc", "Add files"))}`;
   }
   if (h.kind === "due") {
@@ -222,6 +230,10 @@ function summaryPage(r: Reader, n: RName, t: string): string {
 
 function placesPage(r: Reader): string {
   const ps = places(r);
+  if (isNew()) {
+    const t = today(), es = r.all<REvent>("rcEvents").filter((e) => !e.deleted);
+    return newPlaces(ps.map((p) => { const at = es.filter((e) => e.place === p.id), nx = at.map((e) => e.next ?? "").filter((d) => d >= t).sort()[0]; return { id: p.id, name: p.name, sub: [p.note?.split("\n")[0] ?? "", at.length ? `${at.length} visit${at.length === 1 ? "" : "s"}` : "", nx ? `next on ${dayLabel(nx, t)}` : ""].filter(Boolean).join(", "), tel: p.phone?.replace(/[^\d+]/g, "") ?? "" }; }));
+  }
   return html`${raw(back("#/records", "Places and people"))}${raw(ps.length ? html`<div class="list">${raw(ps.map((p) => html`<div class="row tap" data-place="${p.id}"><div class="main"><div class="t" role="button" tabindex="0">${p.name}</div><div class="s">${[p.phone, p.address?.split("\n")[0]].filter(Boolean).join(" · ")}</div></div>${raw(p.phone ? html`<a class="lnk" href="tel:${p.phone.replace(/[^\d+]/g, "")}">Call</a>` : "")}</div>`).join(""))}</div>` : html`<p class="note">None yet. Save a place or person once, then link entries and files to it.</p>`)}${raw(fab("rcAddPlace", "Add a place or person"))}`;
 }
 

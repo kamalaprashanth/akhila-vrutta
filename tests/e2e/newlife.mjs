@@ -10,7 +10,7 @@ await p.evaluate(() => {
   for (const [id, name] of [["w1", "Test <b>walk</b>"], ["w3", "Test reading"]]) { O.push(w("habits", { id, name, group: "Morning", kind: "check", start: day(40), ...(id === "w3" ? { timer: { mode: "down", min: 20 } } : {}) })); for (let n = 1; n < 40; n++) if (id === "w1" || n % 3) O.push(w("habitLog", { id: `${id}_${day(n)}`, h: id, d: day(n), v: 1 })); }
   O.push(w("rcNames", { id: "n9", name: "Test person", order: 9 }));
   for (const [id, title, kind] of [["k1", "Test details", "details"], ["k2", "Test readings", "values"], ["k3", "Test visits", "events"]]) O.push(w("rcHeads", { id, who: "n9", title, kind, order: 1 }));
-  O.push(w("rcFields", { id: "g1", head: "k2", label: "Test sugar", type: "number", unit: "mg", lo: 70, hi: 110 }), w("rcVals", { id: "u1", field: "g1", date: day(20), v: "104" }), w("rcVals", { id: "u2", field: "g1", date: day(4), v: "118" }), w("rcEvents", { id: "e9", head: "k3", title: "Test check-up", date: day(9), notes: "All fine" }));
+  O.push(w("rcFields", { id: "g1", head: "k2", label: "Test sugar", type: "number", unit: "mg", lo: 70, hi: 110 }), w("rcVals", { id: "u1", field: "g1", date: day(20), v: "104" }), w("rcVals", { id: "u2", field: "g1", date: day(4), v: "118" }), w("rcEvents", { id: "e9", head: "k3", title: "Test check-up", date: day(9), notes: "All fine", place: "pp", next: day(-30), nextWhat: "Test eyes" }), w("rcEvents", { id: "e8", head: "k3", title: "Test old visit", date: day(200), next: day(100) }), w("rcPlaces", { id: "pp", name: "Test clinic", phone: "080 1111", address: "Made-up road" }), w("rcFields", { id: "g2", head: "k1", label: "Test group", type: "text" }), w("rcVals", { id: "u3", field: "g2", date: day(9), v: "Test answer" }));
   FAKE.writeMany(O);
 });
 await go("#/habits/stats"); t = await text(); ok(/Best streak/.test(t) && /Test <b>walk<\/b>/.test(t) && !/done in all/.test(t), "Statistics: the best run, and a name is only ever words"); await fits("Statistics");
@@ -21,5 +21,8 @@ await go("#/family"); await fits("Family");
 await go("#/records/n9/f/g1"); t = await text(); ok(/Your range is 70/.test(t) && /118/.test(t) && !!(await p.$("main svg")), "a value over time has its chart and range"); await fits("a value");
 for (const h of ["h/k1", "h/k2", "h/k3", "timeline", "summary", "day"]) { await go(`#/records/n9/${h}`); await fits(`Records ${h}`); }
 await go("#/records/n9/timeline"); ok(/Test check-up/.test(await text()), "the timeline has the visit");
+await go("#/records/n9/h/k3"); t = await text(); ok(/Next one Test eyes/.test(t) && !/Test old visit after|After Test old visit/.test(t) && /Past entries 2/.test(t) && /All fine/.test(t), "visits: what's next, and the past ones; a visit made since isn't still due");
+await p.click('main [data-event="e9"]'); await settle(); ok(/Test check-up/.test(await p.evaluate(() => [...document.querySelectorAll("input")].map((x) => x.value).join(" ")) + await p.innerText("body")), "an entry opens on a tap"); await p.keyboard.press("Escape"); await settle();
+await go("#/records/n9/h/k1"); t = await text(); ok(/Test group Test answer/.test(t), "details: each with its answer"); await go("#/records/places"); t = await text(); ok(/Test clinic 1 visit, next on/.test(t) && !/080 1111|Made-up road/.test(t), "a place says its visits; its number waits until it's opened");
 ok(!errors.length, `no errors ${errors.join(" | ")}`);
 await close(); if (failed) { console.error(`${failed} failed`); process.exit(1); } console.log("new design, Life: all passed");

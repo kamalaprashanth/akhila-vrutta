@@ -333,3 +333,6 @@ html.orb .rcv .rcsum{margin:0}html.orb .o-old dl.kv>:is(dt,dd){padding:10px 0!im
 html.orb .rcv .rcchart,html.orb .rcv :is(.rcgraph,.rcplot){background:#fff;border-radius:26px;box-shadow:var(--o-sh);padding:16px}
 /* A habit's own page */
 html.orb .hbv :is(.hbmore b,.hbct){font-size:17px;font-weight:600}html.orb .hbv :is(.hbmore .note,.hbws,.hbws span){font-size:14px}html.orb .hbv .hbbar{background:#E4E6F2!important;height:12px;border-radius:4px}html.orb .hbv .hbbar i{background:linear-gradient(90deg,#5EE6D8,#0C948E)!important;border-radius:4px}
+html.orb .o-rval{background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;min-height:44px;cursor:pointer}html.orb .o-rbtn{display:flex;gap:6px}html.orb .o-rnote{flex-basis:100%;font-size:17px;color:var(--o-ink)}
+html.orb .o-one .o-old>.rcact{display:flex;align-items:center;gap:10px}html.orb .o-one .o-old>.rcact>.lnk{margin-left:auto}html.orb a.o-link.o-nochev::after{content:none}
+html.orb .o-one>.o-sec>.o-ob{width:100%}
