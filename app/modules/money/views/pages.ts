@@ -2,6 +2,7 @@
  * Money pages drawn by Akhila Vrutta. Each page builds its HTML from the stored data and the shared page
  * state, and handles its own taps; the rest (forms, links to other pages) are answered by ui/actions.ts.
  */
+import { isNew } from "../../../core/look.ts";
 import type { MoneyData } from "../calc/data.ts";
 import { dress } from "./txlist.ts";
 import { resetCharts } from "./charts.ts";
@@ -47,7 +48,10 @@ export function mountPages(box: HTMLElement, pages: Record<string, Page>, host: 
     const same = !first && shownView === S.view;
     const before = same ? new Set([...v.querySelectorAll(KEYS)].map(keyOf)) : null;
     resetCharts();
-    const body = page.html(host.data(), host), drawn = body.includes('class="o-pg');
+    let body = page.html(host.data(), host);
+    // in the new design a page not drawn again has its own parts in the new panels, one under the other
+    if (isNew() && !body.includes('class="o-pg')) body = `<div class="o-pg o-one"><div class="o-old">${dress(body)}</div></div>`;
+    const drawn = body.includes('class="o-pg');
     // a page of the new design is drawn whole: its amounts are written as they're meant to look
     v.innerHTML = drawn ? (same ? body.replace('class="o-pg', 'class="o-pg still') : body) : dress(body);
     if (drawn) document.body.dataset.drawn = "1"; else delete document.body.dataset.drawn;
