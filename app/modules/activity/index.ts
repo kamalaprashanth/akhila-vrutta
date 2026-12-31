@@ -6,6 +6,8 @@
  */
 import type { Module } from "../types.ts";
 import { html, raw, toast } from "../../core/dom.ts";
+import { isNew } from "../../core/look.ts";
+import { newLog } from "../../orbit/admin.ts";
 import { askConfirm, closeModal, openSheet } from "../../core/ui.ts";
 import { actAvailable, actOn, currentLog, flushActivity, deleteLog, listLogs, readLog, setActOn, type ActLog } from "../../core/activity.ts";
 import { fileSize, type ActFile } from "../../core/files.ts";
@@ -27,6 +29,12 @@ async function load(): Promise<void> {
 }
 function draw(): void {
   if (!root) return;
+  if (isNew()) {
+    const now = currentLog(); document.body.dataset.drawn = "1";
+    root.innerHTML = newLog({ ok: actAvailable(), on: actOn(), picking: !!picking, picked: picking?.size ?? 0, err, loading: files === null, deletable: !!files?.some((f) => f.id !== now),
+      rows: (files ?? []).map((f) => ({ id: f.id, day: day(f.made), time: hm(f.made), sub: fileSize(f.size), now: f.id === now, picked: !!picking?.has(f.id) })) });
+    return;
+  }
   if (!actAvailable()) { root.innerHTML = html`<section class="card"><h2>Activity log</h2><p class="note">Only for the app's owner, in the Android app.</p></section>`; return; }
   const on = actOn(), cur = currentLog();
   const rows = files === null ? html`<p class="note">Loading from Google Drive…</p>`

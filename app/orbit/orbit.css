@@ -234,7 +234,7 @@ html.orb .o-hbl :is(.hbslip,.hbopen){min-height:48px;border-radius:14px;border:2
 .o-wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;padding:14px 3px}.o-wkd{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:8px 0;border:0;border-radius:16px;background:none;color:var(--o-ink);font:500 13px/1.2 var(--sans);cursor:pointer}.o-wkd b{font-size:17px}.o-wkd>i{display:flex;align-items:flex-end;width:12px;height:52px;border-radius:6px;background:var(--o-off2);overflow:hidden}.o-wkd>i>i{display:block;width:100%;background:var(--o-tick)}.o-wkd.on{background:var(--o-ink);color:#fff}.o-wkd:disabled{opacity:.55;cursor:default}
 html.orb #hbBack{display:none}
 /* ---------- Household ---------- */
-.o-one{max-width:720px}.o-word{font-size:calc(26px/var(--ts,1)*min(var(--ts,1),1.3))!important;line-height:1.2}.o-txt{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:44px}
+.o-one{max-width:720px}.o-total .o-fig.o-word,html.orb .o-fig.o-word{font-size:calc(26px/var(--ts,1)*min(var(--ts,1),1.3));line-height:1.2}.o-txt{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:44px}
 html.orb #dBack{display:none}
 /* ---------- Calendar ---------- */
 .o-calh{display:flex;align-items:center;justify-content:space-between}.o-calh h2{font-size:18px;font-weight:700}.o-round{width:48px;height:48px;border:0;border-radius:50%;background:#fff;color:var(--o-ink);box-shadow:var(--o-sh-btn);display:flex;align-items:center;justify-content:center;cursor:pointer}#cmPrev svg{transform:rotate(180deg)}
@@ -345,3 +345,4 @@ html.orb .o-form{padding:16px;display:grid;gap:14px}html.orb .o-form .o-f{displa
 .o-code{font-size:13px;overflow-wrap:anywhere;color:var(--o-soft)}.o-ob.bad{color:var(--o-bad);border-color:currentColor}.o-done.no{color:var(--o-bad)}.o-done.no i{background:var(--o-bad)}.o-fold summary{padding:12px 6px;font-size:16px;font-weight:700;cursor:pointer}html.orb label.o-bare{padding:0;margin:0;border:0;background:none;box-shadow:none;flex:none}
 .o-use{padding:16px}.o-ends{display:flex;justify-content:space-between;font-size:13px;color:var(--o-soft);margin:6px 0}html.orb .usebar{display:block;margin-top:8px;background:#E4E6F2}html.orb .usebar i,html.orb .usechart i{background:#2F56D0}html.orb .usebar.over i,html.orb .usechart .over i{background:var(--o-bad)}
 .o-av{font-style:normal}
+.o-big{font-size:calc(26px/var(--ts,1)*min(var(--ts,1),1.35));font-weight:800;color:var(--o-ink)}.o-list{margin:0;padding-left:20px;display:grid;gap:6px;font-size:17px}.o-when{flex:none;min-width:72px;font-size:15px;font-weight:700;color:var(--o-soft)}html.orb button.o-swt{border:0;padding:0;min-height:32px;cursor:pointer}

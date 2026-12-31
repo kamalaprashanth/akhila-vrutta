@@ -6,6 +6,8 @@
 import type { Module } from "../types.ts";
 import { html, raw, toast } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
+import { isNew } from "../../core/look.ts";
+import { newPlan, type PlanView } from "../../orbit/admin.ts";
 import { isNative } from "../../core/native.ts";
 import { buy, DOC_FREE, plan, playPrices, PRICES, refreshPlan, restore, type Product } from "../../core/plan.ts";
 
@@ -19,6 +21,18 @@ const buyBtn = (p: Product, label: string, pri: boolean): string => isNative()
 
 function draw(root: HTMLElement): void {
   const p = plan(), app = isNative();
+  if (isNew()) {
+    document.body.dataset.drawn = "1";
+    const fam = p.via === "owner" || (p.family && (p.via === "gift" || p.via === "bought")), has = p.via !== "owner" && p.via !== "gift" && p.via !== "bought" && p.via !== "family" ? "" : p.via === "family" ? "family" : fam ? "both" : "web";
+    const BOTH = ["A family space for up to 5 people", "Everyone you add gets the website too"], buyTxt = (k: Product, t: string): string => (app ? `${t}, ${prices[k]}` : "");
+    const more: PlanView["more"] = [];
+    if (!has) more.push({ title: "Web", price: prices.web, note: "Once, for one person", has: ["The website on your laptop, with everything in step", "Papers without a limit"], buy: buyTxt("web", "Buy Web"), key: "web" });
+    if (!has || has === "family") more.push({ title: "Web and Family", price: prices.web_family, note: "Once, for up to 5 people", has: ["Everything in Web", ...BOTH], buy: buyTxt("web_family", "Buy Web and Family"), key: "web_family" });
+    if (has === "web" && p.via === "bought") more.push({ title: "Add Family", price: prices.family_upgrade, note: "Only the difference", has: BOTH, buy: buyTxt("family_upgrade", "Add Family"), key: "family_upgrade" });
+    root.innerHTML = newPlan({ name: has === "both" ? "Web and Family" : has === "web" ? "Web" : has === "family" ? "Web, through your family" : "Free app", line: p.via === "owner" ? "Included for you" : p.via === "gift" ? "Given to you free" : p.via === "bought" ? "Paid once. No monthly fee and no ads" : p.via === "family" ? "Free, as a member" : "On your phone. No ads",
+      has: ["The app on your phone", ...(has ? ["The website, with everything in step", "Papers without a limit"] : [`Up to ${String(DOC_FREE)} papers`]), ...(has === "both" ? ["A family space for up to 5 people"] : [])], more, family: has === "both" || has === "family", where: !app && more.length > 0, restore: app && p.via !== "owner" && p.via !== "gift", busy });
+    return;
+  }
   const web = html`<div class="pnpk"><h3>Web</h3><div class="pnpr"><b>${prices.web}</b></div>
     <ul><li>Use Akhila Vrutta on your laptop, with everything synced</li><li>Unlimited documents</li><li>For you (1 person)</li></ul>${raw(buyBtn("web", "Buy Web", false))}</div>`;
   const both = html`<div class="pnpk best"><span class="pntag">Best for households</span><h3>Web + Family</h3><div class="pnpr"><b>${prices.web_family}</b></div>
