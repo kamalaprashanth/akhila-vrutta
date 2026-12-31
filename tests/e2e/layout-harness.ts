@@ -32,5 +32,7 @@ const W = window as unknown as Record<string, unknown>;
 W.XLSXROWS = xlsxRows; W.FAKE = fake; W.AV_TEST = true; W.CTX = ctx;
 (ctx as unknown as { store: FakeStore }).store = fake;
 await import("../../app/main.ts");
+W.ASK = (await import("../../app/modules/money/views/advisor.ts")).setAsk;   // made-up answers for the Advisor's check
+W.CLAUDE = (await import("../../app/core/claudeswitch.ts")).setClaude;
 // as the real shell does after a change: draw the page again (Money draws itself)
 fake.subscribe(() => requestAnimationFrame(() => { if (document.body.dataset.mod !== "money") (ctx as unknown as { rerender?: () => void }).rerender?.(); }));

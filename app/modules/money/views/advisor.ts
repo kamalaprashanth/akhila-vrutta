@@ -19,6 +19,9 @@ import { propCalc, type Property } from "../calc/properties.ts";
 import { money, type Tx } from "./txlist.ts";
 import { dFull, GOAL_KINDS, recNextLbl, smartGoal } from "./plan.ts";
 import type { Page, PageHost } from "./pages.ts";
+import { isNew } from "../../../core/look.ts";
+import { newAdvisor } from "../../../orbit/advisor.ts";
+import { monthName } from "../../../orbit/parts.ts";
 import { openSheet, closeModal, toast } from "../ui/kit.ts";
 import { E } from "../ui/env.ts";
 
@@ -222,6 +225,13 @@ function advCheckCard(d: MoneyData, on: boolean): string {
 export function advisorHtml(d: MoneyData, st: AdvState, on: boolean): string {
   const chat = st.advChat || [], P = prof(d), last = chat.length ? chat[chat.length - 1] : null;
   const stale = P.updated && d.today.slice(5) >= "04-01" && P.updated < d.today.slice(0, 4) + "-04-01";
+  if (isNew()) {
+    const c = advCheck(d), now = ymOf(d.today);
+    return newAdvisor({ month: monthName(now, false), on, why: aiOn() && !claudeOn() ? CLAUDE_OFF : "The Advisor isn't switched on for this account. Everything else in Money works as usual.", writing: checkRunning, busy: !!busy,
+      check: c.ym === now && c.quick ? { verdict: String(c.quick.verdict ?? ""), pts: c.quick.pts ?? [], at: dFull(String(c.at)) } : null,
+      profile: !P.updated ? { title: "Fill in your profile for better advice", says: "Age, tax regime, insurance and goals change most answers" } : stale ? { title: "Time for the yearly profile review", says: `Last updated ${dFull(P.updated)}` } : null, updated: P.updated ? dFull(P.updated) : "", qs: ADV_Q.map(([l]) => l),
+      chat: chat.map((m) => (m.role === "user" ? { me: true, html: esc(m.q || m.content) } : { me: false, html: advFmt(m.content) })), live: busy ? (busy.text ? advFmt(busy.text) : "") : null, more: !!last && last.role === "assistant" && !busy });
+  }
   const thread = chat.map((m, i) => (m.role === "user" ? `<div class="advu">${esc(m.q || m.content)}</div>` : `<div class="adva">${chat[i - 1] && !chat[i - 1]!.kind ? '<div class="advtag">Quick answer</div>' : ""}${advFmt(m.content)}</div>`)).join("");
   return `<p class="note" style="margin:6px 0 12px">Looks at your last 24 months of transactions, holdings, loans, property plans, insurance and your profile. Not a SEBI-registered adviser; check before acting.</p>
   ${!P.updated ? `<div class="rdyal" style="cursor:default;background:var(--warn-soft)"><span class="ra1" style="color:var(--warn)">Fill in your profile for better advice</span><span class="ra2">Age, tax regime, insurance and goals change most answers. <a href="#/profile">Open your Profile</a></span></div>` : stale ? `<div class="rdyal" style="cursor:default;background:var(--warn-soft)"><span class="ra1" style="color:var(--warn)">Time for the yearly profile review</span><span class="ra2">Last updated ${dFull(P.updated!)}. <a href="#/profile">Review it</a></span></div>` : ""}

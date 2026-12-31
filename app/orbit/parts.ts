@@ -32,7 +32,7 @@ export interface RowOpts { /** The amount beside the name, with the words under 
   /** at the right, under the amount */ button?: string; /** full width under the row */ under?: string; tag?: string; label?: string;
 }
 export function row(name: string, o: RowOpts = {}): string {
-  if (o.top && o.amount !== undefined) { const { top, amount, ...rest } = o; void top; const out = row(name, rest), at = out.indexOf('<span class="o-name'), end = out.indexOf("</span>", at) + 7; return out.slice(0, at) + `<span class="o-hd">${out.slice(at, end)}${html`<span class="o-amt">${amount}</span>`}</span>` + out.slice(end); }
+  if (o.top && o.amount !== undefined) { const { top, amount, ...rest } = o; void top; const out = row(name, rest), at = out.indexOf('<span class="o-name'), end = out.indexOf("</span>", at) + 7; return out.slice(0, at) + `<span class="o-hd">${out.slice(at, end)}${html`<span class="o-amt${o.good ? " good" : ""}">${amount}</span>`}</span>` + out.slice(end); }
   const words = html`<span class="o-grow"><span class="o-name${o.bold ? " b" : ""}">${name}</span>${raw(o.sub ? html`<span class="o-mut">${o.sub}</span>` : "")}${raw(o.subHtml ? `<span class="o-mut o-mix">${o.subHtml}</span>` : "")}</span>`;
   const side = o.amount !== undefined || o.button || o.tag ? html`<span class="o-side">${raw(o.amount !== undefined ? html`<span class="o-amt${o.good ? " good" : ""}">${o.amount}</span>` : "")}${raw(o.tag ?? "")}${raw(o.button ?? "")}</span>` : "";
   const main = (o.tile ?? "") + words + side;

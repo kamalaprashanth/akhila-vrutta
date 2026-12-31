@@ -97,6 +97,7 @@ const inner = (): boolean => INNER.includes(S.view);
 function innerName(): string {
   if (!inner() || !ctx.store) return "";
   if (S.view === "gainhold" && S.gHold) return String(currentData().byId<Rec & { name?: string }>("holdings", String(S.gHold))?.name ?? "Holding");
+  if (isNew() && (S.view === "banksum" || BANK_NAMES[S.view])) return "Match with bank";
   if (S.view === "banksum") return String(currentData().byId<Rec & { name?: string }>("accounts", String(S.bk ?? ""))?.name ?? "Match with bank");
   if (BANK_NAMES[S.view]) return BANK_NAMES[S.view]!;
   if (EPFTAX_NAMES[S.view]) return EPFTAX_NAMES[S.view]!;
@@ -414,7 +415,7 @@ export const money: Module = {
     if (to && hist()?.mvFrom === to) { history.back(); return true; }
     return false;
   },
-  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || levelName() || SUN_TITLE[S.view] || "Money"),
+  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || levelName() || (isNew() && S.view === "advisor" ? "Advisor" : "") || SUN_TITLE[S.view] || "Money"),
   render(root) {
     const s = ctx.store;
     if (!s) {

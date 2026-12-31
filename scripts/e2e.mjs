@@ -6,9 +6,9 @@ import { existsSync, readdirSync } from "node:fs";
 /** Seconds each takes, roughly (only for sharing them out; others count as 20). */
 const SECONDS = { layout: 330, sunflow: 110, skyflow: 240, dcflow: 86, hideflow: 60, txflow: 85, detflow: 77, hhflow: 60, hbflow: 160, rcflow: 60, shellflow: 60, catflow: 62, accflow: 58, planflow: 36, insflow: 29, bankflow: 45 };
 /** Tools and helpers, not checks. */
-const NOT = new Set(["_nh", "_statement", "_sun", "clock", "pvlook", "tour"]);
+const NOT = new Set(["_nh", "_new", "_statement", "_sun", "clock", "pvlook", "tour"]);
 /** These use the real page, or set the look themselves; the rest use a small page of their own, which _sun.mjs dresses as the app does. */
-const OWN = new Set(["sunflow", "iconflow", "skyflow", "layout", "newlook"]);
+const OWN = new Set(["sunflow", "iconflow", "skyflow", "layout", "newlook", "newflows"]);
 /** These read the made-up data the four in SEEDS leave in test-results/seed: they run after them, in the same share. */
 const LATER = ["skyflow", "shellflow", "phoneflow", "searchflow", "layout"];
 const SEEDS = ["hhflow", "hbflow", "dcflow", "hlflow"];

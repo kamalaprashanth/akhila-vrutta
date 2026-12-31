@@ -165,7 +165,7 @@ export function liveFrom(d: MoneyData, acc: string, lines: Line[]): number {
   if (lines[0]?.bal != null && abs(lines[0].bal - lines[0].amt - open) < 1 && lines[0].d >= N) return 0;
   const i = lines.findIndex((l) => l.d >= N); return i < 0 ? lines.length : i;
 }
-export interface After { ops: { c: string; r: Rec }[]; undo: { was: Rec[]; add: string[] }; now: Paise; after: Paise; bank: Paise | null; older: boolean; todo: number; from: { fixed: Paise; split: Paise; added: Paise; only: Paise }; firstBad: Day; spend: { cat: string; was: Paise; now: Paise }[] }
+export interface After { ops: { c: string; r: Rec }[]; undo: { was: Rec[]; add: string[] }; now: Paise; after: Paise; /** Kept entries on their way to the bank: in the app's balance, not in `after`. */ later: Paise; bank: Paise | null; older: boolean; todo: number; from: { fixed: Paise; split: Paise; added: Paise; only: Paise }; firstBad: Day; spend: { cat: string; was: Paise; now: Paise }[] }
 /** The writes for everything chosen, and the balance and spending they lead to. `id` makes new ids. */
 export function outcome(d: MoneyData, acc: string, P: Plan, ch: Choices, id: () => string, stamp: number): After {
   const live = liveFrom(d, acc, P.lines), idx = new Map(P.lines.map((l, i) => [l.k, i])), end = P.lines[P.lines.length - 1]!, W = new Map<string, BTxn>(), was: Rec[] = [], add: string[] = [];
@@ -212,13 +212,14 @@ export function outcome(d: MoneyData, acc: string, P: Plan, ch: Choices, id: () 
     else if (c.startsWith("acc:")) { const to = c.slice(4); put(t, { ...cur(t), ...(t.type === "transfer" && t.toAccountId === acc ? { toAccountId: to } : { accountId: to }) }); }
   }
   step("only");
+  const L = P.later; P.later = new Set(); const later = tally(d, acc, P, W, end.d) - last; P.later = L;
   // where the balance first goes wrong and stays wrong
   const day = new Map<Day, Paise>(); P.lines.forEach((l, i) => { if (i >= live && l.bal !== null) day.set(l.d, l.bal); });
   let firstBad = ""; const days = [...day.keys()].sort().reverse();
   for (const x of days) { if (abs(tally(d, acc, P, W, x) - day.get(x)!) < 1) break; firstBad = x; }
   const sum = (M: Map<string, BTxn> | null): Map<string, Paise> => { const o = new Map<string, Paise>(), go = (t: BTxn): void => { if (t.deleted || t.type !== "expense" || (t.date ?? "") < P.lines[0]!.d || (t.date ?? "") > end.d) return; const c = d.byId<Cat>("categories", t.categoryId ?? ""), top = c?.parentId && d.byId("categories", c.parentId) ? c.parentId : c?.id ?? ""; o.set(top, (o.get(top) ?? 0) + num(t.amount)); }; const seen = new Set<string>(); for (const t of d.live<BTxn>("txns")) { seen.add(t.id); go(M?.get(t.id) ?? t); } if (M) for (const t of M.values()) if (!seen.has(t.id)) go(t); return o; };
   const a = sum(null), b = sum(W), spend = [...new Set([...a.keys(), ...b.keys()])].map((cat) => ({ cat, was: a.get(cat) ?? 0, now: b.get(cat) ?? 0 })).filter((x) => abs(x.was - x.now) > 50).sort((x, y) => abs(y.now - y.was) - abs(x.now - x.was));
-  return { ops: [...W.values()].map((r) => ({ c: "txns", r })), undo: { was, add }, now, after: last, bank: end.bal, older: live >= P.lines.length, todo, from, firstBad, spend };
+  return { ops: [...W.values()].map((r) => ({ c: "txns", r })), undo: { was, add }, now, after: last, later, bank: end.bal, older: live >= P.lines.length, todo, from, firstBad, spend };
 }
 /** The account's balance at the end of a day, with the changes in: a linked entry counts on its line's day. */
 export function tally(d: MoneyData, acc: string, P: Plan, W: Map<string, BTxn>, day: Day): Paise {
