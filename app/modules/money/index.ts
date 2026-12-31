@@ -4,6 +4,8 @@
  * or card is open) lives here too. Writes go straight to the store, then the automatic entries are made
  * and the page is drawn again; other devices' changes redraw it as well.
  */
+import { isNew } from "../../core/look.ts";
+import { moneySpot } from "../../orbit/frame.ts";
 import { loansVisible } from "../../core/adminkey.ts";
 import { reserveHeld } from "./calc/reserve.ts";
 import { pruneCopies } from "./ui/exportsheet.ts";
@@ -156,6 +158,9 @@ function go(v0: string): void {
   if (v === "forecast") { S.planTab = "cashflow"; v = "plan"; }
   if (v === "year") { S.insTab = "year"; v = "insights"; }
   if (v === "props") { S.accTab = "props"; v = "accounts"; }
+  // the new design's places name these pages themselves (31 Dec 2026): the same pages as Accounts' and Insights' own buttons
+  if (["banks", "invest", "loans", "wealth"].includes(v)) { S.accTab = v === "wealth" ? "overview" : v; prefSet("accTab", S.accTab); v = "accounts"; }
+  if (v === "taxes") { S.insTab = "tax"; v = "insights"; } else if (v0 === "insights" && isNew() && S.insTab === "tax") S.insTab = "month";
   if (!isView(v)) v = "home";
   if (box && !box.hidden) scrolls.set(S.view, box.scrollTop);
   const changed = v !== S.view;
@@ -370,6 +375,7 @@ export const money: Module = {
   sub: () => (S.view === "tue" && window.matchMedia("(min-width:900px)").matches ? "tue" : tabOf(S.view)),
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
   place: () => (S.view === "more" ? "more" : "money"),
+  spot: () => moneySpot(S.view, String(S.accTab || prefGet("accTab", "overview")), String(S.insTab || "month")),
   // a loan, card or other page opened from Accounts has its own name and the header's back arrow (23 Dec 2026)
   // a level open inside a page (Insights › Tax › Deductions) has the arrow too, back to the page (29 Dec 2026); every other
   // page that isn't one of Money's tabs goes back to the tab it's under (Your advisor to Insights), in both looks
@@ -429,8 +435,12 @@ const STOPS: Record<string, { key: "planTab" | "accTab" | "insTab"; ids: string[
   insights: { key: "insTab", ids: ["month", "trends", "year", "tax", "home"] },
 };
 const setInner = (view: string, id: string): void => { const x = STOPS[view]; if (!x) return; S[x.key] = id; if (x.key === "accTab") prefSet("accTab", id); };
+/** In the new design a swipe stays in its place: Money's pages, or Wealth's. */
+const at = (view: string, ...ids: string[]): { view: string; inner?: string }[] => (ids.length ? ids.map((inner) => ({ view, inner })) : [{ view }]);
+const NEW_STOPS = [[...at("home"), ...at("activity"), ...at("plan", "month", "regular", "cashflow", "goals"), ...at("accounts", "banks"), ...at("insights", "month", "trends", "year", "home")], [...at("accounts", "overview", "invest", "loans", "props"), ...at("insights", "tax")]];
 /** One swipe on from here (dir 1: the next, -1: the one before): the next page inside, then the next tab, from its first (or last) page inside. */
 function nextStop(dir: 1 | -1): { view: string; inner?: string } | null {
+  if (isNew()) { const here = (x: { view: string; inner?: string }): boolean => x.view === S.view && (!x.inner || x.inner === String(S[STOPS[x.view]!.key] || STOPS[x.view]!.ids[0])); const l = NEW_STOPS.find((p) => p.some(here)); return l?.[l.findIndex(here) + dir] ?? null; }
   const order = SUBTABS.map(([id]) => id), x = STOPS[S.view];
   if (x) { const i = x.ids.indexOf(String(S[x.key] || x.ids[0])), n = i < 0 ? undefined : x.ids[i + dir]; if (n) return { view: S.view, inner: n }; }
   const v = order[order.indexOf(S.view) + dir]; if (!v) return null;
@@ -480,7 +490,10 @@ function swipeTabs(b: HTMLElement): void {
     v.style.transition = "transform .15s ease-in, opacity .15s"; v.style.transform = `translateX(${-dir * w}px)`; v.style.opacity = "0";
     setTimeout(() => {
       if (next.inner) setInner(next.view, next.inner);
-      if (next.view === S.view) { refresh(); b.scrollTop = 0; } else { scrolls.set(next.view, 0); location.hash = `#/money/${next.view}`; }
+      // in the new design each page has its own address, so the lit tab follows
+      const to = !isNew() ? "" : next.view === "accounts" ? (next.inner === "overview" ? "wealth" : next.inner ?? "") : next.view === "insights" && next.inner === "tax" ? "taxes" : next.view;
+      if (to && location.hash !== `#/money/${to}`) { scrolls.set(next.view, 0); location.hash = `#/money/${to}`; }
+      else if (next.view === S.view) { refresh(); b.scrollTop = 0; } else { scrolls.set(next.view, 0); location.hash = `#/money/${next.view}`; }
       requestAnimationFrame(() => { const n = view(); if (!n) return; n.style.transition = "none"; n.style.transform = `translateX(${dir * w * 0.3}px)`; n.style.opacity = "0"; requestAnimationFrame(() => settle(n)); });
     }, 150);
   };
@@ -488,7 +501,7 @@ function swipeTabs(b: HTMLElement): void {
   let bx = 0, by = 0; const bar = document.getElementById("subnav");
   bar?.addEventListener("touchstart", (e) => { const p = e.touches[0]; bx = p?.clientX ?? 0; by = p?.clientY ?? 0; }, { passive: true });
   bar?.addEventListener("touchend", (e) => {
-    const p = e.changedTouches[0]; if (!p || document.body.dataset.mod !== "money") return;
+    const p = e.changedTouches[0]; if (!p || isNew() || document.body.dataset.mod !== "money") return;
     const mx = p.clientX - bx, i = order.indexOf(S.view), v = i < 0 ? undefined : order[i + (mx < 0 ? 1 : -1)];
     if (v && Math.abs(mx) > 40 && Math.abs(mx) > Math.abs(p.clientY - by) * 1.5) location.hash = `#/money/${v}`;
   });

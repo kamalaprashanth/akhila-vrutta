@@ -1,4 +1,7 @@
 /** The shell: unlock, then header, tab bar and routing between modules. */
+import { isNew } from "./core/look.ts";
+import { backTo, bar, me, rail, spotOf, tabs, titleOf } from "./orbit/frame.ts";
+import { greetNow, meSheet } from "./orbit/me.ts";
 import { startActivity } from "./core/activity.ts";
 import { startLoanShare } from "./modules/loanshare/index.ts";
 import { startRequests } from "./core/requests.ts";
@@ -57,9 +60,9 @@ const svg = (d: string): string => html`<svg viewBox="0 0 24 24" aria-hidden="tr
 const BAR_LABEL: Record<string, string> = { today: "Home", money: "Money", habits: "Habits", docs: "Documents", more: "More" };
 /** Your four tabs (Settings › Bottom bar, 12 Dec 2026) and More. */
 const inBuild = (id: string): boolean => MODULES.some((m) => m.id === id);
-const bar = (): string[] => [...dockTabs(inBuild), "more"];
+const dock = (): string[] => [...dockTabs(inBuild), "more"];
 /** The place in the bar a page belongs to: its own, or More. */
-const placeOf = (mod: Module): string => mod.place?.() ?? (bar().includes(mod.id) ? mod.id : "more");
+const placeOf = (mod: Module): string => mod.place?.() ?? (dock().includes(mod.id) ? mod.id : "more");
 /** Where the header's back arrow goes ("" = no arrow): sections under More go back to More. */
 const backOf = (mod: Module): string => mod.back?.() || (placeOf(mod) === "more" && mod.id !== "more" ? "#/more" : "");
 
@@ -81,7 +84,7 @@ function renderDrawer(mod: Module): string {
 
 /** The bottom bar on a phone: three places and All, with the glass pictures. Any other section belongs to All. */
 function renderDock(mod: Module): string {
-  const tabs = bar(), place = placeOf(mod), cur = tabs.includes(place) ? place : "more";
+  const tabs = dock(), place = placeOf(mod), cur = tabs.includes(place) ? place : "more";
   const nav = document.getElementById("nav"); if (nav) nav.dataset.n = "4";
   return tabs.map((id) => html`<a href="#/${id}" data-sub="main:${id}" class="tab${id === cur ? " on" : ""}" ${raw(id === cur ? 'aria-current="page"' : "")}>${raw(pic(BAR_PIC[id] ?? "grid", 32))}<span>${id === "more" ? "All" : barLabel(id)}</span></a>`).join("");
 }
@@ -110,7 +113,7 @@ function render(): void {
   if (!mod) return;
   const main = $("#main");
   document.body.dataset.mod = mod.id;
-  document.body.classList.toggle("onsky", onSky(mod.id));
+  document.body.classList.toggle("onsky", onSky(mod.id)); delete document.body.dataset.drawn;
   if (mod.id !== "money") hideMoney();
   const sb = $("#searchBtn"); if (sb) sb.hidden = mod.id === "search";
   if (main) {
@@ -119,12 +122,29 @@ function render(): void {
     if (mod.id !== "money") addTip(main, [mod.id, mod.sub?.()].filter(Boolean).join(":"));
     main.focus({ preventScroll: true });
   }
+  if (isNew() && main?.querySelector(".o-pg")) document.body.dataset.drawn = "1";
   // after the page: a section may pick its tab while rendering (Money, Household)
   chrome(mod);
 }
 
+/** The same in the new design: four places, the place's pages as tabs, Search and Me. */
+function newChrome(mod: Module): void {
+  const nav = $("#nav"), drawer = $("#drawer"), title = $("#title"), subs = $("#subnav"), s = spotOf(mod), to = backTo(mod, s), list = tabs(s), name = titleOf(mod, s, to);
+  document.body.classList.remove("hassubs"); document.body.dataset.place = s.place; document.body.dataset.tab = s.tab ?? "";
+  if (nav) { nav.innerHTML = bar(s); delete nav.dataset.n; } if (drawer) drawer.innerHTML = rail(s);
+  document.getElementById("sunAdd")?.remove();
+  if (subs) { const was = subs.dataset.at, at = `${s.place}:${s.tab ?? ""}`; subs.innerHTML = list; subs.hidden = !list; subs.dataset.at = at;
+    const on = subs.querySelector<HTMLElement>(".stab.on"); if (on && was !== at) subs.scrollLeft = Math.max(0, on.offsetLeft - subs.offsetLeft - (subs.clientWidth - on.offsetWidth) / 2); }
+  document.body.classList.toggle("hastabs", !!list); document.body.classList.toggle("hasback", !!to);
+  const back = $("#backBtn"); if (back) { back.hidden = !to; back.dataset.to = to; back.setAttribute("aria-label", "Back"); }
+  if (title) { title.textContent = name; const today = s.place === "today"; if (today) { title.dataset.pre = greetNow(); title.dataset.note = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); } else { delete title.dataset.pre; delete title.dataset.note; } }
+  document.title = mod.id === "today" ? "Akhila Vrutta" : `${name} · Akhila Vrutta`;
+  me(() => meSheet()); if (!ctx.store) document.getElementById("oMe")?.remove();
+}
 /** The bar, the top tabs, the back arrow, the side list and the title, for the page shown now. */
 function chrome(mod: Module): void {
+  if (isNew()) return newChrome(mod);
+  document.getElementById("oMe")?.remove(); $("#title")?.removeAttribute("data-pre"); delete document.body.dataset.tab;
   const nav = $("#nav"), drawer = $("#drawer"), title = $("#title");
   document.body.classList.add("hassubs");
   if (nav) nav.innerHTML = renderDock(mod);
@@ -146,6 +166,8 @@ function chrome(mod: Module): void {
 window.addEventListener("av:shell", () => { const mod = MODULES.find((m) => m.id === routeId()); if (mod) chrome(mod); });
 
 function installShell(): void {
+  // the new design's gold + (the bar's and the rail's)
+  document.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest?.("#oAdd,#oAddWide")) addMenu(!!ctx.store?.all("accounts").length); });
   // the laptop side list's Lock now (on a phone it's on More)
   $("#drawer")?.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("#lockNow")) location.reload(); });
   // the header's back arrow on a section under More

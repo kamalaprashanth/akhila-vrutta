@@ -27,7 +27,7 @@ import { GAIN_TYPES } from "../calc/gains.ts";
 import { hubAct, lookHtml, whereHtml } from "./hub.ts";
 import type { Page } from "./pages.ts";
 import { INV_TYPES, lastMonths } from "../calc/lists.ts";
-import { allLoans, atomInterest, banksTotal, byType, cardLimits, cardsOwed, cardSpend, cardTotals, holdings, investTotal, isClosed, nwHistory, openLoans, ownOwe, payoffLoans, propTotals, putIn, runPayoff, shownBanks, shownCards, typeGroup, whereItIs, type Acc, type LoanX } from "../calc/wealth.ts";
+import { allLoans, atomInterest, banksTotal, byType, cardLimits, cardsOwed, cardSpend, cardTotals, holdings, investTotal, isClosed, isStale, nwHistory, openLoans, ownOwe, payoffLoans, propTotals, putIn, runPayoff, shownBanks, shownCards, typeGroup, whereItIs, type Acc, type LoanX } from "../calc/wealth.ts";
 
 
 /** The planner's page state this page uses (shared with the planner until it is gone). */
@@ -126,7 +126,7 @@ function accOverview(d: MoneyData, bal: Map<string, Paise>, nw: ReturnType<typeo
     <div class="alloc">${parts.map(([n, v], i) => `<div><span class="ad" style="background:${COL[i % COL.length]}"></span><span class="an">${esc(n)}</span><span class="ap">${(v / tot * 100).toFixed(0)}%</span><span class="av">${money(v)}</span></div>`).join("")}</div></div>` : "";
   /* things to look at */
   const todo: string[] = [];
-  const stale = H.filter(([, x]) => x.age === null || x.age > 31 || x.fxMissing);
+  const stale = H.filter(([, x]) => isStale(x));
   if (stale.length) todo.push(`<div class="row tap" data-acct="invest" role="button" tabindex="0"><div class="main"><div class="t">Update ${stale.length} investment value${stale.length === 1 ? "" : "s"}</div><div class="s">${esc(stale.slice(0, 3).map(([h]) => h.name).join(", "))}${stale.length > 3 ? "…" : ""} · older than a month or not set</div></div><span class="pill warn">Update</span></div>`);
   for (const r of cards) if (r.c && r.pay > 50) { const days = Math.round((+new Date(r.c.due + "T00:00") - +new Date(d.today + "T00:00")) / 864e5); if (days <= 7) todo.push(`<div class="row tap" data-card="${esc(r.a.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(r.a.name)} bill due ${days < 0 ? "overdue" : days === 0 ? "today" : `in ${days} day${days === 1 ? "" : "s"}`}</div><div class="s">Due ${fmtD(d, r.c.due!)}</div></div><div class="amt neg">${money(r.pay)}</div></div>`); }
   for (const [l, x] of loans) if (x.missed > 50) todo.push(`<div class="row tap" data-loan="${esc(l.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(l.name)}: missed EMIs to repay</div><div class="s">Paid by the relative for you</div></div><div class="amt">${money(x.missed)}</div></div>`);

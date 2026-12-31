@@ -23,7 +23,7 @@ import { CC, rs0, short } from "./accounts.ts";
 import { sumBy } from "../calc/lists.ts";
 import { mainFigures, spentIn, weekBills } from "../calc/today.ts";
 import { catJump, expenseTree, incOf, limitRows, mfigI, usualSpend } from "../calc/months.ts";
-import { nwHistory } from "../calc/wealth.ts";
+import { nwHistory, staleValues } from "../calc/wealth.ts";
 import { dFull } from "./plan.ts";
 import { findRepeats, goalSum } from "../calc/planfig.ts";
 import type { Page, PageHost } from "./pages.ts";
@@ -146,6 +146,7 @@ export interface DashMoney {
   moves: { from: string; to: string; amt: Paise; act: string; why: string }[];
   park: { to: string; amt: Paise; till: Day | null; earns: Paise; why: string } | null;
   confirm: { key: string; t: string; s: string; a: Paise; act: string }[];
+  /** investments whose value is older than a month or not set, of how many */ toValue: { left: string[]; of: number } | null;
 }
 export function dashMoney(d: MoneyData): DashMoney | null {
   const f = mainFigures(d), mn = mainAcc(d);
@@ -169,7 +170,7 @@ export function dashMoney(d: MoneyData): DashMoney | null {
   }
   const confirm = needsYou(d).filter((x) => x.w === 0).map((x) => ({ key: /data-pay="([^"]*)"/.exec(x.act)?.[1] ?? "", t: x.t, s: x.s, a: x.a, act: x.act.replace(/<span class="pill[^"]*">[^<]*<\/span>/g, "") }));
   const endWhy = `${esc(f.name)} has ${money(f.cb)} today. ${money(f.inS)} comes in and ${money(f.outS)} goes out by ${dShort(endM)}, leaving ${money(f.end)}.`;
-  return { name: f.name, cb: f.cb, end: f.end, endWhy, tue: T, isTue: T === td, pay, moves, park, confirm };
+  return { name: f.name, cb: f.cb, end: f.end, endWhy, tue: T, isTue: T === td, pay, moves, park, confirm, toValue: staleValues(d) };
 }
 
 /** What Pay by Tuesday holds, for the Overview's card and its own page. */

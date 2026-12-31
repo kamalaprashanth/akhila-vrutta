@@ -8,7 +8,7 @@ const SECONDS = { layout: 330, sunflow: 110, skyflow: 240, dcflow: 86, hideflow:
 /** Tools and helpers, not checks. */
 const NOT = new Set(["_nh", "_statement", "_sun", "clock", "pvlook", "tour"]);
 /** These use the real page, or set the look themselves; the rest use a small page of their own, which _sun.mjs dresses as the app does. */
-const OWN = new Set(["sunflow", "iconflow", "skyflow", "layout"]);
+const OWN = new Set(["sunflow", "iconflow", "skyflow", "layout", "newlook"]);
 /** These read the made-up data the four in SEEDS leave in test-results/seed: they run after them, in the same share. */
 const LATER = ["skyflow", "shellflow", "phoneflow", "searchflow", "layout"];
 const SEEDS = ["hhflow", "hbflow", "dcflow", "hlflow"];

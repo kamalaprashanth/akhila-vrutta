@@ -2,10 +2,11 @@
  * Sunrise, the app's look (approved 24 Dec 2026, everyone's since 25 Dec 2026). The green and copper look before it is
  * gone (owner, 31 Dec 2026). Its styles are a file of their own (/sun.css). The sky behind the pages follows the sun of the city chosen, worked out here.
  */
+import { paintPlaces, readPlaces, type Places } from "../orbit/colors.ts";
 import { isNative, nativeCall } from "./native.ts";
 
 export type SkyName = "dawn" | "day" | "eve" | "night";
-export interface Look { sky: "auto" | SkyName; color: string; city: string; calm?: boolean }
+export interface Look { sky: "auto" | SkyName; color: string; city: string; calm?: boolean; /** the new design (approved 31 Dec 2026): off unless switched on, on this device */ design?: "new" | undefined; /** its colour for each place */ places?: Places }
 const KEY = "av.look";
 /** The app's colours: name, the pair for main buttons and charts, the dark one for buttons, and the turn for the pictures. */
 export const COLORS: { id: string; name: string; a: string; b: string; dark: string; turn: number }[] = [
@@ -36,9 +37,16 @@ export function readLook(text: string | null): Look {
     color: COLORS.some((c) => c.id === v!.color) ? v.color! : USUAL.color,
     city: CITIES.some((c) => c.id === v!.city) ? v.city! : USUAL.city,
     ...(typeof v.calm === "boolean" ? { calm: v.calm } : {}),
+    ...(v.design === "new" ? { design: "new" as const } : {}),
+    ...(v.places ? { places: readPlaces(v.places) } : {}),
   };
 }
 export function look(): Look { try { return readLook(localStorage.getItem(KEY)); } catch { return { ...USUAL }; } }
+
+/** The new design is on. Both designs stay for good (owner, 31 Dec 2026). */
+export const isNew = (): boolean => typeof document !== "undefined" && document.documentElement.classList.contains("orb");
+/** The hour as the new design names it: its colours and greeting follow the phone's clock. */
+export const timeOfDay = (h = new Date().getHours()): "morning" | "day" | "evening" | "night" => (h >= 5 && h < 11 ? "morning" : h >= 11 && h < 16 ? "day" : h >= 16 && h < 20 ? "evening" : "night");
 
 /* ---------- the sun ---------- */
 /** Sunrise and sunset (ms since 1970) on the day `now` falls in at the place, by NOAA's method (within a minute or two). */
@@ -68,7 +76,7 @@ export function skyMix(now: number, rise: number, set: number): { dawn: number; 
 }
 
 /* ---------- on the page ---------- */
-let sky: HTMLElement | null = null, timer = 0, barsSet = false;
+let sky: HTMLElement | null = null, timer = 0, barsSet: "" | "sky" | "page" = "";
 /** The living sky (owner, 24 Dec 2026, instead of the lotus): the sun and moon where they are now, clouds, birds, stars, hills.
  *  The pieces are built once; `paint` moves them each minute. What drifts is in sun.css and stops with "Lighter effects". */
 function buildSky(): HTMLElement {
@@ -96,6 +104,10 @@ export const isCalm = (l = look()): boolean => l.calm ?? calmDevice();
 function paint(): void {
   const l = look(), c = COLORS.find((x) => x.id === l.color)!, h = document.documentElement, p = CITIES.find((x) => x.id === l.city)!;
   h.classList.toggle("calm", isCalm(l));
+  if (h.classList.contains("orb")) {   // no sky: a light page whose washes follow the clock
+    h.dataset.time = timeOfDay(); paintPlaces(h, readPlaces(l.places)); for (const k of ["--s-a", "--s-b", "--s-dark", "--s-turn"]) h.style.removeProperty(k);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#F5F5FC"); systemBars(false); return;
+  }
   h.style.setProperty("--s-a", c.a); h.style.setProperty("--s-b", c.b); h.style.setProperty("--s-dark", c.dark); h.style.setProperty("--s-turn", `${String(c.turn)}deg`);
   const now = Date.now(), t = sunTimes(now, p.lat, p.lon), mix = skyMix(now, t.rise, t.set);
   const show = l.sky === "auto" ? mix : { dawn: l.sky === "dawn" ? 1 : 0, day: l.sky === "day" ? 1 : 0, eve: l.sky === "eve" ? 1 : 0, night: l.sky === "night" ? 1 : 0, name: l.sky };
@@ -118,22 +130,23 @@ function paint(): void {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", { dawn: "#7B5BD6", day: "#4C8BE8", eve: "#3B2C86", night: "#0B0D2E" }[show.name]);
   systemBars();
 }
-/** The phone's own clock and battery: white over the sky. */
-function systemBars(): void {
-  if (!isNative() || barsSet) return;
-  barsSet = true;
-  nativeCall("SystemBars", "setStyle", { style: "DARK", bar: "StatusBar" }).catch(() => { /* not on this phone */ });   // "DARK" is Capacitor's word for light icons
+/** The phone's own clock and battery: white over the sky, dark on the new design's light page. */
+function systemBars(onSky = true): void {
+  if (!isNative() || barsSet === (onSky ? "sky" : "page")) return;
+  barsSet = onSky ? "sky" : "page";
+  nativeCall("SystemBars", "setStyle", { style: onSky ? "DARK" : "LIGHT", bar: "StatusBar" }).catch(() => { /* not on this phone */ });   // "DARK" is Capacitor's word for light icons
 }
-/** Puts the look on the page right away (nothing reloads, nothing locks). */
-export function applyLook(): Promise<void> {
-  const h = document.documentElement, css = document.getElementById("sunCss");
-  const go = (): void => { h.classList.add("sun"); paint(); if (!timer) timer = window.setInterval(paint, 60_000); };
-  if (css) { go(); return Promise.resolve(); }
-  return new Promise((res, rej) => {   // a page without look.js (the page checks' small ones)
-    const s = document.createElement("link"); s.rel = "stylesheet"; s.href = "/sun.css"; s.id = "sunCss";
-    s.onload = () => { go(); res(); }; s.onerror = () => { s.remove(); rej(new Error("The app's look couldn't load. Check your connection.")); };
-    document.head.append(s);
-  });
+const sheet = (id: string, href: string): Promise<void> => (document.getElementById(id) ? Promise.resolve() : new Promise((res, rej) => {
+  const s = document.createElement("link"); s.rel = "stylesheet"; s.href = href; s.id = id;
+  s.onload = () => res(); s.onerror = () => { s.remove(); rej(new Error("The app's look couldn't load. Check your connection.")); };
+  document.head.append(s);
+}));
+/** Puts the look on the page right away (nothing reloads, nothing locks). static/look.js has mostly done it already. */
+export async function applyLook(): Promise<void> {
+  const h = document.documentElement, on = look().design === "new";
+  await sheet("sunCss", "/sun.css"); if (on) await sheet("orbCss", "/orbit.css");
+  h.classList.add("sun"); h.classList.toggle("orb", on); if (!on) delete h.dataset.time;
+  paint(); if (!timer) timer = window.setInterval(paint, 60_000);
 }
 export function setLook(change: Partial<Look>): Promise<void> {
   try { localStorage.setItem(KEY, JSON.stringify({ ...look(), ...change })); } catch { /* */ }

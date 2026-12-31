@@ -198,3 +198,8 @@ export function propTotals(d: MoneyData): { props: [Property, ReturnType<typeof 
   const props = propList(d).map((p) => [p, propCalc(d, p)] as [Property, ReturnType<typeof propCalc>]);
   return { props, own: sumBy(props, ([, c]) => c.own), owedBank: sumBy(props, ([, c]) => c.owedBank), owedFam: sumBy(props, ([, c]) => c.owedFam), inNetWorth: propNw(d).on };
 }
+/** Investments whose value is more than a month old, not set, or waits for a dollar rate. */
+export const isStale = (x: { age: number | null; fxMissing?: boolean }): boolean => x.age === null || x.age > 31 || !!x.fxMissing;
+export function staleValues(d: MoneyData): { left: string[]; of: number } | null {
+  const H = holdings(d); return H.length ? { left: H.filter(([, x]) => isStale(x)).map(([h]) => String(h.name)), of: H.length } : null;
+}

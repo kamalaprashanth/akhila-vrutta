@@ -1,3 +1,4 @@
+import { life } from "../orbit/life.ts";
 import type { Module } from "./types.ts";
 import { settings } from "./settings.ts";
 import { money } from "./money/index.ts";
@@ -25,4 +26,4 @@ export { docs };
 
 export { today };
 /** In the side menu's order. */
-export const MODULES: Module[] = [today, money, household, ...(__HEALTH__ ? [health] : []), records, habits, docs, calendar, profile, help, settings, search, family, plans, privateSpace, activity, more, lnview];   // Calendar just above Profile (27 Nov 2026)
+export const MODULES: Module[] = [today, money, household, ...(__HEALTH__ ? [health] : []), records, habits, docs, calendar, profile, help, settings, search, family, plans, privateSpace, activity, more, lnview, life];   // Calendar just above Profile (27 Nov 2026)

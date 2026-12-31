@@ -26,6 +26,8 @@ export interface Module {
   title?(): string;
   /** A second line under the title (Home: the date) */
   note?(): string;
+  /** The new design: the place this page is in now and the tab that's lit, when it isn't the module's own */
+  spot?(): import("../orbit/frame.ts").Spot;
   /** Not listed in the side menu (reached another way, like Search) */
   hidden?: boolean;
   /** Renders the module's page into the main area */

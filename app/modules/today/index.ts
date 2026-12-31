@@ -25,7 +25,10 @@ import { later, tickTodo, todoOf, todosOf, type Todo } from "../habits/todos.ts"
 import { fixHabits, hookTap, setValue, slotChips, toggleSlot } from "../habits/index.ts";
 import { famItems } from "../calendar/index.ts";
 
-import { sunHome } from "./sun.ts";
+import { sunHome, type HomeView } from "./sun.ts";
+import { isNew } from "../../core/look.ts";
+import { newToday } from "../../orbit/today.ts";
+import { restHero } from "../../orbit/rest.ts";
 import "../../core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
 type Day = string;
@@ -45,7 +48,7 @@ export interface Item {
   /** ticked right here */
   tick?: { kind: "habit" | "med"; id: string; time?: string; on: boolean };
   /** a habit with times (a Records routine item): each ticked here (12 Dec 2026); done when all are */
-  slots?: { habit: Habit; on: string[] }; done?: boolean;
+  slots?: { habit: Habit; on: string[] }; done?: boolean; /** a habit's days in a row */ run?: number;
   late?: boolean;
 }
 
@@ -76,10 +79,10 @@ export function items(r: Reader, t: Day, days = 7): Item[] {
   for (const h of habitsOf(r) as Habit[]) {
     if (!onList(L, h, t) || h.kind === "weekly" || h.kind === "avoid") continue;
     const s = streak(L, h, t), on = doneOn(L, h, t);
-    if (h.slots?.length) { const sl = slotsOn(r, h, t); out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${sl.length} of ${h.slots.length} today${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}`, slots: { habit: h, on: sl }, done: sl.length >= h.slots.length }); }
-    else if (h.kind === "steps") out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${stepsOn(r, h, t).length} of ${h.steps?.length ?? 0} steps`, href: "#/habits", done: on });
-    else if (h.kind === "amount") out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: `${valueOn(L, h, t)} of ${ruleOn(h, t).target ?? 0} ${h.unit ?? ""}${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}` });
-    else out.push({ key: `b:${h.id}`, area: "Habit", date: t, title: h.name, sub: lateFrom(L, h, t) ? `Was due ${habitDay(lateFrom(L, h, t)!, t)}` : s > 1 ? `${s} days in a row` : h.goal ? `${h.goal}-day practice` : "Habit", href: `#/habits/${encodeURIComponent(h.id)}`, tick: { kind: "habit", id: h.id, on } });
+    if (h.slots?.length) { const sl = slotsOn(r, h, t); out.push({ key: `b:${h.id}`, area: "Habit", date: t, run: s, title: h.name, sub: `${sl.length} of ${h.slots.length} today${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}`, slots: { habit: h, on: sl }, done: sl.length >= h.slots.length }); }
+    else if (h.kind === "steps") out.push({ key: `b:${h.id}`, area: "Habit", date: t, run: s, title: h.name, sub: `${stepsOn(r, h, t).length} of ${h.steps?.length ?? 0} steps`, href: "#/habits", done: on });
+    else if (h.kind === "amount") out.push({ key: `b:${h.id}`, area: "Habit", date: t, run: s, title: h.name, sub: `${valueOn(L, h, t)} of ${ruleOn(h, t).target ?? 0} ${h.unit ?? ""}${s > 1 ? ` · ${s} days in a row` : ""}`, href: `#/habits/${encodeURIComponent(h.id)}` });
+    else out.push({ key: `b:${h.id}`, area: "Habit", date: t, run: s, title: h.name, sub: lateFrom(L, h, t) ? `Was due ${habitDay(lateFrom(L, h, t)!, t)}` : s > 1 ? `${s} days in a row` : h.goal ? `${h.goal}-day practice` : "Habit", href: `#/habits/${encodeURIComponent(h.id)}`, tick: { kind: "habit", id: h.id, on } });
   }
   // Home: jobs, warranties, to-dos, vehicle renewals and service
   for (const x of dueRows(r, t)) if (x.date <= end) out.push({ key: `j:${x.kind}:${x.id}`, area: "Home", date: x.date < t ? t : x.date, late: x.date < t, title: x.title, sub: `Household · ${when(x.date)}`, href: "#/household/due" });
@@ -136,8 +139,9 @@ function drawSun(root: HTMLElement, t: Day, keys: Set<string>): boolean {
     const all = itemsNow(t).filter((x) => !keys.has(x.key));
     let money: Parameters<typeof sunHome>[0]["money"] = null;
     try { const d = moneyNow(), m = moneySummary(d), dm = dashMoney(d); if (m && dm) money = { m, dm, today: d.today }; } catch { /* money not set up yet */ }
-    root.innerHTML = sunHome({ t, money, today: all.filter((x) => x.date === t && x.area !== "Habit"), habits: all.filter((x) => x.date === t && x.area === "Habit"), next: all.filter((x) => x.date > t),
-      showAll, why: whyOpen, todos: todoList(), short, inDays, weekday: (d) => WD[parse(d).getDay()]!, slots: (x) => slotChips(x.slots!.habit, x.slots!.on, "hbslot sm", x.date) });
+    const view: HomeView = { t, money, today: all.filter((x) => x.date === t && x.area !== "Habit"), habits: all.filter((x) => x.date === t && x.area === "Habit"), next: all.filter((x) => x.date > t),
+      showAll, why: whyOpen, todos: todoList(), short, inDays, weekday: (d) => WD[parse(d).getDay()]!, slots: (x) => slotChips(x.slots!.habit, x.slots!.on, "hbslot sm", x.date) };
+    if (isNew()) { const again = !!root.querySelector(".s-home2"); root.innerHTML = newToday(view, again); restHero(root); } else root.innerHTML = sunHome(view);
     return true;
   } catch (e) { console.error("Home", e); void import("../../core/errlog.ts").then((m) => m.report?.(e)).catch(() => {}); return false; }
 }

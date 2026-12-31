@@ -6,9 +6,7 @@ Mockups live on the design canvas; nothing is built before the owner says yes to
 The green and copper look (pine & copper, until 25 Dec 2026) was removed on 31 Dec 2026 (owner). Where "copper" or "pine" is said below
 in Components and Patterns, read the app's colour and the glass card; what they say about order, wording and behaviour still holds.
 
-**Coming:** a second design (Today, Money, Wealth, Life), approved 31 Dec 2026. It will stay beside Sunrise for good, chosen in
-Settings › Look, kept on each device, off by default. Its rules are added here with its first page. Both designs draw the same
-figures from the same code: nothing in a page's drawing adds up money.
+**Two designs:** Sunrise, below, and the new one (Today, Money, Wealth, Life), chosen in Settings › Look: see "The new design".
 
 ## Sunrise (approved 24 Dec 2026)
 Everyone's look since 25 Dec 2026. Mockups: "Akhila Vrutta Sunrise, every screen".
@@ -191,6 +189,24 @@ Everyone's look since 25 Dec 2026. Mockups: "Akhila Vrutta Sunrise, every screen
 - Money's five tabs are icons with small labels, all in view on every phone. Other sections keep text tabs.
 - Back: the page's own arrow, then Home, then (twice) closes the app.
 - A phone on its side: the bottom bar is at the left; a section with tabs has no title row.
+
+## The new design (Today, Money, Wealth, Life)
+Approved 31 Dec 2026. It stays beside Sunrise for good: picked in Settings › Look, off by default, kept on the device
+(`av.look` `design: "new"`). Pages are drawn place by place; one not drawn yet shows Sunrise's cards as white panels in the new
+colours and type.
+- **Where**: `html.sun.orb`, `/orbit.css` (`app/orbit/orbit.css`) after `/sun.css`. Parts in `app/orbit/parts.ts`, line icons in
+  `icons.ts`, the frame in `frame.ts`. A drawn page is a `.o-pg`; `gather()` leaves it alone. Code asks `isNew()`.
+- **Same figures**: a page's drawing takes its amounts from `calc/`, as Sunrise's does, and never adds up. Every amount shows its
+  paise (`rs`, `signed`, `plain`).
+- **Four places**, always in the same spot: a bar with the gold + on a phone, a rail from 900 px. A place's pages are its tabs.
+  The gold + leads with the page's own add button.
+- **One coloured panel** on a main page (the ring, a legend, a gold button), only on Today, Money, Wealth, Investments and Tax.
+  Everything else is white panels on a light page. Endless movement stays, and rests while it's out of sight or with Lighter effects.
+- **Colours**: ink #14163A, soft #565B7E, page #F5F5FC, links #4636D9. Each place takes one of six colours (`colors.ts`). Due amber,
+  overdue and loss red, done green never change.
+- **Type**: Anek Latin (`/fonts/anek.woff2`, OFL). At large text amounts and buttons go below the words; the ring keeps its size.
+- **Words**: the app never sends money, so buttons say Paid, Moved or Set aside, never Pay.
+- **Check**: `tests/e2e/newlook.mjs`.
 
 ## Keyboard and screen reader (Phase 5, approved 23 Dec 2026)
 - A sheet takes the focus, keeps Tab inside, and gives the focus back to its button when it closes (`openSheet` does this).
