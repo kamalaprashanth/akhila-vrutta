@@ -27,6 +27,14 @@ export function planCounts(d: MoneyData): { list: ReturnType<typeof monthList>; 
 /* ---------- regular items ---------- */
 /** A regular item as an amount a month (one that comes once: nothing). */
 export const monthlyOf = (r: Recurring): number => (r.freq === "once" ? 0 : num(r.amount) / (FREQ[String(r.freq)] || 1));
+/** Regular items by kind, the largest first (ended ones apart), and what they come to in a month: in, and out (bills, budgets and investments). */
+export function regularList(d: MoneyData): { groups: { id: string; items: Recurring[]; month: number }[]; ended: Recurring[]; out: number; in: number; monthly: number; longer: number } {
+  const now = ymOf(d.today), all = d.live<Recurring>("recurring"), on = all.filter((r) => !r.end || r.end >= now), mo = (r: Recurring): boolean => (FREQ[String(r.freq)] || 1) === 1 && r.freq !== "once";
+  const pick = (id: string, f: (r: Recurring) => boolean) => { const items = on.filter(f).sort((a, b) => num(b.amount) - num(a.amount)); return { id, items, month: sumBy(items, monthlyOf) }; };
+  const groups = [pick("in", (r) => r.type === "income"), pick("bills", (r) => r.type === "expense" && !r.budget && mo(r)), pick("longer", (r) => r.type === "expense" && !r.budget && !mo(r)), pick("budgets", (r) => r.type === "expense" && !!r.budget), pick("invest", (r) => r.type === "investment"), pick("moves", (r) => r.type === "transfer")];
+  const goes = groups.filter((g) => ["bills", "longer", "budgets", "invest"].includes(g.id));
+  return { groups, ended: all.filter((r) => r.end && r.end < now), out: sumBy(goes, (g) => g.month), in: groups[0]!.month, monthly: sumBy(goes, (g) => g.items.filter(mo).length), longer: sumBy(goes, (g) => g.items.filter((r) => !mo(r)).length) };
+}
 /** The investments you make every month, together. */
 export const monthlySips = (d: MoneyData): Paise => sumBy(d.live<Recurring>("recurring").filter((r) => r.type === "investment" && (!r.end || r.end >= ymOf(d.today)) && (FREQ[String(r.freq)] || 1) === 1), (r) => num(r.amount));
 /** The big bills as an amount a year. */
