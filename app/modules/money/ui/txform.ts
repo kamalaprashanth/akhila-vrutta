@@ -7,7 +7,7 @@ import { atomsOf, type AtomAcc } from "../calc/atoms.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, lastDay, mLabel, todayOf, ymOf } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
-import { expMonth, monthNet } from "../calc/accounts.ts";
+import { expMonth } from "../calc/accounts.ts";
 import { activeBudgets, budgetIn, budgetSpent, recurs, stampDuty, stockCharges, accName, catName, fmtD, type Recurring } from "../calc/plan.ts";
 import { mainAcc, monthEndBalance } from "../calc/forecast.ts";
 import { reserveAcc } from "../calc/properties.ts";

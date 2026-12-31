@@ -5,7 +5,6 @@
  */
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
-import { isOwner } from "../../core/ai.ts";
 import { META, type Rec } from "../../core/store.ts";
 import { AMOUNTS_VERSION } from "./paise.ts";
 

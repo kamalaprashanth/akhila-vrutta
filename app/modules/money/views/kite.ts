@@ -12,7 +12,6 @@ import { differs, kiteRec, MATCH_FROM, txOf, unitsOff, walletCheck, type KEv, ty
 import { kiteAdd, kiteAsk, kiteEdit, kiteFix, kiteSettings, kq, loadFiles, openConsole, said, TICK } from "../ui/kitefiles.ts";
 import { kiteNow } from "../ui/kitekey.ts";
 import { ownApp, long } from "../ui/npsset.ts";
-import { E } from "../ui/env.ts";
 import { toast } from "../ui/kit.ts";
 import { txnForm } from "../ui/txform.ts";
 import { rs0, shortR } from "./accounts.ts";

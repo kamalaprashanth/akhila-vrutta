@@ -9,9 +9,8 @@ import { reserveHeld } from "./calc/reserve.ts";
 import { pruneCopies } from "./ui/exportsheet.ts";
 import { claudeOk } from "../../core/claudenotice.ts";
 import { morePart, MORE_TITLE } from "./views/more.ts";
-import { aiOn } from "../../core/ai.ts";
 import type { Module } from "../types.ts";
-import { html, raw } from "../../core/dom.ts";
+import { html } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
 import { META, MONEY_COLLECTIONS, type Changes, type Rec } from "../../core/store.ts";
 import { AMOUNTS_VERSION, fromStored, toStored, upgradeWrites } from "./paise.ts";
@@ -21,7 +20,7 @@ import { ACC_TABS, accountsPage } from "./views/accounts.ts";
 import { planPage } from "./views/plan.ts";
 import { homePage } from "./views/home.ts";
 import { tuePage } from "./views/sunhome.ts";
-import { sunOn } from "../../core/look.ts";
+
 import { insightsPage } from "./views/insights.ts";
 import { advisorPage, setAsk } from "./views/advisor.ts";
 import { morePage, phoneItems } from "./views/more.ts";
@@ -68,7 +67,7 @@ import { starterRec } from "./views/plan.ts";
 /** Every money page. */
 const PAGES = { home: homePage, tue: tuePage, activity: txPage, accounts: accountsPage, plan: planPage, insights: insightsPage, advisor: advisorPage, more: morePage, card: cardPage, loan: loanPage, epf: epfPage, ppf: ppfPage, nps: npsPage, npsyears: npsYearsPage, kite: kitePage, kitemoney: kitePage, kiteold: kitePage, kitediv: kiteDivPage, vested: usPage, vestedwal: usPage, indus: usPage, induswal: usPage, usca: usPage, uscap: usPage, kiteadded: kiteAddedPage, kitelinks: kiteLinksPage, kitepath: kiteLinksPage, prop: propPage, gains: gainsPage, gainhold: gainsPage, gainwd: gainsPage, gaindates: gainsPage, gaindivs: gainsPage, gainguide: gainsPage, epftax: epfTaxPage, epfwd: epfTaxPage, epfsvc: epfTaxPage, epfslip: epfTaxPage, tax: taxPage, taxpay: taxPage, taxint: taxPage, ...Object.fromEntries(Object.keys(BANK_UP).map((k) => [k, bankPage])) as Record<"bank", typeof bankPage> };
 type View = keyof typeof PAGES;
-const isView = (v: string): v is View => v in PAGES && (v !== "tue" || sunOn());   // Pay by Tuesday's own page: the new look
+const isView = (v: string): v is View => v in PAGES;
 
 const ICON = "M3 7h18v12H3zM3 11h18M7 15h3";
 
@@ -367,7 +366,7 @@ export const money: Module = {
   label: "Money",
   icon: ICON,
   // the new look's laptop tabs have Pay by Tuesday too (on a phone it opens from Money's first page)
-  subs: () => { const t = SUBTABS.map(sub); return sunOn() ? [t[0]!, { ...sub(["tue", "Pay by Tuesday"]), icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2" }, { ...t[1]!, label: "Entries" }, ...t.slice(2)] : t; },
+  subs: () => { const t = SUBTABS.map(sub); return [t[0]!, { ...sub(["tue", "Pay by Tuesday"]), icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2" }, { ...t[1]!, label: "Entries" }, ...t.slice(2)]; },
   sub: () => (S.view === "tue" && window.matchMedia("(min-width:900px)").matches ? "tue" : tabOf(S.view)),
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs
   place: () => (S.view === "more" ? "more" : "money"),
@@ -384,7 +383,7 @@ export const money: Module = {
     if (to && hist()?.mvFrom === to) { history.back(); return true; }
     return false;
   },
-  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || (sunOn() ? SUN_TITLE[S.view] : "") || "Money"),
+  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || SUN_TITLE[S.view] || "Money"),
   render(root) {
     const s = ctx.store;
     if (!s) {

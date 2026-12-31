@@ -10,7 +10,7 @@ import {
 } from "./data.ts";
 import { firstDue, GROUPS, groupsOf, todoOf, TODOS, todosOf, type Todo } from "./todos.ts";
 import { homes } from "../household/data.ts";
-import { sunOn } from "../../core/look.ts";
+
 import type { Rec } from "../../core/store.ts";
 import { cleanRemind, hidden } from "./alerts.ts";
 import { exactAsk, exactOk, pinWidget } from "./phone.ts";
@@ -362,7 +362,6 @@ export function todoForm(id?: string, rep = false, name0 = "", group0 = ""): voi
     ${raw(rem.rows)}
     ${raw(more.rows)}
     ${raw(hs.length ? field(["tdhome", "Home", "select", { value: i?.home ?? "", options: [["", "Any"], ...hs.map((x): [string, string] => [x.id, x.name])] }]) : "")}
-    ${raw(sunOn() ? "" : html`<div class="f"><label>Icon</label><div class="hbicons">${raw(TODO_ICONS.map((e) => html`<button type="button" data-icon="${e}" aria-label="Icon ${e}">${e}</button>`).join(""))}</div></div>`)}
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button><button class="btn" id="cx" type="button">Cancel</button>${raw(i ? '<button class="btn danger" id="dl" type="button">Delete</button>' : "")}</div>`, (s) => {
     const mx = more.wire(s), rm = rem.wire(s); wireNew(s, rep ? "rep" : "todo", () => val("tdtext"));
     const ow = rep ? oft.wire(s, (x) => nextLine({ id: "", name: "", kind: "check", start: t, ...x } as Habit, t, t)) : null;
@@ -395,7 +394,6 @@ export function todoForm(id?: string, rep = false, name0 = "", group0 = ""): voi
     s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${i!.text}"?${i!.rep ? " It won't come back." : ""}`, "Delete", () => hbWrite([{ c: TODOS, id: i!.id, r: null }])));
   });
 }
-const TODO_ICONS = ["📝", "📞", "🛒", "🧹", "🌱", "🔧", "🧾", "🏦", "📦", "🚗", "🪔", "🎁"];
 
 /** The new target or days: from today on, or for all the days there have been. */
 function ruleSheet(was: Habit, now: Habit, keep: (h: Habit) => void): void {

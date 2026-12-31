@@ -9,7 +9,6 @@ import { formatINR } from "../../../core/money.ts";
 import { addM, lastDay, MN, mLabel, ymOf, type YM } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise } from "../calc/data.ts";
 import { catTop } from "../calc/plan.ts";
-import { offBook } from "../calc/insights.ts";
 import { barChart, chartCard, legendHtml, mTick, tableHtml, tipRows, fmtMoney, AX, VC } from "./charts.ts";
 import { money, txMatches, type Tx, type TxFilter } from "./txlist.ts";
 

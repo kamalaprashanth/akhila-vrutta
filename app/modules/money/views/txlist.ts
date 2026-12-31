@@ -8,13 +8,13 @@ import { atomsOf, type AtomAcc } from "../calc/atoms.ts";
 import { addM, MN, mLabel, mShort, ymOf, type Day, type YM } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
 import { accEff, forYmOf, monthNet, type Account } from "../calc/accounts.ts";
-import { accName, catName, catTop, fmtD } from "../calc/plan.ts";
+import { accName, catName, fmtD } from "../calc/plan.ts";
 import { mainAcc } from "../calc/forecast.ts";
 import { invChg, invNet, offBook } from "../calc/insights.ts";
 import { epfCalc, fyOf, ppfCalc, type Holding } from "../calc/invest.ts";
 import { esc } from "../../../core/dom.ts";
 import { isDailyInt } from "../calc/interest.ts";
-import { sunOn } from "../../../core/look.ts";
+
 import { pic } from "../../../sun/parts.ts";
 import { catCard, type CatView } from "./catchart.ts";
 
@@ -180,34 +180,6 @@ export function tradeTxItems(d: MoneyData): RefItem[] {
   });
 }
 
-/* ---------- a row ---------- */
-const ICO: Record<string, string> = {
-  food: '<path d="M7 3v8a2 2 0 0 0 2 2v8M11 3v6a2 2 0 0 1-2 2M7 3v6M16 3c-1.7 1.2-2.5 3-2.5 5.5 0 2 1 3 2.5 3.2V21"/>',
-  cart: '<path d="M3 4h2l2.2 10.2a1.5 1.5 0 0 0 1.5 1.3h8.6a1.5 1.5 0 0 0 1.5-1.2L20 8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>',
-  home: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
-  car: '<path d="M5 16v2.5M19 16v2.5M4 16h16v-4l-1.8-4.6A2 2 0 0 0 16.3 6H7.7a2 2 0 0 0-1.9 1.4L4 12z"/><path d="M4 12h16"/><circle cx="7.5" cy="14" r=".6"/><circle cx="16.5" cy="14" r=".6"/>',
-  plane: '<path d="M10.5 13.5 4 11l1.5-1.5 6.5 1L16.5 6a2 2 0 0 1 2.8 2.8L15 13.3l1 6.5-1.5 1.5-2.5-6.5L9 17.5V20l-1.5 1L6 17.5 3 16l1-1.5h2.5z"/>',
-  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M8 11.5h2l1-2 2 4 1-2h2"/>',
-  bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
-  bolt: '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>',
-  wifi: '<path d="M4.5 9.5a11 11 0 0 1 15 0M7.5 12.8a6.5 6.5 0 0 1 9 0M10.5 16a2 2 0 0 1 3 0"/><circle cx="12" cy="18.6" r=".6"/>',
-  play: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m10.5 9.5 4 2.5-4 2.5z"/>',
-  book: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5z"/>',
-  gift: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18M12 9v11M12 9S10.5 4 8 5s1 4 4 4c3 0 5.5-3 4-4s-4 4-4 4"/>',
-  lamp: '<path d="M12 3c1.5 2 2.5 3.2 2.5 4.7a2.5 2.5 0 0 1-5 0C9.5 6.2 10.5 5 12 3z"/><path d="M5 14h14l-2 4H7zM9 21h6M12 10.5V14"/>',
-  receipt: '<path d="M6 3h12v18l-2.5-1.5L13 21l-2.5-1.5L8 21l-2-1.5z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
-  shield: '<path d="M12 3 5 6v5.5c0 4.3 3 7.7 7 9.5 4-1.8 7-5.2 7-9.5V6z"/><path d="m9 12 2 2 4-4"/>',
-  wallet: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="4" y="8" width="16" height="11" rx="2.5"/><path d="M16 13.5h1.5"/>',
-  trend: '<path d="M3 17 9.5 10.5l4 4L21 7"/><path d="M15 7h6v6"/>',
-  bank: '<path d="M3.5 9 12 4l8.5 5zM5 9v8M9.5 9v8M14.5 9v8M19 9v8M3.5 20h17"/>',
-  swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
-  cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
-  spark: '<path d="M12 3.5 13.8 9 19.5 10.5 13.8 12 12 17.5 10.2 12 4.5 10.5 10.2 9z"/><path d="M18.5 16.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
-  repeat: '<path d="M17 3l3 3-3 3"/><path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H20M7 21l-3-3 3-3"/><path d="M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H4"/>',
-  people: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.8a3 3 0 0 1 0 5.4M17.5 14.2A5.5 5.5 0 0 1 20.5 19"/>',
-  tag: '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.3 6.3a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.3"/>',
-  carry: '<path d="M4 12h13M13 7l5 5-5 5"/><path d="M20 5v14"/>',
-};
 /** The glass picture for each kind of entry (the new look). */
 const SUN_ICO: Record<string, string> = { wallet: "wallet", spark: "coins", bank: "bank", trend: "bars", cart: "bag", food: "bag", car: "car", plane: "car", heart: "pill", bag: "bag", bolt: "bulb", wifi: "cloud", repeat: "bell", play: "star", book: "book", gift: "star", lamp: "flame", receipt: "receipt", shield: "umbrella", home: "house", people: "people", cash: "coins", swap: "bank", carry: "wallet", tag: "receipt" };
 const ICO_RULES: [RegExp, string, string][] = [
@@ -224,18 +196,17 @@ const ICO_RULES: [RegExp, string, string][] = [
   [/beauty|groom|personal|salon/i, "spark", "rose"], [/family|support/i, "people", "coral"], [/cash/i, "cash", "green"],
 ];
 function txIcon(d: MoneyData, t: { type?: string; categoryId?: string }): string {
-  let k = "tag", h = "sand";
-  if (t.type === "carry") { k = "carry"; h = "teal"; }
-  else if (t.type === "transfer") { k = "swap"; h = "sand"; }
-  else if (t.type === "investment") { k = "trend"; h = "teal"; }
-  else if (t.type === "loan") { k = "bank"; h = "violet"; }
+  let k = "tag";
+  if (t.type === "carry") k = "carry";
+  else if (t.type === "transfer") k = "swap";
+  else if (t.type === "investment") k = "trend";
+  else if (t.type === "loan") k = "bank";
   else {
     const hay = [catName(d, t.categoryId) || "", t.type === "income" ? "income" : ""].join(" ");
     const r = ICO_RULES.find(([re]) => re.test(hay));
-    if (r) { k = r[1]; h = r[2]; } else if (t.type === "income") { k = "wallet"; h = "green"; }
+    if (r) k = r[1]; else if (t.type === "income") k = "wallet";
   }
-  if (sunOn()) return pic(SUN_ICO[k] ?? "receipt", 40);
-  return `<span class="ico ${h}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICO[k]}</svg></span>`;
+  return pic(SUN_ICO[k] ?? "receipt", 40);
 }
 
 export function txLine(d: MoneyData, it: Item, st: TxState): string {

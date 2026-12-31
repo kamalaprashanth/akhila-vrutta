@@ -4,25 +4,25 @@ import { startLoanShare } from "./modules/loanshare/index.ts";
 import { startRequests } from "./core/requests.ts";
 import { mark, markDone, markStart } from "./core/startup.ts";
 import { installTextSize } from "./core/textsize.ts";
-import { installLook, sunOn } from "./core/look.ts";
+import { installLook } from "./core/look.ts";
 import { BAR_PIC, pic } from "./sun/parts.ts";
 import { installGroups, onSky } from "./sun/group.ts";
 import { installOwn } from "./sun/own.ts";
 import { addMenu } from "./sun/addmenu.ts";
 import { clearDot, registerDot } from "./core/dot.ts";
-import { freshStart, markDelivered, pvRooms, pvSpace } from "./core/private.ts";
+import { freshStart, markDelivered, pvRooms } from "./core/private.ts";
 import { focusSoon, installPhone, setRefresh, takePendingRoute } from "./core/phone.ts";
 import { refreshAi } from "./core/ai.ts";
 import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
 import { installErrorReports } from "./core/errlog.ts";
 import { MODULES } from "./modules/pages.ts";
 import { MORE_APP, MORE_SECTIONS } from "./modules/more/index.ts";
-import { barLabel, barTabs, dockTabs } from "./core/bar.ts";
-import type { Module, Sub } from "./modules/types.ts";
+import { barLabel, dockTabs } from "./core/bar.ts";
+import type { Module } from "./modules/types.ts";
 import { todayCount } from "./modules/today/index.ts";
 import { lotus } from "./core/logo.ts";
 import { html, raw, $, toast } from "./core/dom.ts";
-import { AWAY_OK_MS, awayExpected, installNative, isNative, onBackClose } from "./core/native.ts";
+import { AWAY_OK_MS, awayExpected, installNative, isNative } from "./core/native.ts";
 import { config, initFirebase, signOutNow } from "./core/firebase.ts";
 import { onRoute } from "./core/adminkey.ts";
 import { installSyncLine } from "./core/syncline.ts";
@@ -49,7 +49,6 @@ const AUTO_LOCK_MS = 2 * 60 * 1000;
 
 const routeId = (): string => { const r = location.hash.replace(/^#\/?/, "").split("/")[0] || "today"; return r === "home" ? "today" : r; };
 const svg = (d: string): string => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-const LOCK = "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3";
 
 /* ---------- the shell (revamp Phase 4 · shell, approved 10 Dec 2026) ----------
    The bottom bar is the same five places everywhere: Home, Money, Habits, Documents, More. A section's own pages
@@ -58,7 +57,7 @@ const LOCK = "M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3";
 const BAR_LABEL: Record<string, string> = { today: "Home", money: "Money", habits: "Habits", docs: "Documents", more: "More" };
 /** Your four tabs (Settings › Bottom bar, 12 Dec 2026) and More. */
 const inBuild = (id: string): boolean => MODULES.some((m) => m.id === id);
-const bar = (): string[] => [...(sunOn() ? dockTabs(inBuild) : barTabs(inBuild)), "more"];
+const bar = (): string[] => [...dockTabs(inBuild), "more"];
 /** The place in the bar a page belongs to: its own, or More. */
 const placeOf = (mod: Module): string => mod.place?.() ?? (bar().includes(mod.id) ? mod.id : "more");
 /** Where the header's back arrow goes ("" = no arrow): sections under More go back to More. */
@@ -70,17 +69,17 @@ function renderDrawer(mod: Module): string {
   const item = (m: Module | undefined, label?: string): string => {
     if (!m) return "";
     const on = m.id === mod.id && mod.place?.() !== "more" || m.id === "settings" && mod.back?.() === "#/settings", n = m.id === "today" ? todayCount() : 0;
-    return html`<a href="#/${m.id}" class="dit${on ? " on" : ""}" ${raw(on ? 'aria-current="page"' : "")}>${raw(sunOn() ? pic(SIDE_PIC[m.id] ?? BAR_PIC[m.id] ?? "grid", 30) : svg(m.icon))}<span>${label ?? m.label}</span>${raw(n ? html`<i>${String(n)}</i>` : "")}</a>`;
+    return html`<a href="#/${m.id}" class="dit${on ? " on" : ""}" ${raw(on ? 'aria-current="page"' : "")}>${raw(pic(SIDE_PIC[m.id] ?? BAR_PIC[m.id] ?? "grid", 30))}<span>${label ?? m.label}</span>${raw(n ? html`<i>${String(n)}</i>` : "")}</a>`;
   };
   const by = (id: string): Module | undefined => MODULES.find((m) => m.id === id);
   const locks = ctx.session && ctx.session.mode !== "remember";
   return html`<div class="dhead">${raw(lotus(36))}<b>Akhila Vrutta</b></div>
     <nav class="dlist" aria-label="Sections">${raw(["today", "money", "habits", "docs"].map((id) => item(by(id), BAR_LABEL[id])).join(""))}
       <div class="dgrp">More</div>${raw(MORE_SECTIONS.map((x) => item(by(x.id), x.label)).join(""))}</nav>
-    <div class="dfoot">${raw(MORE_APP.map((x) => item(by(x.id), x.label)).join(""))}${raw(locks ? html`<button type="button" class="dit" id="lockNow">${raw(sunOn() ? pic("lock", 30) : svg(LOCK))}<span>Lock now</span></button>` : "")}</div>`;
+    <div class="dfoot">${raw(MORE_APP.map((x) => item(by(x.id), x.label)).join(""))}${raw(locks ? html`<button type="button" class="dit" id="lockNow">${raw(pic("lock", 30))}<span>Lock now</span></button>` : "")}</div>`;
 }
 
-/** The new look's bar: three places and All, with the glass pictures. Any other section belongs to All. */
+/** The bottom bar on a phone: three places and All, with the glass pictures. Any other section belongs to All. */
 function renderDock(mod: Module): string {
   const tabs = bar(), place = placeOf(mod), cur = tabs.includes(place) ? place : "more";
   const nav = document.getElementById("nav"); if (nav) nav.dataset.n = "4";
@@ -90,7 +89,7 @@ function renderDock(mod: Module): string {
 const OWN_ADD = ["money", "habits", "household", "records", "docs", "calendar", "health", "private"];
 function placeAdd(mod: Module): void {
   let b = document.getElementById("sunAdd");
-  if (!sunOn() || OWN_ADD.includes(mod.id) || !ctx.store) { b?.remove(); return; }
+  if (OWN_ADD.includes(mod.id) || !ctx.store) { b?.remove(); return; }
   if (b) return;
   b = document.createElement("button"); b.id = "sunAdd"; b.className = "fab"; b.setAttribute("type", "button"); b.setAttribute("aria-label", "Add something");
   b.innerHTML = svg("M12 5v14M5 12h14");
@@ -98,18 +97,6 @@ function placeAdd(mod: Module): void {
   document.body.append(b);
 }
 
-/** The bottom bar on a phone: your four tabs and More; inside a section that isn't one of them, its own tab
-    next to More while you're in it (approved mockups A and B, 12 Dec 2026). */
-function renderNav(mod: Module): string {
-  if (sunOn()) return renderDock(mod);
-  const tabs = bar();
-  let cur = placeOf(mod);
-  if (!tabs.includes(cur)) tabs.splice(4, 0, cur);   // e.g. Money's pages when Money isn't one of your four
-  else if (cur === "more" && mod.id !== "more" && mod.place?.() !== "more") { tabs.splice(4, 0, mod.id); cur = mod.id; }
-  const nav = document.getElementById("nav"); if (nav) nav.dataset.n = String(tabs.length);
-  return tabs.map((id) => { const m = MODULES.find((x) => x.id === id); if (!m) return "";
-    return html`<a href="#/${id}" data-sub="main:${id}" class="tab${id === cur ? " on" : ""}" ${raw(id === cur ? 'aria-current="page"' : "")}><span class="ti">${raw(svg(m.icon))}</span><span>${BAR_LABEL[id] ?? (id === "profile" ? "Profile" : m.label)}</span></a>`; }).join("");
-}
 /** A section's own pages, as tabs at the top. */
 function renderTabs(mod: Module): string {
     // a loan or card page has the back arrow instead; a level inside a tab's page (its arrow back to that page) keeps the tabs
@@ -140,7 +127,7 @@ function render(): void {
 function chrome(mod: Module): void {
   const nav = $("#nav"), drawer = $("#drawer"), title = $("#title");
   document.body.classList.add("hassubs");
-  if (nav) nav.innerHTML = renderNav(mod);
+  if (nav) nav.innerHTML = renderDock(mod);
   placeAdd(mod);
   const tabs = $("#subnav"), tabHtml = renderTabs(mod);
   if (tabs) { tabs.innerHTML = tabHtml; tabs.hidden = !tabHtml;

@@ -3,7 +3,7 @@
  * appliances with their warranties and files, vehicles (renewals, service, fuel), and the To do and Groceries
  * lists. Same look as Money.
  */
-import { sunOn } from "../../core/look.ts";
+
 import { guess, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
@@ -15,7 +15,7 @@ import { ensureLayer } from "../../core/ui.ts";
 import { startMoney } from "../money/index.ts";
 import { dueChip, dueGroups, dueRows, dayLabel, dayOf, homeName, homes, householdNotes, live, type Appliance, type Item, type Reader } from "./data.ts";
 import { applianceForm, doneForm, homeForm, itemForm, jobForm, starterSheet } from "./forms.ts";
-import { icon, mileage, fuelOf, odometer, vehicleDue, vehicleNotes, vehicles, RENEWALS } from "./vehicles.ts";
+import { mileage, fuelOf, odometer, vehicleDue, vehicleNotes, vehicles, RENEWALS } from "./vehicles.ts";
 import { vehicleForm, vehicleSheet } from "./vehforms.ts";
 
 export const ICON = "M4 20V9l8-5 8 5v11M9 20v-6h6v6";
@@ -54,21 +54,13 @@ const redraw = (): void => { if (rootEl && document.body.dataset.mod === "househ
 
 const seg = (items: [string, string, number?][], on: string, attr: string): string =>
   html`<div class="seg" role="group">${items.map(([k, l, n]) => raw(html`<button type="button" data-${raw(attr)}="${k}" aria-pressed="${String(k === on)}">${l}${n != null ? ` · ${n}` : ""}</button>`))}</div>`;
-/** Line icons for rows (approved mockup RvHousehold, 10 Dec 2026). */
-const HIC: Record<string, string> = {
-  car: "M5 16h14v-4l-2-5H7l-2 5zM7 16v2M17 16v2M5 12h14", tool: "M14 6a4 4 0 0 0-5 5l-6 6 2 2 6-6a4 4 0 0 0 5-5l-2 2-2-2z",
-  bug: "M8 8a4 4 0 0 1 8 0v8a4 4 0 0 1-8 0zM4 12h4M16 12h4M5 7l3 2M19 7l-3 2M5 17l3-2M19 17l-3-2", snow: "M12 3v18M4 7.5l16 9M4 16.5l16-9",
-  appl: "M6 3h12v18H6zM12 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", todo: "M5 12l4 4 10-10", water: "M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z",
-  clean: "M4 20h16M7 20l2-10h6l2 10M10 10V4h4v6",
-};
 /** Which icon a job gets, from its name. */
 const jobIcon = (name: string): string => /\b(ac|a\.c\.|air ?con|cooler|chimney)/i.test(name) ? "snow" : /pest|termite|mosquito/i.test(name) ? "bug" : /tank|water|purifier|ro\b|filter/i.test(name) ? "water" : /clean|paint|wash/i.test(name) ? "clean" : "tool";
-const hic = (k: string): string => html`<span class="hhic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${HIC[k] ?? HIC.tool!}"/></svg></span>`;
 const HCOL: Record<string, string> = { job: "hhJobs", veh: "hhVehicles", appl: "hhAppliances", item: "hhItems" }, HEMO: Record<string, string> = { car: "🚗", snow: "❄️", bug: "🐜", water: "💧", clean: "🧹", appl: "🔌", todo: "✅", tool: "🔧" };
 /** In the new look: the thing's own icon and colour, or one that fits its name. */
 const tileOf = (attrs: string, name: string, ic: string): string => { const m = /data-(job|veh|appl|item)="([^"]*)"/.exec(attrs); return ownTile((m && ctx.store?.get<Rec & OwnLook>(HCOL[m[1]!]!, m[2]!)) || {}, guess(name, HEMO[ic] ?? "🔧")); };
 const row = (attrs: string, t: string, s: string, side: string, cls = "tap", ic = ""): string =>
-  html`<div class="row ${cls}" ${raw(attrs)} role="button" tabindex="0">${raw(ic ? (sunOn() ? tileOf(attrs, t, ic) : hic(ic)) : "")}<div class="main"><div class="t">${t}</div>${raw(s ? html`<div class="s">${s}</div>` : "")}</div>${raw(side)}</div>`;
+  html`<div class="row ${cls}" ${raw(attrs)} role="button" tabindex="0">${raw(ic ? (tileOf(attrs, t, ic)) : "")}<div class="main"><div class="t">${t}</div>${raw(s ? html`<div class="s">${s}</div>` : "")}</div>${raw(side)}</div>`;
 const chip = ([t, c]: [string, string]): string => html`<span class="due ${c}">${t}</span>`;
 
 function dueTab(r: Reader, t: string): string {

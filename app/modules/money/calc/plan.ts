@@ -6,7 +6,7 @@ import { CREDIT_LBL, intAccounts, interestCat, interestPlanned } from "./interes
 import { addM, dayIn, dLabel, diffM, pad, ymOf, type Day, type YM } from "./dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { bankOf, kindOf, ownTotals, schedule, isEmiLike } from "./loans.ts";
-import { billLeft, cardEff, cardInfo, countsAcc, dueOf, expMonth, stmtFor, type Account } from "./accounts.ts";
+import { billLeft, cardInfo, countsAcc, dueOf, expMonth, stmtFor, type Account } from "./accounts.ts";
 
 /* ---------- names ---------- */
 

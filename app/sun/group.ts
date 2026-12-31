@@ -3,7 +3,7 @@
  * drew into glass cards on the sky: a heading goes inside the card it names, and a note or a button joins the card above it.
  * Elements are moved, never made again, so every button keeps what it does. Nothing here runs in today's look.
  */
-import { sunOn } from "../core/look.ts";
+
 
 const HEAD = ".sh,h2,h3,.dayhd,.sect,.molbl";
 /** Rows of tabs and month arrows: a glass bar of their own. */
@@ -60,7 +60,7 @@ function columns(box: Element): void {
 
 /** The sections whose pages are drawn on the sky so far (redesign, Part by Part). */
 const ON_SKY = new Set(["money", "habits", "records", "docs", "household", "calendar", "health", "family", "profile", "more", "search", "activity", "plans", "settings", "help", "private"]);
-export const onSky = (mod: string): boolean => sunOn() && ON_SKY.has(mod);
+export const onSky = (mod: string): boolean => ON_SKY.has(mod);
 
 const roots = (): Element[] => {
   const mod = document.body.dataset.mod ?? "";

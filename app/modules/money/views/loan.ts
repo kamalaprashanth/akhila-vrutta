@@ -10,7 +10,7 @@ import { bankOf, isEmiLike, kindOf, loanSum, loanTx, pmt, schedule, type LoanSum
 import { accName, catName, famPlan, fmtD, paidMap, rateTxt } from "../calc/plan.ts";
 import { pcOf } from "../calc/properties.ts";
 import { blankFilter, money, txLine } from "./txlist.ts";
-import { KIND_LBL, short } from "./accounts.ts";
+import { KIND_LBL } from "./accounts.ts";
 import { planPage } from "./plan.ts";
 import { chartCard, legendHtml, lineChart, mTicks, tipRows, type Series } from "./charts.ts";
 import { field } from "../ui/kit.ts";

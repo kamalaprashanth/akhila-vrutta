@@ -12,7 +12,7 @@ import { addFile, connectDrive, fileSize, needsDriveTap, saveBlob, shareBlobs, c
 import { isNative } from "../../../core/native.ts";
 import type { Rec } from "../../../core/store.ts";
 import { askConfirm, closeModal, openSheet, toast } from "../../../core/ui.ts";
-import { sunOn } from "../../../core/look.ts";
+
 import { ownTile } from "../../../sun/own.ts";
 import { PdfLocked } from "../../money/ui/pdf.ts";
 import { groups, TYPES, type Doc as Paper, type Owner } from "../data.ts";
@@ -153,7 +153,7 @@ function unlockSheet(f: HFile): void {
     i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); void go(); } });
   });
 }
-const tile = (k: HFile["kind"]): string => (sunOn() ? ownTile({}, k === "book" ? "📊" : k === "pic" ? "📷" : "📄") : html`<span class="dico" aria-hidden="true">${raw(I(k === "book" ? "M4 4h16v16H4zM4 10h16M4 15h16M10 4v16" : "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"))}</span>`);
+const tile = (k: HFile["kind"]): string => (ownTile({}, k === "book" ? "📊" : k === "pic" ? "📷" : "📄"));
 const hiddenIn = (f: HFile): number => (f.book ? countOf(look(f)) : f.doc ? f.doc.pages.reduce((a, g, i) => a + findOn(g, rules()).filter((h) => !f.marks[i]!.off.has(h.id)).length + f.marks[i]!.drawn.length, 0) : 0);
 const books = new WeakMap<HFile, { r: Rules; h: Hidden; n: string }>();
 function look(f: HFile): Hidden { const r = rules(), n = `${[...f.cells.off].join()}|${[...f.cells.add].join()}`, w = books.get(f); if (w && w.r === r && w.n === n) return w.h; const h = findIn(f.book!, r, f.cells); books.set(f, { r, h, n }); return h; }

@@ -5,7 +5,7 @@
  */
 import { ctx } from "../core/app.ts";
 import { html, raw, toast } from "../core/dom.ts";
-import { sunOn } from "../core/look.ts";
+
 import { onBackClose } from "../core/native.ts";
 import type { Rec } from "../core/store.ts";
 import "../core/features.ts";   // __ICONS__
@@ -44,7 +44,7 @@ export const ownButton = (c: string, x: OwnLook & { id: string }, name: string, 
   html`<button type="button" class="s-ownb" data-own="${c}|${x.id}" data-ownname="${name}" data-ownas="${otherwise}" aria-label="Icon and colour of ${name}: change">${raw(ownTile(x, otherwise, size))}<span class="s-pen" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg></span></button>`;
 /** The same in a form: the tile and the words. "" in today's look. */
 export const ownLine = (c: string, x: (OwnLook & { id: string }) | undefined, name: string, otherwise: string): string =>
-  sunOn() && x ? html`<div class="s-ownl">${raw(ownButton(c, x, name, otherwise))}<span>Tap to change the icon and colour</span></div>` : "";
+  x ? html`<div class="s-ownl">${raw(ownButton(c, x, name, otherwise))}<span>Tap to change the icon and colour</span></div>` : "";
 
 /* ---------- picking ---------- */
 type F = [code: string, name: string, words: string, group: string, first?: number];

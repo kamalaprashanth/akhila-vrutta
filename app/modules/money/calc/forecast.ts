@@ -3,7 +3,7 @@
  */
 import { addM, lastDay, ymOf, type YM } from "./dates.ts";
 import { num, type MoneyData, type Paise } from "./data.ts";
-import { accEff, balances, countsAcc, forYmOf, isHist, monthNet, type Account, type BalTxn, countsIncome } from "./accounts.ts";
+import { accEff, balances, countsAcc, forYmOf, isHist, type Account, type BalTxn, countsIncome } from "./accounts.ts";
 import { paidMap, planned, type PlanItem } from "./plan.ts";
 
 /** The account the month-end balance and carry-overs follow: marked main, else "HDFC", else the first bank. */

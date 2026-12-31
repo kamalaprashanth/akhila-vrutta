@@ -6,7 +6,7 @@
 import { ctx } from "../../../core/app.ts";
 import { countsIncome } from "../calc/accounts.ts";
 import { esc } from "../../../core/dom.ts";
-import { addM, dLabel, diffM, mLabel, MN, mShort, pad, ymOf, type Day, type YM } from "../calc/dates.ts";
+import { addM, dLabel, diffM, mLabel, MN, mShort, pad, ymOf, type YM } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { accName, catName, catTop, fmtD, paidMap, planned, recurs, rateTxt, type Recurring } from "../calc/plan.ts";
 import { catLbl, invNet, monthFigures, offBook, type MonthFigures } from "../calc/insights.ts";

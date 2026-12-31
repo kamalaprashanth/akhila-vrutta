@@ -5,7 +5,7 @@ import { todayOf } from "../calc/dates.ts";
 import { GAIN_TYPES, holdGains, type GHold, type GTrade, type HoldGains } from "../calc/gains.ts";
 import { fyOf } from "../calc/invest.ts";
 import { kiteRec } from "../calc/kite.ts";
-import { buyForm, qty, unitName } from "./gainforms.ts";
+import { buyForm, qty } from "./gainforms.ts";
 import { del, E, uid, upsert } from "./env.ts";
 import { askConfirm, closeModal, field, openSheet, toast, val } from "./kit.ts";
 import { note, on, row } from "./kitefiles.ts";

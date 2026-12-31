@@ -4,13 +4,13 @@
  * Planner, built from the stored data (paise).
  */
 import { isDailyInt } from "../calc/interest.ts";
-import { sunOn } from "../../../core/look.ts";
+
 import { sunOverview } from "./sunhome.ts";
 import { aiOn } from "../../../core/ai.ts";
 import { esc } from "../../../core/dom.ts";
 import { addDays, addM, dayDiff, dayIn, dLabel, lastDay, mLabel, MN, mShort, ymOf, type Day, type YM, newerFirst } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
-import { balances, cardInfo, countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "../calc/accounts.ts";
+import { balances, countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "../calc/accounts.ts";
 import { accName, catName, catTop, cemiDue, paidMap, planFor } from "../calc/plan.ts";
 import { balancesToday, earlyIn, forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
 import { backBy, bigBills, isAutoItem, itemDate, monthSetAside, parkEarns, fromSavings, parkComingBack, parkedMainLines, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
@@ -479,9 +479,7 @@ export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"fir
 /** The Overview (Calm): the balance first, then what to pay, move and put aside this week, what needs you, this
  *  month's investments and renewals, insights and recent; the advisor last. Same parts as the planner's. */
 export function homeHtml(d: MoneyData, st: HomeState, h: PageHost): string {
-  if (sunOn()) return sunOverview(d, st, h);
-  const p = homeParts(d, st, h);
-  return `${p.first}<div class="cols"><div>${p.hero}${p.pay}${p.short}${p.needs}${p.invest}${p.renew}</div><div>${p.ins}${p.recent}${p.adv}</div></div>`;
+  return sunOverview(d, st, h);
 }
 
 export const homePage: Page = {

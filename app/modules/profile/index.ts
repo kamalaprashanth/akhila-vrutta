@@ -14,7 +14,6 @@ import { profForm } from "../money/ui/profform.ts";
 import { members, sharedTags, space } from "../../core/family.ts";
 
 const ICON = "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 15-4 16 0";
-const short = (uid: string): string => (uid.length > 10 ? `${uid.slice(0, 4)}…${uid.slice(-4)}` : uid);
 let rootEl: HTMLElement | null = null, name = "";
 
 function draw(root: HTMLElement): void {

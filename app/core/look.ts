@@ -1,12 +1,11 @@
 /**
- * The new look (redesign, Part 1, approved 24 Dec 2026): Sunrise. Everyone's since 25 Dec 2026 (owner);
- * the look before it stays behind a switch kept on this device (Settings › Look). Its styles are a file of their own (/sun.css), loaded only when it's on,
- * so with the switch off nothing changes. The sky behind the pages follows the sun of the city chosen, worked out here.
+ * Sunrise, the app's look (approved 24 Dec 2026, everyone's since 25 Dec 2026). The green and copper look before it is
+ * gone (owner, 31 Dec 2026). Its styles are a file of their own (/sun.css). The sky behind the pages follows the sun of the city chosen, worked out here.
  */
 import { isNative, nativeCall } from "./native.ts";
 
 export type SkyName = "dawn" | "day" | "eve" | "night";
-export interface Look { on: boolean; sky: "auto" | SkyName; color: string; city: string; calm?: boolean }
+export interface Look { sky: "auto" | SkyName; color: string; city: string; calm?: boolean }
 const KEY = "av.look";
 /** The app's colours: name, the pair for main buttons and charts, the dark one for buttons, and the turn for the pictures. */
 export const COLORS: { id: string; name: string; a: string; b: string; dark: string; turn: number }[] = [
@@ -26,14 +25,13 @@ export const CITIES: { id: string; name: string; lat: number; lon: number }[] = 
   ["tvm", "Thiruvananthapuram", 8.52, 76.94], ["vjw", "Vijayawada", 16.51, 80.65], ["vzg", "Visakhapatnam", 17.69, 83.22],
 ].map(([id, name, lat, lon]) => ({ id: id as string, name: name as string, lat: lat as number, lon: lon as number }));
 
-const USUAL: Look = { on: true, sky: "auto", color: "rose", city: "blr" };
+const USUAL: Look = { sky: "auto", color: "rose", city: "blr" };
 /** The choice as kept, with anything unknown put back to the usual. */
 export function readLook(text: string | null): Look {
   let v: Partial<Look> | null = null;
   try { v = JSON.parse(text ?? "null") as Partial<Look> | null; } catch { /* */ }
   if (!v || typeof v !== "object") return { ...USUAL };
   return {
-    on: v.on !== false,
     sky: (["dawn", "day", "eve", "night"] as const).find((x) => x === v!.sky) ?? "auto",
     color: COLORS.some((c) => c.id === v!.color) ? v.color! : USUAL.color,
     city: CITIES.some((c) => c.id === v!.city) ? v.city! : USUAL.city,
@@ -41,8 +39,6 @@ export function readLook(text: string | null): Look {
   };
 }
 export function look(): Look { try { return readLook(localStorage.getItem(KEY)); } catch { return { ...USUAL }; } }
-/** Is the new look showing? (The page's class says so: it can only be on with its styles.) */
-export const sunOn = (): boolean => document.documentElement.classList.contains("sun");
 
 /* ---------- the sun ---------- */
 /** Sunrise and sunset (ms since 1970) on the day `now` falls in at the place, by NOAA's method (within a minute or two). */
@@ -72,7 +68,7 @@ export function skyMix(now: number, rise: number, set: number): { dawn: number; 
 }
 
 /* ---------- on the page ---------- */
-let sky: HTMLElement | null = null, timer = 0, bars = "";
+let sky: HTMLElement | null = null, timer = 0, barsSet = false;
 /** The living sky (owner, 24 Dec 2026, instead of the lotus): the sun and moon where they are now, clouds, birds, stars, hills.
  *  The pieces are built once; `paint` moves them each minute. What drifts is in sun.css and stops with "Lighter effects". */
 function buildSky(): HTMLElement {
@@ -120,30 +116,22 @@ function paint(): void {
   q(".su").style.background = `rgb(${blend([255, 253, 238], am ? [255, 232, 170] : [255, 205, 120], low)})`;
   sky.style.setProperty("--gl", blend([255, 246, 216], am ? [255, 190, 120] : [255, 150, 70], low));
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", { dawn: "#7B5BD6", day: "#4C8BE8", eve: "#3B2C86", night: "#0B0D2E" }[show.name]);
-  systemBars("light");
+  systemBars();
 }
-/** The phone's own clock and battery: white over the sky; "auto" gives them back to the phone's light or dark setting. */
-function systemBars(icons: "light" | "auto"): void {
-  if (!isNative() || bars === icons) return;
-  bars = icons;
-  nativeCall("SystemBars", "setStyle", { style: icons === "light" ? "DARK" : "DEFAULT", bar: "StatusBar" }).catch(() => { /* not on this phone */ });   // "DARK" is Capacitor's word for light icons
+/** The phone's own clock and battery: white over the sky. */
+function systemBars(): void {
+  if (!isNative() || barsSet) return;
+  barsSet = true;
+  nativeCall("SystemBars", "setStyle", { style: "DARK", bar: "StatusBar" }).catch(() => { /* not on this phone */ });   // "DARK" is Capacitor's word for light icons
 }
-/** The browser tab's picture: the new look's logo while it's on. (The phone's icon is one for everyone: the new
- *  logo, whichever look is on.) */
-function tabIcon(on: boolean): void { document.querySelector('link[rel="icon"]')?.setAttribute("href", on ? "/icons/logo-sun.svg" : "/icons/logo.svg"); }
-/** Puts the look on the page, or takes it off, right away (nothing reloads, nothing locks). */
+/** Puts the look on the page right away (nothing reloads, nothing locks). */
 export function applyLook(): Promise<void> {
-  const h = document.documentElement, on = look().on, css = document.getElementById("sunCss") as HTMLLinkElement | null;
-  if (!on) {
-    h.classList.remove("sun", "calm"); delete h.dataset.sky; css?.remove(); sky?.remove(); sky = null; window.clearInterval(timer); timer = 0;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#163A30"); systemBars("auto"); tabIcon(false);
-    return Promise.resolve();
-  }
-  const go = (): void => { h.classList.add("sun"); tabIcon(true); paint(); if (!timer) timer = window.setInterval(paint, 60_000); };
+  const h = document.documentElement, css = document.getElementById("sunCss");
+  const go = (): void => { h.classList.add("sun"); paint(); if (!timer) timer = window.setInterval(paint, 60_000); };
   if (css) { go(); return Promise.resolve(); }
-  return new Promise((res, rej) => {
+  return new Promise((res, rej) => {   // a page without look.js (the page checks' small ones)
     const s = document.createElement("link"); s.rel = "stylesheet"; s.href = "/sun.css"; s.id = "sunCss";
-    s.onload = () => { go(); res(); }; s.onerror = () => { s.remove(); rej(new Error("The new look couldn't load. Check your connection.")); };
+    s.onload = () => { go(); res(); }; s.onerror = () => { s.remove(); rej(new Error("The app's look couldn't load. Check your connection.")); };
     document.head.append(s);
   });
 }
@@ -151,10 +139,9 @@ export function setLook(change: Partial<Look>): Promise<void> {
   try { localStorage.setItem(KEY, JSON.stringify({ ...look(), ...change })); } catch { /* */ }
   return applyLook();
 }
-/** At start. If its styles can't load, today's look shows. */
+/** At start. */
 export function installLook(): void {
-  if (!look().on) return;
-  void applyLook().catch(() => document.documentElement.classList.remove("sun"));
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && sunOn()) paint(); });
-  let wait = 0; window.addEventListener("resize", () => { window.clearTimeout(wait); wait = window.setTimeout(() => { if (sunOn()) paint(); }, 150); });
+  void applyLook().catch(() => { /* the plain page still works */ });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") paint(); });
+  let wait = 0; window.addEventListener("resize", () => { window.clearTimeout(wait); wait = window.setTimeout(paint, 150); });
 }

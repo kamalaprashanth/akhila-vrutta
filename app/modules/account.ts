@@ -3,17 +3,16 @@
  * for Claude access, and deleting the account with all its data (Google Play requires it).
  * Settings › Admin (only the app's owner): account counts and who has Claude. Counts only, never data.
  */
-import { actAvailable, actOn } from "../core/activity.ts";
+import { actAvailable } from "../core/activity.ts";
 import { clearKey, keySet, setKey } from "../core/adminkey.ts";
 import { createSpace, pvAvailable, pvSpace } from "../core/private.ts";
 import { findPerson, NOT_FOUND } from "../core/requests.ts";
 import { lastStarts } from "../core/startup.ts";
 import { html, raw } from "../core/dom.ts";
-import { sunOn } from "../core/look.ts";
+
 import { pic } from "../sun/parts.ts";
 import { ctx } from "../core/app.ts";
-import { appCheckError, callable, config, currentUser, signOutNow, userName } from "../core/firebase.ts";
-import { isNative } from "../core/native.ts";
+import { callable, config, currentUser, signOutNow, userName } from "../core/firebase.ts";
 import { forgetDevice, passphraseRight, SecretKeyNeeded } from "../core/vault.ts";
 import { connectDrive, driveCheckNeedsTap, linkDrive, testLink, vaultIndex, wipeDrive, type FileRec } from "../core/files.ts";
 import { count, FREE, summarise, usd, CALLS_FREE, type UsageReply } from "../core/usage.ts";
@@ -130,7 +129,7 @@ export function adminCard(): string {
   if (!ctx.session || !isOwner()) return "";
   const part = adminPart(), sec = (k: string, body: string): string => html`<div class="adsec" data-sec="${k}" ${part === k ? "" : "hidden"}>${raw(body)}</div>`;
   const prv = [...(adminMore() ? ["pv"] : []), ...(actAvailable() ? ["act"] : [])];
-  const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d, ic] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}>${raw(sunOn() ? pic(AD_PIC[k] ?? "gear", 44) : html`<span class="setic adic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ic}"/></svg></span>`)}<span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
+  const rows = (keys: string[]): string => html`<section class="card setgrp">${raw(keys.map((k) => { const [, t, d] = ADMIN_PARTS.find(([x]) => x === k)!; return html`<a class="row morow setrow" href="${k === "act" ? "#/activity" : `#/settings/admin/${k}`}" ${raw(k === "act" ? 'id="acOpen"' : "")}>${raw(pic(AD_PIC[k] ?? "gear", 44))}<span class="main"><span class="t">${t}</span><span class="s">${d}</span></span><span class="chev" aria-hidden="true">›</span></a>`; }).join(""))}</section>`;
   return html`<section class="adpage" id="adCard">
     <div class="adstats" id="adStats" ${part ? "hidden" : ""}><span><span class="note">Accounts</span><b>…</b></span><span><span class="note">Active this week</span><b>…</b></span><span><span class="note">Claude today</span><b>…</b></span></div>
     <div ${part ? "hidden" : ""}><div class="sh setsh"><h3 aria-level="2">People</h3></div>${raw(rows(["acct", "claude", "free"]))}${raw(prv.length ? html`<div class="sh setsh"><h3 aria-level="2">Private</h3></div>${raw(rows(prv))}` : "")}<div class="sh setsh"><h3 aria-level="2">Health of the app</h3></div>${raw(rows(["drive", "use", "err", "health"]))}<div class="sh setsh"><h3 aria-level="2">Privacy</h3></div>${raw(rows(["key"]))}</div>

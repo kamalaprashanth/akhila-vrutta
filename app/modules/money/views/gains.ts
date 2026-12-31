@@ -9,7 +9,7 @@ import { fyOf, holdingSum } from "../calc/invest.ts";
 import { divRows } from "../calc/kitediv.ts";
 import { fmtD } from "../calc/plan.ts";
 import { payYear } from "../calc/salary.ts";
-import { dividends, freeUnits, GAIN_TYPES, holdGains, holdTrades, isLong, KIND_LBL, longFrom, LT_FREE, quote, slabOf, slabSet, yearGains, type Div, type GHold, type HoldGains, type Quote } from "../calc/gains.ts";
+import { freeUnits, GAIN_TYPES, holdGains, holdTrades, isLong, KIND_LBL, longFrom, LT_FREE, quote, slabOf, slabSet, yearGains, type Div, type GHold, type HoldGains, type Quote } from "../calc/gains.ts";
 import { buyForm, divSheet, kindSheet, linkDiv, qty, saleForm, signed, slabSheet, unitName } from "../ui/gainforms.ts";
 import { bonusForm, openHand, undatedFix } from "../ui/undated.ts";
 import { divOpen } from "../ui/kitediv.ts";

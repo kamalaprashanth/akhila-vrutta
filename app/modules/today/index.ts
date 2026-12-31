@@ -8,7 +8,6 @@ import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
 import type { Rec } from "../../core/store.ts";
-import { formatINR } from "../../core/money.ts";
 import { addTxn, moneyNow, startMoney } from "../money/index.ts";
 import { dashMoney, moneySummary } from "../money/views/home.ts";
 import { appAct } from "../money/ui/actions.ts";
@@ -21,12 +20,11 @@ import { ownerHash } from "../documents/index.ts";
 import { checkupsOf, dueOn as medDue, medsOf, people, taken, timeLabel, type Med } from "../health/data.ts";
 import { takeMed } from "../health/index.ts";
 import { upcoming as recUpcoming } from "../records/data.ts";
-import { ICON as HABIT_ICON } from "../habits/index.ts";
 import { dayLabel as habitDay, doneOn, HABITS, habitsOf, lateFrom, logsOf, onList, ruleOn, slotsOn, stepsOn, streak, valueOn, type Habit } from "../habits/data.ts";
 import { later, tickTodo, todoOf, todosOf, type Todo } from "../habits/todos.ts";
 import { fixHabits, hookTap, setValue, slotChips, toggleSlot } from "../habits/index.ts";
 import { famItems } from "../calendar/index.ts";
-import { sunOn } from "../../core/look.ts";
+
 import { sunHome } from "./sun.ts";
 import "../../core/features.ts";   // __HEALTH__: is the Health area in this copy of the app (features.ts)
 
@@ -51,15 +49,6 @@ export interface Item {
   late?: boolean;
 }
 
-const ICON: Record<Area, string> = {
-  Money: "M3 6h18v14H3zM3 10h18M16 15h2",
-  Health: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z",
-  Habit: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8.5 12.5l2.5 2.5 4.5-5",
-  Home: "M4 11l8-7 8 7v9H4zM10 20v-5h4v5",
-  Papers: "M7 3h7l4 4v14H7zM14 3v4h4",
-  Records: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7",
-  Family: "M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M12 13.5l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z",
-};
 
 /** Everything due from today to 7 days ahead (and anything overdue), from every section. */
 export function items(r: Reader, t: Day, days = 7): Item[] {
@@ -121,60 +110,20 @@ export function todayCount(): number {
   return itemsNow(t).filter((x) => x.date === t && !x.tick?.on && !x.done).length;
 }
 
-/** Money is set up (its + only makes sense then). */
-const moneyReady = (): boolean => { try { return !!moneyNow().live("accounts").length; } catch { return false; } };
-const row = (x: Item): string => {
-  const right = x.tick
-    ? html`<button type="button" class="tdtick ${x.tick.on ? "on" : ""}" data-tk="${x.tick.kind}" data-id="${x.tick.id}" data-time="${x.tick.time ?? ""}" aria-pressed="${String(x.tick.on)}" aria-label="${x.tick.on ? "Done" : "Mark done"}: ${x.title}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>`
-    : x.amount != null ? html`<span class="tdamt">${formatINR(x.amount)}</span>` : "";
-  if (x.slots) return html`<div class="tdrow tdslots"><a class="tdmain" href="${x.href}"><span class="tdic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[x.area]}"/></svg></span><span class="tdt"><b>${x.title}</b><span>${x.sub}</span></span></a>${raw(slotChips(x.slots.habit, x.slots.on, "hbslot sm", x.date))}</div>`;
-  return html`<div class="tdrow"><a class="tdmain" href="${x.href}"><span class="tdic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[x.area]}"/></svg></span><span class="tdt"><b>${x.title}</b><span class="${x.late ? "late" : ""}">${x.sub}</span></span></a>${raw(right)}</div>`;
-};
 
-const DAYTILE = (d: Day, t: Day): string => html`<span class="dbday"><small>${d === t ? "Today" : WD[parse(d).getDay()]!}</small><b>${String(+d.slice(8, 10))}</b><small>${MN[+d.slice(5, 7) - 1]!}</small></span>`;
 const inDays = (d: Day, t: Day): string => { const n = Math.round((+parse(d) - +parse(t)) / 864e5); return n === 1 ? "tomorrow" : `in ${n} days`; };
-const nextRow = (x: Item, t: Day): string => html`<a class="dbnext" href="${x.href}">${raw(DAYTILE(x.date, t))}<span class="tdt"><b>${x.title}</b><span>${x.area === "Family" ? "Family" : x.area === "Papers" ? "Documents" : x.area === "Home" ? "Household" : x.area} · ${inDays(x.date, t)}</span></span>${raw(x.amount != null ? html`<span class="tdamt">${formatINR(x.amount)}</span>` : "")}</a>`;
 
-/** Money on the Dashboard (approved mockup, 17 Dec 2026): the balance and month-end, then what to do (Pay by Tuesday's
-    moves, the Park, bills to confirm), each amount with its "why" on a tap. */
+/** Whose "why" is open on Home's amounts. */
 const whyOpen = new Set<string>();
-function moneyCard(): { html: string; keys: Set<string> } {
-  const none = { html: "", keys: new Set<string>() };
-  let m: ReturnType<typeof moneySummary> = null, dm: ReturnType<typeof dashMoney> = null;
-  try { const d = moneyNow(); m = moneySummary(d); dm = dashMoney(d); } catch { return none; }
-  if (!m || !dm) return none;
-  const tue = `${String(+m.tue.slice(8, 10))} ${MN[+m.tue.slice(5, 7) - 1]!}`;
-  const amt = (key: string, a: number, label: string): string => html`<button type="button" class="dbamt" data-why="${key}" aria-expanded="${String(whyOpen.has(key))}" aria-label="${label}: why">${formatINR(a)}</button>`;
-  const why = (key: string, text: string): string => (whyOpen.has(key) ? html`<p class="dbwhy">${raw(text)}</p>` : "");
-  const hero = html`<section class="dbmoney"><a class="dbh" href="#/money/home"><span>${m.name} today</span><span>Open ›</span></a>
-    <b class="dbbig">${formatINR(m.cb)}</b>
-    <div class="dbm2 dbline"><span>${m.end < -5000 ? "Short at month end" : "At month end"}</span>${raw(amt("end", m.end, "Month-end"))}</div>
-    ${raw(whyOpen.has("end") ? html`<p class="dbwhy on">${raw(dm.endWhy)}</p>` : "")}
-    <div class="dbm2"><span>Spent this month</span><b>${formatINR(m.spent)}</b></div></section>`;
-  const td = moneyNow().today, due = (d: Day): string => (d < td ? `was due ${short(d)}` : d === td ? "due today" : `due ${short(d)}`);
-  // each bill once, with its Pay button (approved mockup, 23 Dec 2026; it was one total here, and each bill in Today too)
-  const PAY = 4, payRows = dm.pay.slice(0, PAY).map((o) => html`<div class="dbrow"><div class="dbt"><b>${o.name}</b><span class="${o.date < td ? "late" : ""}">${formatINR(o.amount)} · ${due(o.date)}</span></div><button type="button" class="btn sm pri" data-ptpay="${o.key}">Pay</button></div>`).join("")
-    + (dm.pay.length > PAY ? html`<a class="dbmore" href="#/money/home">${String(dm.pay.length - PAY)} more · ${formatINR(dm.pay.slice(PAY).reduce((x, o) => x + o.amount, 0))} ›</a>` : "");
-  const moves = dm.moves.map((v, i) => html`<div class="dbrow"><div class="dbt"><b>${v.from} → ${v.to}</b><span>by Tue ${tue}</span></div>${raw(amt(`mv${String(i)}`, v.amt, `${v.from} to ${v.to}`))}<button type="button" class="btn sm pri" ${raw(v.act)}>Move</button></div>${raw(why(`mv${String(i)}`, v.why))}`).join("");
-  const payCard = dm.pay.length || dm.moves.length ? html`<section class="tdcard dbmc"><div class="dbh2"><h2>${dm.isTue ? "Pay today" : "Pay by Tuesday"}</h2><a href="#/money/home">${dm.isTue ? "Money" : tue} ›</a></div>
-    ${raw(payRows)}
-    ${raw(moves)}</section>` : "";
-  const pk = dm.park, park = pk ? html`<section class="tdcard dbmc"><div class="dbrow"><div class="dbt"><b>Park in ${pk.to}</b><span>${pk.till ? `back by Tue ${String(+pk.till.slice(8, 10))} ${MN[+pk.till.slice(5, 7) - 1]!}` : ""}${pk.earns > 5000 ? ` · earns about ${formatINR(pk.earns)}` : ""}</span></div>${raw(amt("park", pk.amt, "Park"))}<button type="button" class="btn sm" data-samove="1">Park</button></div>${raw(why("park", pk.why))}</section>` : "";
-  const conf = dm.confirm.length ? html`<section class="tdcard dbmc"><div class="dbh2"><h2>To confirm · ${String(dm.confirm.length)}</h2></div>${raw(dm.confirm.slice(0, 3).map((c) => html`<div class="dbrow"><div class="dbt"><b>${c.t}</b><span class="late">${formatINR(c.a)} · ${c.s}</span></div><span class="dbacts">${raw(c.act)}</span></div>`).join(""))}${raw(dm.confirm.length > 3 ? html`<a class="dbmore" href="#/money/home">${String(dm.confirm.length - 3)} more ›</a>` : "")}</section>` : "";
-  // the bills these cards show, so Home doesn't list them again
-  return { html: hero + payCard + park + conf, keys: new Set([...dm.pay, ...dm.confirm].filter((x) => x.key).map((x) => `m:${x.key}`)) };
+/** The bills Home's money cards show, so the list doesn't show them again. */
+function moneyKeys(): Set<string> {
+  try { const d = moneyNow(), m = moneySummary(d), dm = dashMoney(d); return new Set(m && dm ? [...dm.pay, ...dm.confirm].filter((x) => x.key).map((x) => `m:${x.key}`) : []); } catch { return new Set(); }
 }
 /** What's open on the to-do list, soonest first. */
 function todoList(): Todo[] {
   const t = dayOf(new Date());
   return todosOf(reader()).filter((i) => !i.doneOn && !(i.rep && (later(i, t) || i.last === t)))   // a repeating one waits for its day
     .sort((a, b) => Number(!!b.imp) - Number(!!a.imp) || (a.due ?? "9999").localeCompare(b.due ?? "9999") || String(a.added ?? "").localeCompare(String(b.added ?? "")));
-}
-function todoCard(t: Day): string {
-  const list = todoList();
-  const rows = list.slice(0, 4).map((i) => html`<div class="dbtodo"><button type="button" class="dbbox" data-todo="${i.id}" aria-label="Done: ${i.text ?? ""}"></button><span>${i.text ?? ""}${raw(i.due ? html` <small class="${i.due < t ? "late" : ""}">${i.due < t ? "was due " : ""}${short(i.due)}</small>` : "")}</span></div>`).join("");
-  return html`<section class="tdcard"><div class="dbh2"><h2>To do${list.length ? ` · ${list.length}` : ""}</h2><a href="#/household/lists">Lists ›</a></div>
-    ${raw(rows || html`<p class="tdnone">Nothing on your to-do list. Add things in Household › Lists.</p>`)}${raw(list.length > 4 ? html`<a class="dbmore" href="#/household/lists">${String(list.length - 4)} more ›</a>` : "")}</section>`;
 }
 
 let showAll = false;
@@ -191,30 +140,15 @@ function drawSun(root: HTMLElement, t: Day, keys: Set<string>): boolean {
     root.innerHTML = sunHome({ t, money, today: all.filter((x) => x.date === t && x.area !== "Habit"), habits: all.filter((x) => x.date === t && x.area === "Habit"), next: all.filter((x) => x.date > t),
       showAll, why: whyOpen, todos: todoList(), short, inDays, weekday: (d) => WD[parse(d).getDay()]!, slots: (x) => slotChips(x.slots!.habit, x.slots!.on, "hbslot sm", x.date) });
     return true;
-  } catch (e) { console.error("new look: Home", e); return false; }
+  } catch (e) { console.error("Home", e); void import("../../core/errlog.ts").then((m) => m.report?.(e)).catch(() => {}); return false; }
 }
 function draw(root: HTMLElement): void {
   const now = new Date(), t = dayOf(now), hr = now.getHours();
   const greet = greeting(hr);
   const date = longDate(now);
   if (!ctx.store) { root.innerHTML = html`<div class="tdy"><p class="tddate">${date}</p><p class="tdh">${greet}</p></div>`; return; }
-  const mon = moneyCard();
-  if (sunOn() && drawSun(root, t, mon.keys)) return;
-  const all = itemsNow(t).filter((x) => !mon.keys.has(x.key)), today = all.filter((x) => x.date === t && x.area !== "Habit"), habits = all.filter((x) => x.date === t && x.area === "Habit");
-  const next = all.filter((x) => x.date > t), nx = showAll ? next : next.slice(0, 3);
-  const left = today.filter((x) => !x.tick?.on).length, hDone = habits.filter((x) => x.tick?.on || x.done).length;
-  root.innerHTML = html`<div class="tdy">
-    <p class="tdh">${greet}</p>
-    <p class="tddate">${date}</p>
-    ${raw(mon.html)}
-    ${raw(today.length || !mon.html ? html`<section class="tdcard" aria-labelledby="tdT"><h2 id="tdT">${mon.html ? "Also today" : "Today"}${left ? ` · ${left} to do` : ""}</h2>
-      ${raw(today.length ? today.map(row).join("") : html`<p class="tdnone">Nothing due today.</p>`)}</section>` : "")}
-    ${raw(habits.length ? html`<section class="tdcard" aria-labelledby="tdH"><div class="dbh2"><h2 id="tdH">Habits · ${String(hDone)} of ${String(habits.length)} today</h2><a href="#/habits">All ›</a></div>${raw(habits.map(row).join(""))}</section>` : "")}
-    ${raw(todoCard(t))}
-    <section class="tdcard" aria-labelledby="tdW"><h2 id="tdW">Next up</h2>
-      ${raw(next.length ? nx.map((x) => nextRow(x, t)).join("") : html`<p class="tdnone">Nothing in the next two months.</p>`)}</section>
-    ${raw(next.length > 3 ? html`<button type="button" class="tdmore" id="tdAll">${showAll ? "Show fewer" : `See all ${next.length} coming up`}</button>` : "")}
-  </div>${raw(moneyReady() ? html`<button class="fab" id="tdAdd" type="button" aria-label="Add transaction"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>` : "")}`;
+  if (drawSun(root, t, moneyKeys())) return;
+  root.innerHTML = html`<div class="tdy"><section class="tdcard"><h2>Home couldn't be drawn</h2><p class="tdnone">Nothing is lost. Money, Habits and your other sections still open from the bar.</p></section></div>`;
 }
 
 let rootEl: HTMLElement | null = null;
@@ -237,8 +171,8 @@ export const today: Module = {
   id: "today",
   label: "Home",
   icon: DASH,
-  title: () => (sunOn() ? greeting() : "Home"),
-  note: () => (sunOn() ? longDate() : ""),
+  title: () => greeting(),
+  note: () => longDate(),
   render(root) {
     if (ctx.store) { ensureLayer(); startMoney(); fixHabits(); }
     if (rootEl !== root) { rootEl = root; root.addEventListener("click", onTap); }

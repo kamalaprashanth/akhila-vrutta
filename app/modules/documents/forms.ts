@@ -6,7 +6,7 @@ import { addFile, connectDrive, fileSize, filesOf, isPopupBlocked, needsDriveTap
 import { askConfirm, closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
 import { viewFile } from "../household/forms.ts";
 import { docLimit } from "../../core/plan.ts";
-import { cleanNum, datesOf, docCount, headingsOf, labelOf, mergePlan, moveHeading, papersOf, usedTitles, fyLabel, fyOf, groups, myTypes, ownerInfo, ownerKind, recentFys, TYPES, TYPES_PREF, typeOf, typesOf, type Doc, type Dates, type DocOwner, type DocType, type Owner, type TypePref } from "./data.ts";
+import { cleanNum, datesOf, docCount, headingsOf, labelOf, mergePlan, moveHeading, papersOf, usedTitles, fyLabel, fyOf, groups, ownerInfo, ownerKind, recentFys, TYPES, TYPES_PREF, typeOf, typesOf, type Doc, type Dates, type DocOwner, type DocType, type Owner, type TypePref } from "./data.ts";
 import { ctx } from "../../core/app.ts";
 import { FILES } from "../../core/store.ts";
 import { docWrite, reader, today } from "./index.ts";

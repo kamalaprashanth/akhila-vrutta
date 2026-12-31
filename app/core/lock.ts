@@ -30,7 +30,7 @@ function show(inner: string): HTMLElement {
     document.body.appendChild(el);
     document.getElementById("boot")?.remove();   // the start-up screen gives way to the lock (18 Dec 2026)
   }
-  el.innerHTML = html`<div class="lockhero"><svg class="lockrings" viewBox="-80 -80 560 560" aria-hidden="true"><circle cx="200" cy="200" r="110"/><circle cx="200" cy="200" r="160"/><circle cx="200" cy="200" r="210"/><circle cx="200" cy="200" r="260"/></svg>${raw(lotus(120, "onDark", true, "Akhila Vrutta"))}<h2 class="lockt">Akhila Vrutta</h2><p class="locktag">Your whole life, in one private place</p></div>
+  el.innerHTML = html`<div class="lockhero"><svg class="lockrings" viewBox="-80 -80 560 560" aria-hidden="true"><circle cx="200" cy="200" r="110"/><circle cx="200" cy="200" r="160"/><circle cx="200" cy="200" r="210"/><circle cx="200" cy="200" r="260"/></svg>${raw(lotus(120, "Akhila Vrutta"))}<h2 class="lockt">Akhila Vrutta</h2><p class="locktag">Your whole life, in one private place</p></div>
     <div class="lockc">${raw(inner)}<p class="locksec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3"/></svg>End-to-end encrypted · zero-knowledge</p>
       <nav class="lockfoot" aria-label="About the app"><a href="/help" target="_blank" rel="noopener">Help</a><a href="/privacy" target="_blank" rel="noopener">Privacy</a><a href="/terms" target="_blank" rel="noopener">Terms</a></nav></div>`;
   const f = el.querySelector("input:not([hidden])") as HTMLInputElement | null;

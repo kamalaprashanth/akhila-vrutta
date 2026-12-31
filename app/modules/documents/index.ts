@@ -3,7 +3,7 @@
  * loans and accounts), with each property's checklist, what needs attention, search, and expiry reminders.
  * Files are kept encrypted in the vault (Google Drive). Designed with the owner on 26 Nov 2026.
  */
-import { sunOn } from "../../core/look.ts";
+
 import { guess, ownButton, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
@@ -17,21 +17,14 @@ import { askConfirm, closeModal, ensureLayer, field, openSheet, toast, val } fro
 import { startMoney } from "../money/index.ts";
 import { setVehicleDocs } from "../household/vehforms.ts";
 import { docLimit } from "../../core/plan.ts";
-import { attention, checklist, docCount, loadMyTypes, maskNum, myTypes, TYPES_PREF, typesOf, type MyType, type TypePref, docNotes, docsOf, fyLabel, groups, keyScore, ownerInfo, prefId, recentFys, search, taxRemind, typeOf, TYPES, byMonth, headingsOf, labelOf, papersFor, papersOf, type Doc, type DocOwner, type DocPref, type Owner, type OwnerInfo, type Reader } from "./data.ts";
-import { addPicker, canAdd, docForm, ICONS, orderSheet, ownerForm, setNotNeeded } from "./forms.ts";
+import { attention, checklist, docCount, loadMyTypes, maskNum, myTypes, TYPES_PREF, typesOf, type MyType, type TypePref, docNotes, docsOf, fyLabel, groups, keyScore, ownerInfo, prefId, recentFys, search, taxRemind, typeOf, byMonth, headingsOf, labelOf, papersFor, papersOf, type Doc, type DocOwner, type DocPref, type Owner, type OwnerInfo, type Reader } from "./data.ts";
+import { addPicker, canAdd, docForm, orderSheet, ownerForm, setNotNeeded } from "./forms.ts";
 import { openPaper } from "./paper.ts";
 import { drawHide, HIDE, hideBack, hideFiles, hideTitle, hiding, wireHide } from "./hide/ui.ts";
 
-/** Line icons in copper tiles, by what the papers belong to (approved mockup, 10 Dec 2026; was emoji). */
-function kindIcon(info: { kind: string; owner: { c: string } }): string {
-  const k = info.kind === "account" ? (info.owner.c === "loans" ? "loan" : "card") : info.kind;
-  const d = ICONS[k] ?? ICONS.other!;
-  return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-}
 
-/** The owner's picture: today's line icon, or in the new look its own icon and colour (a tap on its page changes them). */
+/** The owner's picture: its own icon and colour (a tap on its page changes them). */
 function dico(o: OwnerInfo, page = false): string {
-  if (!sunOn()) return html`<span class="dico${page ? " big" : ""}" aria-hidden="true">${raw(kindIcon(o))}</span>`;
   const x = ctx.store?.get<Rec & OwnLook>(o.owner.c, o.owner.id) ?? { id: o.owner.id };
   return page ? ownButton(o.owner.c, x, o.name, o.icon) : ownTile(x, o.icon);
 }
@@ -99,7 +92,7 @@ function mainPage(r: Reader, t: string): string {
   const lim = docLimit(), used = lim === null ? 0 : docCount(r);
   const quota = lim === null ? "" : html`<a class="dquota" href="#/plans"><span class="r"><b>${String(Math.min(used, lim))} of ${String(lim)} free documents</b><span>Unlimited with Web ›</span></span><span class="dbar"><i style="width:${String(Math.min(100, Math.round((used / lim) * 100)))}%"></i></span></a>`;
   return html`${raw(quota)}<div class="dsearch"><input id="dq" type="search" placeholder="Search: khata, passport, RC, 2025…" value="${query}" aria-label="Search documents" autocomplete="off"></div>
-    ${raw(query ? "" : html`<a class="card hdentry" href="${HIDE}">${raw(sunOn() ? ownTile({}, "🙈") : html`<span class="dico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6v4h-6z"/></svg></span>`)}<span class="main"><b>Hide details in a file</b><span>Black out names and numbers in a PDF or Excel file before you share it</span></span><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>`)}
+    ${raw(query ? "" : html`<a class="card hdentry" href="${HIDE}">${raw(ownTile({}, "🙈"))}<span class="main"><b>Hide details in a file</b><span>Black out names and numbers in a PDF or Excel file before you share it</span></span><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>`)}
     ${raw(query ? html`<div class="sh"><h3 aria-level="2">${hits.length ? `${hits.length} found` : "Nothing found"}</h3></div>${raw(hits.length ? html`<div class="list">${raw(hits.map((h) => html`<div class="row tap" data-doc="${h.doc.id}">${raw(dico(h.info))}<div class="main"><div class="t" role="button" tabindex="0">${h.label}</div><div class="s">${h.info.name} · ${docLine(h.doc, h.info.kind)}</div></div>${raw(viewBtn(h.doc, h.label))}</div>`).join(""))}</div>` : "")}` : html`
     ${raw(att.length ? html`<div class="sh"><h3 aria-level="2">Needs attention</h3></div><div class="datt">${raw(att.map((a) => html`<button type="button" class="card" ${raw(a.docId ? `data-doc="${a.docId}"` : `data-owner="${a.owner.c}/${a.owner.id}"`)}><b>${a.title}</b><span class="${a.level}">${a.sub}</span></button>`).join(""))}</div>` : "")}
     ${raw(headingsHtml(r))}
@@ -113,7 +106,7 @@ const whoOf = (r: Reader, d: Doc): string => { const x = d.who ? r.get<DocOwner>
 function paperRow(r: Reader, d: Doc, o: { tile?: boolean; who?: boolean; file?: boolean } = {}): string {
   const name = labelOf("other", d), n = nFiles(d.id);
   const sub = [o.tile && d.date ? dayLbl(d.date) : "", o.who === false ? "" : whoOf(r, d), o.tile ? "" : n ? `${n} file${n === 1 ? "" : "s"}` : "no file yet", numText(d), d.validTo ? `valid till ${dayLbl(d.validTo)}` : "", o.tile ? "" : d.note ?? ""].filter(Boolean).join(" · ");
-  return html`<div class="row tap dpaper" data-doc="${d.id}">${raw(o.tile ? (sunOn() ? ownTile(d as Doc & OwnLook, guess(name)) : html`<span class="dico" aria-hidden="true">${raw(kindIcon({ kind: "tax", owner: d.owner }))}</span>`) : dayTile(d))}<div class="main"><div class="t" role="button" tabindex="0" aria-label="${name}${d.date ? `, ${dayLbl(d.date)}` : ""}">${name}</div>${raw(sub ? html`<div class="s">${sub}</div>` : "")}</div>${raw(n ? viewBtn(d, name) : o.file ? html`<button type="button" class="btn sm" data-doc="${d.id}">+ File</button>` : "")}</div>`;
+  return html`<div class="row tap dpaper" data-doc="${d.id}">${raw(o.tile ? (ownTile(d as Doc & OwnLook, guess(name))) : dayTile(d))}<div class="main"><div class="t" role="button" tabindex="0" aria-label="${name}${d.date ? `, ${dayLbl(d.date)}` : ""}">${name}</div>${raw(sub ? html`<div class="s">${sub}</div>` : "")}</div>${raw(n ? viewBtn(d, name) : o.file ? html`<button type="button" class="btn sm" data-doc="${d.id}">+ File</button>` : "")}</div>`;
 }
 /** Your headings, each with its two newest papers. */
 function headingsHtml(r: Reader): string {
@@ -167,7 +160,7 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
   const nNa = rows.filter((x) => x.na).length;
   const keyTypes = new Set(rows.map((x) => x.type.k));
   const rest = ds.filter((d) => !keyTypes.has(d.type)).sort((a, b) => (b.year ?? b.validTo ?? b.added).localeCompare(a.year ?? a.validTo ?? a.added));
-  const list = (l: Doc[]): string => html`<div class="list">${raw(l.map((d) => html`<div class="row tap" data-doc="${d.id}">${raw(sunOn() ? ownTile(d as Doc & OwnLook, guess(labelOf(info.kind, d)), 44) : "")}<div class="main"><div class="t" role="button" tabindex="0">${labelOf(info.kind, d)}</div><div class="s">${docLine(d, info.kind)}</div>${raw(numBtns(d))}</div>${raw(viewBtn(d, labelOf(info.kind, d)))}</div>`).join(""))}</div>`;
+  const list = (l: Doc[]): string => html`<div class="list">${raw(l.map((d) => html`<div class="row tap" data-doc="${d.id}">${raw(ownTile(d as Doc & OwnLook, guess(labelOf(info.kind, d)), 44))}<div class="main"><div class="t" role="button" tabindex="0">${labelOf(info.kind, d)}</div><div class="s">${docLine(d, info.kind)}</div>${raw(numBtns(d))}</div>${raw(viewBtn(d, labelOf(info.kind, d)))}</div>`).join(""))}</div>`;
   const pt = (d: Doc) => (info.kind === "person" ? typeOf("person", d.type) : null);
   const edu = rest.filter((d) => pt(d)?.edu), tax = rest.filter((d) => pt(d)?.tax), med = rest.filter((d) => pt(d)?.med);
   const id = rest.filter((d) => !pt(d)?.edu && !pt(d)?.tax && !pt(d)?.med && !(info.kind === "property" && d.type === "tax"));

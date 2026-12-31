@@ -1,6 +1,6 @@
 /** The Statistics page, the Sunday look back, and their sheets (approved screens 6 and 12, 25 Dec 2026). */
 import { html, raw } from "../../core/dom.ts";
-import { sunOn } from "../../core/look.ts";
+
 import { guess, ownTile, type OwnLook } from "../../sun/own.ts";
 import { closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
 import type { Rec } from "../../core/store.ts";
@@ -11,8 +11,8 @@ import { hbWrite, reader, timeLabel, today } from "./index.ts";
 
 let span: Span = "month";
 const FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const tile = (h: Habit): string => (sunOn() ? ownTile(h as Habit & OwnLook, guess(h.name, "🪷")) : html`<span class="hbico" aria-hidden="true">${h.icon || "•"}</span>`);
-const icon = (e: string): string => (sunOn() ? ownTile({ id: "", icon: e } as OwnLook & { id: string }, e) : html`<span class="hbico" aria-hidden="true">${e}</span>`);
+const tile = (h: Habit): string => (ownTile(h as Habit & OwnLook, guess(h.name, "🪷")));
+const icon = (e: string): string => (ownTile({ id: "", icon: e } as OwnLook & { id: string }, e));
 const pref = <T extends object>(id: string): (T & Rec) | undefined => { const x = reader().get<T & Rec & { deleted?: boolean }>(PREFS, id); return x && !x.deleted ? x : undefined; };
 const line = (p: number): string => html`<div class="hbbar"><i style="width:${String(p)}%"></i></div>`;
 /** Bars with their number under each: a list for a screen reader. */

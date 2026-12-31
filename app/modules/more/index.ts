@@ -7,12 +7,11 @@ import { BAR_PIC, pic } from "../../sun/parts.ts";
 import type { Module } from "../types.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
-import { sunOn } from "../../core/look.ts";
+
 import { dockTabs, barLabel } from "../../core/bar.ts";
 import "../../core/features.ts";   // __HEALTH__
 
 const ICON = "M5 12h.01M12 12h.01M19 12h.01";
-const svg = (d: string): string => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 /** The sections under More, in order (the website adds Health). */
 export const MORE_SECTIONS: { id: string; label: string; sub: string; icon: string }[] = [
   { id: "household", label: "Household", sub: "Jobs due, appliances, vehicles, lists", icon: "M4 11l8-7 8 7v9H4zM10 20v-5h4v5" },
@@ -32,16 +31,16 @@ const MAIN: { id: string; sub: string; icon: string }[] = [
   { id: "habits", sub: "Today's habits and streaks", icon: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8.5 12.5l2.5 2.5 4.5-5" },
   { id: "docs", sub: "Papers, IDs and what's expiring", icon: "M7 3h7l4 4v14H7zM14 3v4h4" },
 ];
-const moved = (): string => (sunOn() ? MAIN.filter((x) => !dockTabs().includes(x.id)).map((x) => row({ ...x, label: barLabel(x.id) })).join("") : "");
+const moved = (): string => (MAIN.filter((x) => !dockTabs().includes(x.id)).map((x) => row({ ...x, label: barLabel(x.id) })).join(""));
 const row = (x: { id: string; label: string; sub: string; icon: string }): string =>
-  html`<a class="row morow" href="#/${x.id}" data-more="${x.id}">${raw(sunOn() ? pic(BAR_PIC[x.id] ?? ({ settings: "gear", help: "chat" } as Record<string, string>)[x.id] ?? "star", 46) : html`<span class="moic">${raw(svg(x.icon))}</span>`)}<span class="main"><span class="t">${x.label}</span><span class="s">${x.sub}</span></span><span class="chev" aria-hidden="true">›</span></a>`;
+  html`<a class="row morow" href="#/${x.id}" data-more="${x.id}">${raw(pic(BAR_PIC[x.id] ?? ({ settings: "gear", help: "chat" } as Record<string, string>)[x.id] ?? "star", 46))}<span class="main"><span class="t">${x.label}</span><span class="s">${x.sub}</span></span><span class="chev" aria-hidden="true">›</span></a>`;
 
 export const more: Module = {
   id: "more",
   label: "More",
   icon: ICON,
   hidden: true,
-  title: () => (sunOn() ? "Everything" : "More"),
+  title: () => "Everything",
   render(root) {
     const locks = ctx.session && ctx.session.mode !== "remember";
     root.innerHTML = html`<div class="more">
