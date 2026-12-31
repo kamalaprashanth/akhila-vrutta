@@ -3,6 +3,8 @@
  * and repeat payments found in your entries), Cash flow (readiness, the big-bills reserve, the emergency
  * fund, renewals, big months, the forecast), Calendar, and Goals. Built from the stored data (paise).
  */
+import { isNew } from "../../../core/look.ts";
+import { newPlan } from "../../../orbit/bills.ts";
 import { emergencyAtom, type AtomAcc } from "../calc/atoms.ts";
 import { smartGoalWrites } from "../ui/profform.ts";
 import { E } from "../ui/env.ts";
@@ -311,6 +313,7 @@ export function planHtml(d: MoneyData, st: PlanState, h: PageHost): string {
   const tabs = [["month", "Month"], ["regular", "Regular"], ["cashflow", "Cash flow"], ...(st.classic ? [["calendar", "Calendar"]] : []), ["goals", "Goals"]];
   if (tab === "calendar" && !st.classic) return planHtml(d, { ...st, planTab: "month" }, h);
   const seg = `<div class="seg accseg planseg" role="group" aria-label="Plan" style="margin-top:4px">${tabs.map(([k, l]) => `<button type="button" data-pt="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
+  if (tab === "month" && isNew()) return newPlan(d);
   if (tab === "month") {
     const { out, inc, todo, done, total, left, pct } = monthList(d);
     const incTodo = inc.filter((r) => !r.paid), incDone = inc.filter((r) => r.paid);

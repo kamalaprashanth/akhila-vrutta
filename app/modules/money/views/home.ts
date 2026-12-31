@@ -212,7 +212,8 @@ export function payTueParts(d: MoneyData, st: HomeState) {
     return row(`${esc(b.from.name)} → ${esc(b.to.name)}<button type="button" class="ii" data-rback="${esc(b.to.id)}" aria-label="Which bills, and why">${INFO_ICON}</button>`, `${n} reserve bill${n === 1 ? "" : "s"} · ${esc(on)}`, rs0(b.amt), `<button class="btn sm pri" type="button" data-ptback="${esc(b.to.id)}|${esc(b.from.id)}|${b.amt / 100}">Move</button>`); }).join("");
   const asideRows = asides.map((x) => row(esc(x.name), x.wrap ? `<span class="swrap">${esc(x.sub)}</span>` : esc(x.sub), rs0(x.amt), `<button class="btn sm pri" type="button" data-ptaside="${esc(x.k)}|${Math.round(x.amt / 100)}">Done</button>`)).join("");
   const autoLine = auto.length ? `<div class="ptauto">Auto · ${auto.map((o) => { const sh = Rd.find((x) => x.item.key === o.key); return `${esc(o.name)} ${rs0(o.amount)} ${wd(o.date)} ${+o.date.slice(8)} ${sh ? '<span class="ccbad">short</span>' : "✓"}`; }).join(" · ")}</div>` : "";
-  return { T, nextT, isTue, when: isTue ? "today" : dd === 1 ? "tomorrow" : `in ${dd} days`, n, tot, payRows, moveRows, backRows, asideRows, autoLine, nextLine };
+  return { T, nextT, isTue, when: isTue ? "today" : dd === 1 ? "tomorrow" : `in ${dd} days`, n, tot, payRows, moveRows, backRows, asideRows, autoLine, nextLine,
+    /** the same, as data, for a design that draws them itself */ list: { pay, moves, backs, asides, auto, next, nextSum, short: Rd } };
 }
 export function payTueCard(d: MoneyData, st: HomeState): string {
   const p = payTueParts(d, st);

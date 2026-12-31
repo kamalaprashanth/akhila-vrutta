@@ -18,6 +18,12 @@ export function monthList(d: MoneyData): { out: Row[]; inc: Row[]; todo: Row[]; 
   return { out, inc, todo, done: out.filter(isDone), total, left, pct: total ? Math.round((total - left) / total * 100) : 0 };
 }
 
+/** The month's budgets apart from the bills, how many of everything planned are done, and what's left of each budget (below zero: over). */
+export function planCounts(d: MoneyData): { list: ReturnType<typeof monthList>; bills: Row[]; budgets: { row: Row; spent: Paise; of: Paise; left: Paise }[]; over: number; done: number; all: number } {
+  const list = monthList(d), budgets = list.out.filter((r) => r.src === "b").map((row) => ({ row, spent: num(row.spent), of: num(row.budget), left: num(row.budget) - num(row.spent) })), inc = list.inc.filter((r) => r.paid).length;
+  return { list, bills: list.todo.filter((r) => r.src !== "b"), budgets: budgets.sort((a, b) => b.of - a.of), over: budgets.filter((b) => b.left < -50).length, done: list.done.length + inc, all: list.out.length + list.inc.length };
+}
+
 /* ---------- regular items ---------- */
 /** A regular item as an amount a month (one that comes once: nothing). */
 export const monthlyOf = (r: Recurring): number => (r.freq === "once" ? 0 : num(r.amount) / (FREQ[String(r.freq)] || 1));

@@ -2,6 +2,8 @@
  * Money's first page and Pay by Tuesday as drawn (redesign, Part 2, 24 Dec 2026). The figures, the bills and what each
  * button does are the Overview's own (home.ts): this only lays them out.
  */
+import { isNew } from "../../../core/look.ts";
+import { newTue } from "../../../orbit/bills.ts";
 import { esc } from "../../../core/dom.ts";
 import { pic } from "../../../sun/parts.ts";
 import { dLabel, lastDay, MN, ymOf, type Day } from "../calc/dates.ts";
@@ -64,6 +66,7 @@ export function sunOverview(d: MoneyData, st: HomeState, h: PageHost): string {
 
 export const tuePage: Page = {
   html(d, h) {
+    if (isNew()) return newTue(d, h.state() as unknown as HomeState, h);
     const st = h.state() as unknown as HomeState, t = payTueParts(d, st), p = homeParts(d, st, h);
     if (!t) return `<section class="s-card"><p class="s-none">Nothing to pay or move by Tuesday.</p></section>`;
     const step = t.n && (t.moveRows || t.backRows);

@@ -151,7 +151,7 @@ a.o-gold{display:flex;align-items:center;justify-content:center}
 html.orb body[data-drawn] main{padding:10px 12px calc(124px + var(--sa-bottom))!important;max-width:560px;margin:0 auto;display:block}
 @media (min-width:900px){html.orb body[data-drawn] main{padding:10px 36px 40px!important;max-width:none!important;margin:0 0 0 248px!important}
   .o-cols{display:grid;grid-template-columns:minmax(300px,400px) repeat(auto-fit,minmax(300px,1fr));gap:28px;align-items:start}.o-col{display:flex;flex-direction:column;gap:24px;min-width:0}.o-hero{padding:26px 22px 22px}}
-@media (min-width:900px){.o-cols.two{grid-template-columns:minmax(300px,440px) minmax(320px,1fr)}}
+@media (min-width:900px){.o-cols.half{grid-template-columns:repeat(2,minmax(320px,1fr))}.o-cols.two{grid-template-columns:minmax(300px,440px) minmax(320px,1fr)}}
 @media (max-width:899px){.o-cols,.o-col{display:contents}.o-hero{order:-1}.o-sec{order:var(--n)}.o-lap{display:none}}
 /* large text: amounts and buttons go below the words */
 html.big .o-side{flex-basis:100%;align-items:flex-start;flex-direction:row;flex-wrap:wrap;align-items:center}html.big .o-row{align-items:flex-start}html.big .o-grow{flex-basis:calc(100% - 56px)}html.big :is(a,button).o-row:has(.o-side){flex-wrap:wrap}html.big .o-side:has(>.o-tick:only-child){flex-basis:auto;margin-left:auto}html.big :is(a,button).o-row:not(:has(.o-side)) .o-grow,html.big .o-row:has(.o-tick) .o-grow{flex-basis:0}html.big .o-habits{grid-template-columns:1fr}
@@ -188,3 +188,5 @@ html.orb .o-pg .o-month label{position:relative;font-size:18px;font-weight:600;m
 html.big .o-find{flex-wrap:wrap}
 html.orb .mv .bulkbar{position:fixed;left:12px;right:12px;bottom:calc(104px + var(--sa-bottom));width:auto;max-width:none;transform:none;margin:0;border-radius:22px;background:var(--o-ink);z-index:9}html.orb .mv .bulkbar button{min-height:44px;font-size:15px}
 @media (min-width:900px){html.orb .mv .bulkbar{left:284px;right:36px;bottom:20px}}
+.o-total .o-seg{margin:12px 0 8px}.o-sub{font-size:14px;font-weight:700;color:var(--o-soft);padding:12px 0 0}.o-sub+.o-row{border-top:0}
+.o-bar .o-mut{margin-top:6px}.o-undo{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;min-height:32px;display:inline-flex;align-items:center;gap:8px}

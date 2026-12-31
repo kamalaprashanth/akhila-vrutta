@@ -42,5 +42,7 @@ export function weekBills(d: MoneyData): { pay: Due[]; total: Paise; auto: Due[]
   const next = O.filter((o) => !o.auto && bill(o) && o.date > end && o.date <= addDays(end, 7));
   return { pay, total: sumBy(pay, (o) => o.amount), auto, next, nextTotal: sumBy(next, (o) => o.amount), nextT: addDays(T, 7) };
 }
+/** What the bank pays by itself before the Tuesday after, together. */
+export const autoTotal = (d: MoneyData): Paise => sumBy(weekBills(d).auto, (o) => o.amount);
 /** Spent in a month, by the date it was spent (not history brought in from before). */
 export const spentIn = (d: MoneyData, ym: YM): Paise => sumBy(d.live<Tx & { hist?: boolean }>("txns").filter((t) => t.type === "expense" && !t.hist && ymOf(t.date ?? "") === ym), (t) => num(t.amount));

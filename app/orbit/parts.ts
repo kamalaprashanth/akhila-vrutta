@@ -97,8 +97,8 @@ export const key = (kind: "sun" | "moon" | "full" | "rest" | "out", t: string): 
 /** The six colours lists of shares go through, the largest first; the last is for what's left over. */
 export const BARS = [["#8FB0FF", "#2F56D0"], ["#FF9CC0", "#C22E6E"], ["#5EE6D8", "#0C948E"], ["#FFD25E", "#C97A0A"], ["#BBA2FF", "#6A49E0"], ["#FFB07A", "#C2500A"], ["#C9CCE4", "#7A80A8"]] as const;
 /** A name with its colour, its share, its amount and a bar as long as its part of the largest. */
-export function bar(name: string, amount: string, pct: string, wide: number, i: number, o: { href?: string; act?: string } = {}): string {
-  const [a, b] = BARS[Math.min(i, BARS.length - 1)]!, body = html`<span class="o-bar1"><i class="o-ball" style="background:radial-gradient(circle at 35% 30%,#fff,${a} 45%,${b})"></i><span class="o-name">${name}</span>${raw(pct ? html`<span class="o-mut">${pct}</span>` : "")}<span class="o-amt">${amount}</span></span><span class="o-track"><i style="width:${String(Math.max(0, Math.min(100, Math.round(wide * 100))))}%;background:linear-gradient(90deg,${a},${b})"></i></span>`;
+export function bar(name: string, amount: string, pct: string, wide: number, i: number, o: { href?: string; act?: string; noteHtml?: string } = {}): string {
+  const [a, b] = BARS[Math.min(i, BARS.length - 1)]!, body = html`<span class="o-bar1"><i class="o-ball" style="background:radial-gradient(circle at 35% 30%,#fff,${a} 45%,${b})"></i><span class="o-name">${name}</span>${raw(pct ? html`<span class="o-mut">${pct}</span>` : "")}<span class="o-amt">${amount}</span></span><span class="o-track"><i style="width:${String(Math.max(0, Math.min(100, Math.round(wide * 100))))}%;background:linear-gradient(90deg,${a},${b})"></i></span>${raw(o.noteHtml ? `<span class="o-mut o-mix">${o.noteHtml}</span>` : "")}`;
   return o.href ? html`<a class="o-bar" href="${o.href}">${raw(body)}</a>` : o.act ? html`<button type="button" class="o-bar" ${raw(o.act)}>${raw(body)}</button>` : `<div class="o-bar">${body}</div>`;
 }
 export const pctOf = (v: number, all: number): string => (all > 0 ? `${(v / all * 100).toFixed(1)}%` : "");
