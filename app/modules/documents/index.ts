@@ -7,7 +7,7 @@
 import { guess, ownButton, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
 import { isNew } from "../../core/look.ts";
-import { newDocs, newOwner, type Owned } from "../../orbit/docs.ts";
+import { newDocs, newOwner, type Owned, newPapers, type KeyRow, type PaperRow } from "../../orbit/docs.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
 import type { Rec } from "../../core/store.ts";
@@ -190,6 +190,15 @@ function ownerPage(r: Reader, o: Owner, t: string): string {
   if (head) return headingPage(r, head, info, share);
   // their papers from under your headings (kept once, there)
   const theirs = info.kind === "person" ? papersFor(r, o.id) : [], nTheirs = theirs.reduce((n, x) => n + x.l.length, 0), nDocs = ds.length + nTheirs;
+  if (isNew()) {
+    const mk = (d: Doc, kind: OwnerInfo["kind"], who = true): PaperRow => ({ id: d.id, name: labelOf(kind, d), sub: [numText(d), d.date ? dayLbl(d.date) : "", d.year ? fyLabel(d.year) : "", d.validTo ? `${d.validTo < t ? "ended" : "ends"} ${dayLbl(d.validTo)}` : "", who ? "" : whoOf(r, d), nFiles(d.id) ? "" : "no file yet", d.note ?? ""].filter(Boolean).join(", "), ends: d.validTo && d.validTo < t ? "over" : "", view: !!nFiles(d.id), num: d.num ? (maskNum(d.num) !== d.num && !((shown.get(d.id) ?? 0) > Date.now()) ? "hidden" : "shown") : "" });
+    const plain = rows.filter((x) => !x.na && !x.years), kept = plain.flatMap((x) => x.docs), yrs = rows.filter((x) => !x.na && x.years), yr = (type: string, name: string, docs: Doc[], l: string[]): KeyRow => ({ type, name, years: l.map((fy) => ({ fy, label: fyLabel(fy), id: docs.find((d) => d.year === fy)?.id ?? "" })) });
+    const g = (name: string, l: Doc[]): { name: string; rows: PaperRow[] }[] => (l.length ? [{ name, rows: l.map((d) => mk(d, info.kind)) }] : []);
+    return newPapers({ name: info.name, kind: info.kind, sub: [info.sub ?? "", k.of ? `${nDocs} paper${nDocs === 1 ? "" : "s"} in all` : ""].filter(Boolean).join(", "), pic: dico(info, true), have: k.have, of: k.of, n: nDocs, missing: plain.filter((x) => !x.docs.length).map((x) => ({ type: x.type.k, name: x.type.label })),
+      yearly: [...yrs.map((x) => yr(x.type.k, x.type.label, x.docs, x.years!.map((y) => y.fy))), ...(taxT ? [yr("tax", taxT.label, taxDocs, recentFys(t))] : [])], april: taxT ? remind : null,
+      groups: [...g("", [...kept, ...(info.kind === "person" ? id : [])]), ...(info.kind === "person" ? [] : g(rows.length ? "Other papers" : "Papers", id)), ...theirs.map(({ h, l }) => ({ name: h.name, rows: l.slice(0, 3).map((d) => mk(d, "other", true)), ...(l.length > 3 ? { all: h.id } : {}) })), ...g("Tax", tax), ...g("Medical", med), ...g("Education and work", edu)],
+      unneeded: rows.filter((x) => x.na).map((x) => ({ type: x.type.k, name: x.type.label })), share: !familyOpen() ? null : { on: !!by, by: by && by !== myUid() ? memberName(by) : "" }, files: applFiles.map((f) => f.name).join(", "), add: suggest.map((x) => ({ type: x.k, name: x.label })), edit: o.c === "docOwners" });
+  }
   return html`<div class="card dsum"><div class="dhead">${raw(dico(info, true))}<div><h2>${info.name}</h2><div class="s">${[info.sub, info.kind === "property" ? "" : `${nDocs} document${nDocs === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</div></div></div>
     ${raw(info.kind === "property" ? html`<div class="dsumr"><span>${String(k.have)} of ${String(k.of)} key documents</span>${raw(nNa ? html`<span class="mut">${String(nNa)} not needed</span>` : "")}</div><span class="dbar"><i style="width:${String(k.of ? Math.round((k.have / k.of) * 100) : 0)}%"></i></span>` : "")}</div>
     ${raw(share)}
@@ -212,7 +221,7 @@ function draw(root: HTMLElement): void {
   const focused = document.activeElement?.id === "dq", caret = (document.activeElement as HTMLInputElement | null)?.selectionStart ?? null;
   // the + sits outside .mv (Money's styles hide a .fab inside it)
   if (!isNew()) root.innerHTML = html`<div class="mv dv"><div class="wrap" id="dView">${raw(o ? ownerPage(r, o, t) : mainPage(r, t))}</div></div>${raw(o ? "" : html`<button class="fab" type="button" id="addDoc" aria-label="Add a document"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`)}`;
-  if (isNew()) { root.innerHTML = o ? newOwner(ownerPage(r, o, t)) : mainPage(r, t); document.body.dataset.drawn = "1"; }
+  if (isNew()) { const own = o ? ownerPage(r, o, t) : ""; root.innerHTML = o ? (own.startsWith('<div class="o-pg') ? own : newOwner(own)) : mainPage(r, t); document.body.dataset.drawn = "1"; }
   if (focused) { const q = root.querySelector<HTMLInputElement>("#dq"); q?.focus(); if (q && caret != null) q.setSelectionRange(caret, caret); }
 }
 

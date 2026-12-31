@@ -226,7 +226,14 @@ colours and type.
 - **Match with bank** (`app/orbit/match.ts`): eight steps, each with the same top panel (Step n of 8, its name, eight segments, one line, "App and bank differ by"), then
   its lists and one gold button. Between steps, a list of what's left. An entry kept near the statement's end is "Waiting at the bank" (`calc/bankmatch.ts`).
 - **Advisor** (`app/orbit/advisor.ts`): the month's check-up in short (Good / Have a look), quick questions, then the chat in one panel with its box at the end.
-- **Check**: `tests/e2e/newlook.mjs`, and the longer jobs in `newflows.mjs`.
+- **Settings** (`app/orbit/setpages.ts`, `moneyset.ts`): one list of places, each its own page; a step (a passphrase, deleting) opens in the
+  page, not over it. The user ID stays hidden until tapped. **Help** (`help.ts`) uses the new places' names. **Search** (`searchui.ts`).
+- **Habits** (`habitpages.ts`): Statistics opens on the best run; Your week is a line of marks a habit: a tick done, a ring not done, a dash a day off.
+- **Records** (`records.ts`): a visit list is what's next, then the past ones; a detail is its small label over its bold answer; a place
+  says its visits, and its address and number wait until it's opened (Call is on the row).
+- **A person's, home's or policy's papers** (`docs.ts`, `newPapers`): how many main papers are in place, what's still to add (Add, Not
+  needed), those in place with a green tick, then what isn't needed. An ID number stays hidden until Show number.
+- **Check**: `tests/e2e/newlook.mjs`, the longer jobs in `newflows.mjs`, and Life in `newlife.mjs`.
 
 ## Keyboard and screen reader (Phase 5, approved 23 Dec 2026)
 - A sheet takes the focus, keeps Tab inside, and gives the focus back to its button when it closes (`openSheet` does this).

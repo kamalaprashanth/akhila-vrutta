@@ -336,3 +336,6 @@ html.orb .hbv :is(.hbmore b,.hbct){font-size:17px;font-weight:600}html.orb .hbv 
 html.orb .o-rval{background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;min-height:44px;cursor:pointer}html.orb .o-rbtn{display:flex;gap:6px}html.orb .o-rnote{flex-basis:100%;font-size:17px;color:var(--o-ink)}
 html.orb .o-one .o-old>.rcact{display:flex;align-items:center;gap:10px}html.orb .o-one .o-old>.rcact>.lnk{margin-left:auto}html.orb a.o-link.o-nochev::after{content:none}
 html.orb .o-one>.o-sec>.o-ob{width:100%}
+.o-pic{display:flex;gap:14px;align-items:center}.o-acts,.o-nums{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}html.orb .o-chips .o-chip{flex:none}.o-row .o-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}html.orb .o-row button.o-link{border:0;font-family:inherit;min-height:40px;cursor:pointer}.o-two{display:grid;gap:12px}
+html.big .o-row:has(>.o-done:last-child){position:relative;padding-right:32px}html.big .o-row>.o-done:last-child{position:absolute;right:0;top:18px}html.orb .o-row>.bksw,html.orb label.o-row.bksw{flex-wrap:nowrap}
+.o-pick1.on{background:var(--o-tint);border-color:var(--o-link);color:var(--o-link)}
