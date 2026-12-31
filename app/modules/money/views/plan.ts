@@ -9,17 +9,18 @@ import { E } from "../ui/env.ts";
 import { esc } from "../../../core/dom.ts";
 import { addM, dayDiff, diffM, dLabel, mLabel, MN, mShort, pad, ymOf, type Day, type YM } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
-import { accName, amountIn, catName, catTop, fmtD, FREQ, paidMap, planned, stepsLabel, type PlanItem, type Recurring } from "../calc/plan.ts";
+import { accName, amountIn, catName, fmtD, FREQ, paidMap, planned, stepsLabel, type PlanItem, type Recurring } from "../calc/plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
 import { bigBills, isBigItem, itemDate, monthSetAside, readiness, reserveState } from "../calc/reserve.ts";
 import { isBringBack, multi, parkedFor, saWarn, shortHead, shortMove, shortWhy } from "./home.ts";
 import { catLbl, emExcluded, emMonths, retireBase, spendByCat } from "../calc/insights.ts";
-import { propList, type Property } from "../calc/properties.ts";
-import { holdingSum, type Holding } from "../calc/invest.ts";
 import { kindOf, loanSum } from "../calc/loans.ts";
 import { money } from "./txlist.ts";
 import { AX, barChart, chartCard, legendHtml, lineChart, mTick, tableHtml, tipRows } from "./charts.ts";
 import { short } from "./accounts.ts";
+import { sumBy } from "../calc/lists.ts";
+import { plannedAmt } from "../calc/months.ts";
+import { bigMonthFigures, findRepeats, fv, goalSum, linkedTo, monthList, monthlyOf, monthlySips, renewalsYear, retireHave, sipFor, sipFv, type Goal } from "../calc/planfig.ts";
 import { term } from "../../../core/helpview.ts";
 
 /** Regular's one-tap starters for a new plan: the form opens with the name, kind and how often filled in. */
@@ -84,44 +85,6 @@ export function recNextLbl(d: MoneyData, r: Recurring): string {
   if (n === now && paidMap(d).has(`r:${r.id}|${now}`)) n = addM(n, step);
   return r.day ? dFull(itemDate({ day: r.day }, n)!) : mLabel(n);
 }
-const normNote = (s: unknown): string => String(s || "").toLowerCase().replace(/\d+/g, " ").replace(/[^a-zऀ-ॿ ]+/g, " ").replace(/\b(the|and|for|of|to|payment|bill|paid|monthly|month|renewal|recharge)\b/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 3).join(" ");
-type ETx = Rec & { type?: string; date?: Day; note?: string; amount?: Paise; accountId?: string; paidBy?: string; categoryId?: string; link?: string; cemi?: string; splitOf?: string };
-export interface Repeat { key: string; name: string; amount: Paise; freq: string; day: number; categoryId?: string; accountId: string; n: number; last: Day; monthly: number }
-export function findRepeats(d: MoneyData, ignored: string[]): Repeat[] {
-  return d.memo("rep:" + ignored.join("\u0001"), () => {
-    const now = ymOf(d.today), since = addM(now, -12) + "-01", G = new Map<string, ETx[]>(), ign = new Set(ignored);
-    for (const t of d.live<ETx>("txns")) if (t.type === "expense" && !t.link && !t.cemi && !t.splitOf && (t.date ?? "") >= since) {
-      const k = normNote(t.note);
-      if (k.length < 3) continue;
-      const key = k + "|" + (t.accountId || "@" + t.paidBy);
-      if (!G.has(key)) G.set(key, []);
-      G.get(key)!.push(t);
-    }
-    const rec = d.live<Recurring>("recurring"), out: Repeat[] = [];
-    for (const [key, ts] of G) {
-      if (ign.has(key)) continue;
-      const months = [...new Set(ts.map((t) => ymOf(t.date ?? "")))].sort();
-      if (months.length < 3) continue;
-      const amts = ts.map((t) => num(t.amount)).sort((a, b) => a - b), med = amts[Math.floor(amts.length / 2)]!;
-      if (amts.filter((a) => Math.abs(a - med) <= Math.max(1000, med * .15)).length < amts.length * .75) continue;
-      if (ts.length > months.length * 1.5) continue;
-      const gaps = months.slice(1).map((m, i) => diffM(months[i]!, m)).sort((a, b) => a - b), g = gaps[Math.floor(gaps.length / 2)]!;
-      const freq = g <= 1 ? "monthly" : g === 3 ? "quarterly" : null;
-      if (!freq || med < 10000) continue;
-      if (gaps.filter((x) => (freq === "monthly" ? x <= 2 : Math.abs(x - 3) <= 1)).length < gaps.length * .75) continue;
-      if (freq === "monthly" && months.length < 4) continue;
-      if (diffM(months[months.length - 1]!, now) > (FREQ[freq] || 1) + 1) continue;
-      const last = ts.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]!, words = new Set(normNote(last.note).split(" "));
-      const inPlan = rec.some((r) => r.type === "expense" && (!r.end || r.end >= now) && (normNote(r.name).split(" ").some((w) => w.length > 2 && words.has(w)) || (r.categoryId === last.categoryId && Math.abs(num(r.amount) - med) <= med * .1)
-        // the same group, account and amount (a charity ₹500 under Donations is the Donation item, 9 Dec 2026)
-        || (!!r.categoryId && !!last.categoryId && r.accountId === last.accountId && catTop(d, r.categoryId) === catTop(d, last.categoryId) && Math.abs(num(r.amount) - med) <= med * .1)));
-      if (inPlan || d.live<Loan & { name?: string }>("loans").some((l) => !l.closedOn && normNote(l.name).split(" ").some((w) => w.length > 2 && words.has(w)))) continue;
-      const days = ts.map((t) => +String(t.date).slice(8)).sort((a, b) => a - b);
-      out.push({ key, name: String(last.note).trim(), amount: med, freq, day: days[Math.floor(days.length / 2)]!, categoryId: last.categoryId, accountId: last.accountId || "", n: ts.length, last: last.date!, monthly: med / (FREQ[freq] || 1) });
-    }
-    return out.sort((a, b) => b.monthly - a.monthly);
-  });
-}
 function repeatsSection(d: MoneyData, h: PageHost): string {
   const Rp = findRepeats(d, h.pref<string[]>("repIgnore", []));
   if (!Rp.length) return "";
@@ -135,31 +98,19 @@ function repeatsSection(d: MoneyData, h: PageHost): string {
 function renewalsList(d: MoneyData): string {
   const B = bigBills(d);
   if (!B.length) return "";
-  const yr = B.reduce((s, x) => s + x.amt * 12 / x.step, 0);
+  const yr = renewalsYear(d);
   return `<div class="sh"><h3 aria-level="2">Renewals</h3><span class="note" style="margin:0">${money(yr)} a year · ${money(yr / 12)} a month</span></div><div class="list">${B.map((x) => {
     const r = x.r as Recurring & { remind?: number; auto?: boolean; provider?: string }, days = dayDiff(d.today, itemDate({ day: r.day || 1 }, x.next)!), rem = num(r.remind);
     return `<div class="row tap" data-rec="${esc(r.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(r.name)}${r.auto ? ' <span class="chip mute">Auto</span>' : ""}${rem && days <= rem && days >= 0 ? ' <span class="chip warn">Soon</span>' : ""}</div><div class="s">${r.day ? `${r.day} ` : ""}${mLabel(x.next)} · ${FREQ_LBL[String(r.freq)]}${r.provider ? ` · ${esc(r.provider)}` : ""}${rem ? ` · remind ${rem} days before` : ""}</div></div><div class="amt">${money(x.amt)}</div></div>`;
   }).join("")}</div>`;
 }
-interface PlanRow { amt?: Paise; gst?: Paise; who?: string; tds?: boolean; done?: boolean; when?: string; name?: string }
-const propRowYou = (p: Property & { fund?: { ltv?: number } }, r: PlanRow): number => {
-  const t = num(r.amt) + num(r.gst);
-  if (r.who === "you") return t + (r.tds ? t * 0.01 : 0);
-  if (r.who === "bank") return r.tds ? t * 0.01 : 0;
-  const ltv = (p.fund?.ltv ?? 75) / 100;
-  return t * (1 - ltv) + (r.tds ? t * 0.01 : 0);
-};
 function bigMonths(d: MoneyData): string {
-  const fc = forecast(d, 12), M = fc.months.map((m) => m.ym);
-  const big = fc.months.map((m) => m.rows.filter((r) => r.type !== "income" && r.type !== "transfer" && isBigItem(d, r)).reduce((s, r) => s + num(r.amount), 0));
-  const props = propList(d) as (Property & { plan?: PlanRow[]; fund?: { ltv?: number } })[];
-  const pp = M.map((ym) => props.reduce((s, p) => s + (p.plan ?? []).filter((r) => !r.done && r.when && r.when.slice(0, 7) === ym).reduce((a, r) => a + propRowYou(p, r), 0), 0));
-  const reg = fc.months.map((m, i) => m.out + m.inv - big[i]!);
+  const { fc, props, months: M, big, prop: pp, regular: reg, total: all } = bigMonthFigures(d);
   const ser = [{ name: "Regular", color: "var(--v2)", values: reg.map(R) }, { name: "Big bills", color: "var(--v3)", values: big.map(R) }, { name: "Property", color: "var(--v5)", values: pp.map(R) }].filter((s) => s.values.some((v) => v > 0.5));
-  const top = M.map((ym, i) => ({ ym, i, t: reg[i]! + big[i]! + pp[i]! })).sort((a, b) => b.t - a.t).slice(0, 3).filter((x) => big[x.i]! + pp[x.i]! > 50);
+  const top = M.map((ym, i) => ({ ym, i, t: all[i]! })).sort((a, b) => b.t - a.t).slice(0, 3).filter((x) => big[x.i]! + pp[x.i]! > 50);
   const names = (ym: YM): string => [...fc.months.find((m) => m.ym === ym)!.rows.filter((r) => isBigItem(d, r)).map((r) => `${r.name} ${short(num(r.amount))}`), ...props.flatMap((p) => (p.plan ?? []).filter((r) => !r.done && r.when && r.when.slice(0, 7) === ym).map((r) => `${p.name}: ${r.name}`))].join(", ");
   return `<div class="sh"><h3 aria-level="2">Big months · next 12</h3></div>` + chartCard("Going out each month", "",
-    barChart({ labels: M.map(mShort), ticks: M.map(mTick), full: M.map(mLabel), series: ser, stack: true, h: 200, aria: "Money going out each month for the next 12 months", foot: (i) => `Total ${money(reg[i]! + big[i]! + pp[i]!)}` }),
+    barChart({ labels: M.map(mShort), ticks: M.map(mTick), full: M.map(mLabel), series: ser, stack: true, h: 200, aria: "Money going out each month for the next 12 months", foot: (i) => `Total ${money(all[i]!)}` }),
     legendHtml(ser) + (top.length ? `<p class="cnote">${top.map((x) => `<b>${mLabel(x.ym)}</b> ${money(x.t)}: ${esc(names(x.ym))}`).join("<br>")}</p>` : "") + `<p class="cnote">Regular is everything monthly (bills, EMIs, SIPs, card bills). Property counts only payments with a month set, your share.</p>`);
 }
 function forecastChart(d: MoneyData, fc: ReturnType<typeof forecast>, h: PageHost): string {
@@ -238,7 +189,7 @@ function cashFolded(d: MoneyData, st: PlanState, h: PageHost): string {
     return `<section class="cff"><button type="button" class="cfh" data-cf="${k}" aria-expanded="${on}"><span class="cfdot ${ok ? "ok" : "warn"}" aria-hidden="true"></span><span class="cft"><b>${title}</b><span>${sum}</span></span><span class="cfc">${on ? "Minimise" : "›"}</span></button><div class="cfb" ${on ? "" : "hidden"}>${WHAT[k] ? `<p class="cfwhat">${term(WHAT[k]!, `What is ${title.replace(/ · .*/, "").toLowerCase()}?`)}</p>` : ""}${cut(body)}</div></section>`;
   };
   const a = rst.a as (Rec & { name?: string }) | null, emPct = rst.emTarget > 0 ? Math.round(Math.max(0, Math.min(1, rst.emergency / rst.emTarget)) * 100) : 0;
-  const B = bigBills(d), yr = B.reduce((x, b) => x + num(b.amt) * 12 / Math.max(1, FREQ[String(b.r.freq)] || 12), 0);
+  const B = bigBills(d), yr = renewalsYear(d);
   return `<div class="cfl">
     ${fold("ready", "Readiness", p.Rd.length ? `${p.Rd.length} time${p.Rd.length === 1 ? "" : "s"} an account runs short in the next 45 days` : "Every account has enough for the next 45 days", !p.Rd.length, p.rd)}
     ${fold("reserve", `Big-bills reserve${a ? ` · ${esc(a.name)}` : ""}`, !a ? "Choose the account that holds it" : `${money(rst.held)} of ${money(rst.target)} · ${rst.doneThis ? "done this month ✓" : rst.setAsideFull > 50 ? `put aside ${money(rst.setAsideFull)} this month` : "nothing to put aside this month"}`, !a ? false : rst.doneThis || rst.setAsideFull <= 50, p.rs)}
@@ -263,7 +214,7 @@ function billsCalendar(d: MoneyData, st: PlanState): string {
   const selD = st.bcD && st.bcD.startsWith(ym) ? +st.bcD.slice(8) : null;
   let cells = ["M", "T", "W", "T", "F", "S", "S"].map((x) => `<div class="hw">${x}</div>`).join("") + Array.from({ length: lead }, () => '<div class="bd x"></div>').join("");
   for (let dd = 1; dd <= nd; dd++) {
-    const L = by.get(dd) || [], ds = `${ym}-${pad(dd)}`, out = L.filter((i) => i.type !== "income" && i.type !== "transfer").reduce((a, i) => a + (i.src === "b" ? num(i.budget) : num(i.amount)), 0);
+    const L = by.get(dd) || [], ds = `${ym}-${pad(dd)}`, out = sumBy(L.filter((i) => i.type !== "income" && i.type !== "transfer"), plannedAmt);
     cells += `<button type="button" class="bd ${ds === td ? "td" : ""} ${ds < td ? "past" : ""}" data-bcd="${ds}" aria-pressed="${selD === dd}" aria-label="${dLabel(ds)}: ${L.length} item${L.length === 1 ? "" : "s"}"><span class="n">${dd}</span>${L.length ? `<span class="dots">${L.slice(0, 4).map((i) => `<i style="background:${col(i)};${i.paid ? "opacity:.35" : ""}"></i>`).join("")}</span>${out > 50 ? `<span class="a">${AX(R(out))}</span>` : ""}` : ""}</button>`;
   }
   const dayList = selD ? by.get(selD) || [] : items.filter((i) => !i.paid && i.dd && `${ym}-${pad(i.dd)}` >= td).sort((a, b) => a.dd - b.dd).slice(0, 8);
@@ -278,8 +229,6 @@ function billsCalendar(d: MoneyData, st: PlanState): string {
 }
 
 /* ---------- goals ---------- */
-interface Goal extends Rec { kind?: string; name?: string; pri?: number; by?: YM; loans?: string[]; holdings?: string[]; kid?: number; kidId?: string; target?: Paise; saved?: Paise;
-  school?: Paise; ug?: Paise; pg?: Paise; spend?: Paise; inf?: number; ret?: number; life?: number; pre?: number; post?: number }
 interface Profile extends Rec { dob?: string; age?: string | number; retire?: string | number; kids?: { id?: string; name?: string; dob?: string }[] }
 export const GOAL_KINDS: Record<string, string> = { loans: "Close loans", edu: "Child education", retire: "Retirement", custom: "Savings goal" };
 const EDU_DEF = { school: 16000000, ug: 200000000, pg: 250000000, inf: 10, ret: 11 };
@@ -289,15 +238,6 @@ const ageOf = (d: MoneyData, dob?: string): number | null => { if (!dob) return 
 const myAge = (d: MoneyData): number | null => { const P = prof(d); return ageOf(d, P.dob) ?? (P.age ? +P.age : null); };
 /** ₹1.39 crore / ₹4.5 lakh (word joiner after ₹ keeps the paise styling off). */
 export const shortAmt = (p: Paise): string => { const v = p / 100; return v >= 1e7 ? `₹⁠${(v / 1e7).toFixed(2).replace(/\.?0+$/, "")} crore` : v >= 1e5 ? `₹⁠${(v / 1e5).toFixed(1).replace(/\.0$/, "")} lakh` : money(p); };
-const fv = (pv: number, r: number, n: number): number => pv * Math.pow(1 + r, n);
-const sipFor = (target: number, annual: number, months: number): number => { if (months <= 0) return target; const i = annual / 12; return target * i / (Math.pow(1 + i, months) - 1); };
-const sipFv = (sip: number, annual: number, months: number): number => { const i = annual / 12; return months > 0 ? sip * (Math.pow(1 + i, months) - 1) / i : 0; };
-export function goalSum(d: MoneyData, g: Goal) {
-  const linked = (g.holdings ?? []).map((id) => d.byId<Holding>("holdings", id)).filter((h): h is Holding => !!h && !h.deleted), fromH = linked.reduce((a, h) => a + holdingSum(d, h).value, 0);
-  const have = num(g.saved) + fromH, target = num(g.target), now = ymOf(d.today), monthsLeft = g.by ? Math.max(0, diffM(now, g.by)) : 0;
-  const gap = Math.max(0, target - have);
-  return { have, fromH, linked, target, pct: target > 0 ? Math.min(100, have / target * 100) : 0, gap, monthsLeft, need: monthsLeft > 0 ? gap / monthsLeft : gap };
-}
 export function smartGoal(d: MoneyData, g: Goal): { pct: number; sub: string; rows: [string, string][]; ok: boolean; msg: string; done?: boolean } {
   const now = ymOf(d.today), P = prof(d), yr = +d.today.slice(0, 4);
   if (g.kind === "loans") {
@@ -312,7 +252,7 @@ export function smartGoal(d: MoneyData, g: Goal): { pct: number; sub: string; ro
     if (a == null) return { pct: 0, sub: `${name} · add the date of birth in Profile › About you`, rows: [], ok: false, msg: "Needs the child's date of birth." };
     const inf = (num(g.inf) || EDU_DEF.inf) / 100, r = (num(g.ret) || EDU_DEF.ret) / 100, school = num(g.school) || EDU_DEF.school, ug = num(g.ug) || EDU_DEF.ug, pg = num(g.pg) || EDU_DEF.pg;
     const yUG = Math.max(0, 18 - a), yPG = Math.max(0, 22 - a), fUG = a < 18 ? fv(ug, inf, yUG) : 0, fPG = a < 22 ? fv(pg, inf, yPG) : 0;
-    const linked = (g.holdings ?? []).map((id) => d.byId<Holding>("holdings", id)).filter((h): h is Holding => !!h && !h.deleted), have = linked.reduce((s, h) => s + holdingSum(d, h).value, 0);
+    const { list: linked, value: have } = linkedTo(d, g);
     const hUG = Math.min(fUG, fv(have, r, yUG)), rest = Math.max(0, fv(have, r, yUG) - fUG);
     const needUG = Math.max(0, fUG - hUG), needPG = Math.max(0, fPG - fv(rest, r, yPG - yUG));
     const sip = (yUG > 0 ? sipFor(needUG, r, yUG * 12) : needUG) + (yPG > 0 ? sipFor(needPG, r, yPG * 12) : needPG);
@@ -329,8 +269,8 @@ export function smartGoal(d: MoneyData, g: Goal): { pct: number; sub: string; ro
     if (a == null) return { pct: 0, sub: "Add your date of birth and retirement age in Profile › About you", rows: [], ok: false, msg: "Needs your date of birth." };
     const yrs = Math.max(0, ra - a), base = num(g.spend) || retireBase(d), atR = fv(base, inf, yrs), rr = (1 + post) / (1 + inf) - 1, n = Math.max(1, life - ra);
     const corpus = atR * 12 * (rr ? (1 - Math.pow(1 + rr, -n)) / rr * (1 + rr) : n);
-    const H = d.live<Holding>("holdings").filter((h) => !h.closed && (["EPF", "PPF", "NPS"].includes(String(h.type)) || (g.holdings ?? []).includes(h.id))), have = H.reduce((s, h) => s + holdingSum(d, h).value, 0), fvHave = fv(have, pre, yrs);
-    const sipNow = d.live<Recurring>("recurring").filter((r) => r.type === "investment" && (!r.end || r.end >= now) && (FREQ[String(r.freq)] || 1) === 1).reduce((s, r) => s + num(r.amount), 0);
+    const have = retireHave(d, g), fvHave = fv(have, pre, yrs);
+    const sipNow = monthlySips(d);
     const gap = Math.max(0, corpus - fvHave), sip = sipFor(gap, pre, yrs * 12), extra = Math.max(0, sip - sipNow);
     let alt: number | null = null;
     if (extra > 50) for (let k = 1; k <= 10; k++) { const y2 = yrs + k, c2 = fv(base, inf, y2) * 12 * (rr ? (1 - Math.pow(1 + rr, -Math.max(1, life - ra - k))) / rr * (1 + rr) : 1); if (fv(have, pre, y2) + sipFv(sipNow, pre, y2 * 12) >= c2) { alt = ra + k; break; } }
@@ -367,16 +307,12 @@ export function planHtml(d: MoneyData, st: PlanState, h: PageHost): string {
   if (st.planTab === "ready") st.planTab = "cashflow";
   const now = ymOf(d.today), tab = st.planTab || "month", rec = d.live<Recurring>("recurring");
   const active = rec.filter((r) => !r.end || r.end >= now), past = rec.filter((r) => r.end && r.end < now);
-  const monthly = (r: Recurring): number => (r.freq === "once" ? 0 : num(r.amount) / (FREQ[String(r.freq)] || 1));
   // Calendar moved to the Calendar page (27 Nov 2026); the planner's layout keeps it
   const tabs = [["month", "Month"], ["regular", "Regular"], ["cashflow", "Cash flow"], ...(st.classic ? [["calendar", "Calendar"]] : []), ["goals", "Goals"]];
   if (tab === "calendar" && !st.classic) return planHtml(d, { ...st, planTab: "month" }, h);
   const seg = `<div class="seg accseg planseg" role="group" aria-label="Plan" style="margin-top:4px">${tabs.map(([k, l]) => `<button type="button" data-pt="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
   if (tab === "month") {
-    const cur = forecast(d, 1).months[0]!, out = cur.rows.filter((r) => r.type !== "income") as Row[], inc = cur.rows.filter((r) => r.type === "income") as Row[];
-    const amt = (r: Row): number => (r.src === "b" ? num(r.budget) : num(r.amount));
-    const todo = out.filter((r) => !r.paid && !(r.src === "b" && num(r.spent) >= num(r.budget) - 50)), done = out.filter((r) => r.paid || (r.src === "b" && num(r.spent) >= num(r.budget) - 50));
-    const total = out.reduce((x, r) => x + amt(r), 0), left = todo.reduce((x, r) => x + num(r.amount), 0), pct = total ? Math.round((total - left) / total * 100) : 0;
+    const { out, inc, todo, done, total, left, pct } = monthList(d);
     const incTodo = inc.filter((r) => !r.paid), incDone = inc.filter((r) => r.paid);
     return `${seg}
     <div class="sumcard" style="margin-top:12px">
@@ -406,15 +342,15 @@ export function planHtml(d: MoneyData, st: PlanState, h: PageHost): string {
   <div class="btns" style="margin-top:12px"><button class="btn addw" type="button" id="addRec">+ Add regular item</button></div><input class="lsearch" type="search" data-lsearch placeholder="Search by name" aria-label="Search this list" autocomplete="off">
   <p class="note">Set these up once. Each one appears in Plan › Month on its schedule, in Cash flow, and in Insights.</p>
   ${active.length ? "" : startersHtml()}${repeatsSection(d, h)}
-  ${groups.map(([ttl, hint, list]) => `<div class="sh"><h3 aria-level="2">${ttl}</h3>${list.reduce((x, r) => x + monthly(r), 0) > 50 ? `<span class="note" style="margin:0">${money(list.reduce((x, r) => x + monthly(r), 0))} a month</span>` : ""}</div>
+  ${groups.map(([ttl, hint, list]) => `<div class="sh"><h3 aria-level="2">${ttl}</h3>${sumBy(list, monthlyOf) > 50 ? `<span class="note" style="margin:0">${money(sumBy(list, monthlyOf))} a month</span>` : ""}</div>
     <div class="list">${list.length ? list.sort((a, b) => num(b.amount) - num(a.amount)).map(rline).join("") : `<div class="empty" style="padding:12px 14px">${hint}. None yet.</div>`}</div>`).join("")}
   ${past.length ? `<details class="fm" style="margin-top:20px"><summary><span class="mn">Ended</span><span class="sub" style="text-align:right">${past.length}</span></summary><div class="list" style="border-radius:0">${past.map(rline).join("")}</div></details>` : ""}`;
-  return regularFolded(d, st, seg, active, past, monthly, rline, groups, h);
+  return regularFolded(d, st, seg, active, past, rline, groups, h);
 }
 
 /** Plan › Regular (approved design, 27 Nov 2026): a filter, then each group folded to its count and monthly total;
  *  an open group shows its five biggest, then "Show all". Searching opens what matches. */
-function regularFolded(d: MoneyData, st: PlanState, seg: string, active: Recurring[], past: Recurring[], monthly: (r: Recurring) => number,
+function regularFolded(d: MoneyData, st: PlanState, seg: string, active: Recurring[], past: Recurring[],
   rline: (r: Recurring) => string, groups0: [string, string, Recurring[]][], h: PageHost): string {
   const F = st.regF || "all", oneOff = (r: Recurring): boolean => r.freq === "once", isMo = (r: Recurring): boolean => r.freq === "monthly" || !r.freq;
   const fOk = (r: Recurring): boolean => F === "all" || (F === "monthly" ? isMo(r) : F === "longer" ? !isMo(r) && !oneOff(r) : F === "once" ? oneOff(r) : false);
@@ -424,7 +360,7 @@ function regularFolded(d: MoneyData, st: PlanState, seg: string, active: Recurri
   const groups: [string, string, string, Recurring[]][] = [...groups0.map(([t, hnt, L], i) => [["inc", "bill", "bud", "inv"][i]!, t, hnt, L] as [string, string, string, Recurring[]]), ...(transfers.length ? [["tr", "Transfers", "Money moved between your accounts", transfers] as [string, string, string, Recurring[]]] : [])];
   const open = new Set(st.regOpen ?? []), all = new Set(st.regAll ?? []);
   const groupHtml = ([k, ttl, hint, L0]: [string, string, string, Recurring[]]): string => {
-    const L = L0.filter(fOk).sort((a, b) => num(b.amount) - num(a.amount)), on = open.has(k), mo = L.reduce((x, r) => x + monthly(r), 0);
+    const L = L0.filter(fOk).sort((a, b) => num(b.amount) - num(a.amount)), on = open.has(k), mo = sumBy(L, monthlyOf);
     if (!L.length && F !== "all") return "";
     const rows = L.map((r, i) => { const x = rline(r); return i >= 5 && !all.has(k) ? x.replace('<div class="row tap"', '<div class="row tap rmore" hidden') : x; }).join("");
     return `<div class="rgrp"><button type="button" class="rgh" data-rgo="${k}" aria-expanded="${on}"><span class="rgt">${ttl.replace(/<[^>]+>/g, "")}</span><span class="rgn">${L.length}</span><span class="rga">${mo > 50 ? `${money(mo)}<small>/mo</small>` : ""}</span><span class="rgc" aria-hidden="true">${on ? "⌄" : "›"}</span></button>
