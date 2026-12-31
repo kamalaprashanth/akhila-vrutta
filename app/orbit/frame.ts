@@ -19,7 +19,7 @@ export const PLACES: { id: Place; label: string; href: string; icon: Icon; tint:
   { id: "life", label: "Life", href: "#/life", icon: "heart", tint: "pink", tabs: [T("life", "Life home", "#/life"), T("habits", "Habits", "#/habits"), T("records", "Records", "#/records"), T("docs", "Documents", "#/docs"), T("household", "Household", "#/household"), T("calendar", "Calendar", "#/calendar")] },
 ];
 /** Which of Money's pages belong to Wealth, and the tab each lights. */
-const WEALTH: Record<string, string> = {
+const WEALTH: Record<string, string> = { updates: "invest",
   epf: "invest", ppf: "invest", nps: "invest", npsyears: "invest", kite: "invest", kitemoney: "invest", kiteold: "invest", kitediv: "invest", kiteadded: "invest", kitelinks: "invest", kitepath: "invest", vested: "invest", vestedwal: "invest", indus: "invest", induswal: "invest",
   gains: "invest", gainhold: "invest", gainwd: "invest", gaindates: "invest", gaindivs: "invest", gainguide: "invest", epftax: "taxes", epfwd: "taxes", epfsvc: "taxes", epfslip: "taxes", tax: "taxes", taxpay: "taxes", taxint: "taxes", usca: "taxes", uscap: "taxes", loan: "loans", prop: "props",
 };

@@ -41,7 +41,7 @@ export function newBank(d: MoneyData, a: A): string {
     ...(a.type === "cash" ? [] : [row("Match with bank", { tile: tile("bank", "aqua"), subHtml: done?.to && !(done as { deleted?: boolean }).deleted ? doneMark("Matched") + html`<span>up to ${day(String(done.to))}</span>` : html`<span>Not matched yet</span>`, act: html`data-bankm="${a.id}"` })]),
     row("Entries in this account", { tile: tile("list", "blue"), sub: `${T.filter((t) => String(t.date).slice(0, 7) === d.today.slice(0, 7)).length} in ${monthName(d.today.slice(0, 7), false)}`, act: html`data-accent="${a.id}"` }),
     row("Edit this account", { tile: tile("pencil", "amber"), sub: "Name, interest and what it's for", act: html`data-accedit="${a.id}"` })), { n: n++ }));
-  if (P.length) R.push('<p class="o-mut" style="padding:0 6px;--n:98">Moving money inside an account changes only what it is for. The balance stays the same.</p>');
+  if (P.length) R.push('<p class="o-mut o-ord" style="padding:0 6px;--n:98">Moving money inside an account changes only what it is for. The balance stays the same.</p>');
   return `<div class="o-pg"><div class="o-cols half"><div class="o-col">${L.join("")}</div><div class="o-col">${R.join("")}</div></div></div>`;
 }
 

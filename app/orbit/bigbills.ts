@@ -24,7 +24,7 @@ export function newBigBills(d: MoneyData): string {
   R.push(section("Big bills coming", t.B.length ? `<div class="o-panel o-bars">${t.B.map(item).join("")}</div>` : panel(quiet("No big bills yet. A bill that comes less often than every month shows here once it's in Regular items.")), { n: n++, count: t.B.length ? String(t.B.length) : "" }));
   for (const f of t.funds) R.push(section(`${f.p.name} fund`, panel(stat(`Needed by ${monthName(f.by)}`, rs(f.need)), stat("Set aside so far", rs(f.have)), stat("Each month", rs(f.monthly), { bold: true })), { n: n++ }));
   L.push(`<div class="o-ord" style="--n:${n + 2}">${panel(row(a.name ?? "", { tile: tile("bank", "aqua"), sub: "Holds this money, kept apart from what's free", act: html`data-acc="${a.id}"` }))}</div>`);
-  L.push(`<p class="o-mut" style="padding:0 6px;--n:98">A bill's share is what's still missing, spread over the months left. If you skip a month, the next shares grow. The app doesn't move money: move it in your bank's app, then mark it here.</p>`);
+  L.push(`<p class="o-mut o-ord" style="padding:0 6px;--n:98">A bill's share is what's still missing, spread over the months left. If you skip a month, the next shares grow. The app doesn't move money: move it in your bank's app, then mark it here.</p>`);
   return `<div class="o-pg"><div class="o-cols half"><div class="o-col">${L.join("")}</div><div class="o-col">${R.join("")}</div></div></div>`;
 }
 export const bigBillsPage: Page = { html: (d) => newBigBills(d) };
