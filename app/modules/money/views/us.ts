@@ -16,6 +16,8 @@ import { editDep, issueText, loadUs, usd } from "../ui/usfiles.ts";
 import { rs0 } from "./accounts.ts";
 import { openStock } from "./gains.ts";
 import type { Page } from "./pages.ts";
+import { isNew } from "../../../core/look.ts";
+import { newUs, newUsStart, newUsWallet } from "../../../orbit/broker.ts";
 import { money } from "./txlist.ts";
 
 interface S1 { view: string; caFy?: number; caPart?: string }
@@ -32,9 +34,11 @@ const pick = (label: string, cls: string): string => `<label class="${cls}" for=
 const IND = ["Open the <b>US Stocks</b> tab in INDmoney and tap <b>Manage</b>", "Tap <b>US Stocks Reports</b>, then the <b>account statement</b>", "Download each month's PDF. The first time, take every month from your first one", "If a statement has an amount it doesn't explain, load the <b>Dividends Report</b> Excel too, from the same place"], VES = ["Sign in to Vested in your browser", "Open <b>Profile</b>, then <b>Account Statements</b>", "Tap a month to download its PDF. The first time, take every month from your first one"];
 export function vestedHtml(d: MoneyData): string {
   const s = usSite(KEY), r = usRec(d, KEY), W = usWork(d, KEY);
+  if (isNew() && (!r || !W)) return newUsStart(s.name, isInd() ? IND : VES, pick("Load statements", "o-gold"));
   if (!r || !W) return `<div class="card"><b>Load your account statements</b><ol class="gol">${(isInd() ? IND : VES).map((x) => `<li>${x}</li>`).join("")}</ol></div>${pick("Load statements", "btn pri epget")}<p class="cnote">You can choose many files at once. You see what changes before anything is saved.</p>`;
   const { rows: H, value: v, inv, fx, value$: v$, shares, lt, st, tax, sold: won, payouts: pays, divs: dv, charges: chg } = usFigures(d, s, r, W);
   const L = usCheck(r), iss = L.filter((x, i) => L.findIndex((y) => y.from === x.from && y.to === x.to) === i).slice(0, 4), bank = (id?: string): string => esc(String(d.byId<Rec & { name?: string }>("accounts", id ?? "")?.name ?? "Your bank"));
+  if (isNew()) return newUs(d, s, r, W, { pick: pick("Load statements", "o-gold"), look: iss.map((x) => issueText(x) as [string, string]), wallet: isInd() ? "induswal" : "vestedwal", bank: (id) => String(d.byId<Rec & { name?: string }>("accounts", id ?? "")?.name ?? "your bank") });
   return `<div class="hero epfh"><div class="lbl">${n(H.length, "stock")}, ${usd(v$)} at ₹${fx.toFixed(2)}</div><div class="big">${rs0(v)}</div><div class="hrow epfsplit"><div><div class="k">Paid</div><div class="hv">${rs0(inv)}</div></div><div><div class="k">${v < inv ? "Loss" : "Profit"} now</div><div class="hv">${rs0(Math.abs(v - inv))}</div></div></div></div>
     <p class="cnote usplit">Of that, ${sg(shares)} is from the shares and ${sg(v - inv - shares)} from the dollar's rate.</p>
     <div class="btns epfacts">${pick("Load statements", "btn sm pri")}<button class="btn sm" type="button" data-us="how">Where to get them</button></div>
@@ -53,6 +57,8 @@ function lineRow(d: MoneyData, l: UsLine, L: UsLine[]): string {
 }
 export function walletHtml(d: MoneyData): string {
   const r = usRec(d, KEY), W = usWork(d, KEY); if (!r || !W) return vestedHtml(d); const fx = num((usHolds(d, usSite(KEY))[0] as { fx?: number } | undefined)?.fx) || sbiRate(d, d.today)?.rate || 0, chk = usCheck(r), bad = new Set(chk.filter((x) => x.what === "cash").map((x) => x.to)), gap = new Set(chk.filter((x) => x.what === "gap").map((x) => x.to));
+  if (isNew()) return newUsWallet(usSite(KEY), r, W, fx, (l) => { const x = r.dep[depKey(l)], q = l.q ? `${+l.q.toFixed(4)} ${l.k === "split" ? "more shares" : `at ${usd(l.p ?? 0)}`}` : "", who = l.sym ?? "";
+    return l.k === "in" ? [`From ${String(d.byId<Rec & { name?: string }>("accounts", x?.bank ?? "")?.name ?? "your bank")}`, x?.inr ? `${money(num(x.inr))} at ₹${depRate(x, l).toFixed(2)}` : ""] : l.k === "buy" ? [`Bought ${who}`, q] : l.k === "sell" ? [`Sold ${who}`, q] : l.k === "payout" ? [`${who} paid out in cash`, q] : l.k === "div" ? [`${who} dividend`, "Income"] : l.k === "tax" ? [`US tax on ${who}'s dividend`, ""] : l.k === "split" ? [`${who} split`, `${q}${l.text ? `. ${l.text}` : ""}`] : l.k === "fee" ? [`${usSite(KEY).name}'s fee`, "A charge"] : l.k === "bonus" ? [clean(l.text) || "Bonus", "Income"] : [WHAT[l.k] ?? "Other", l.k === "int" ? "Income" : clean(l.text)]; });
   return `<div class="hero epfh"><div class="lbl">Dollars waiting in ${usSite(KEY).name}</div><div class="big">${usd(W.cash)}</div><div class="epfsub">${rs(W.cash * fx)} at today's rate, ₹${fx.toFixed(2)}</div></div>
     ${monthsOf(r).reverse().filter((m) => m.lines.length).map((m) => { const L = [...m.lines].sort((a, b) => a.d.localeCompare(b.d)); return `<h2>${mName(m.to)}</h2><div class="list">${L.map((l) => lineRow(d, l, L)).join("")}${row(`Ends at ${usd(m.cash)}`, bad.has(m.to) ? "The lines don't add up to it" : gap.has(m.from) ? "An earlier statement is missing" : `Same as ${FULL[+m.to.slice(5, 7) - 1]}'s statement`, bad.has(m.to) || gap.has(m.from) ? '<span class="pill warn">Look</span>' : TICK)}</div>`; }).join("")}`;
 }

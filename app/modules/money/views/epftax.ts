@@ -16,10 +16,12 @@ import { handMonth } from "../ui/taxforms.ts";
 import { rs0, shortR } from "./accounts.ts";
 import { titleCase } from "./epf.ts";
 import type { Page } from "./pages.ts";
+import { isNew } from "../../../core/look.ts";
+import { newEpfTax, newService, newSlips, newWdResult, newWithdraw } from "../../../orbit/epftax.ts";
 
 /** Each page and the one its back arrow goes to. */
 export const EPFTAX_UP: Record<string, string> = { epftax: "insights", epfwd: "epftax", epfsvc: "epftax", epfslip: "epftax" };
-export const EPFTAX_NAMES: Record<string, string> = { epftax: "EPF and tax", epfwd: "If I withdraw", epfsvc: "Your service", epfslip: "Payslip and passbook" };
+export const EPFTAX_NAMES: Record<string, string> = { epftax: "EPF and tax", epfwd: "If I withdraw", epfsvc: "EPF service", epfslip: "Payslip and passbook" };
 interface EState { view: string; ewMode?: "amount" | "most"; ewVal?: string }
 
 const fyL = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, "0")}`, r0 = (p: Paise): string => rs0(Math.round(p / 100) * 100);
@@ -57,8 +59,15 @@ function mainHtml(d: MoneyData, h: Holding, e: EpfC): string {
 }
 
 const val = (S: EState): Paise => { const v = parseFloat(String(S.ewVal ?? "").replace(/,/g, "")); return isFinite(v) && v > 0 ? Math.round(v * 100) : 0; };
+function newWdPart(d: MoneyData, h: Holding, e: EpfC, ask: Paise): string {
+  if (!(ask > 0)) return newWdResult(null);
+  const fy = fyOf(d.today), known = extraTax(d, fy, 0) !== undefined, W = withdraw(d, h, e, ask, known ? (x) => extraTax(d, fy, x) ?? 0 : undefined);
+  return newWdResult({ W, over: ask !== Infinity && ask > W.most, five: service(d, h, e).five, tax: known ? "On top of this year's income" : `${Math.round(W.slab * 100)}% slab and 4% cess`, age: e.age, rate: e.rate });
+}
 function wdResult(d: MoneyData, h: Holding, e: EpfC, S: EState): string {
-  const ask = S.ewMode === "most" ? Infinity : val(S); if (!(ask > 0)) return `<div class="card"><p class="note" style="margin:0">Type how much you'd take out to see the tax and what's left.</p></div>`;
+  const ask = S.ewMode === "most" ? Infinity : val(S);
+  if (isNew()) return newWdPart(d, h, e, ask);
+  if (!(ask > 0)) return `<div class="card"><p class="note" style="margin:0">Type how much you'd take out to see the tax and what's left.</p></div>`;
   const fy = fyOf(d.today), W = withdraw(d, h, e, ask, extraTax(d, fy, 0) === undefined ? undefined : (x) => extraTax(d, fy, x) ?? 0), V = service(d, h, e);
   return `${ask !== Infinity && ask > W.most ? `<div class="card gflag"><b>The most you can take now is ${r0(W.most)}</b><p class="cnote">The figures below are for that amount.</p></div>` : ""}
     <div class="card"><div class="kv">${kv("You take out", r0(W.amt))}${W.free ? kv("Tax", r0(0), "More than 5 years of service") : kv("Your own money", r0(W.own), "Not taxed again") + kv("Interest on it", r0(W.ownInt), "Taxed at your slab") + kv("Employer's share and its interest", r0(W.er), "Taxed as salary") + kv("Tax, estimated", r0(W.tax), extraTax(d, fy, 0) === undefined ? `${Math.round(W.slab * 100)}% slab and 4% cess` : "On top of this year's income")}${kv("You get", r0(W.keep), "", true)}</div></div>
@@ -102,10 +111,12 @@ export const epfTaxPage: Page = {
   html(d, hh) {
     const S = hh.state() as unknown as EState, h = epfOf(d), e = epfC(d, h);
     if (!h || !e) return `<div class="gpage"><div class="list"><div class="empty">Load your EPF passbooks under Accounts, Investments, EPF first.</div></div></div>`;
+    if (isNew()) return S.view === "epfwd" ? newWithdraw(e, S.ewMode ?? (S.ewMode = "amount"), String(S.ewVal ?? ""), wdResult(d, h, e, S)) : S.view === "epfsvc" ? newService(d, h, e, (x) => titleCase(x) || "Your company") : S.view === "epfslip" ? newSlips(d, h, e) : newEpfTax(d, h, e);
     return `<div class="gpage">${S.view === "epfwd" ? wdHtml(d, h, e, S) : S.view === "epfsvc" ? svcHtml(d, h, e) : S.view === "epfslip" ? slipHtml(d, h, e) : mainHtml(d, h, e)}</div>`;
   },
   act(el, hh, redraw) {
     const S = hh.state() as unknown as EState, x = el.dataset, h = epfOf(hh.data());
+    if (x.ewset !== undefined) { S.ewMode = "amount"; S.ewVal = x.ewset; redraw(); return; }
     if (x.ew !== undefined) { S.ewMode = x.ew as EState["ewMode"]; redraw(); return; }
     if (x.epslip !== undefined) { handMonth(x.epslip as YM); return; }
     if (x.ep === "joined" && h) { joinedForm(h); return; }
@@ -113,7 +124,7 @@ export const epfTaxPage: Page = {
   },
   input(t, hh) {
     if (t.id !== "ewIn") return false;
-    const S = hh.state() as unknown as EState, d = hh.data(), h = epfOf(d), e = epfC(d, h); S.ewVal = t.value;
+    const S = hh.state() as unknown as EState, d = hh.data(), h = epfOf(d), e = epfC(d, h); S.ewVal = t.value; if (isNew()) { S.ewMode = "amount"; document.querySelectorAll("#moneyView [data-ew],#moneyView [data-ewset]").forEach((b) => b.setAttribute("aria-pressed", "false")); }
     const box = document.querySelector("#moneyView #ewRes"); if (h && e && box) box.innerHTML = wdResult(d, h, e, S);
   },
 };
