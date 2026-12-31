@@ -14,6 +14,8 @@ import { moneyNow, startMoney } from "../money/index.ts";
 import { catName } from "../money/calc/plan.ts";
 import { txnForm } from "../money/ui/txform.ts";
 import { ensureLayer } from "../../core/ui.ts";
+import { isNew } from "../../core/look.ts";
+import { newResults } from "../../orbit/searchui.ts";
 import { AREAS, grouped, parse, searchAll, type Area, type Hit, type Reader } from "./data.ts";
 
 /** (Also reads your own document types.) */
@@ -51,6 +53,7 @@ function allHits(): Hit[] {
 
 function results(): string {
   const { words } = parse(q);
+  if (isNew()) return newResults({ q, recent, words, mark: marked, hits: q.trim().length < 2 ? [] : allHits().map((h) => ({ area: h.area, key: h.key, title: h.title, sub: h.sub, href: h.href })) });
   if (q.trim().length < 2) {
     return html`${raw(recent.length ? html`<p class="srh">Recent</p><div class="srcard">${raw(recent.map((x) => html`<button type="button" class="srrec" data-q="${x}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2"/></svg>${x}</button>`).join(""))}</div>` : "")}
       <p class="srh">Try</p><div class="srtry">${raw(TRY.map((x) => html`<button type="button" data-q="${x}">${x}</button>`).join(""))}</div>
@@ -71,7 +74,7 @@ function draw(root: HTMLElement): void {
   if (!ctx.store) { root.innerHTML = html`<section class="card"><h2>Search</h2><p>Search opens once the app is unlocked.</p></section>`; return; }
   root.innerHTML = html`<div class="srch">
     <label class="srbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="srIn" placeholder="Search everything" aria-label="Search everything" value="${q}" autocomplete="off" enterkeyhint="search"></label>
-    <div class="srchips" role="group" aria-label="Look in">${raw((["All", ...AREAS] as const).map((a) => html`<button type="button" data-area="${a}" class="${a === area ? "on" : ""}" aria-pressed="${String(a === area)}">${a}</button>`).join(""))}</div>
+    <div class="srchips"${raw(isNew() ? " hidden" : "")} role="group" aria-label="Look in">${raw((["All", ...AREAS] as const).map((a) => html`<button type="button" data-area="${a}" class="${a === area ? "on" : ""}" aria-pressed="${String(a === area)}">${a}</button>`).join(""))}</div>
     <div id="srRes" aria-live="polite">${raw(results())}</div></div>`;
   const inp = root.querySelector<HTMLInputElement>("#srIn")!;
   let tm = 0;
@@ -89,6 +92,7 @@ function draw(root: HTMLElement): void {
 
 function onTap(e: Event): void {
   if (document.body.dataset.mod !== "search") return;
+  if ((e.target as HTMLElement).closest("[data-qclear]")) { recent.length = 0; drawResults(); return; }
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-q],[data-area],[data-key]");
   if (!el || !rootEl?.contains(el)) return;
   if (el.dataset.q) { q = el.dataset.q; draw(rootEl); return; }

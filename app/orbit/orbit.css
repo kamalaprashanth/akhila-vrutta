@@ -313,3 +313,10 @@ html.orb .o-set .bksw{padding:14px 0;margin:0;border:0;display:flex}html.orb .o-
 html.orb .o-pg .bksw::after{content:"Off";order:1;font-size:15px;font-weight:700}html.orb .o-pg .bksw>input{order:2}html.orb .o-pg .bksw:has(>input:checked)::after{content:"On"}
 .o-subs{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 14px 56px}.o-subs+.o-row{border-top:1px solid #E4E6F2}
 html.orb .o-pg .bksw .o-name{font-size:17px}html.orb .o-pg .bksw .o-mut{font-size:14px}
+/* Help */
+html.orb .hlpv .row .t{font-size:17px!important;font-weight:500!important}html.orb .hlpv .row .s{font-size:14px!important;color:var(--o-soft)}
+.o-hres,.o-hlp{display:flex;flex-direction:column;gap:18px}.o-para{font-size:16px;line-height:1.55;padding:0 6px;margin:0 0 10px;color:var(--o-ink)}.o-h{font-size:18px;font-weight:600;margin:6px 0 0 6px}
+.o-q{border-top:1px solid #E4E6F2}.o-q:first-child{border-top:0}.o-q>summary{display:flex;align-items:center;gap:10px;justify-content:space-between;min-height:56px;padding:8px 0;cursor:pointer;list-style:none}.o-q>summary::-webkit-details-marker{display:none}.o-q>summary .o-ic{flex:none;fill:none;stroke:currentColor;stroke-width:2;transition:transform .2s}.o-q[open]>summary .o-ic{transform:rotate(90deg)}.o-q[open]>summary .o-name{font-weight:700}.o-q>p{margin:0 0 12px;font-size:16px;line-height:1.55}.o-q>.o-link{display:inline-block;margin-bottom:14px}
+.o-search .o-ic{fill:none;stroke:currentColor;stroke-width:2;flex:none}
+html.orb .srbox{min-height:56px;height:auto;border-radius:20px;background:#fff!important;border:2px solid #4636D9;box-shadow:var(--o-sh)}html.orb .srbox input{border:0!important;background:none!important;box-shadow:none!important;outline:none!important;font-weight:500;font-size:17px;border-radius:0!important}html.orb .srchips[hidden]{display:none}html.orb main .srch,html.orb main>.s-sec:has(>.srch),html.orb .s-sec.srch{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;overflow:visible!important}html.orb .o-hres mark{background:#FFE9B8;color:inherit;border-radius:3px}
+.o-set .o-mut{overflow-wrap:anywhere}

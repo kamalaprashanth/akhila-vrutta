@@ -6,6 +6,8 @@
  * checklist was hidden, seen: ["cashflow"] }. A new account gets tips: true when it's made; an account that
  * set Money up with a fresh start counts as new too. Help › "Show page explanations" turns them on or off.
  */
+import { isNew } from "./look.ts";
+import { noteNow, placed } from "../orbit/help.ts";
 import { ctx } from "./app.ts";
 import { html, raw } from "./dom.ts";
 import { META, type Rec } from "./store.ts";
@@ -42,7 +44,7 @@ export function tipHtml(key: string): string {
   const t = tipFor(key);
   if (!t || (helpRec().hide ?? []).includes(t.key)) return "";
   // tip text is written in help.ts (<b> only)
-  return html`<div class="avtip" data-tipkey="${t.key}">${raw(INFO)}<div class="avtipt">${raw(t.tip.text)} <a href="${helpLink(t.tip.more)}">Learn more ›</a></div><button type="button" class="avtipx" data-tiphide="${t.key}">Hide</button></div>`;
+  return html`<div class="avtip" data-tipkey="${t.key}">${raw(INFO)}<div class="avtipt">${raw(isNew() ? noteNow(t.key, t.tip.text) : t.tip.text)} <a href="${helpLink(t.tip.more)}">Learn more ›</a></div><button type="button" class="avtipx" data-tiphide="${t.key}">Hide</button></div>`;
 }
 /** Puts the page's note on top of a page: after its first row of tabs, else at the top of its content. */
 export function addTip(root: HTMLElement, key: string): void {
@@ -62,7 +64,7 @@ export function showWord(id: string): void {
   const w = WORDS[id];
   if (!w) return;
   ensureLayer();
-  openSheet(w.word, wordSheet(w, helpLink), (s) => {
+  openSheet(w.word, wordSheet(isNew() ? { ...w, text: placed(w.text) } : w, helpLink), (s) => {
     s.querySelector<HTMLElement>("#cx")!.onclick = closeModal;
     s.querySelector<HTMLAnchorElement>("#hlpMore")?.addEventListener("click", (e) => { e.preventDefault(); const to = (e.currentTarget as HTMLAnchorElement).getAttribute("href")!; closeModal(); location.hash = to; });
   });
