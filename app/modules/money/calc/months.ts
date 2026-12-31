@@ -202,3 +202,12 @@ export function outShares(d: MoneyData, ym: YM, n = 7): { rows: [string, Paise][
   const rows = topN(pos, n); if (back) rows.push(["__back", back]);
   return { rows, total: sumBy(rows, ([, v]) => v) };
 }
+/** What's been spent by the end of each day of a month (up to today). */
+export function runningDays(d: MoneyData, ym: YM): Paise[] {
+  const { days } = dailySpend(d, ym), nd = new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate(), end = ym === ymOf(d.today) ? +d.today.slice(8) : ym > ymOf(d.today) ? 0 : nd; let sum = 0;
+  return Array.from({ length: end }, (_, i) => (sum += days.get(i + 1) ?? 0));
+}
+/** A year: what came in (without balances carried over), what was spent, and what was kept of it. Investing counts as keeping. */
+export function yearKept(F: MonthFigures[]): { in: Paise; spent: Paise; kept: Paise; rate: number | null } {
+  const inc = sumBy(F, incOf), spent = sumBy(F, (f) => f.expense); return { in: inc, spent, kept: inc - spent, rate: inc > 50 ? (inc - spent) / inc * 100 : null };
+}

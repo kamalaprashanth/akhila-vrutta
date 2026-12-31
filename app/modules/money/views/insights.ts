@@ -3,6 +3,8 @@
  * planned), Trends (money in and out, savings rate, where it went, a category over time, this year vs last),
  * Year (summary, categories, the reserve, tax), and the Home tag. Built from the stored data (paise).
  */
+import { isNew } from "../../../core/look.ts";
+import { newHome, newMonth, newTrends, newYear } from "../../../orbit/insights.ts";
 import { ctx } from "../../../core/app.ts";
 import { countsIncome } from "../calc/accounts.ts";
 import { esc } from "../../../core/dom.ts";
@@ -13,7 +15,7 @@ import { catLbl, monthFigures, type MonthFigures } from "../calc/insights.ts";
 import { reserveState, resvOn } from "../calc/reserve.ts";
 import { fyOf } from "../calc/invest.ts";
 import { isEmiLike, kindOf } from "../calc/loans.ts";
-import { allTags, money, payers, type Tx } from "./txlist.ts";
+import { allTags, blankFilter, dress, money, payers, type Tx, type TxFilter } from "./txlist.ts";
 import { advButton } from "./home.ts";
 import { aiOn } from "../../../core/ai.ts";
 import { AX, barChart, chartCard, donutChart, fmtMoney, legendHtml, lineChart, mTick, tableHtml, tipRows, VC } from "./charts.ts";
@@ -30,8 +32,8 @@ export interface InsState { insTab?: string; homeYr?: string; hm?: YM; hmTab?: s
 const R = (p: Paise): number => p / 100;
 const fyLbl = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
 const pctS = (v: number): string => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(0) + "%";
-const homeTag = (d: MoneyData): string => allTags(d).find((g) => /^home$/i.test(g)) || "Home";
-const othersName = (d: MoneyData): string => { const o = payers(d).filter((p) => !p.own); return o.length === 1 ? String(o[0]!.name) : "others"; };
+export const homeTag = (d: MoneyData): string => allTags(d).find((g) => /^home$/i.test(g)) || "Home";
+export const othersName = (d: MoneyData): string => { const o = payers(d).filter((p) => !p.own); return o.length === 1 ? String(o[0]!.name) : "others"; };
 
 /* ---------- Home tag ---------- */
 function homeChart(d: MoneyData, M: { ym: YM; you: Paise; her: Paise }[], y: string): string {
@@ -117,9 +119,9 @@ function monthItems(d: MoneyData, ym: YM): string {
     ${!items.length ? '<div class="list"><div class="empty">Nothing planned for this month.</div></div>' : ""}
     ${skipped.length ? `<div class="sh"><h3 aria-level="2">Skipped this month</h3></div><div class="list">${skipped.map((r) => `<div class="row tap" data-mi="${esc(r.id)}|${ym}" role="button" tabindex="0"><div class="main"><div class="t" style="color:var(--muted);text-decoration:line-through">${esc(r.name)}</div><div class="s">Usually ${money(num(r.amount))} · tap to restore</div></div><div class="amt mut">${money(0)}</div></div>`).join("")}</div>` : ""}`;
 }
-function monthView(d: MoneyData, st: InsState): string {
-  const now = ymOf(d.today), ym = st.hm || now, f = monthFigures(d, ym), tab = st.hmTab || "expense";
-  const kind = f.kind === "actual" ? "Actual" : f.kind === "projected" ? "So far + still due" : "Planned";
+/** Expenses, income or investments of a month, each part opening to what's inside. */
+function monthSplit(d: MoneyData, st: InsState): string {
+  const ym = st.hm || ymOf(d.today), f = monthFigures(d, ym), tab = st.hmTab || "expense";
   const nm = (k: string): string => (k === "none" ? "Uncategorised" : k === "cardopen" ? "Card balances from Money Manager" : k === "repay" ? "Loan repayments" : k === "carry" ? "Last month balance" : catName(d, k));
   const subNm = (top: string, id: string): string => (id === top ? `${nm(top)} (general)` : id === "none" ? "Uncategorised" : id === "repay" ? "Loan repayments" : d.byId<Rec & { name?: string }>("categories", id)?.name || nm(id));
   const list = [...f.byInc.entries()];
@@ -154,6 +156,12 @@ function monthView(d: MoneyData, st: InsState): string {
     return `<div class="row ${many ? "tap" : ""}" ${many ? `data-hmo="${esc(k)}" role="button" tabindex="0" aria-expanded="${open === k}"` : ""}><div class="main"><div class="t">${esc(nm(k))}${many ? ` <span class="cpm">${open === k ? "▾" : "›"}</span>` : ""}</div><div class="bar"><i style="width:${(v / max * 100).toFixed(1)}%"></i></div></div><div class="ccamt"><div class="amt">${money(v)}</div><div class="cclbl">${total ? Math.round(v / total * 100) : 0}%</div></div></div>
       ${many && open === k ? [...subs!.entries()].sort((a, b) => b[1] - a[1]).map(([id, sv]) => `<div class="row" style="padding-left:30px;min-height:40px;background:var(--bg)"><div class="main"><div class="s" style="font-size:13.5px;color:var(--ink)">${esc(subNm(k, id))}</div></div><div class="amt" style="font-size:13px">${money(sv)}</div></div>`).join("") : ""}`;
   }).join("");
+  return `  <div class="seg" role="group" aria-label="Breakdown" style="margin-top:10px">${[["expense", "Expenses"], ["income", "Income"], ["invest", "Investments"]].map(([k, l]) => `<button type="button" data-hmt="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>
+  <div class="list" style="margin-top:8px">${rows || `<div class="empty">No ${tab === "invest" ? "investments" : tab === "income" ? "income" : "expenses"} ${f.kind === "plan" ? "planned" : "recorded"} for ${mLabel(ym)}.</div>`}</div>`;
+}
+function monthView(d: MoneyData, st: InsState): string {
+  const now = ymOf(d.today), ym = st.hm || now, f = monthFigures(d, ym);
+  const kind = f.kind === "actual" ? "Actual" : f.kind === "projected" ? "So far + still due" : "Planned";
   const sa = f.setAside > 50 || resvOn(d);
   return `
   <div class="monthbar"><button class="btn sm" type="button" data-hm="-1" aria-label="Previous month">‹</button><div class="m">${mLabel(ym)}<div class="note" style="margin:0;font-weight:400;font-size:12px">${kind}</div></div><button class="btn sm" type="button" data-hm="1" aria-label="Next month">›</button></div>
@@ -169,8 +177,7 @@ function monthView(d: MoneyData, st: InsState): string {
   <div class="btns" style="margin-top:10px"><button class="btn sm" type="button" data-ym="${ym}">See ${MN[+ym.slice(5) - 1]} transactions ›</button></div>
   ${resvMonthCard(d, ym)}
   </div><div>
-  <div class="seg" role="group" aria-label="Breakdown" style="margin-top:10px">${[["expense", "Expenses"], ["income", "Income"], ["invest", "Investments"]].map(([k, l]) => `<button type="button" data-hmt="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>
-  <div class="list" style="margin-top:8px">${rows || `<div class="empty">No ${tab === "invest" ? "investments" : tab === "income" ? "income" : "expenses"} ${f.kind === "plan" ? "planned" : "recorded"} for ${mLabel(ym)}.</div>`}</div>
+${monthSplit(d, st)}
   </div></div>
   ${limitsSection(d, ym)}
   ${dailyHeat(d, ym)}
@@ -308,6 +315,13 @@ function trendsPanel(d: MoneyData, st: InsState): string {
 /** The whole page. */
 export function insightsHtml(d: MoneyData, st: InsState): string {
   const t = st.insTab || "month";
+  if (isNew() && t !== "tax") {
+    if (t === "month") return newMonth(d, st, { split: monthSplit(d, st), days: dailyHeat(d, st.hm || ymOf(d.today)), reserve: resvMonthCard(d, st.hm || ymOf(d.today)) });
+    if (t === "trends") return newTrends(d, st);
+    if (t === "home") return newHome(d, st);
+    if (!["expense", "income", "reserve", "table"].includes(st.yearTab ?? "")) return newYear(d, st);
+    return `<div class="o-pg"><div class="o-old">${dress(vYear(d, st.yearTab === "table" ? { ...st, yearTab: "summary" } : st))}</div></div>`;
+  }
   const seg = `<div class="seg" role="group" aria-label="Insights" style="margin-top:4px">${[["month", "Month"], ["trends", "Trends"], ["year", "Year"], ["tax", "Tax"], ["home", esc(homeTag(d))]].map(([k, l]) => `<button type="button" data-ins="${k}" aria-pressed="${t === k}">${l}</button>`).join("")}</div>`;
   // Advisor lives here since the revamp (owner, 10 Dec 2026); it was a tab of its own
   return (aiOn() ? advButton(d) : "") + seg + (t === "year" ? vYear(d, st) : t === "tax" ? (st.taxDed ? taxPanel(d, st) : taxHub(d)) : t === "home" ? homePanel(d, st) : t === "trends" ? trendsPanel(d, st) : monthView(d, st));
@@ -334,6 +348,9 @@ export const insightsPage: Page = {
     if (x.taxfy !== undefined) { S.taxFy = (S.taxFy || fyOf(h.data().today)) + +x.taxfy; return redraw(); }
     if (x.trn !== undefined) { S.trN = +x.trn; return redraw(); }
     if (x.trp !== undefined) { S.trP = x.trp; S.trD = ""; return redraw(); }
+    // a category's month, and a month of the home: their entries (these taps were lost when the pages were rebuilt; 31 Dec 2026)
+    if (x.ymc !== undefined) { const [ym, c] = x.ymc.split("|") as [YM, string], s = S as unknown as { month: YM; f: TxFilter }; s.month = ym; s.f = { ...blankFilter("expense"), cat: h.data().byId("categories", c) ? c : "" }; return h.go("activity"); }
+    if (x.homem !== undefined) { const s = S as unknown as { month: YM; f: TxFilter }; s.month = x.homem as YM; s.f = { ...blankFilter(), tag: homeTag(h.data()) }; return h.go("activity"); }
     if (x.trd !== undefined) { S.trD = x.trd; return redraw(); }
     if (x.tx !== undefined) { const t = h.data().byId<Tx>("txns", x.tx); if (t && ["expense", "income", "transfer", "investment"].includes(String(t.type))) return txnForm({ ...t }); }
     return false;

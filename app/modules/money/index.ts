@@ -124,7 +124,18 @@ const hist = (): Hist => history.state as Hist;
 function level(): (() => void) | null {
   if (S.view === "insights" && S.insTab === "tax" && S.taxDed) return () => { S.taxDed = false; };
   if (S.view === "insights" && S.insTab === "trends" && S.trD) return () => { S.trD = ""; };
+  // in the new design the pages inside Insights and Bills and plan open from their first page, with their own name and arrow
+  if (isNew() && S.view === "insights" && S.insTab === "year" && S.yearTab && S.yearTab !== "summary") return () => { S.yearTab = "summary"; };
+  if (isNew() && S.view === "insights" && ["trends", "year", "home"].includes(String(S.insTab))) return () => { S.insTab = "month"; };
+  if (isNew() && S.view === "plan" && ["regular", "cashflow", "goals"].includes(String(S.planTab))) return () => { S.planTab = "month"; };
   return null;
+}
+/** What an open level is called, in the new design. */
+function levelName(): string {
+  if (!isNew() || !level()) return "";
+  if (S.view === "plan") return { regular: "Regular items", cashflow: "Cash flow", goals: "Goals" }[String(S.planTab)] ?? "";
+  if (S.insTab === "year") return { expense: "Categories by month", income: "Income by month", reserve: "Big-bills money", table: "Month by month" }[String(S.yearTab)] ?? "By year";
+  return { trends: "Trends", home: "By home" }[String(S.insTab)] ?? "";
 }
 /** Closes the open level, if there is one. */
 function stepUp(): boolean {
@@ -135,7 +146,7 @@ function stepUp(): boolean {
 /** A level gets its own step in the history (so Back closes it); one closed another way takes its step out again. */
 let levelKey = "", dropping = false;
 function levelStep(): void {
-  const key = level() ? S.view : "";
+  const key = level() ? S.view + levelName() : "";
   if (key === levelKey) return;
   levelKey = key;
   const here = `#/money/${S.view}`;
@@ -389,7 +400,7 @@ export const money: Module = {
     if (to && hist()?.mvFrom === to) { history.back(); return true; }
     return false;
   },
-  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || SUN_TITLE[S.view] || "Money"),
+  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || levelName() || SUN_TITLE[S.view] || "Money"),
   render(root) {
     const s = ctx.store;
     if (!s) {

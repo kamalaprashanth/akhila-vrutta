@@ -81,7 +81,7 @@ html.orb body.onsky main,html.orb body.onsky .mv{color:var(--o-ink)}
 html.orb :is(.sheet,.mv .sheet){background:#fff;border-radius:26px 26px 0 0;font-family:var(--sans)}
 @media (min-width:700px){html.orb :is(.sheet,.mv .sheet){border-radius:26px}}
 /* Money's sections are the place's tabs now */
-html.orb .mv .accseg,html.orb .mv .seg [data-ins="tax"],html.orb .s-bar:has(>.accseg:only-child),html.orb body[data-mod="money"] :is(.s-bar,.seg):has([data-ins="tax"][aria-pressed="true"]){display:none!important}html.orb .mv .planseg{display:flex!important}
+html.orb .mv .accseg,html.orb .mv .seg [data-ins="tax"],html.orb .s-bar:has(>.accseg:only-child),html.orb body[data-mod="money"] :is(.s-bar,.seg):has([data-ins="tax"][aria-pressed="true"]){display:none!important}html.orb .mv :is(.planseg,.s-bar:has(>.planseg:only-child)),html.orb .o-old>.seg[aria-label="Year view"]{display:none!important}
 html.orb body:not([data-tab="wealth"]) .mv :is(.nwh,.s-sec:has(>.nwh:only-child)){display:none}
 
 /* ---------- parts ---------- */
@@ -195,3 +195,11 @@ html.orb .mv .bulkbar{position:fixed;left:12px;right:12px;bottom:calc(104px + va
 .o-in{margin:0 0 4px 52px;color:var(--o-ink)}.o-in :is(.s,.i1,.i2){font-size:14px;color:var(--o-soft)}
 .o-inside{padding-bottom:12px}.o-inside>*{margin:0 0 0 12px!important}html.big .o-inside>*,html.big .o-in{margin-left:0!important}
 html.orb .o-old details{padding:0 16px!important}
+
+/* ---------- a line over time: tap a month for its figure ---------- */
+.o-line{padding:16px}.o-line>p{font-size:17px;font-weight:700;margin-bottom:8px}.o-line .o-stat{padding:3px 0;border:0;flex-wrap:nowrap}.o-line svg{display:block;width:100%;height:auto;margin-top:10px;touch-action:pan-y;cursor:pointer;border-radius:12px}.o-line .o-foot{margin-top:8px}
+.o-line text{font:600 calc(12px/var(--ts,1)*min(var(--ts,1),1.2)) var(--sans);fill:var(--o-soft)}.o-line text.on{fill:var(--o-ink);font-weight:800}
+.o-line .o-dot{width:12px;height:12px;border-radius:50%;display:inline-block;margin-right:8px;vertical-align:-1px}
+.o-months{padding:16px;display:flex;flex-direction:column;gap:4px}.o-months>p{font-size:17px;font-weight:700;margin-bottom:6px}.o-mrow{display:flex;align-items:center;gap:10px;min-height:44px;width:100%;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}.o-mrow>span:first-child{width:calc(38px*var(--ts,1));flex:none;font-size:16px;font-weight:500}.o-mrow .o-track{flex:1 1 40px;margin:0;min-width:20px}.o-mrow .o-amt{font-size:17px}html.big .o-mrow{flex-wrap:wrap}html.big .o-mrow .o-track{order:3;flex-basis:100%}html.big .o-mrow .o-amt{margin-left:auto}
+.o-sel{width:100%;min-height:52px;border-radius:16px;border:1.5px solid rgba(20,22,58,.25);background:#fff;padding:0 14px;font:500 17px/1.3 var(--sans);color:var(--o-ink)}.o-field{padding:14px 16px}html.orb .o-pg .o-field label{display:block;font-size:15px;font-weight:600;margin-bottom:6px}
+.o-more{border:0}html.orb .o-pg .o-more>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 16px;background:#fff;border-radius:26px;box-shadow:var(--o-sh);border:1px solid rgba(70,54,217,.08);font-size:17px;font-weight:500}.o-more>summary::-webkit-details-marker{display:none}.o-more>summary .o-ic{margin-left:auto;transition:transform .2s}.o-more[open]>summary .o-ic{transform:rotate(90deg)}.o-more>.o-old{margin-top:12px}

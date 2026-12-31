@@ -14,7 +14,7 @@ import { billTile } from "./tiles.ts";
 export const outName = (d: MoneyData, k: string): string => (k === "__inv" ? "Investments" : k === "__aside" ? "Set aside for big bills" : k === "__back" ? "Money back" : k === "__other" ? "Everything else" : catLbl(d, k));
 const list = (n: string[], max = 3): string => (n.length > max ? `${n.slice(0, max).join(", ")} and ${n.length - max} more` : n.join(", "));
 /** One sentence on what took the most. */
-function mostly(d: MoneyData, rows: [string, number][], total: number): string {
+export function mostly(d: MoneyData, rows: [string, number][], total: number): string {
   const [a, b] = rows.filter(([k]) => k !== "__other" && k !== "__back"); if (!a || total <= 0) return "";
   const A = outName(d, a[0]), low = (s: string): string => (/^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
   if (a[1] > total / 2) return `${A} took over half of what went out.`;
