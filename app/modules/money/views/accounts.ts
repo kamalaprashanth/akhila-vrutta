@@ -2,6 +2,7 @@
  * The Accounts page: net worth on top, then one section at a time (Overview · Banks & cards ·
  * Investments · Loans · Property). Same page as KP Money Planner's, built from the stored data (paise).
  */
+import { formatINR, paiseAlways } from "../../../core/money.ts";
 import { isNew } from "../../../core/look.ts";
 import { restHero } from "../../../orbit/rest.ts";
 import { newBanks } from "../../../orbit/banks.ts";
@@ -50,8 +51,8 @@ export interface AccHost { pref<T>(k: string, d: T): T; plannerHtml(name: string
 const R = (p: Paise): number => p / 100;
 /** ₹1.23Cr / ₹12.34L / ₹950 (the planner's `short`). */
 export const short = (p: Paise): string => { const v = Math.round(p) / 100, a = Math.abs(v), s = v < 0 ? "-" : ""; if (a >= 1e7) return s + "₹" + (a / 1e7).toFixed(2) + "Cr"; if (a >= 1e5) return s + "₹" + (a / 1e5).toFixed(2) + "L"; return money(p); };
-export const rs0 = (p: Paise): string => (p < 0 ? "−" : "") + "₹" + Math.abs(Math.round(p / 100)).toLocaleString("en-IN");
-export const shortR = (p: Paise): string => (Math.abs(p) >= 1e7 ? short(p) : rs0(p));
+export const rs0 = (p: Paise): string => paiseAlways() ? formatINR(p) : (p < 0 ? "−" : "") + "₹" + Math.abs(Math.round(p / 100)).toLocaleString("en-IN");
+export const shortR = (p: Paise): string => (!paiseAlways() && Math.abs(p) >= 1e7 ? short(p) : rs0(p));
 const usd = (n: number): string => "$" + (+n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const CC = ["var(--v1)", "var(--v2)", "var(--v3)", "var(--v4)", "var(--v5)"];
 export const KIND_LBL: Record<string, string> = { emi: "Bank loan", family: "Family & friends", hybrid: "Hybrid", cardemi: "Card EMI" };

@@ -5,7 +5,7 @@
  */
 import { fundsOf } from "../calc/properties.ts";
 import { entriesTotal, sumBy } from "../calc/lists.ts";
-import { formatINR } from "../../../core/money.ts";
+import { formatINR, paiseAlways } from "../../../core/money.ts";
 import { atomsOf, type AtomAcc } from "../calc/atoms.ts";
 import { addM, MN, mLabel, mShort, ymOf, type Day, type YM } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Txn, type Tx } from "../calc/data.ts";
@@ -46,7 +46,7 @@ const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR",
 const inr0 = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 0 });
 /** Whole rupees (summaries). */
 /** An amount, with paise when it has any (owner's decision, 4 Dec 2026: "₹20,000.50", "₹25,000"). */
-export const money = (p: Paise): string => { const q = Math.round(p); if (q % 100 === 0) { const v = q / 100; return inr0.format(v === 0 ? 0 : v); } return inr.format(q / 100); };
+export const money = (p: Paise): string => { const q = Math.round(p); if (q % 100 === 0 && !paiseAlways()) { const v = q / 100; return inr0.format(v === 0 ? 0 : v); } return inr.format(q / 100); };
 /** Rupees and paise (single entries). */
 export const moneyP = (p: Paise): string => { const v = Math.round(p) / 100; return inr.format(v === 0 ? 0 : v); };
 const usd = (n: number): string => "$" + (+n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

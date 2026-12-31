@@ -8,8 +8,10 @@ import type { MoneyData } from "../calc/data.ts";
 import { ppfCalc, type Holding } from "../calc/invest.ts";
 import { fmtD } from "../calc/plan.ts";
 import { accountsPage, rs0, shortR } from "./accounts.ts";
-import { barChart, chartCard, fmtMoney, legendHtml, lineChart, tableHtml, type Series } from "./charts.ts";
+import { barChart, chartCard, fmtMoney, halfCharts, legendHtml, lineChart, tableHtml, type Series } from "./charts.ts";
 import type { Page } from "./pages.ts";
+import { isNew } from "../../../core/look.ts";
+import { newFund } from "../../../orbit/fund.ts";
 
 type Ppf = NonNullable<ReturnType<typeof ppfCalc>>;
 type Row = Ppf["rows"][number] & { k: string; d: string; amt: number; src: string; id?: string; tid?: string; via?: string };
@@ -80,12 +82,15 @@ export function ppfHtml(d: MoneyData, S: PpfState): string | null {
       <div class="card"><b>Assumptions</b><div class="kv"><span>Deposits</span><b>${rs0(p.yearly)} a year${+(h.yearly ?? 0) > 0 ? "" : " (last 12 months)"}</b><span>Interest</span><b>${(p.rate * 100).toFixed(2)}% (today's rate, every year)</b></div><div class="btns" style="margin-top:8px"><button class="btn sm" type="button" data-pa="edit">Change</button></div></div>`
       : `<div class="list"><div class="empty">The account has matured. You can extend it in 5-year blocks.</div></div>`;
   }
+  if (isNew()) return newFund({ label: "PPF balance", value: p.bal, about: `${P.bank ? `${P.bank}. ` : ""}Statement to ${fmtD(d, p.sd)}${rows.some((r) => r.src !== "stmt") ? ", and your entries since" : ""}`,
+    lines: [["Paid in", rs0(p.inv), `${rs0(p.fyDepNow)} this year, of the ₹1.5 lakh allowed`], ["Interest earned", rs0(p.int), `${p.inv > 0 ? (p.int / p.inv * 100).toFixed(1) : "0"}% on what was paid in`], ["This year's interest, about", rs0(p.accrued), "Added on 31 March"], ["Rate", `${(p.rate * 100).toFixed(2)}%`], [p.idx > 15 ? "Extended, ends" : `Year ${Math.min(p.idx, 15)} of 15, ends`, fmtD(d, p.matures)], ...(p.mv ? [["At the end, about", rs0(p.mv), `With ${rs0(p.yearly)} a year`] as [string, string, string]] : [])],
+    main: ['data-pa="add"', "Add a payment"], acts: [['data-pa="edit"', "Assumptions"]], tabs: { attr: "pt2", on: tab, all: TABS, says: "PPF sections" }, body });
   return head + hero + tiles + acts + seg + `<div class="epfb">${body}</div>`;
 }
 
 export const ppfPage: Page = {
   html(d, h) {
-    const x = ppfHtml(d, h.state() as PpfState);
+    const draw = (): string | null => ppfHtml(d, h.state() as PpfState), x = isNew() ? halfCharts(draw) : draw();
     if (x != null) return x;
     (h.state() as { view: string }).view = "accounts";   // no PPF: Accounts, as the planner does
     return accountsPage.html(d, h);

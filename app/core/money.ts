@@ -36,8 +36,10 @@ export interface FormatOptions {
 }
 
 /** Paise → "₹12,34,567" (or with paise). Negative amounts get a leading minus sign. */
+/** The new design writes paise on every amount, ".00" too (owner, 31 Dec 2026). */
+export const paiseAlways = (): boolean => typeof document !== "undefined" && document.documentElement.classList.contains("orb");
 export function formatINR(p: Paise, opts: FormatOptions = {}): string {
-  const paise = opts.paise ?? Math.round(Math.abs(p)) % 100 !== 0;
+  const paise = paiseAlways() || (opts.paise ?? Math.round(Math.abs(p)) % 100 !== 0);
   const abs = Math.abs(p), negative = p < 0 && Math.round(paise ? abs : abs / 100) > 0;   // never "−₹0"
   const sign = negative ? "−" : "";
   const sym = opts.bare ? "" : "₹";

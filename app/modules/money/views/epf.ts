@@ -10,8 +10,10 @@ import type { MoneyData, Paise } from "../calc/data.ts";
 import { epfCalc, type Holding } from "../calc/invest.ts";
 import { fmtD } from "../calc/plan.ts";
 import { rs0, short, shortR } from "./accounts.ts";
-import { barChart, chartCard, fmtMoney, legendHtml, lineChart, tableHtml, type Series } from "./charts.ts";
+import { barChart, chartCard, fmtMoney, halfCharts, legendHtml, lineChart, tableHtml, type Series } from "./charts.ts";
 import type { Page } from "./pages.ts";
+import { isNew } from "../../../core/look.ts";
+import { newFund } from "../../../orbit/fund.ts";
 import { accountsPage } from "./accounts.ts";
 import { epfPdfToHolding } from "../ui/epfpdf.ts";
 import { service } from "../calc/epftax.ts";
@@ -127,12 +129,15 @@ export function epfHtml(d: MoneyData, S: EpfState): string | null {
   }
   // a withdrawal typed by hand that the passbook has too (approved mockup 29, 28 Dec 2026)
   const twin = e.twins.length ? `<div class="card gflag"><b>Is this the same withdrawal?</b><p class="cnote">You typed ${rs0((e.twins[0]!.m.emp ?? 0) + (e.twins[0]!.m.er ?? 0))}, and your passbook has one close to it. Only the passbook's is counted for now.</p><div class="btns"><button class="btn sm pri" type="button" data-eptwin="${esc(e.twins[0]!.m.id)}">Check</button></div></div>` : "";
+  if (isNew()) return newFund({ label: "EPF balance", value: e.value, about: [expected.length ? `With ${expected.length} expected month${expected.length > 1 ? "s" : ""}` : "", e.lastWm ? `last credit ${mLabel(e.lastWm)}` : "", X.got ? `last fetched ${dLabel(X.got)}` : ""].filter(Boolean).join(", ").replace(/^./, (c) => c.toUpperCase()),
+    lines: [["Your share", rs0(epfShareOf(e, "emp"))], ["Employer's share", rs0(epfShareOf(e, "er"))], ["Paid in", rs0(e.inv), "You and your employer, less withdrawals"], ["Interest earned", rs0(e.interest), `${e.inv > 0 ? ((gain / e.inv) * 100).toFixed(1) : "0"}% on what was paid in`], ["This year's interest, about", rs0(e.accrued), "Added after 31 March"], ["Pension (EPS)", rs0(e.epsBal + e.expEps), "Not in net worth"], [`At ${e.age}, about`, e.corpus ? rs0(e.corpus) : "Not known", e.retYm ? mLabel(e.retYm) : "Add your date of birth in Assumptions"]],
+    main: canFetch() ? ['data-ea="get"', "Get from EPFO"] : ['data-ea="pdf"', "Load passbooks"], acts: canFetch() ? [['data-ea="pdf"', "Load PDFs"], ['data-ea="add"', "Add an entry"], ['data-ea="set"', "Settings"]] : [['data-ea="add"', "Add an entry"], ['data-ea="edit"', "Assumptions"]], file: '<input type="file" id="epfPdfV" accept="application/pdf,.pdf" multiple hidden>', note: twin, tabs: { attr: "et", on: tab, all: TABS, says: "EPF sections" }, body });
   return head + hero + twin + (canFetch() ? acts + tiles : tiles + acts) + seg + `<div class="epfb">${body}</div>`;
 }
 
 export const epfPage: Page = {
   html(d, h) {
-    const x = epfHtml(d, h.state() as EpfState);
+    const draw = (): string | null => epfHtml(d, h.state() as EpfState), x = isNew() ? halfCharts(draw) : draw();
     if (x != null) return x;
     (h.state() as { view: string }).view = "accounts";   // no EPF: Accounts, as the planner does
     return accountsPage.html(d, h);

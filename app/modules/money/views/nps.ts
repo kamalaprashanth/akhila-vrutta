@@ -10,8 +10,10 @@ import { npsYear } from "../calc/npsstmt.ts";
 import { invNet } from "../calc/insights.ts";
 import { accName, fmtD } from "../calc/plan.ts";
 import { accountsPage, rs0, shortR } from "./accounts.ts";
-import { chartCard, lineChart, type Series } from "./charts.ts";
+import { halfCharts, chartCard, lineChart, type Series } from "./charts.ts";
 import type { Page } from "./pages.ts";
+import { isNew } from "../../../core/look.ts";
+import { newFund } from "../../../orbit/fund.ts";
 import { long } from "../ui/npsset.ts";
 import { canSite, npsGet } from "../ui/npssite.ts";
 
@@ -70,12 +72,15 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
         <p class="cnote">A tentative figure. Returns assumed: E ${NPS_RET.E}%, C ${NPS_RET.C}%, G ${NPS_RET.G}% a year, weighted by your ${Object.entries(alloc).map(([k, p]) => `${p}% ${k}`).join(" / ")} split; the life-cycle shift to bonds later isn't modelled. Annuity rates vary.</p></div>`
       : `<div class="list"><div class="empty">Add your date of birth under Assumptions to see the projection.</div></div>`;
   }
+  if (isNew()) return newFund({ label: "NPS value", value: x.value, about: [N.pfm, N.choice, from].filter(Boolean).join(". "),
+    lines: [...lines.map((l): [string, string] => [NPS_LBL[l.key] || l.key, rs0(l.value)]), ["Paid in", rs0(x.inv), `${rs0(npsYear(d, h, fyOf(d.today)))} this year`], [x.gain < 0 ? "Loss" : "Profit", `${x.gain >= 0 ? "+ " : ""}${rs0(x.gain)}`, `${x.pct.toFixed(1)}% on what was paid in`], ...(N.xirr ? [["Return a year (XIRR)", `${N.xirr}%`, N.stmtDate ? `From the statement of ${fmtD(d, N.stmtDate)}` : ""] as [string, string, string]] : []), [`At ${n.at}, about`, n.corpus ? rs0(n.corpus) : "Not known", n.retYm ? mLabel(n.retYm) : "Add your date of birth in Assumptions"]],
+    main: site ? ['data-nm="site"', "Get from Protean"] : ['data-na="units"', "Update from a statement"], acts: site ? [['data-na="add"', "Add a payment"], ['data-na="set"', "Settings"]] : [['data-na="add"', "Add a payment"], ['data-na="edit"', "Assumptions"]], tabs: { attr: "nt", on: tab, all: TABS, says: "NPS sections" }, body });
   return head + hero + (site ? mbtn + tiles : tiles + acts) + seg + `<div class="epfb">${body}</div>`;
 }
 
 export const npsPage: Page = {
   html(d, h) {
-    const x = npsHtml(d, h.state() as NpsState);
+    const draw = (): string | null => npsHtml(d, h.state() as NpsState), x = isNew() ? halfCharts(draw) : draw();
     if (x != null) return x;
     (h.state() as { view: string }).view = "accounts";   // no NPS: Accounts, as the planner does
     return accountsPage.html(d, h);
