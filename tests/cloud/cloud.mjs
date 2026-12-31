@@ -752,7 +752,7 @@ await part("intruder and rules", () => ({ home, owner }), async () => {
   await X.page.goto(BASE);
   check(/Only you can read it/.test(await lockText(X.page)) && /Terms/.test(await lockText(X.page)), "a new account sees the welcome: what the app is, privacy, Terms and Privacy policy");
   await signInAndSetup(X.page, { create: true, pass: "lantern ochre walrus fifteen quilt", newSk: true });
-  await X.page.waitForSelector(".tdy,.s-home", { timeout: 30000 });
+  await X.page.waitForSelector(".s-home", { timeout: 30000 });
   ok("another Google account sets up its own home and opens Home");
   // Help: a new account's pages explain themselves (the note on top), until hidden
   check(/Home\s+gathers what needs you/.test(await X.page.innerText(".avtip").catch(() => "")), "a new account sees the note on top of Home");
@@ -1441,7 +1441,7 @@ await part("private chat on a second device", () => ({ A, B, X, pinIn, png }), a
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
   await A.page.keyboard.press("Escape");
   await A.page.waitForFunction(() => !document.querySelector(".pvkeys"), null, { timeout: 5000 }).then(() => ok("…Esc closes the PIN screen"), () => bad("Esc didn't close the PIN screen"));
-  await A.page.waitForSelector(".tdy,.s-home"); await A.page.waitForTimeout(500);   // Esc goes to Home: once that page is in, it can't redraw over what's typed next
+  await A.page.waitForSelector(".s-home"); await A.page.waitForTimeout(500);   // Esc goes to Home: once that page is in, it can't redraw over what's typed next
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
@@ -1466,7 +1466,7 @@ await part("private chat on a second device", () => ({ A, B, X, pinIn, png }), a
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });
   await A.page.keyboard.press("Escape");
   await A.page.waitForFunction(() => !document.querySelector(".pvkeys"), null, { timeout: 5000 }).then(() => ok("…Esc closes the PIN screen"), () => bad("Esc didn't close the PIN screen"));
-  await A.page.waitForSelector(".tdy,.s-home"); await A.page.waitForTimeout(500);   // Esc goes to Home: once that page is in, it can't redraw over what's typed next
+  await A.page.waitForSelector(".s-home"); await A.page.waitForTimeout(500);   // Esc goes to Home: once that page is in, it can't redraw over what's typed next
   await A.page.goto(`${BASE}/#/search`); await A.page.waitForSelector("#srIn");
   await A.page.fill("#srIn", "mango rain");
   await A.page.waitForSelector(".pvkeys", { timeout: 30000 });

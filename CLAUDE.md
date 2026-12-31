@@ -2,9 +2,9 @@
 
 - **Show it first.** Before building any feature or visual change, show the owner a design or
   screenshots and get a yes. Ask instead of assuming.
-- **Look:** follow `DESIGN.md` (pine & copper tokens, Inter, line icons on copper tiles, one FAB for "add",
-  grouped rows, sheets for forms). Use the CSS variables, not literal colours; check dark and light. A change to
-  the look itself goes into `DESIGN.md` in the same commit, after the owner approves it.
+- **Look:** follow `DESIGN.md` (Sunrise: glass cards on the living sky, one FAB for "add", sheets for forms). Use the CSS variables, not
+  literal colours; check it at large text. A change to the look itself goes into `DESIGN.md` in the same commit, after the owner
+  approves it. A page's drawing never adds up money: sums live in `calc/`.
 - Never paste or commit API keys. Never store bank account or folio numbers (last 4 only). ID numbers in Documents
   (Aadhaar, PAN, PRAN, passport…) are kept in full, encrypted, hidden until tapped (owner's decision, 27 Nov 2026).
   Never show the owner's email in the UI; show the UID only when needed.

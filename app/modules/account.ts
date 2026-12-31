@@ -116,7 +116,7 @@ const ADMIN_PARTS: [string, string, string, string][] = [
   ["use", "Firebase usage", "Cost so far and this month's forecast", "M4 20V10M10 20V4M16 20v-7M22 20H2"],
   ["key", "Secret key", "Hides Admin and the loans you mark hidden", "M15 7a4 4 0 1 1-3.9 5H4v3H2v-5h9.1A4 4 0 0 1 15 7z"],
 ];
-/** The glass picture for each part (the new look). */
+/** The glass picture for each part. */
 const AD_PIC: Record<string, string> = { acct: "people", claude: "bulb", free: "star", pv: "lock", act: "records", drive: "cloud", err: "hammer", health: "shield", use: "bars", key: "key" };
 /** Private space stays out of Admin's list until the version in About is tapped 7 times (owner, 11 Dec 2026); its page still
     opens by its address. The Activity log is always in the list on the phone (24 Dec 2026: he couldn't find it). */

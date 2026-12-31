@@ -190,7 +190,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
 
 
   /* ---------- your own headings (26 Dec 2026) ---------- */
-  // as they stand on the page: across, then down (the new look has two columns on a laptop)
+  // as they stand on the page: across, then down (two columns on a laptop)
   const across = (sel) => p.$$eval(sel, (l) => l.map((e) => ({ t: e.textContent, r: e.getBoundingClientRect() })).sort((a, b) => (Math.abs(a.r.y - b.r.y) > 24 ? a.r.y - b.r.y : a.r.x - b.r.x)).map((x) => x.t)), heads0 = () => across("#dView .dhl");
   await p.click('#dView [data-addowner="people"]'); await settle();
   await p.fill(`${L} #f_oname`, "Amma"); await p.click(`${L} #sv`); await settle(); await p.click("#dView #dBack"); await settle();

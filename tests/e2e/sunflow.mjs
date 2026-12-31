@@ -1,5 +1,5 @@
-// The new look (redesign, Part 1, 24 Dec 2026), used the way a person would. It's on by default (25 Dec 2026), and the look before it is a switch away;
-// Home shows the same amounts and does everything today's Home does; the sky, colours and city; the bar, + and Add something;
+// Sunrise, the app's look, used the way a person would:
+// what Home shows and does; the sky, colours and city; the bar, + and Add something;
 // every kind of screen, small and large text, and all four skies (nothing cut off, hidden or hard to read).
 import { chromium } from "playwright";
 import { build } from "esbuild";
@@ -49,11 +49,11 @@ const SEED = () => {
 async function open(o = {}) {
   textScale = o.text ?? 1;
   const ctx = await browser.newContext({ viewport: { width: o.w ?? 393, height: o.h ?? 852 }, hasTouch: !o.mouse, isMobile: !o.mouse && (o.w ?? 393) < 900, colorScheme: o.dark ? "dark" : "light", reducedMotion: "reduce", deviceScaleFactor: 1 });
-  if (o.look !== null) await ctx.addInitScript((l) => { if (!sessionStorage.getItem("seen")) { sessionStorage.setItem("seen", "1"); localStorage.setItem("av.look", JSON.stringify(l)); } }, { on: true, sky: "dawn", color: "rose", city: "blr", calm: false, ...(o.look ?? {}) });
+  if (o.look !== null) await ctx.addInitScript((l) => { if (!sessionStorage.getItem("seen")) { sessionStorage.setItem("seen", "1"); localStorage.setItem("av.look", JSON.stringify(l)); } }, { sky: "dawn", color: "rose", city: "blr", calm: false, ...(o.look ?? {}) });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push(m.text()); });
   await p.goto(`${base}${o.hash ?? "#/today"}`);
-  await p.waitForSelector(o.look?.on === false ? ".tdy" : o.hash ? "#main *" : ".s-home", { timeout: 20000 });
+  await p.waitForSelector(o.hash ? "#main *" : ".s-home", { timeout: 20000 });
   await p.evaluate(SEED); await p.waitForTimeout(500);
   return p;
 }
@@ -69,26 +69,12 @@ if (process.argv.includes("--shots")) {   // just pictures, while working on it
   await browser.close(); server.close(); console.log([...new Set(errors)].join("\n") || "no errors"); process.exit(0);
 }
 
-console.log("On by default, and the look before it");
-{ const p = await open({ look: null }); ok(await p.evaluate(() => document.documentElement.classList.contains("sun") && localStorage.getItem("av.look") === null), "with nothing chosen, the new look shows");
-  await p.goto(`${base}#/settings/look`); await settle(p); ok(await p.isChecked("#lkOn") && !!(await p.$("#lookSky")), "…and Settings › Look says it's on"); await close(p); }
-{ asked.length = 0; const p = await open({ look: { on: false } });
-  ok(!(await p.evaluate(() => document.documentElement.classList.contains("sun"))) && !!(await p.$(".dbmoney")) && !(await p.$(".s-home")), "switched off, the look before it shows");
-  ok(!asked.some((u) => /^\/sun/.test(u) || /bricolage/.test(u)), "…and nothing of the new look loads (no styles, pictures or font)");
-  ok((await p.$$("#nav .tab")).length === 5 && !(await p.$("#sunAdd")) && !!(await p.$("#tdAdd")), "…with the five places and the same +");
-  await p.goto(`${base}#/settings`); await settle(p);
-  await p.click('a[href="#/settings/look"]'); await settle(p);
-  ok(!(await p.isChecked("#lkOn")) && !(await p.$("#lookSky")), "Settings › Look has the switch, off, and nothing else");
-  await p.evaluate(() => { window.SAME = 1; }); await p.click("#lkOn"); await p.waitForSelector("#lookSky"); await settle(p, 600);
-  ok(await p.evaluate(() => window.SAME === 1 && document.documentElement.classList.contains("sun") && !!document.querySelector("#sky .su") && document.querySelectorAll("#nav .tab").length === 4), "turned on: the new look comes at once, without reloading (or locking)");
-  await p.goto(`${base}#/today`); await settle(p); ok(!!(await p.$(".s-home")), "…and Home is the new one");
-  await p.reload(); await p.waitForSelector(".s-home"); ok(true, "…still on after opening the app again");
-  await p.goto(`${base}#/settings/look`); await settle(p); await p.click("#lkOn"); await settle(p, 500);
-  ok(await p.evaluate(() => !document.documentElement.classList.contains("sun") && !document.querySelector("#sky,#sunCss,#sunAdd,.s-pic") && document.querySelectorAll("#nav .tab").length >= 5), "turned off: today's look is back at once, nothing left behind");
-  await p.goto(`${base}#/today`); await settle(p); ok(!!(await p.$(".dbmoney")) && !(await p.$(".s-home")), "…on Home too");
-  await close(p); }
+console.log("The app's look");
+for (const [was, look] of [["nothing chosen", null], ["the older look chosen before it went (31 Dec 2026)", { on: false }]]) {
+  const p = await open({ look }); ok(await p.evaluate(() => document.documentElement.classList.contains("sun") && !!document.querySelector("#sky .su") && document.querySelectorAll("#nav .tab").length === 4) && !!(await p.$("#sunAdd")), `with ${was}, Sunrise shows, with its four places and the +`);
+  await p.goto(`${base}#/settings/look`); await settle(p); ok(!!(await p.$("#lookSky")) && !(await p.$("#lkOn")), "…and Settings › Look has the sky and colours, and no switch"); await close(p); }
 
-console.log("The same Home in both looks");
+console.log("What Home shows");
 const facts = (p) => p.evaluate(() => {
   const m = document.querySelector("#main"), text = m.innerText;
   const sel = (q) => [...m.querySelectorAll(q)];
@@ -102,20 +88,16 @@ const MORE_DATA = () => {   // a bank that runs short, so there's something to m
     ...[1, 2, 3, 4, 5].map((n) => ({ c: "recurring", id: `rb${n}`, r: { id: `rb${n}`, name: `Bill ${n}`, type: "expense", amount: 9000000 + n * 12345, freq: "monthly", start: d(off(n)).slice(0, 7), day: +d(off(n)).slice(8), categoryId: cat.id, accountId: main.id } }))]);
 };
 for (const [name, extra] of [["the sample data", null], ["a short bank, moves and many bills", MORE_DATA]]) {
-  const got = [];
-  for (const look of [null, {}]) { const p = await open({ look }); if (extra) await p.evaluate(extra); await settle(p, 500);
-    if (look) await p.screenshot({ path: `${OUT}/${extra ? "short" : "home"}.png`, fullPage: true });
-    const a = await facts(p); const n = await p.$$eval("[data-why]", (e) => e.map((x) => x.dataset.why));
-    for (const w of n) { await p.click(`[data-why="${w}"]`); await settle(p, 60); }
-    a.why = await p.$$eval(".dbwhy,.s-why", (e) => e.map((x) => x.innerText.replace(/\s+/g, " ")).sort()); if (await p.$("#tdAll")) { await p.click("#tdAll"); await settle(p, 80); } a.all = (await facts(p)).money; got.push(a); await close(p); }
-  const [o, s] = got, same = (k) => JSON.stringify(o[k]) === JSON.stringify(s[k]);
-  // the month-end figure of a short bank reads "Short by ₹x" in the new look and "−₹x" in the old: the same digits
-  ok(same("money") && o.money.length > 4, `${name}: the same ${o.money.length} amounts${same("money") ? "" : `\n    old ${o.money.join(" ")}\n    new ${s.money.join(" ")}`}`);
-  ok(same("acts") && o.acts.length > 4, `${name}: the same ${o.acts.length} things to tap${same("acts") ? "" : `\n    old ${o.acts.join(" ")}\n    new ${s.acts.join(" ")}`}`);
-  ok(same("why") && o.why.length > 0, `${name}: the same explanations behind the amounts (${o.why.length})`);
-  ok(same("all"), `${name}: the same amounts with everything coming up shown`);
-  ok(o.links.every((x) => s.links.includes(x)), `${name}: every link is there${o.links.every((x) => s.links.includes(x)) ? "" : ` (missing ${o.links.filter((x) => !s.links.includes(x)).join(" ")})`}`);
+  const p = await open(); if (extra) await p.evaluate(extra); await settle(p, 500); await p.screenshot({ path: `${OUT}/${extra ? "short" : "home"}.png`, fullPage: true });
+  const s = await facts(p), n = await p.$$eval("[data-why]", (e) => e.map((x) => x.dataset.why));
+  for (const w of n) { await p.click(`[data-why="${w}"]`); await settle(p, 60); }
+  const why = await p.$$eval(".s-why", (e) => e.filter((x) => x.getClientRects().length && /₹/.test(x.innerText)).length);
+  if (await p.$("#tdAll")) { await p.click("#tdAll"); await settle(p, 80); } const all = (await facts(p)).money;
+  ok(s.money.length > 4 && s.acts.length > 4 && s.links.length > 2, `${name}: ${s.money.length} amounts, ${s.acts.length} things to tap, ${s.links.length} links`);
+  ok(n.length > 0 && why >= n.length, `${name}: every amount with a reason opens it (${why} of ${n.length})`);
+  ok(all.length >= s.money.length, `${name}: See all only adds`);
   if (extra) ok(s.acts.some((x) => x.split("|")[1]) && /Short by ₹/.test(s.text), "…with money to move among them, and a bank that runs short");
+  await close(p);
 }
 
 console.log("Everything on Home works");

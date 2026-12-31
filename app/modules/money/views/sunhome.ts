@@ -1,5 +1,5 @@
 /**
- * Money's first page and Pay by Tuesday in the new look (redesign, Part 2, 24 Dec 2026). The figures, the bills and what each
+ * Money's first page and Pay by Tuesday as drawn (redesign, Part 2, 24 Dec 2026). The figures, the bills and what each
  * button does are the Overview's own (home.ts): this only lays them out.
  */
 import { esc } from "../../../core/dom.ts";

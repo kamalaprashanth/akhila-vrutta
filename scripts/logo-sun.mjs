@@ -1,4 +1,4 @@
-// The new look's logo on its tile, from app/core/logo.ts (run after changing it): node scripts/logo-sun.mjs
+// The logo on its tile, from app/core/logo.ts (run after changing it): node scripts/logo-sun.mjs
 import { build } from "esbuild";
 import { writeFileSync } from "node:fs";
 

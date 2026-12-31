@@ -130,8 +130,7 @@ let showAll = false;
 /** Good morning, afternoon or evening. */
 const greeting = (hr = new Date().getHours()): string => (hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening");
 const longDate = (d = new Date()): string => d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
-/** The new look's Home (redesign, Part 1): the same lists and figures, drawn by sun.ts. Anything wrong there, and today's
-    Home shows instead. */
+/** Home's lists and figures, handed to sun.ts to draw. False if the drawing failed (it's in the error log). */
 function drawSun(root: HTMLElement, t: Day, keys: Set<string>): boolean {
   try {
     const all = itemsNow(t).filter((x) => !keys.has(x.key));

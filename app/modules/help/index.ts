@@ -47,6 +47,6 @@ export const help: Module = {
   id: "help",
   label: "Help",
   icon: ICON,
-  back: () => (location.hash.split("/")[2] ? "#/help" : ""),   // the new look: the header's arrow, in place of the link
+  back: () => (location.hash.split("/")[2] ? "#/help" : ""),   // the header's arrow
   render: draw,
 };

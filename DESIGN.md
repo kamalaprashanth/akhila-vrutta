@@ -1,47 +1,74 @@
 # Akhila Vrutta design
 
-The look is **pine & copper** (owner-approved, Dec 2026). Every new screen follows this page.
+The app's look is **Sunrise** (owner-approved, Dec 2026). Every new screen follows this page.
 Mockups live on the design canvas; nothing is built before the owner says yes to one (see CLAUDE.md).
 
-## Colour tokens
+The green and copper look (pine & copper, until 25 Dec 2026) was removed on 31 Dec 2026 (owner). Where "copper" or "pine" is said below
+in Components and Patterns, read the app's colour and the glass card; what they say about order, wording and behaviour still holds.
 
-Use the CSS variables, never a literal colour, except for the dark "hero" surfaces, which are the same in both themes.
+**Coming:** a second design (Today, Money, Wealth, Life), approved 31 Dec 2026. It will stay beside Sunrise for good, chosen in
+Settings › Look, kept on each device, off by default. Its rules are added here with its first page. Both designs draw the same
+figures from the same code: nothing in a page's drawing adds up money.
 
-| Token | Dark | Light | Use |
-|---|---|---|---|
-| `--bg` | `#0A1210` | `#F4F5F0` | page |
-| `--surface` | `#121D1A` | `#FFFFFF` | cards, rows, sheets |
-| `--ink` | `#EEF2EC` | `#10201B` | text |
-| `--muted` | `#9AAAA2` | `#56635E` | second line, notes |
-| `--accent` | `#E39A6B` | `#A34E1C` | copper: the one action colour, links, the FAB |
-| `--accent-soft` | `#2B211B` | `#F6E8DF` | icon tiles, chips |
-| hero | `#163A30` | `#163A30` | dark pine top cards (Home total, PIN screen, "Encrypted end to end") |
-| `--good` | `#5FD39A` | `#17784A` | money in, done, ticks |
-| `--bad` | `#FF8F7E` | `#B3361F` | money out, overdue |
-| `--warn` | `#F3BE62` | `#8A5600` | due soon, "needs attention", notifications off |
-
-Dark is the default; light follows the phone. Check both before showing a mockup.
-
-## Type
-
-Inter everywhere (the app's own copy in static/fonts; nothing loads from Google). Page title 22–24 px / 800. Card title 16 px / 700–800. Row title 15–16 px / 600.
-Second line 13 px, `--muted`. Amounts use tabular figures and `formatINR` / `formatShort` (Indian grouping).
-
-## Shape and spacing
-
-- Radius: cards 16 px, icon tiles 10–12 px, buttons 12 px, chips and badges full round, FAB 16 px.
-- Spacing steps 4 · 8 · 12 · 16 · 24. Side gutter 16 px on the phone.
-- Touch targets at least 44 px (small links get an invisible `::after` hit area).
-- Motion: 150–250 ms ease-out; a found item flashes (`.flash`) for 2.4 s. Nothing loops.
-
-## Icons
-
-Line icons, 24 px grid, 1.8–2 px stroke, round caps, in `--accent` on an `--accent-soft` tile.
-No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copper tile.
+## Sunrise (approved 24 Dec 2026)
+Everyone's look since 25 Dec 2026. Mockups: "Akhila Vrutta Sunrise, every screen".
+- **Kept apart:** `static/look.js` (before the first paint), `core/look.ts` (sky, city and colour, the sun), `app/sun/` (styles and
+  pieces). Every rule in `sun/sun.css` starts at `html.sun` or a class starting `s-`/`lk`; `static/look.js` loads it. A page's drawing only draws: data, figures and what a tap does are in the page's
+  own file (Home: `today/sun.ts` beside `today/index.ts`).
+- **One theme**, no dark mode: the sky changes, cards stay light glass with dark words. Sunrise, day, evening, night follow the
+  city's sunrise and sunset (worked out on the device), or one sky is fixed.
+- **The living sky** (owner, 24 Dec 2026: "the animated one", on every page): painted hills (`/sun/hills-*.webp`), the sun and moon
+  where they are at that hour, drifting clouds, birds by day, stars by night. `core/look.ts` places them, `sun.css` moves them. Still
+  with "Lighter effects" or the phone's "remove animations". Never over a page: the lock is the one place it comes up over the app.
+- **Colours** (tokens in `sun.css`): ink `#3B0F3A`, muted `#6B3560`, good `#06492E`, problem `#94102A`; six app colours in
+  `core/look.ts` change the main buttons, charts and pictures. Words on glass have 4.5 to 1 or more on every sky (tested).
+- **Font:** Bricolage Grotesque (its own copy in `/fonts`), Inter behind it.
+- **Glass:** `--glass` over the sky, 1.5 px white edge, blur 18 px; 30 px corners on cards. "Lighter effects" (on by itself on
+  phones with little memory): no blur, no movement.
+- **Pictures:** the glass objects in `/sun/icons-a.webp`, `icons-b.webp` (`pic(name, size)`), always beside words, never alone.
+  Home has open sky under
+  the greeting (the lotus is gone: owner, 24 Dec 2026). No movement with the phone's "remove animations".
+- **The bar:** Home, Money, Habits (the first three of the bar setting) and All; the round + sits beside it and never hides. A page
+  with a + of its own keeps it, in the same place; elsewhere + is "Add something".
+- **Large text** (`html.big`): amounts and buttons go below the words.
+- **Pages on the sky (Part 2 on):** a section draws its page as always, and `sun/group.ts` gathers what it drew into glass cards
+  (`.s-sec`): the heading inside the card it names, a note or button with the card above it; tabs and month arrows are glass bars
+  (`.s-bar`). Elements are moved, never made again, so each button keeps what it does. A box inside a card lies flat. `ON_SKY` lists
+  the sections done. Charts use the six colours `--v1`…`--v6` (checked for colour blindness).
+- **Sizes** (owner, 24 Dec 2026: "too big", the first drawings were larger). Main amount 34, card heading 16, row
+  name 15, second line 13, buttons 14, small print 12 or more; pictures 36 in rows, 26 in the bar; the + 56. Bigger text comes from the
+  phone's own setting (`--ts`, `--cap`, `html.big`), never from the design.
+- **One size in one line** (owner, 24 Dec 2026): an amount's rupee sign and paise are as big as its digits; Money's tabs have a line icon each and
+  names of the same size as the pages inside a tab; a card's bill due and unbilled keep to their columns; words stay 6 px or more inside a rounded card.
+- **Money:** its five tabs (Overview, Entries, Plan, Accounts, Insights) are at the top of each of its pages on a phone and a laptop
+  (owner, 24 Dec 2026); Pay by Tuesday is a page of its own with a back arrow (a tab on a laptop): money to move first, then what to
+  pay. Main buttons in cards are dark; the coloured one is for saving a form.
+- **Your own icons and colours (Part 3, `sun/own.ts`):** habits, documents and their owners, records' names, headings and items, home
+  jobs, appliances and vehicles. On its page or in its form a tap on the picture opens the picker: 1,595 3D icons (Microsoft Fluent,
+  `/sun/f`), 1,512 two-tone (Phosphor, `/sun/p`), ten colours, search. Kept on the thing: `icon` (emoji), `pic`, `tint`. Without a pick, `guess(name)` finds one that fits. A picture loads only when it's shown.
+- **Unlocking and the private space (Part 5):** the living sky comes up between the app and the lock, solid, so nothing of the app shows; one glass card.
+  Private: each PIN digit lights a petal; messages are light glass (theirs) and the app's colour (yours, 4.5 to 1 or more).
+- **Habits:** a flower with a petal for each habit, lit in the habit's own colour.
+  Paused ones are a card of their own under the list, each with Resume. A habit's page has Pause, Edit and Stop in one row under its numbers (26 Dec 2026).
+- **Documents:** your own headings come first, each a card with its two newest papers. A paper has a day tile (18 over Dec) on its heading's
+  page and a round page icon at the end that opens it full screen; the eye stays for hidden numbers only (26 Dec 2026).
+- **Hide details (Documents, approved 30 Dec 2026):** `documents/hide/`. Lays its own page out (`.hd.s-keep`, glass cards `.hdc`), with switches
+  (`.hdsw`) for what to hide. On a phone the files, then each file to look at (a PDF full screen and dark, like an open paper; an Excel file as
+  its cells), then the copies; on a laptop the files and switches at the left, the open file at the right. Black is hidden, yellow with a dashed
+  edge is shown again, a pink edge is the one picked. A small box answers a tap near it.
+- **On a laptop (Part 6):** the side list has the glass pictures; Search and Add sit at the top right of every page; Money's tabs have
+  Pay by Tuesday; cards stand in two columns, left, right, left (`columns()` in `sun/group.ts`), and never change sides when one opens;
+  the lock has the name at the left and its card at the right; the private space keeps your chats beside the open one.
+- **Logo (C4, "Clear-cut glass", approved 24 Dec 2026):** `glassArt()` in `core/logo.ts`, its tile `static/icons/logo-sun.svg` (made by
+  `scripts/logo-sun.mjs`). The phone's icon, the website's icons and the start-up
+  picture are one for everyone: this logo, since 25 Dec 2026 (`scripts/icons.mjs`, `mobile/prepare.mjs`).
+- **Pages not redesigned yet** lie on a light sheet over the sky, in the new colours, so every word stays readable at night.
+- **Tested** by `tests/e2e/sunflow.mjs` (Home, the bar, sky and colour; 15 sizes), `tests/e2e/skyflow.mjs` (every page: all on a card,
+  nothing cut off; nine sizes) and every other page check, which `tests/e2e/_sun.mjs` dresses as the app.
 
 ## The shell
 
-- Bottom bar: **Home, Money, Habits, Documents, More**. Laptop: the same places in the side list.
+- Bottom bar: **three places you choose (Home, Money, Habits at first) and All**. Laptop: every place in the side list.
 - A module says where it lives with `place()`, its back arrow with `back()` and its title with `title()` (app/modules/types.ts).
 - Top tabs (`#subnav`) only when a module has sections (Money's five). The open tab scrolls into view.
 - Sub-pages get a back arrow and their own title; the bar keeps the parent place lit.
@@ -84,14 +111,13 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - Admin › Accounts: two count tiles (Android app, Website only) above the list; each person has a small tag (Android, Website, Android + web).
 - A page reached from a settings row doesn't repeat its title as a heading inside it.
 - On phones, label–value lists (About) stack the label above the value.
-- Checking the look: `node tests/e2e/tour.mjs` screenshots every screen at phone size, light and dark, into test-results/tour/.
+- Checking the look: `node tests/e2e/tour.mjs` screenshots every screen at phone size, into test-results/tour/.
 - Private photos and videos: the bubble shows at once with its picture; a copper ring with the percent while it sends; "Sending…" on the other phones until it has all arrived; a video shows ▶, its length and size.
 - Records: a list of names; a name's page has Coming up (copper-tinted card), Timeline and Summary buttons, then its headings as icon rows (kind · count). A heading page has a small line with its kind and Edit, then its rows; adding is the + button (or "+ Add …" for Details). Values show a sparkline and the latest value, in red with ▲/▼ outside the owner's own range; a value's page has a chart with that range shaded. Events are a timeline with copper dots. No wording of the app's own names what a record is about.
 - Drive copies: Admin › Drive copies (attached files by area, ✓ or ! with what's missing) and Private › Settings › Drive copies (your copies, still in the relay, a Copy now link, a copper note for anything not sent).
 - Drive links (Admin › Drive copies): a second group with ✓/! rows (other phones can read a link, family files waiting in Firebase, fetched by link here) and one Test Drive link button that shows each step's result in the same rows.
 - Admin › Firebase usage: two tiles (so far this month, forecast by month end) and a note that it's an estimate; then grouped cards: busiest day against the free daily allowance (thin copper bars, red past the allowance) with a bar per day and a dashed line at the free level; Cloud Functions calls; what's waiting in Firebase; Claude counted separately (billed by Anthropic).
 - Chat ticks: a small line clock while a message isn't in the cloud yet, then ✓ (in the cloud), ✓✓ (reached their phone: the notification arrived, or their app opened), blue ✓✓ (read).
-- Bottom bar: four tabs you choose (Settings › Bottom bar) and More, always last. A section that isn't one of the four gets its own tab, lit, next to More while you're in it (six tabs then); More lights only on More itself.
 - Habits with times (a Records routine item's): each time is a pill under the name, filled with a tick when done, an empty circle when not; the same pills on Home's Habits card.
 - Records › Routine item form: quick-pick time chips, your own times as filled chips with ×, a dashed "+ Add a time"; an icon row like Habits'.
 - Records › Routine history: a card per item (icon tile, name, Running/Stopped badge, its times now), then a waterfall: date on the left, a copper dot on a line, what changed on the right (old struck through → new). Stopped items fold to one line.
@@ -171,63 +197,3 @@ No emoji in the UI chrome. The user's own emoji (a habit's icon) stay, on a copp
 - One main heading a page (the title bar's); a section heading is level 2 (`<h3 aria-level="2">` in a `.sh` row).
 - Every button has a name to read out, an emoji one through `aria-label`. No control inside another: a tappable row with its own button makes the row's name the button.
 - `tests/e2e/layout.mjs` checks these, and `scripts/looks.mjs` shows which screens a change makes look different (the `looks` download of a CI run).
-
-## The new look, Sunrise (redesign, Part 1, approved 24 Dec 2026)
-Everyone's look since 25 Dec 2026 (owner). The look above stays for a while behind a switch (Settings › Look), kept on each
-device; someone who had switched the new one off stays there. Everything above still holds with the switch off. Mockups: "Akhila Vrutta Sunrise, every screen".
-- **Kept apart:** `static/look.js` (before the first paint), `core/look.ts` (the choice, the sun, the sky), `app/sun/` (styles and
-  pieces). Every rule in `sun/sun.css` starts at `html.sun` or a class starting `s-`/`lk`; the file loads only when it's on. A page drawn
-  for it only draws: data, figures and what a tap does stay shared with today's page (Home: `today/sun.ts` beside `today/index.ts`).
-- **One theme**, no dark mode: the sky changes, cards stay light glass with dark words. Sunrise, day, evening, night follow the
-  city's sunrise and sunset (worked out on the device), or one sky is fixed.
-- **The living sky** (owner, 24 Dec 2026: "the animated one", on every page): painted hills (`/sun/hills-*.webp`), the sun and moon
-  where they are at that hour, drifting clouds, birds by day, stars by night. `core/look.ts` places them, `sun.css` moves them. Still
-  with "Lighter effects" or the phone's "remove animations". Never over a page: the lock is the one place it comes up over the app.
-- **Colours** (tokens in `sun.css`): ink `#3B0F3A`, muted `#6B3560`, good `#06492E`, problem `#94102A`; six app colours in
-  `core/look.ts` change the main buttons, charts and pictures. Words on glass have 4.5 to 1 or more on every sky (tested).
-- **Font:** Bricolage Grotesque (its own copy in `/fonts`), Inter behind it.
-- **Glass:** `--glass` over the sky, 1.5 px white edge, blur 18 px; 30 px corners on cards. "Lighter effects" (on by itself on
-  phones with little memory): no blur, no movement.
-- **Pictures:** the glass objects in `/sun/icons-a.webp`, `icons-b.webp` (`pic(name, size)`), always beside words, never alone.
-  Home has open sky under
-  the greeting (the lotus is gone: owner, 24 Dec 2026). No movement with the phone's "remove animations".
-- **The bar:** Home, Money, Habits (the first three of the bar setting) and All; the round + sits beside it and never hides. A page
-  with a + of its own keeps it, in the same place; elsewhere + is "Add something".
-- **Large text** (`html.big`): amounts and buttons go below the words, as in today's look.
-- **Pages on the sky (Part 2 on):** a section draws its page as always, and `sun/group.ts` gathers what it drew into glass cards
-  (`.s-sec`): the heading inside the card it names, a note or button with the card above it; tabs and month arrows are glass bars
-  (`.s-bar`). Elements are moved, never made again, so each button keeps what it does. A box inside a card lies flat. `ON_SKY` lists
-  the sections done. Charts use the six colours `--v1`…`--v6` (checked for colour blindness).
-- **Sizes** (owner, 24 Dec 2026: "too big", the first drawings were larger): as in today's look. Main amount 34, card heading 16, row
-  name 15, second line 13, buttons 14, small print 12 or more; pictures 36 in rows, 26 in the bar; the + 56. Bigger text comes from the
-  phone's own setting (`--ts`, `--cap`, `html.big`), never from the design.
-- **One size in one line** (owner, 24 Dec 2026): an amount's rupee sign and paise are as big as its digits; Money's tabs have a line icon each and
-  names of the same size as the pages inside a tab; a card's bill due and unbilled keep to their columns; words stay 6 px or more inside a rounded card.
-- **Money:** its five tabs (Overview, Entries, Plan, Accounts, Insights) are at the top of each of its pages on a phone and a laptop
-  (owner, 24 Dec 2026); Pay by Tuesday is a page of its own with a back arrow (a tab on a laptop): money to move first, then what to
-  pay. Main buttons in cards are dark; the coloured one is for saving a form.
-- **Your own icons and colours (Part 3, `sun/own.ts`):** habits, documents and their owners, records' names, headings and items, home
-  jobs, appliances and vehicles. On its page or in its form a tap on the picture opens the picker: 1,595 3D icons (Microsoft Fluent,
-  `/sun/f`), 1,512 two-tone (Phosphor, `/sun/p`), ten colours, search. Kept on the thing: `icon` (emoji), `pic`, `tint`; today's look
-  shows the emoji. Without a pick, `guess(name)` finds one that fits. A picture loads only when it's shown.
-- **Unlocking and the private space (Part 5):** the living sky comes up between the app and the lock, solid, so nothing of the app shows; one glass card.
-  Private: each PIN digit lights a petal; messages are light glass (theirs) and the app's colour (yours, 4.5 to 1 or more).
-- **Habits:** a flower with a petal for each habit, lit in the habit's own colour.
-  Paused ones are a card of their own under the list, each with Resume. A habit's page has Pause, Edit and Stop in one row under its numbers (26 Dec 2026).
-- **Documents:** your own headings come first, each a card with its two newest papers. A paper has a day tile (18 over Dec) on its heading's
-  page and a round page icon at the end that opens it full screen; the eye stays for hidden numbers only (26 Dec 2026).
-- **Hide details (Documents, approved 30 Dec 2026):** `documents/hide/`. Lays its own page out (`.hd.s-keep`, glass cards `.hdc`), with switches
-  (`.hdsw`) for what to hide. On a phone the files, then each file to look at (a PDF full screen and dark, like an open paper; an Excel file as
-  its cells), then the copies; on a laptop the files and switches at the left, the open file at the right. Black is hidden, yellow with a dashed
-  edge is shown again, a pink edge is the one picked. A small box answers a tap near it.
-- **On a laptop (Part 6):** the side list has the glass pictures; Search and Add sit at the top right of every page; Money's tabs have
-  Pay by Tuesday; cards stand in two columns, left, right, left (`columns()` in `sun/group.ts`), and never change sides when one opens;
-  the lock has the name at the left and its card at the right; the private space keeps your chats beside the open one.
-- **Logo (C4, "Clear-cut glass", approved 24 Dec 2026):** `glassArt()` in `core/logo.ts`, its tile `static/icons/logo-sun.svg` (made by
-  `scripts/logo-sun.mjs`). Inside the app only with the new look on. The phone's icon, the website's icons and the start-up
-  picture are one for everyone: this logo, since 25 Dec 2026 (`scripts/icons.mjs`, `mobile/prepare.mjs`).
-- **Pages not redesigned yet** lie on a light sheet over the sky, in the new colours, so every word stays readable at night.
-- **Tested** by `tests/e2e/sunflow.mjs` (same amounts, actions, links and explanations as today's Home; 15 sizes) and the
-  "new look" rows of `tests/e2e/layout.mjs` (every page); `tests/e2e/skyflow.mjs` (each page against today's: amounts, words, things to
-  tap; nine sizes) and `npm run test:sun` (what the buttons do, with the new look on).
-

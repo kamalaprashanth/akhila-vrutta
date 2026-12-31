@@ -57,7 +57,7 @@ const seg = (items: [string, string, number?][], on: string, attr: string): stri
 /** Which icon a job gets, from its name. */
 const jobIcon = (name: string): string => /\b(ac|a\.c\.|air ?con|cooler|chimney)/i.test(name) ? "snow" : /pest|termite|mosquito/i.test(name) ? "bug" : /tank|water|purifier|ro\b|filter/i.test(name) ? "water" : /clean|paint|wash/i.test(name) ? "clean" : "tool";
 const HCOL: Record<string, string> = { job: "hhJobs", veh: "hhVehicles", appl: "hhAppliances", item: "hhItems" }, HEMO: Record<string, string> = { car: "🚗", snow: "❄️", bug: "🐜", water: "💧", clean: "🧹", appl: "🔌", todo: "✅", tool: "🔧" };
-/** In the new look: the thing's own icon and colour, or one that fits its name. */
+/** The thing's own icon and colour, or one that fits its name. */
 const tileOf = (attrs: string, name: string, ic: string): string => { const m = /data-(job|veh|appl|item)="([^"]*)"/.exec(attrs); return ownTile((m && ctx.store?.get<Rec & OwnLook>(HCOL[m[1]!]!, m[2]!)) || {}, guess(name, HEMO[ic] ?? "🔧")); };
 const row = (attrs: string, t: string, s: string, side: string, cls = "tap", ic = ""): string =>
   html`<div class="row ${cls}" ${raw(attrs)} role="button" tabindex="0">${raw(ic ? (tileOf(attrs, t, ic)) : "")}<div class="main"><div class="t">${t}</div>${raw(s ? html`<div class="s">${s}</div>` : "")}</div>${raw(side)}</div>`;

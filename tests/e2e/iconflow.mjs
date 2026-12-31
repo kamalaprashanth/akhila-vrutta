@@ -1,5 +1,5 @@
 // Your own icon and colour (redesign, Part 3), used the way a person would: open a habit, tap its picture, search, pick, and see it
-// on the habit, in the list and on its petal; the two-tone set; Back and Close change nothing; today's look shows the same emoji.
+// on the habit, in the list and on its petal; the two-tone set; Back and Close change nothing.
 import { chromium } from "playwright";
 import { build } from "esbuild";
 import { createServer } from "node:http";
@@ -17,7 +17,7 @@ const base = `http://127.0.0.1:${server.address().port}/shell.html`, browser = a
 const ok = (c, w) => { if (c) console.log(`  ✓ ${w}`); else { failed++; console.error(`  ✗ ${w}`); } };
 for (const [name, vp] of [["phone", { width: 393, height: 852 }], ["laptop", { width: 1280, height: 800 }]]) {
   console.log(name);
-  const ctx = await browser.newContext({ viewport: vp, reducedMotion: "reduce" }); await ctx.addInitScript(() => { if (!localStorage.getItem("av.look")) localStorage.setItem("av.look", JSON.stringify({ on: true, sky: "dawn", color: "rose", city: "blr", calm: false })); });
+  const ctx = await browser.newContext({ viewport: vp, reducedMotion: "reduce" }); await ctx.addInitScript(() => { if (!localStorage.getItem("av.look")) localStorage.setItem("av.look", JSON.stringify({ sky: "dawn", color: "rose", city: "blr", calm: false })); });
   const p = await ctx.newPage(), wait = (ms = 300) => p.waitForTimeout(ms); p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(`${base}#/today`); await p.waitForSelector(".s-home");
   await p.evaluate(() => FAKE.writeMany([{ c: "habits", id: "h1", r: { id: "h1", name: "Morning walk", kind: "check", start: "2026-01-01", icon: "🚶" } }, { c: "habits", id: "h2", r: { id: "h2", name: "Water", kind: "check", start: "2026-01-01" } }, { c: "hhHomes", id: "hm", r: { id: "hm", name: "Flat" } }, { c: "hhAppliances", id: "a1", r: { id: "a1", name: "Washing machine", home: "hm" } }]));
@@ -39,6 +39,6 @@ for (const [name, vp] of [["phone", { width: 393, height: 852 }], ["laptop", { w
   await p.evaluate(() => { location.hash = "#/household/appl"; }); await wait(400); await p.click('[data-appl="a1"]'); await wait(400); await p.click(".sheet [data-own]"); await p.waitForSelector(".s-pick"); await p.click('[data-set="p"]'); await p.fill("#pkQ", "washing"); await wait(200); await p.click(".s-icons button"); await p.click("[data-use]"); await wait(400);
   ok(/^p:washing/.test(await p.evaluate(() => FAKE.get("hhAppliances", "a1").pic)) && !!(await p.$(".sheet .s-own.two")), "the two-tone set works in a form, which stays open");
   await p.evaluate(() => localStorage.setItem("av.look", JSON.stringify({ on: false }))); await p.reload(); await p.waitForSelector("#main *"); await p.evaluate(() => { FAKE.writeMany([{ c: "habits", id: "h1", r: { id: "h1", name: "Morning walk", kind: "check", start: "2026-01-01", icon: "👟", tint: "teal" } }]); location.hash = "#/habits"; }); await wait(400);
-  ok(/👟/.test(await p.innerText("#main")) && !(await p.$(".s-own,[data-own]")), "in today's look the habit shows the same icon, as an emoji"); await ctx.close();
+  ok(!!(await p.$('.hbrow img[src="/sun/f/1f45f.webp"]')), "someone who had gone back to the older look sees the 3D picture too, now it's gone (31 Dec 2026)"); await ctx.close();
 }
 ok(!errors.length, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`); await browser.close(); server.close(); if (failed) { console.error(`${failed} failed`); process.exit(1); } console.log("iconflow: all passed");

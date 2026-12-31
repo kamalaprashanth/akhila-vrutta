@@ -1,4 +1,4 @@
-// The new look's bottom bar: three of your choice; the look before it still finds four (27 Dec 2026).
+// The bottom bar: three of your choice, saved as four (27 Dec 2026).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 const m = new Map<string, string>();

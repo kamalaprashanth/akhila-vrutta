@@ -75,7 +75,7 @@ const ICON = "M3 7h18v12H3zM3 11h18M7 15h3";
 export const SUBTABS: [string, string][] = [
   ["home", "Overview"], ["activity", "Transactions"], ["plan", "Plan"], ["accounts", "Accounts"], ["insights", "Insights"],
 ];   // revamp (approved 9 Dec 2026): Activity is Transactions, Insights its own tab; Money settings is under Settings
-/** In the new look each page has its own name at the top (approved mockups, 24 Dec 2026). */
+/** Each page has its own name at the top (approved mockups, 24 Dec 2026). */
 const SUN_TITLE: Record<string, string> = { tue: "Pay by Tuesday", activity: "Entries", plan: "Plan", accounts: "Accounts", insights: "Insights", advisor: "Your advisor" };
 /** Pages that belong under a tab. */
 const PARENT: Record<string, string> = {
@@ -365,7 +365,7 @@ export const money: Module = {
   id: "money",
   label: "Money",
   icon: ICON,
-  // the new look's laptop tabs have Pay by Tuesday too (on a phone it opens from Money's first page)
+  // a laptop's tabs have Pay by Tuesday too (on a phone it opens from Money's first page)
   subs: () => { const t = SUBTABS.map(sub); return [t[0]!, { ...sub(["tue", "Pay by Tuesday"]), icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2" }, { ...t[1]!, label: "Entries" }, ...t.slice(2)]; },
   sub: () => (S.view === "tue" && window.matchMedia("(min-width:900px)").matches ? "tue" : tabOf(S.view)),
   // Money settings (#/money/more) is a Settings page: More lit, back arrow to Settings, its own title, no Money tabs

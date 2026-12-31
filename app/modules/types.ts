@@ -24,7 +24,7 @@ export interface Module {
   keepTabs?(): boolean;
   /** The page title now, when it isn't the label */
   title?(): string;
-  /** A second line under the title (the new look's Home: the date) */
+  /** A second line under the title (Home: the date) */
   note?(): string;
   /** Not listed in the side menu (reached another way, like Search) */
   hidden?: boolean;

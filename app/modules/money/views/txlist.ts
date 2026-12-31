@@ -180,7 +180,7 @@ export function tradeTxItems(d: MoneyData): RefItem[] {
   });
 }
 
-/** The glass picture for each kind of entry (the new look). */
+/** The glass picture for each kind of entry. */
 const SUN_ICO: Record<string, string> = { wallet: "wallet", spark: "coins", bank: "bank", trend: "bars", cart: "bag", food: "bag", car: "car", plane: "car", heart: "pill", bag: "bag", bolt: "bulb", wifi: "cloud", repeat: "bell", play: "star", book: "book", gift: "star", lamp: "flame", receipt: "receipt", shield: "umbrella", home: "house", people: "people", cash: "coins", swap: "bank", carry: "wallet", tag: "receipt" };
 const ICO_RULES: [RegExp, string, string][] = [
   [/salary|freelance|income|reimburse|splitwise|refund/i, "wallet", "green"], [/cashback|reward|dividend|interest &|^interest/i, "spark", "green"],

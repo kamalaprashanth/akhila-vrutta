@@ -124,17 +124,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 1-4: a quarter of the page checks each; sun1, sun2: what the buttons do with the new look on (redesign, Part 2),
-        # in halves (29 Dec 2026: thirds and one new-look job took 15 and 18 minutes)
-        part: [1, 2, 3, 4, sun1, sun2]
+        # a quarter of the page checks each
+        part: [1, 2, 3, 4]
         # the same checks on the 1st of next month and this month's last day, each its own job side by side (29 Dec 2026:
         # one after the other in a month's last 6 days, a release waited 45 minutes); outside those days they stop at once
         day: [today, next1, last]
-        exclude:
-          - { part: sun1, day: next1 }
-          - { part: sun1, day: last }
-          - { part: sun2, day: next1 }
-          - { part: sun2, day: last }
     steps:
       - name: Is this day's round needed
         id: due
@@ -160,9 +154,7 @@ jobs:
           AUTH_DOMAIN: kp-akhila-vrutta.web.app
       - name: Page checks (a share of them)
         if: steps.due.outputs.run && matrix.day == 'today'
-        run: |
-          p="${{ matrix.part }}"
-          case "$p" in sun*) npm run test:sun -- --part "${p#sun}/2" ;; *) npm run test:e2e -- --part "$p/4" ;; esac
+        run: npm run test:e2e -- --part ${{ matrix.part }}/4
       - name: The same on the 1st of next month or this month's last day
         if: steps.due.outputs.run && matrix.day != 'today'
         run: AV_DATES=1 npm run test:dates -- --day ${{ matrix.day }} --part ${{ matrix.part }}/4

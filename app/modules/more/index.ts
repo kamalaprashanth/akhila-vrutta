@@ -24,7 +24,7 @@ export const MORE_APP = [
   { id: "settings", label: "Settings", sub: "Unlock, backup, Money, your data", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .3-1.5-1.5L17 5l-3-1-1 2h-2l-1-2-3 1 .5 1.8L6 8.3 4 8l-1 3 2 1-2 1 1 3 2-.3 1.5 1.5L7 19l3 1 1-2h2l1 2 3-1-.5-1.8 1.5-1.5 2 .3 1-3z" },
   { id: "help", label: "Help", sub: "How things work, questions, words used", icon: "M12 17h.01M9.1 9a3 3 0 1 1 4.4 2.6c-.9.5-1.5 1.1-1.5 2.4M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" },
 ];
-/** The new look's bar holds three places: Home, Money, Habits or Documents not among them are listed here. */
+/** The bar holds three places: Home, Money, Habits or Documents not among them are listed here. */
 const MAIN: { id: string; sub: string; icon: string }[] = [
   { id: "today", sub: "What's due, and your money today", icon: "M4 13h7V4H4zM13 20h7v-9h-7zM4 20h7v-5H4zM13 9h7V4h-7z" },
   { id: "money", sub: "Balances, bills, loans, investments", icon: "M3 6h18v14H3zM3 10h18M16 15h2" },

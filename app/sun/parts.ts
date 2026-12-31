@@ -1,4 +1,4 @@
-/** Pieces of the new look: the glass pictures and the petal lotus (redesign, Part 1). */
+/** Pieces of Sunrise: the glass pictures and the petal lotus (redesign, Part 1). */
 import { html } from "../core/dom.ts";
 
 const A = ["wallet", "flame", "papers", "house", "calendar", "records", "people", "lock", "gear", "bulb", "key", "bank", "car", "receipt", "pill", "grid"];

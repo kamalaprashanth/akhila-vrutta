@@ -53,7 +53,7 @@ function pinPad(title: string, sub: string): string {
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"].map((k) =>
     k === "" ? "<span></span>" : html`<button type="button" class="pvk" data-k="${k}" ${busy ? "disabled" : ""} aria-label="${k === "del" ? "Delete" : k}">${k === "del" ? "Delete" : k}</button>`).join("");
   // approved mockup RvPin (10 Dec 2026): a dark top with a lock tile, big round keys, full screen
-  // the new look (redesign, Part 5): each digit lights a petal
+  // each digit lights a petal
   return html`<div class="pvlock"><div class="pvhero s-card"><a class="pvx topb" href="#/" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>${raw(petals(pin.length, 6, [], `${String(pin.length)} of 6`))}<h2 aria-level="1">${title}</h2><p>${sub}</p></div><div class="pvkeys">${raw(keys)}</div>
     <p class="note pvc">${pvWait() ? `Too many wrong tries. Wait ${pvWait()} minute${pvWait() === 1 ? "" : "s"}.` : "5 wrong tries: it closes, and Search stops answering the word for 30 minutes."}</p></div>`;
 }
@@ -91,7 +91,7 @@ function renameSheet(): void {
 
 let shownRoom = "";
 function draw(): void { drawView(); sidePane(); }
-/** The new look on a laptop: your chats stay at the left while one is open (approved mockup WebPrivate). */
+/** On a laptop your chats stay at the left while one is open (approved mockup WebPrivate). */
 let paneShown = "";
 function sidePane(): void {
   const old = root?.querySelector<HTMLElement>(".pvpane");

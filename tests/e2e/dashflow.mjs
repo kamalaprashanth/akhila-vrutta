@@ -32,7 +32,7 @@ p.on("pageerror", (e) => errors.push(e.message));
 const settle = () => p.waitForTimeout(450);
 const V = "#moneyView #view";
 await p.goto(`${base}/shell.html#/today`);
-await p.waitForSelector(".tdy", { timeout: 15000 });
+await p.waitForSelector(".s-home", { timeout: 15000 });
 // made-up data: a to-do, a habit, a reserve account, two budgets this month (one used up)
 await p.evaluate(() => {
   const t = new Date(), d = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`, ym = d.slice(0, 7);
@@ -52,17 +52,17 @@ await p.goto(`${base}/shell.html#/today`); await settle();
 
 console.log("Dashboard");
 const dash = await p.innerText("#main");
-ok((await p.innerText("#title")) === "Home" && (await p.textContent('#nav [data-sub="main:today"]'))?.includes("Home"), "Today is called Home (title and bottom bar; was Dashboard until 10 Dec 2026)");
-ok(/Money/.test(dash) && !!(await p.$(".dbmoney")) && /At month end|Short at month end/.test(await p.innerText(".dbmoney")) && /Spent this month/.test(await p.innerText(".dbmoney")), "a Money card: today, month-end, Pay by Tuesday, spent this month");
+ok(/^Good /.test(await p.innerText("#title")) && (await p.textContent('#nav [data-sub="main:today"]'))?.includes("Home"), "Home greets, and is called Home in the bottom bar");
+ok(/Money/.test(dash) && !!(await p.$(".s-bal")) && /left at month end|Short by .* at month end/.test(await p.innerText(".s-bal")) && /spent this month/.test(await p.innerText(".s-bal")), "a Money card: today, month-end, Pay by Tuesday, spent this month");
 
 // Money on the Dashboard (approved mockup, 17 Dec 2026): what to do, each amount's why on a tap, the buttons work here
-ok(!(await p.$(".dbwhy")), "…no why shown until asked");
-await p.click(".dbmoney [data-why=end]"); await settle();
-ok(/has ₹[\d,.]+ today\. ₹[\d,.]+ comes in and ₹[\d,.]+ goes out by .*, leaving ₹/.test(await p.innerText(".dbmoney .dbwhy")), "…tapping the month-end amount says how it's worked out");
-await p.click(".dbmoney [data-why=end]"); await settle();
-ok(!(await p.$(".dbmoney .dbwhy")), "…and tapping again hides it");
+ok(!(await p.$(".s-why")), "…no why shown until asked");
+await p.click(".s-bal [data-why=end]"); await settle();
+ok(/has ₹[\d,.]+ today\. ₹[\d,.]+ comes in and ₹[\d,.]+ goes out by .*, leaving ₹/.test(await p.innerText(".s-bal .s-why")), "…tapping the month-end amount says how it's worked out");
+await p.click(".s-bal [data-why=end]"); await settle();
+ok(!(await p.$(".s-bal .s-why")), "…and tapping again hides it");
 // each bill once (approved mockup, 23 Dec 2026)
-{ const names = await p.$$eval(".dbmc .dbrow:has([data-ptpay],[data-pay]) .dbt b", (e) => e.map((x) => x.textContent)), rest = await p.$$eval(".tdrow .tdt b", (e) => e.map((x) => x.textContent));
+{ const names = await p.$$eval(".dbmc .s-row:has([data-ptpay],[data-pay]) .s-t b", (e) => e.map((x) => x.textContent)), rest = await p.$$eval(".s-card:not(.dbmc):not(:last-child) .s-row .s-t b", (e) => e.map((x) => x.textContent));
   ok(names.length > 0 && !names.some((n) => rest.includes(n)), `a bill in Pay by Tuesday or To confirm isn't listed under Also today again (${names.join(", ")})`);
   if (await p.$(".dbmc [data-ptpay]")) { await p.click(".dbmc [data-ptpay] >> nth=0"); await settle(); ok(!!(await p.$("#mvLayer .sheet")), "…and its Pay button opens the payment"); await p.keyboard.press("Escape"); await settle(); if (await p.$("#mvLayer .sheet")) await p.click("#mvLayer .scrim", { position: { x: 5, y: 5 } }).catch(() => {}); await settle(); } }
 { const n0 = await p.$$eval(".dbmc [data-pay]", (e) => e.length);
@@ -72,15 +72,15 @@ ok(!(await p.$(".dbmoney .dbwhy")), "…and tapping again hides it");
     await p.keyboard.press("Escape").catch(() => {}); await settle(); } }
 ok(/Habits · 0 of 1 today/i.test(dash) && /Morning walk/.test(dash), "a Habits card with today's habits");
 ok(/To do · 1/i.test(dash) && /Call the plumber/.test(dash), "a To do card from Household › Lists");
-ok(/Next up/i.test(dash) && !/Nothing in the next 7 days/.test(dash) && (await p.$$(".dbnext .dbday")).length >= 1, "Next up shows what's next with its day");
-await p.click('.dbbox[data-todo="td1"]'); await settle();
+ok(/Next up/i.test(dash) && !/Nothing in the next 7 days/.test(dash) && (await p.$$(".s-card:has(> .s-h) .s-row")).length >= 1, "Next up shows what's next with its day");
+await p.click('.s-box[data-todo="td1"]'); await settle();
 ok(!!(await p.evaluate(() => FAKE.get("hhItems", "td1").doneOn)) && !/Call the plumber/.test(await p.innerText("#main")), "ticking a to-do marks it done");
 
 console.log("Calendar");
 await p.goto(`${base}/shell.html#/calendar`); await settle();
 ok(!!(await p.$("#main .calmonth")) && (await p.$$("#main .cmd .k-bill")).length >= 1, "the Calendar opens on the month, with a dot on days that have bills (approved mockup, 10 Dec 2026)");
 { const billDay = await p.$("#main .cmd:has(.k-bill)"); if (billDay) { await billDay.click(); await settle(); } }
-ok(/₹/.test(await p.innerText("#main .cmday + .list").catch(() => "")), "…tapping such a day lists its bills");
+ok(/₹/.test(await p.innerText("#main .list:has(.cmic)").catch(() => "")), "…tapping such a day lists its bills");
 await p.click('#main [data-ctab="days"]'); await settle();
 ok(/Bills and payments · next 30 days/i.test(await p.innerText("#main")) && /Sample rent/.test(await p.innerText("#main")), "…and Family days still lists the bills due in the next 30 days");
 
@@ -146,13 +146,13 @@ ok(tx && tx.pot === "reserve" && tx.amount === 69000, "the card spend is saved, 
 
 console.log("Pay by Tuesday: move it back from the reserve, in the week the card bill is due");
 // the card's bill for today's spend is due next month: nothing to move yet
-await p.evaluate(() => { const c = FAKE.all("accounts").find((a) => a.name === "Test Card"), day = new Date().getDate(); FAKE.writeMany([{ c: "accounts", id: c.id, r: { ...c, stmtDay: day, dueDay: day } }]); go("home"); }); await settle();
-ok(!/Savings → Test Bank/.test(await p.innerText(`${V} .ptcard`).catch(() => "")), "not shown while the card bill is weeks away");
+await p.evaluate(() => { const c = FAKE.all("accounts").find((a) => a.name === "Test Card"), day = new Date().getDate(); FAKE.writeMany([{ c: "accounts", id: c.id, r: { ...c, stmtDay: day, dueDay: day } }]); go("tue"); }); await settle();
+ok(!/Savings → Test Bank/.test(await p.innerText(`${V} .s-steps`).catch(() => "")), "not shown while the card bill is weeks away");
 // a card without bill dates: the bill is due straight away
-await p.evaluate(() => { const c = FAKE.all("accounts").find((a) => a.name === "Test Card"); const { stmtDay, dueDay, ...rest } = c; FAKE.writeMany([{ c: "accounts", id: c.id, r: rest }]); go("home"); }); await settle();
-const card = await p.innerText(`${V} .ptcard`).catch(() => "");
+await p.evaluate(() => { const c = FAKE.all("accounts").find((a) => a.name === "Test Card"); const { stmtDay, dueDay, ...rest } = c; FAKE.writeMany([{ c: "accounts", id: c.id, r: rest }]); go("tue"); }); await settle();
+const card = await p.innerText(V).catch(() => "");
 ok(/Savings → Test Bank/.test(card) && /690/.test(card) && /1 reserve bill · Test Card/.test(card) && !/Hotstar/.test(card), "in the card bill's week: Savings → Test Bank ₹690 · 1 reserve bill · Test Card (names in the ⓘ)");
-await p.click(`${V} .ptcard [data-rback]`); await settle();
+await p.click(`${V} [data-rback]`); await settle();
 const sh = await p.innerText("#mvLayer #modal .sheet").catch(() => "");
 ok(/Savings → Test Bank/.test(sh) && /Test Card/.test(sh) && /Hotstar/.test(sh) && /690/.test(sh), "ⓘ lists the bills by card bill, and why");
 await p.click("#mvLayer #bkMove"); await settle();
@@ -160,7 +160,7 @@ ok((await p.inputValue("#mvLayer #f_amount")) === "690", "Move opens the transfe
 await p.click("#mvLayer #sv"); await p.waitForTimeout(900);
 const back = await p.evaluate(() => FAKE.all("txns").find((t) => t.back === "reserve"));
 ok(back && back.type === "transfer" && back.accountId === "sav1" && back.amount === 69000, "…saved as a transfer from Savings, marked as back from the reserve");
-ok(!/Savings → Test Bank/.test(await p.innerText(`${V} .ptcard`).catch(() => "")), "…and the line goes away");
+ok(!/Savings → Test Bank/.test(await p.innerText(`${V} .s-steps`).catch(() => "")), "…and the line goes away");
 
 console.log("The month's set-aside, from the 1st");
 await p.evaluate(() => {
@@ -175,7 +175,7 @@ await p.evaluate(() => {
 }); await settle();
 const sa = await p.innerText(`${V} #setAside`).catch(() => "");
 ok(/Set aside for/.test(sa) && /Savings → Test Bank|Test Bank → Savings/.test(sa) && /less than usual this month/.test(sa), `a Set aside card, one transfer, less than usual (${sa.replace(/\s+/g, " ").slice(0, 120)})`);
-ok(!/Netflix year/.test(await p.innerText(`${V} .ptcard`).catch(() => "")) && !/Savings → Test Bank/.test(await p.innerText(`${V} .ptcard`).catch(() => "")), "…the card's reserve bill isn't moved back on Tuesday as well");
+ok(!/Netflix year/.test(await p.innerText(`${V} .s-steps`).catch(() => "")) && !/Savings → Test Bank/.test(await p.innerText(`${V} .s-steps`).catch(() => "")), "…the card's reserve bill isn't moved back on Tuesday as well");
 if (process.env.SHOT) await p.screenshot({ path: `${process.env.SHOT}/sa1.png` });
 await p.click(`${V} #setAside [data-sainfo]`); await settle();
 if (process.env.SHOT) await p.screenshot({ path: `${process.env.SHOT}/sa2.png` });

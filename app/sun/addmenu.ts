@@ -1,4 +1,4 @@
-/** The round + of the new look: add anything, from anywhere (approved mockup, 24 Dec 2026). Each opens the area's own form. */
+/** The round +: add anything, from anywhere (approved mockup, 24 Dec 2026). Each opens the area's own form. */
 import { html, raw } from "../core/dom.ts";
 import { closeModal, openSheet } from "../core/ui.ts";
 import { addTxn } from "../modules/money/index.ts";

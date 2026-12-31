@@ -60,7 +60,7 @@ it can't read. Google's help page says how end-to-end encrypted data is to be de
 ## 5. Store listing
 
 - App name, short description (80 characters), full description.
-- Icon 512×512, feature graphic 1024×500, at least 2 phone screenshots (new look: Home, Money, Habits, Documents).
+- Icon 512×512, feature graphic 1024×500, at least 2 phone screenshots (Home, Money, Habits, Documents).
 - Category: Finance. Contact email: akhilavrutta.support@gmail.com. Website: kp-akhila-vrutta.web.app.
 
 ## 6. Before you press Release

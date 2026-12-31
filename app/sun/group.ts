@@ -1,7 +1,7 @@
 /**
- * The new look's cards (redesign, Part 2, 24 Dec 2026). A section draws its page as it always has; this only gathers what it
+ * Sunrise's cards (redesign, Part 2, 24 Dec 2026). A section draws its page as it always has; this only gathers what it
  * drew into glass cards on the sky: a heading goes inside the card it names, and a note or a button joins the card above it.
- * Elements are moved, never made again, so every button keeps what it does. Nothing here runs in today's look.
+ * Elements are moved, never made again, so every button keeps what it does.
  */
 
 

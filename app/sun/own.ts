@@ -1,6 +1,6 @@
 /**
  * Your own icon and colour for a habit, a paper, a record, something at home (redesign, Part 3; both icon sets approved 24 Dec 2026).
- * Kept on the thing itself as `icon` (an emoji: the 3D set, and what today's look shows), `pic` ("p:name", the two-tone set) and
+ * Kept on the thing itself as `icon` (an emoji: the 3D set), `pic` ("p:name", the two-tone set) and
  * `tint` (a colour's name). 3D pictures are Microsoft Fluent (/sun/f, MIT), two-tone ones Phosphor (/sun/p, MIT); each loads by itself.
  */
 import { ctx } from "../core/app.ts";
@@ -42,7 +42,7 @@ export function ownTile(x: OwnLook, otherwise: string, size = 46): string {
 /** The tile as a button on the thing's own page: a tap picks another icon or colour. */
 export const ownButton = (c: string, x: OwnLook & { id: string }, name: string, otherwise: string, size = 60): string =>
   html`<button type="button" class="s-ownb" data-own="${c}|${x.id}" data-ownname="${name}" data-ownas="${otherwise}" aria-label="Icon and colour of ${name}: change">${raw(ownTile(x, otherwise, size))}<span class="s-pen" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg></span></button>`;
-/** The same in a form: the tile and the words. "" in today's look. */
+/** The same in a form: the tile and the words. */
 export const ownLine = (c: string, x: (OwnLook & { id: string }) | undefined, name: string, otherwise: string): string =>
   x ? html`<div class="s-ownl">${raw(ownButton(c, x, name, otherwise))}<span>Tap to change the icon and colour</span></div>` : "";
 

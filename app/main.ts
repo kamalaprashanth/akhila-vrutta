@@ -85,7 +85,7 @@ function renderDock(mod: Module): string {
   const nav = document.getElementById("nav"); if (nav) nav.dataset.n = "4";
   return tabs.map((id) => html`<a href="#/${id}" data-sub="main:${id}" class="tab${id === cur ? " on" : ""}" ${raw(id === cur ? 'aria-current="page"' : "")}>${raw(pic(BAR_PIC[id] ?? "grid", 32))}<span>${id === "more" ? "All" : barLabel(id)}</span></a>`).join("");
 }
-/** The round + of the new look, on pages that have no + of their own. */
+/** The round +, on pages that have no + of their own. */
 const OWN_ADD = ["money", "habits", "household", "records", "docs", "calendar", "health", "private"];
 function placeAdd(mod: Module): void {
   let b = document.getElementById("sunAdd");

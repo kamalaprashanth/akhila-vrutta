@@ -1,4 +1,4 @@
-// Two of the owner's asks of 24 Dec 2026, in the real shell over the sample data, in both looks: photos at the PIN deleted
+// Two of the owner's asks of 24 Dec 2026, in the real shell over the sample data: photos at the PIN deleted
 // several at a time (the private space's cloud is a stub, pv-stub.ts), and a swipe on Money's row of tabs.
 import { chromium } from "playwright";
 import { build } from "esbuild";
@@ -27,15 +27,13 @@ await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}/shell.html`;
 const browser = await chromium.launch(), errors = []; let failed = 0;
 const ok = (c, what) => { if (c) console.log(`  ✓ ${what}`); else { failed++; console.error(`  ✗ ${what}`); } };
-for (const sun of [false, true]) {
-  console.log(sun ? "The new look" : "Today's look");
+{
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  if (sun) await ctx.addInitScript(() => localStorage.setItem("av.look", JSON.stringify({ on: true, sky: "dawn", color: "rose", city: "blr", calm: false })));
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto(`${base}#/today`); await p.waitForTimeout(1200);
   await p.evaluate(() => { Object.assign(window.PV, { pin: true, open: true, active: "" }); location.hash = "#/private"; }); await p.waitForSelector("#pvSet");
   await p.click("#pvSet"); await p.click("#pvShotsAll"); await p.waitForSelector(".pvshots");
-  const n = () => p.locator("[data-shot]").count(), txt = () => p.innerText("#pvSh"), shot = async (x) => { if (process.argv.includes("--shots")) await p.screenshot({ path: `test-results/${sun ? "sun" : "old"}-${x}.png` }); };
+  const n = () => p.locator("[data-shot]").count(), txt = () => p.innerText("#pvSh"), shot = async (x) => { if (process.argv.includes("--shots")) await p.screenshot({ path: `test-results/pv-${x}.png` }); };
   ok(await n() === 9 && /9 photos/.test(await txt()) && /wrong PIN/.test(await txt()), "nine photos, each with its time and whether the PIN was right"); await shot("shots");
   ok(await p.evaluate(() => { const r = [...document.querySelectorAll("[data-shot]")].map((e) => e.getBoundingClientRect()); return r[0].top === r[2].top && r[3].top > r[0].top; }), "three in a row");
   await p.click("[data-shot] >> nth=1"); ok(!!(await p.$(".pvshot.one")), "a tap opens one, larger"); await p.click("#shBack"); ok(await n() === 9, "…and Back returns to all of them");

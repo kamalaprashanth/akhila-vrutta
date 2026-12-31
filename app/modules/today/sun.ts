@@ -1,6 +1,6 @@
 /**
- * Home in the new look (redesign, Part 1, approved 24 Dec 2026). It only draws: what's due, the figures and what a tap does are
- * today's Home's own (index.ts), so both looks always show the same amounts and do the same things.
+ * Home as Sunrise draws it (approved 24 Dec 2026). It only draws: what's due, the figures and what a tap does are in index.ts,
+ * so every design shows the same amounts and does the same things.
  */
 import { html, raw } from "../../core/dom.ts";
 import { formatINR } from "../../core/money.ts";

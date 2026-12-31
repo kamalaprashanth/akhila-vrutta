@@ -37,7 +37,8 @@ const ok = (c, w) => { if (c) console.log(`  ✓ ${w}`); else { failed++; consol
 const PASS = "five test words for backup";
 /** Every button on screen: its words against what's really behind them (WCAG, 4.5 for words). */
 const contrast = () => { const lum = (c) => { const v = c.map((x) => { x /= 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; }, rgb = (s) => s.match(/[\d.]+/g).map(Number);
-  const behind = (e) => { for (let a = e; a; a = a.parentElement) { const c = rgb(getComputedStyle(a).backgroundColor); if (c.length < 4 || c[3] > .9) return c.slice(0, 3); } return rgb(getComputedStyle(document.documentElement).backgroundColor).slice(0, 3); };
+  // see-through layers are laid over one another, down to a middle colour of the sky
+  const behind = (e) => { const l = []; for (let a = e; a; a = a.parentElement) { const c = rgb(getComputedStyle(a).backgroundColor); if (c.length < 4) c.push(1); l.push(c); if (c[3] >= 1) break; } let o = [214, 128, 190]; for (const c of l.reverse()) o = o.map((x, i) => x * (1 - c[3]) + c[i] * c[3]); return o; };
   return [...document.querySelectorAll("button.btn")].filter((e) => e.offsetWidth && !e.disabled).map((e) => { const a = lum(rgb(getComputedStyle(e).color).slice(0, 3)), b = lum(behind(e)); return [e.textContent.trim(), Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 10) / 10]; }).filter(([, r]) => r < 4.5); };
 for (const scheme of ["dark", "light"]) {
   console.log(scheme);

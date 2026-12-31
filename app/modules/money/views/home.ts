@@ -167,7 +167,7 @@ export function dashMoney(d: MoneyData): DashMoney | null {
   return { name: f.name, cb: f.cb, end: f.end, endWhy, tue: T, isTue: T === td, pay, moves, park, confirm };
 }
 
-/** What Pay by Tuesday holds, for today's card and the new look's page. */
+/** What Pay by Tuesday holds, for the Overview's card and its own page. */
 export function payTueParts(d: MoneyData, st: HomeState) {
   const td = d.today, T = payTue(d), isTue = T === td, end = addDays(T, 6), O = obligations(d, 21), rst = reserveState(d), dd = dayDiff(td, T);
   // looks as far ahead as the short-balance alert (to the month's end, or this card's week when that's later), so both

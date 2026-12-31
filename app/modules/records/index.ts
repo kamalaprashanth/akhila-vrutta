@@ -51,7 +51,7 @@ const spark = (vals: number[]): string => {
   return html`<svg class="rcspark" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
 };
 
-/** What fits a heading of each kind, when its words don't say (the new look). */
+/** What fits a heading of each kind, when its words don't say. */
 const RC_EMO: Record<string, string> = { details: "🪪", values: "📈", routine: "💊", events: "🗓️", files: "📁", list: "📋", due: "⏰" };
 
 /* ---------- pages ---------- */

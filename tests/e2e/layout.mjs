@@ -42,8 +42,7 @@ await mkdir("test-results/layout", { recursive: true });
 
 const WIDTHS = [["small phone", 320, 640, true], ["phone", 390, 844, true], ["big phone", 430, 932, true], ["phone landscape", 844, 390, true], ["tablet", 768, 1024, true], ["laptop", 1280, 800, false], ["desktop", 1920, 1080, false],
   ["large text", 393, 851, true, 1.3], ["largest text", 393, 851, true, 2], ["small phone, large text", 320, 640, true, 1.3], ["phone dark", 390, 844, true],
-  // the new look (redesign, Part 1, 24 Dec 2026), switched on: every page with its bar, +, colours and top
-  ["new look", 360, 780, true, 1, true], ["new look, large text", 393, 851, true, 1.5, true], ["new look, foldable", 673, 841, true, 1, true], ["new look, sideways", 844, 390, true, 1, true], ["new look, laptop", 1280, 800, false, 1, true]];
+  ["narrow phone", 360, 780, true], ["Dad's text", 393, 851, true, 1.5], ["foldable, open", 673, 841, true]];
 const PAGES = [["today", "#/today"], ["money home", "#/money/home"], ["money activity", "#/money/activity"], ["money accounts", "#/money/accounts"], ["money plan", "#/money/plan"], ["money insights", "#/money/insights"], ["money advisor", "#/money/advisor"], ["money more", "#/money/more"],
   ["household due", "#/household/due"], ["household appliances", "#/household/appl"], ["household vehicles", "#/household/veh"], ["household lists", "#/household/lists"],
   ["habits", "#/habits"], ["habit page", "#/habits", null, "[data-habit]"], ["health", "#/health"], ["health lab", `#/health/lab/${seed.hlLabs?.[0]?.id}`], ["documents", "#/docs"], ["documents owner", "#/docs", null, ".row[data-owner]"], ["documents heading", "#/docs", null, ".dhl[data-owner]"], ["settings", "#/settings"], ["search", "#/search"], ["calendar", "#/calendar"], ["profile", "#/profile"], ["family", "#/family"], ["help", "#/help"], ["help article", "#/help/plan"], ["help questions", "#/help/faq"], ["help words", "#/help/words"]];
@@ -121,11 +120,12 @@ const audit = ({ touch, W }) => {
 
 const browser = await chromium.launch();
 const report = [];
-for (const [wname, w, h, touch, scale = 1, sun = false] of WIDTHS.filter(([n]) => !process.env.ONLY || n.includes(process.env.ONLY))) {
+for (const [wname, w, h, touch, scale = 1] of WIDTHS.filter(([n]) => !process.env.ONLY || n.includes(process.env.ONLY))) {
   textScale = scale;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch && w < 900, colorScheme: wname.endsWith("dark") ? "dark" : "light" });
   await ctx.route(/fonts\.g/, (r) => r.abort());
-  if (sun) await ctx.addInitScript(() => localStorage.setItem("av.look", '{"on":true,"sky":"night","color":"rose","city":"blr","calm":true}'));
+  // the night sky (words on dark) for the pages called dark, the morning for the rest; still, so pictures don't change by the second
+  await ctx.addInitScript((sky) => localStorage.setItem("av.look", JSON.stringify({ sky, color: "rose", city: "blr", calm: true })), wname.endsWith("dark") ? "night" : "dawn");
   const p = await ctx.newPage();
   await p.clock.setFixedTime(new Date(2026, 10, 26, 10, 0));
   const errors = []; p.on("pageerror", (e) => errors.push(e.message));
