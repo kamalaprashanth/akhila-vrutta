@@ -213,6 +213,12 @@ colours and type.
 - **Life**: its first page is a ring of today's habits, the week, what's coming up, then everything in Life. Household's appliances, vehicles and lists,
   and Calendar's family days, are pages of their own with a name and an arrow. A page's own add button is in the page, and first in the + menu.
 - **Paise** on every amount, ".00" too, also in the parts not drawn again (`paiseAlways` in `core/money.ts`).
+- **A bank's own page** (`bank.ts`, sums in `calc/inside.ts`): what its money is for always adds up to its balance. **Money for big bills**
+  (`bigbills.ts`) uses Cash flow's own figures. **Update this month** (`updates.ts`, rule in `calc/updates.ts`) lists each source, what still needs its file first.
+- **Pages with their own parts** (not drawn one by one) are wrapped by `views/pages.ts` in `.o-pg.o-one > .o-old`; Settings, Help, Profile and Family use
+  `.s-sec`. Both put the heading above a white panel.
+- **Forms and menus**: `openSheet` adds a round ✕ (`.o-x`). Title 22 px, labels 16 px, fields with 14 px corners, the main button gold, the others outlined,
+  deleting in red outline. The + opens a list, each with a line saying what it's for. The page behind is darkened, not blurred.
 - **Check**: `tests/e2e/newlook.mjs`.
 
 ## Keyboard and screen reader (Phase 5, approved 23 Dec 2026)

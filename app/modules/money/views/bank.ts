@@ -3,6 +3,7 @@
  * and nothing is saved until the account's balance equals the bank's. The unfinished check is kept with the other records,
  * encrypted, and dropped once saved. Sums: calc/bankmatch.ts; reading files: calc/bankread.ts and ui/bankfile.ts.
  */
+import { isNew } from "../../../core/look.ts";
 import { sumBy } from "../calc/lists.ts";
 import { ctx } from "../../../core/app.ts";
 import { esc } from "../../../core/dom.ts";
@@ -64,13 +65,16 @@ export const bankLine = (d: MoneyData): string => (banks(d).length ? `<div class
 function banksHtml(d: MoneyData, S: St): string {
   const B = banks(d); if (!B.length) return '<div class="list"><div class="empty">Add your bank accounts first, under Accounts.</div></div>';
   const cur = S.bk && B.some((a) => a.id === S.bk) ? S.bk : undefined;
-  const list = B.map((a) => {
+  const rowOf = (a: Acc): string => {
     const x = work2(d, a.id), done = d.byId<DoneRec>("settings", `bankdone:${a.id}`), n = x ? total(waiting(x.P, x.x.ch)) : 0, last = x?.P.lines;
     const [s, c, p] = x && last?.length ? [`${fmtD(d, last[0]!.d)} to ${fmtD(d, last[last.length - 1]!.d)}`, "warn", n ? `${n} to check` : "Ready to save"] : done && !done.deleted ? [`Matched up to ${fmtD(d, String(done.to))}`, "good", "Done"] : ["No statement yet", "mute", "Start"];
     return `<div class="row tap" data-bkacc="${esc(a.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(a.name)}${a.hidden ? ' <span class="chip mute">Hidden</span>' : ""}</div><div class="s">${s}</div></div><span class="pill ${c}">${p}</span></div>`;
-  }).join(""), a = cur ? d.byId<Acc>("accounts", cur) : undefined, done = cur ? d.byId<DoneRec>("settings", `bankdone:${cur}`) : undefined, has = cur ? draft(d, cur) : null;
-  return `${head("Your banks")}<div class="list">${list}</div>
-    ${a ? `<div class="card"><b>${esc(a.name)}'s statement</b><p class="cnote">PDF, Excel or CSV, from ${fmtD(d, start(d))}. More than one file is fine. If two files overlap, the same line is counted once.</p><div class="btns"><label class="btn pri" for="bkFile" tabindex="0" role="button">${has ? "Add another file" : "Choose a file"}</label><input type="file" id="bkFile" accept=".pdf,.xls,.xlsx,.csv,.txt,.tsv,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>${has ? '<button class="btn" type="button" data-go="banksum">Go on checking</button><button class="btn danger" type="button" data-bk="drop">Start again</button>' : ""}${done && !done.deleted && done.was ? '<button class="btn" type="button" data-bk="undo">Undo the last save</button>' : ""}</div></div>` : '<p class="note">Tap a bank to add its statement. Had an account that\'s closed? Add it under Accounts first, so its interest is counted.</p>'}
+  }, a = cur ? d.byId<Acc>("accounts", cur) : undefined, done = cur ? d.byId<DoneRec>("settings", `bankdone:${cur}`) : undefined, has = cur ? draft(d, cur) : null;
+  // in the new design the bank picked comes first, and hidden ones fold
+  const hid = isNew() ? B.filter((x) => x.hidden && x.id !== cur) : [], list = B.filter((x) => !hid.includes(x)).map(rowOf).join("") + (hid.length ? `<details class="bkhid"><summary class="row tap"><div class="main"><div class="t">${hid.length} hidden account${hid.length === 1 ? "" : "s"}</div></div><span class="chev" aria-hidden="true"></span></summary>${hid.map(rowOf).join("")}</details>` : "");
+  const one = `${a ? `<div class="card"><b>${esc(a.name)}'s statement</b><p class="cnote">PDF, Excel or CSV, from ${fmtD(d, start(d))}. More than one file is fine. If two files overlap, the same line is counted once.</p><div class="btns"><label class="btn pri" for="bkFile" tabindex="0" role="button">${has ? "Add another file" : "Choose a file"}</label><input type="file" id="bkFile" accept=".pdf,.xls,.xlsx,.csv,.txt,.tsv,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>${has ? '<button class="btn" type="button" data-go="banksum">Go on checking</button><button class="btn danger" type="button" data-bk="drop">Start again</button>' : ""}${done && !done.deleted && done.was ? '<button class="btn" type="button" data-bk="undo">Undo the last save</button>' : ""}</div></div>` : '<p class="note">Tap a bank to add its statement. Had an account that\'s closed? Add it under Accounts first, so its interest is counted.</p>'}`;
+  return `${isNew() && a ? one : ""}${head("Your banks")}<div class="list">${list}</div>
+    ${isNew() && a ? "" : one}
     <div class="card"><b>The file stays on your phone</b><p class="cnote">It's read here and isn't uploaded. While you're checking, its lines are kept with your other records, encrypted, and removed once you save.</p></div>`;
 }
 const work2 = (d: MoneyData, acc: string): ReturnType<typeof work> => { const k = memo, r = work(d, acc); if (k) memo = k; return r; };

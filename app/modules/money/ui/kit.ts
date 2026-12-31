@@ -4,6 +4,7 @@
  * lakh / crore underneath), Money Manager-style category and account pickers, a confirm step, toasts.
  * Sheets live in their own layer (#mvLayer) above the app's tabs and + button.
  */
+import { isNew } from "../../../core/look.ts";
 import { esc } from "../../../core/dom.ts";
 import { E } from "./env.ts";
 import type { MoneyData, Paise, Rec } from "../calc/data.ts";
@@ -71,7 +72,8 @@ export const setAfterOpen = (f: (sheet: HTMLElement) => void): void => { afterOp
 
 export function openSheet(title: string, bodyHtml: string, onMount?: (s: HTMLElement) => void): void {
   if (!sheetOpen()) before = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-  modal().innerHTML = `<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${bodyHtml}</div></div>`;
+  modal().innerHTML = `<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${isNew() ? '<button type="button" class="o-x" aria-label="Close"></button>' : ""}${bodyHtml}</div></div>`;
+  modal().querySelector<HTMLElement>(".o-x")?.addEventListener("click", () => closeModal());
   $("#scrim")!.addEventListener("click", (e) => { if ((e.target as HTMLElement).id === "scrim") closeModal(); });
   const s = modal().querySelector<HTMLElement>(".sheet")!;
   pullToClose(s); keepFocus(s);

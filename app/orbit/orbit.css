@@ -260,3 +260,25 @@ html.orb #main .btn.pri:not(.o-pg .btn){background:var(--o-gold)!important;color
 html.orb .s-sec:has(.s-sec),html.orb #hlpRes{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;overflow:visible!important}
 html.orb .hlpv .s-sec>details+details,html.orb .hlpv .faq{font-size:15px}
 .o-ob.sm{min-height:44px;padding:0 14px;font-size:15px}
+
+/* Forms and menus over a page (rounds 14 to 17): the title and a round ✕, 16 px labels, square-cornered fields, the main button gold, the rest outlined */
+html.orb .scrim{background:rgba(20,22,58,.42)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html.orb .sheet>h3{font:800 22px/1.3 var(--sans)!important;color:var(--o-ink);letter-spacing:0;margin:0 58px 16px 0!important;min-height:48px;display:flex;align-items:center}
+html.orb .o-x{position:absolute;top:22px;right:18px;width:48px;height:48px;border-radius:50%;border:0;background:#fff;box-shadow:0 10px 16px -8px rgba(70,54,217,.55),0 1px 4px rgba(20,22,58,.12);color:var(--o-ink);cursor:pointer;z-index:2}
+html.orb .o-x::before,html.orb .o-x::after{content:"";position:absolute;left:16px;top:23px;width:16px;height:2px;border-radius:2px;background:currentColor;transform:rotate(45deg)}html.orb .o-x::after{transform:rotate(-45deg)}
+html.orb .sheet :is(.f>label,.field>label,label.lbl){font:600 16px/1.3 var(--sans)!important;color:var(--o-ink)!important;letter-spacing:0}
+html.orb .sheet :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color]),select,textarea,.cpbtn){border-radius:14px!important;border:1.5px solid var(--o-off)!important;background-color:#fff!important;color:var(--o-ink);font-size:17px;min-height:48px}
+html.orb .sheet :is(input,select,textarea):focus-visible{border-color:var(--o-link)!important;outline:2px solid var(--o-link);outline-offset:0}
+html.orb .sheet .btns .btn{border-radius:14px!important;min-height:48px;font:600 16px/1.25 var(--sans)!important}
+html.orb .sheet .btns .btn:not(.pri,.danger){background:#fff!important;border:2px solid var(--o-ink)!important;color:var(--o-ink)!important}
+html.orb .sheet .btn.pri{background:var(--o-gold)!important;color:var(--o-due-ink)!important;border:0!important;box-shadow:var(--o-sh-gold);border-radius:18px!important;font:700 18px/1.25 var(--sans)!important;min-height:52px!important}
+html.orb .sheet .btns .btn.danger{background:#fff!important;border:2px solid var(--o-bad)!important;color:var(--o-bad)!important}
+html.orb .sheet .opt{border-radius:16px;border:1.5px solid rgba(20,22,58,.12);background:#fff}html.orb .sheet .opt:has(input:checked){background:var(--o-tint);border-color:var(--o-link)}
+html.orb .sheet .opt b{font-size:16px;font-weight:600}html.orb .sheet :is(.opt span,.note,.cnote){font-size:14px;color:var(--o-soft)}
+html.orb .o-adds .o-row{padding:9px 0}
+html.orb .sheet{position:relative}
+html.orb .sheet select{appearance:none;-webkit-appearance:none;padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2314163A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 12px center!important;background-size:20px!important}
+html.orb .sheet .negwrap .btn{border-radius:14px!important;background:#fff!important;border:2px solid var(--o-ink)!important}
+html.orb .sheet .cpbtn>span[aria-hidden]{font-size:0;width:9px;height:9px;flex:none;border:solid var(--o-ink);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);margin-right:3px}
+html.orb.big .sheet .dcats{grid-template-columns:repeat(2,minmax(0,1fr))}
+html.orb .bkhid{border-top:1px solid var(--o-line)}html.orb .bkhid>summary{list-style:none;padding-left:0!important;padding-right:0!important;cursor:pointer;border:0!important}html.orb .bkhid>summary::-webkit-details-marker{display:none}

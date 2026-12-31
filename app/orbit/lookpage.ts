@@ -10,7 +10,7 @@ const NEW = `<span class="o-mini new" aria-hidden="true"><i><b></b></i><i></i><i
 export function designChoice(): string {
   const on = isNew(), one = (id: string, name: string, sub: string, pic: string, picked: boolean): string => html`<button type="button" class="o-pick" data-design="${id}" aria-pressed="${String(picked)}">${raw(pic)}<b>${name}</b><span>${sub}</span>${raw(picked ? doneMark("Picked") : `<em>Tap to use</em>`)}</button>`;
   return html`<div class="o-picks" role="group" aria-label="Design" id="lookDesign">${raw(one("new", "New design", "The ring and four places", NEW, on) + one("", "Current design", "Glass and the sky", NOW, !on))}</div>
-    <p class="note o-under2">Kept on this device only. Both designs show the same data and the same figures. The new one is still being drawn: pages that aren't ready yet show in its colours with today's layout.</p>`;
+    <p class="note o-under2">Kept on this device only. Both designs show the same data and the same figures..</p>`;
 }
 export function lookPage(): string {
   const l = look(), p = readPlaces(l.places);
