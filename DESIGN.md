@@ -230,3 +230,6 @@ colours and type.
 - One main heading a page (the title bar's); a section heading is level 2 (`<h3 aria-level="2">` in a `.sh` row).
 - Every button has a name to read out, an emoji one through `aria-label`. No control inside another: a tappable row with its own button makes the row's name the button.
 - `tests/e2e/layout.mjs` checks these, and `scripts/looks.mjs` shows which screens a change makes look different (the `looks` download of a CI run).
+- **Match with bank** (`app/orbit/match.ts`): eight steps, each with the same top panel (Step n of 8, its name, eight segments, one line, "App and bank differ by"), then
+  its lists and one gold button. Between steps, a list of what's left. An entry kept near the statement's end is "Waiting at the bank" (`calc/bankmatch.ts`).
+- **Advisor** (`app/orbit/advisor.ts`): the month's check-up in short (Good / Have a look), quick questions, then the chat in one panel with its box at the end.
