@@ -259,3 +259,4 @@ html.orb .s-sec:has(>:is(.sh,h2,h3))>:is(.list,.card){background:#fff!important;
 html.orb #main .btn.pri:not(.o-pg .btn){background:var(--o-gold)!important;color:var(--o-due-ink)!important;border:0!important;box-shadow:var(--o-sh-gold);border-radius:18px}
 html.orb .s-sec:has(.s-sec),html.orb #hlpRes{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;overflow:visible!important}
 html.orb .hlpv .s-sec>details+details,html.orb .hlpv .faq{font-size:15px}
+.o-ob.sm{min-height:44px;padding:0 14px;font-size:15px}

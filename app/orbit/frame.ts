@@ -29,7 +29,7 @@ export function moneySpot(view: string, acc: string, ins: string): Spot {
   if (view === "accounts") return acc === "banks" || acc === "cards" ? { place: "money", tab: "banks" } : { place: "wealth", tab: { invest: "invest", loans: "loans", props: "props" }[acc] ?? "wealth" };
   if (view === "insights" && ins === "tax") return { place: "wealth", tab: "taxes" };
   if (WEALTH[view]) return { place: "wealth", tab: WEALTH[view]! };
-  return { place: "money", tab: { tue: "plan", advisor: "insights", card: "banks" }[view] ?? (view.startsWith("bank") ? "banks" : view) };
+  return { place: "money", tab: { tue: "plan", advisor: "insights", card: "banks", account: "banks", bigbills: "plan" }[view] ?? (view.startsWith("bank") ? "banks" : view) };
 }
 const LIFE = ["life", "habits", "records", "docs", "household", "calendar", "health"];
 export function spotOf(mod: Module): Spot {

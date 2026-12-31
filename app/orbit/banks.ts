@@ -1,11 +1,10 @@
 /** Money › Banks and cards in the new design (rounds 6 to 8, approved 31 Dec 2026). Balances are today's, from calc/. */
 import { html, raw } from "../core/dom.ts";
 import type { MoneyData, Paise, Rec } from "../modules/money/calc/data.ts";
-import { atomsOf, type AtomAcc } from "../modules/money/calc/atoms.ts";
 import { banksTotal, cardTotals, shownBanks, type Acc } from "../modules/money/calc/wealth.ts";
 import { mainAcc } from "../modules/money/calc/forecast.ts";
 import { countsAcc } from "../modules/money/calc/accounts.ts";
-import { cardCharts, insideAcc, intLine, type AccState } from "../modules/money/views/accounts.ts";
+import { cardCharts, type AccState } from "../modules/money/views/accounts.ts";
 import { halfCharts } from "../modules/money/views/charts.ts";
 import { dress } from "../modules/money/views/txlist.ts";
 import { BARS, big, doneMark, due, gold, monthName, outline, over, panel, pill, plain, quiet, row, rs, section, stat, tile } from "./parts.ts";
@@ -18,10 +17,10 @@ export function newBanks(d: MoneyData, bal: Map<string, Paise>, st: AccState): s
   const L: string[] = [], R: string[] = []; let k = 0; const add = (to: string[], title: string, body: string, o: Parameters<typeof section>[2] = {}): void => { to.push(section(title, body, { ...o, n: k++ })); };
   L.push(html`<section class="o-panel o-total o-sec"><p class="o-lbl">In banks and cash</p><p class="o-fig">${raw(big(tot))}</p>${raw(tot > 0 && inTot.length > 1 ? `<div class="o-split" role="img" aria-label="${inTot.length} accounts">${inTot.map((a, i) => { const [x, y] = BARS[Math.min(i, BARS.length - 1)]!; return `<i style="flex:${at(a) / tot};background:linear-gradient(90deg,${x},${y})"></i>`; }).join("")}</div>` : "")}<p class="o-mut">In ${String(n)} account${n === 1 ? "" : "s"}, as of today</p>${raw(C.all.length ? stat("Card bills to pay", rs(C.due)) + stat("Spent on cards, not billed yet", rs(C.unbilled)) : "")}</section>`);
   if (banks.length) L.push(`<div class="o-sec" style="--n:${k++}">${gold("Match with bank", 'data-go="bank"')}</div>`);
-  // an account's row opens it; what's inside it (big bills, atoms) and its interest are below
+  // an account's row opens it; what's inside it (big bills, atoms) and its interest are on its page
   const bankRow = (a: Acc): string => {
-    const v = at(a), done = d.byId<Rec & { to?: string; deleted?: boolean }>("settings", `bankdone:${a.id}`), marks = [a.id === main ? "Main" : "", a.reserve ? "Big bills" : "", a.noTotal ? "Not in totals" : ""].filter(Boolean), int = intLine(d, a), inside = a.reserve || atomsOf(a as AtomAcc).length ? insideAcc(d, a as AtomAcc, v) : "";
-    return row(a.name ?? "", { tile: a.type === "cash" ? tile("noent", "amber") : tile("bank", a.id === main ? "blue" : "aqua"), subHtml: marks.map(pill).join("") + (done?.to && !done.deleted ? doneMark("Matched") + html`<span>up to ${day(String(done.to))}</span>` : a.type === "cash" ? "" : html`<span>Not matched with the bank yet</span>`), amount: plain(v), act: html`data-acc="${a.id}"`, label: `${a.name ?? ""}, ${plain(v)}. Open` }) + (int ? `<div class="o-in">${dress(int)}</div>` : "") + (inside ? `<div class="o-inside">${dress(inside)}</div>` : "");
+    const v = at(a), done = d.byId<Rec & { to?: string; deleted?: boolean }>("settings", `bankdone:${a.id}`), marks = [a.id === main ? "Main" : "", a.reserve ? "Big bills" : "", a.noTotal ? "Not in totals" : ""].filter(Boolean);
+    return row(a.name ?? "", { tile: a.type === "cash" ? tile("noent", "amber") : tile("bank", a.id === main ? "blue" : "aqua"), subHtml: marks.map(pill).join("") + (done?.to && !done.deleted ? doneMark("Matched") + html`<span>up to ${day(String(done.to))}</span>` : a.type === "cash" ? "" : html`<span>Not matched with the bank yet</span>`), amount: plain(v), act: html`data-acc="${a.id}"`, label: `${a.name ?? ""}, ${plain(v)}. Open` });
   };
   add(L, "Banks and cash", panel(...(banks.length ? banks.map(bankRow) : [quiet("No bank accounts yet.")])), { count: String(banks.length) });
   L.push(`<div class="o-sec" style="--n:${k++}">${outline("Add an account or card", 'id="addAcc" style="width:100%"')}</div>`);

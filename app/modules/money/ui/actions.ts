@@ -57,6 +57,7 @@ export function openTxItem(d: MoneyData, id: string): void {
   txnForm({ ...(t ?? {}) } as never);
 }
 import { openHand } from "./undated.ts";
+import { isNew } from "../../../core/look.ts";
 import { pxStatusSheet } from "./prices.ts";
 import { heroSheet } from "../views/home.ts";
 import { addAtomSheet, atomSheet, moveAtomSheet, moveSheet } from "./atoms.ts";
@@ -65,6 +66,7 @@ import { addAtomSheet, atomSheet, moveAtomSheet, moveSheet } from "./atoms.ts";
 export function appAct(el: HTMLElement, d: MoneyData): boolean {
   const x = el.dataset, id = el.id;
   const rec = (c: string, k: string | undefined): object | undefined => (k ? d.byId(c, k) : undefined);
+  if (x.acc && isNew() && d.byId("accounts", x.acc)) { Object.assign(st(), { accId: x.acc }); go("account"); return true; }   // in the new design an account has its own page
   if (x.acc !== undefined) { const a = rec("accounts", x.acc); accForm(a ? { ...a } : {}); return true; }
   // atoms inside a savings account (9 Dec 2026)
   if (x.atadd !== undefined) { addAtomSheet(x.atadd); return true; }
