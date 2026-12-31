@@ -4,7 +4,7 @@
  */
 import { esc } from "../../../core/dom.ts";
 import { MN } from "../calc/dates.ts";
-import { num, type MoneyData, type Paise, type Txn } from "../calc/data.ts";
+import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
 import { balances, cardEff, cardInfo, cardPay, cardTx, isHist, openDateOf, type Account, type BalTxn } from "../calc/accounts.ts";
 import { accName, catName, fmtD, rateTxt } from "../calc/plan.ts";
 import { money } from "./txlist.ts";
@@ -15,7 +15,7 @@ import { morePage } from "./more.ts";
 const ACT_LBL: Record<string, string> = { borrow: "Borrowed", repay: "Repaid", prepay: "Part payment", missed: "Missed EMI", catchup: "Paid missed EMIs" };
 const CHARGE_RX = /interest|finance charge|service charge|late|fee|gst|charges|penal/i;
 type Cat = { id: string; name: string; parentId?: string | null };
-interface CardTxn extends BalTxn { categoryId?: string; note?: string; instrument?: string; act?: string; cemi?: unknown }
+interface CardTxn extends BalTxn { categoryId?: string; budgetId?: string; note?: string; instrument?: string; act?: string; cemi?: unknown }
 interface Card extends Account { limit?: Paise; reward?: number; apr?: number; fee?: Paise; feeWaive?: Paise; rewardNote?: string }
 const addDay = (x: string): string => { const t = new Date(x + "T00:00"); t.setDate(t.getDate() + 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
 
@@ -49,7 +49,8 @@ export function cardHtml(d: MoneyData, S: { cardId?: string; cyc?: number; cardT
   const txRow = (t: CardTxn): string => {
     const e = cardEff(a, t), pay = e > 0;
     const title = t.type === "transfer" ? (pay ? `Payment from ${accName(d, t.accountId)}` : `Transfer to ${accName(d, t.toAccountId)}`) : t.type === "investment" ? (t.instrument || "Investment") : (t.note || catName(d, t.categoryId));
-    const sub = t.type === "expense" || t.type === "income" ? catName(d, t.categoryId) : t.type === "transfer" ? "Transfer" : ACT_LBL[t.act ?? ""] || "";
+    const bud = t.budgetId ? d.byId<Rec & { name?: string }>("recurring", t.budgetId)?.name : "";
+    const sub = (t.type === "expense" || t.type === "income" ? catName(d, t.categoryId) : t.type === "transfer" ? "Transfer" : ACT_LBL[t.act ?? ""] || "") + (bud ? ` · ${bud} budget` : "");
     return `<div class="row tap" data-tx="${esc(t.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(title)}</div><div class="s">${esc(sub)}</div></div><div class="amt ${pay ? "in" : ""}">${pay ? "+" : ""}${money(Math.abs(e))}</div></div>`;
   };
   const byDay = (list: CardTxn[], lead = ""): string => {

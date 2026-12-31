@@ -37,7 +37,7 @@ const ONE = new Set(["help", "search", "activity", "plans", "private", "today"])
 /** Cards side by side: left, right, left…, so a card never changes sides when another one opens or grows. */
 function columns(box: Element): void {
   const wide = window.matchMedia(WIDE).matches && !ONE.has(document.body.dataset.mod ?? "");
-  const kids = [...box.children], held = kids.some((e) => e.matches(".s-cols")), loose = (e: Element | undefined): boolean => !!e?.matches(".s-sec");
+  const kids = [...box.children], held = kids.some((e) => e.matches(".s-cols")), loose = (e: Element | undefined): boolean => !!e?.matches(".s-sec") && !e.querySelector(":scope > .dayhd");   // days go one under the other, newest first
   if (wide ? !kids.some((e, i) => loose(e) && (loose(kids[i + 1]) || kids[i + 1]?.matches(".s-cols") || kids[i - 1]?.matches(".s-cols"))) : !held) return;
   for (const c of kids.filter((e) => e.matches(".s-cols"))) {   // back in one line first, in their order
     const [l, r] = [...c.children].map((x) => [...x.children]);
