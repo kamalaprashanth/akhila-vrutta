@@ -8,6 +8,8 @@ import { num } from "../calc/data.ts";
 import { divAdd, divFix, divName, divOpen, sharesOf } from "../ui/kitediv.ts";
 import { openConsole, TICK } from "../ui/kitefiles.ts";
 import { long } from "../ui/npsset.ts";
+import { isNew } from "../../../core/look.ts";
+import { newKiteDivs, type KDivNew } from "../../../orbit/investpages.ts";
 import type { Page } from "./pages.ts";
 import { fileBox, kitePage } from "./kite.ts";
 import { money } from "./txlist.ts";
@@ -17,6 +19,11 @@ const line = (r: DivRow): string => `<div class="row npy ${r.state === "missing"
 export function kiteDivHtml(d: MoneyData, open: number | null): string {
   const R = divRows(d), rec = divRec(d), now = fyOf(d.today), by = (y: number): DivRow[] => R.filter((r) => fyOf(r.x.d) === y), Y = by(now), miss = divMissing(d), rest = Y.filter((r) => r.state !== "missing"), first = Math.min(now - 2, ...R.map((r) => fyOf(r.x.d)));
   const old = Array.from({ length: now - first }, (_, i) => now - 1 - i), got = Y.filter((r) => r.tx).length;
+  if (isNew()) {
+    const one = (r: DivRow): KDivNew => ({ key: r.key, name: divName(r), d: r.x.d, v: r.x.amt, state: r.state as KDivNew["state"], says: r.tx ? (r.tds ? `The bank got ${money(num(r.tx.amount))}, tax ${money(r.tds)}` : r.part ? `Part of ${money(num(r.tx.amount))} on ${long(r.tx.date!)}` : `Your entry, ${long(r.tx.date!)}`) : `${sharesOf(r)}${r.state === "due" ? `. Expected by ${long(dueBy(r.x.d))}` : r.state === "off" ? ". Never came" : ""}` });
+    return newKiteDivs({ fy: fyL(now), total: divsTotal(Y), loaded: !!rec.fys[now], says: rec.fys[now] ? `${Y.length} ${Y.length === 1 ? "dividend" : "dividends"}. ${got} reached the bank` : "Not loaded yet", file: fileBox("dF1", "Load a file", "o-gold"), miss: miss.map(one), rest: rest.map(one),
+      years: old.map((y) => { const L = by(y), k = new Set(L.map((r) => r.x.sym)).size; return { y, t: fyL(y), on: open === y, rows: L.map(one), says: rec.fys[y] ? `${money(divsTotal(L))} from ${k} ${k === 1 ? "stock" : "stocks"}` : "Not loaded", file: rec.fys[y] ? "" : fileBox(`dFy${y}`, "Load", "o-ob sm") }; }) });
+  }
   return `<div class="hero epfh"><div class="lbl">From Kite stocks, ${fyL(now)}</div><div class="big">${money(divsTotal(Y))}</div><div class="epfsub">${rec.fys[now] ? `${Y.length} ${Y.length === 1 ? "dividend" : "dividends"}. ${got} reached the bank` : "Not loaded yet"}</div></div>
     <div class="btns epfacts">${fileBox("dF1", "Load file", "btn sm pri")}<button class="btn sm" type="button" data-dvc="1">Open Console</button></div>
     ${rec.fys[now] ? "" : `<div class="card kgap"><b>Which file</b><p class="cnote">On Console, open Reports and download the dividend statement or the Tax P&L for the year, as Excel. ${"The app matches each one with your bank's entry."}</p></div>`}

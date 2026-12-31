@@ -7,6 +7,8 @@ import { E } from "../ui/env.ts";
 import { closeModal, openSheet, toast } from "../ui/kit.ts";
 import { note, on, row, said, TICK } from "../ui/kitefiles.ts";
 import { long } from "../ui/npsset.ts";
+import { isNew } from "../../../core/look.ts";
+import { newKiteAdded, type AddedNew } from "../../../orbit/investpages.ts";
 import type { Page } from "./pages.ts";
 import { money } from "./txlist.ts";
 
@@ -21,12 +23,19 @@ const line = (d: MoneyData, x: Added, S: S1): string => {
   const day = String(x.t.date), k = isOn(x, S), t = x.ev ? said(d, x.ev)[0] : esc(x.t.note || "Dividend");
   return `<div class="row npy tap" data-adt="${esc(x.id)}" role="checkbox" aria-checked="${k}" tabindex="0">${k ? TICK.replace(' role="img" aria-label="Matches"', ' aria-hidden="true"') : '<span class="sp1" aria-hidden="true"></span>'}<span class="epd"><b>${+day.slice(8, 10)}</b>${MON[+day.slice(5, 7) - 1]}</span><div class="main"><div class="t">${t}</div><div class="s">${x.twin ? `You also have ${money(num(x.twin.amount))} on ${long(x.twin.date!)}${x.twin.note ? `, ${esc(x.twin.note)}` : ""}. ${x.group === "twice" ? "" : "Is it the same money?"}` : saved(x.t)}</div></div><div class="amt">${money(Math.abs(num(x.t.amount)))}</div></div>`;
 };
+const unesc = (s: string): string => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+const GROUPS: [Added["group"], string, string][] = [["old", "You tapped Add", "Older than the wallet's first day here, so your balances most likely had them already."], ["twice", "Dividends you had already", "Recorded from Kite, but your own entry was there. Yours stays."], ["div", "Dividends", "Leave the tick if your bank balance here already had the money."], ["app", "New since the wallet started", "Usually right. Tick one only if you have the same money entered twice."], ["fix", "Corrections you added", "Tick one if the wallet is off once the others are fixed."]];
 export function kiteAddedHtml(d: MoneyData, S: S1): string {
   const A = addedFromKite(d), P = A.filter((x) => isOn(x, S)), eff = effectOf(d, P);
+  if (isNew()) {
+    if (!A.length) return newKiteAdded(null);
+    const one = (x: Added): AddedNew => ({ id: x.id, on: isOn(x, S), name: x.ev ? unesc(said(d, x.ev)[0]) : String(x.t.note || "Dividend"), d: String(x.t.date), v: Math.abs(num(x.t.amount)), says: x.twin ? `You also have ${money(num(x.twin.amount))} on ${long(x.twin.date!)}${x.twin.note ? `, ${x.twin.note}` : ""}.${x.group === "twice" ? "" : " Is it the same money?"}` : saved(x.t) });
+    return newKiteAdded({ n: P.length, eff: eff.map((x) => [x.name, x.eff]), groups: GROUPS.map(([g, h, s]): [string, string, AddedNew[]] => [h, s, A.filter((x) => x.group === g).map(one)]).filter(([, , L]) => L.length) });
+  }
   if (!A.length) return `<div class="card"><p class="cnote" style="margin:0">Nothing here was added from Kite's files, or it's all marked as already in your balances.</p></div>`;
   const part = (g: Added["group"], h: string, s: string): string => { const L = A.filter((x) => x.group === g); return L.length ? `<h2>${h}</h2><p class="note">${s}</p><div class="list">${L.map((x) => line(d, x, S)).join("")}</div>` : ""; };
   return `<div class="card"><p class="cnote" style="margin:0 0 6px">${P.length ? "What the ticked ones did to your balances" : "Tick the ones that shouldn't be here"}</p>${eff.length ? `<div class="kv">${eff.map((x) => `<span>${esc(x.name)}</span><b>${x.eff > 0 ? "+" : ""}${sg(x.eff)}</b>`).join("")}</div>` : ""}</div>
-    ${part("old", "You tapped Add", "Older than the wallet's first day here, so your balances most likely had them already.")}${part("twice", "Dividends you had already", "Recorded from Kite, but your own entry was there. Yours stays.")}${part("div", "Dividends", "Leave the tick if your bank balance here already had the money.")}${part("app", "New since the wallet started", "Usually right. Tick one only if you have the same money entered twice.")}${part("fix", "Corrections you added", "Tick one if the wallet is off once the others are fixed.")}
+    ${GROUPS.map(([g, h, s]) => part(g, h, s)).join("")}
     <button class="btn pri epget kgap" type="button" data-adg="1" ${P.length ? "" : "disabled"}>${P.length ? `Fix the ${P.length} ticked` : "Nothing ticked"}</button>`;
 }
 /** Before anything changes: each balance, and Kite's own statement. */

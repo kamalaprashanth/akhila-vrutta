@@ -14,7 +14,7 @@ import { installLines, lineOver } from "./line.ts";
 import { mostly, outName } from "./money.ts";
 import { bar, BARS, big, doneMark, due, ic, monthName, over, panel, pctOf, plain, quiet, row, rs, section, signed, stat, tile } from "./parts.ts";
 
-const nav = (label: string, back: string, next: string, stop = false): string => html`<div class="o-month"><button type="button" class="o-round back" ${raw(back)} aria-label="Earlier">${raw(ic("chev"))}</button><b class="o-name">${label}</b><button type="button" class="o-round" ${raw(next)} aria-label="Later"${raw(stop ? " disabled" : "")}>${raw(ic("chev"))}</button></div>`;
+export const nav = (label: string, back: string, next: string, stop = false): string => html`<div class="o-month"><button type="button" class="o-round back" ${raw(back)} aria-label="Earlier">${raw(ic("chev"))}</button><b class="o-name">${label}</b><button type="button" class="o-round" ${raw(next)} aria-label="Later"${raw(stop ? " disabled" : "")}>${raw(ic("chev"))}</button></div>`;
 const chips = (list: [string, string][], attr: string, on: string, label: string): string => html`<div class="o-chips" role="group" aria-label="${label}">${raw(list.map(([k, l]) => html`<button type="button" class="o-pick1" data-${raw(attr)}="${k}" aria-pressed="${String(k === on)}">${l}</button>`).join(""))}</div>`;
 const mon = (ym: YM): string => MN[+ym.slice(5) - 1]!;
 const p100 = (v: number | null): Paise => Math.round((v ?? 0) * 100);

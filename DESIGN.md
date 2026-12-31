@@ -223,13 +223,13 @@ colours and type.
   to say, and this year is set against the same months of last year. Sunrise has it in its own parts (`sunReview`).
 - **A tax year that has ended** (`taxfile.ts`, `calc/taxfile.ts`): the return's parts in the tax site's order, each saying what's missing. Copy gives whole rupees.
   A new year is offered only after its slabs are checked with the tax site.
-- **Check**: `tests/e2e/newlook.mjs`.
+- **Match with bank** (`app/orbit/match.ts`): eight steps, each with the same top panel (Step n of 8, its name, eight segments, one line, "App and bank differ by"), then
+  its lists and one gold button. Between steps, a list of what's left. An entry kept near the statement's end is "Waiting at the bank" (`calc/bankmatch.ts`).
+- **Advisor** (`app/orbit/advisor.ts`): the month's check-up in short (Good / Have a look), quick questions, then the chat in one panel with its box at the end.
+- **Check**: `tests/e2e/newlook.mjs`, and the longer jobs in `newflows.mjs`.
 
 ## Keyboard and screen reader (Phase 5, approved 23 Dec 2026)
 - A sheet takes the focus, keeps Tab inside, and gives the focus back to its button when it closes (`openSheet` does this).
 - One main heading a page (the title bar's); a section heading is level 2 (`<h3 aria-level="2">` in a `.sh` row).
 - Every button has a name to read out, an emoji one through `aria-label`. No control inside another: a tappable row with its own button makes the row's name the button.
 - `tests/e2e/layout.mjs` checks these, and `scripts/looks.mjs` shows which screens a change makes look different (the `looks` download of a CI run).
-- **Match with bank** (`app/orbit/match.ts`): eight steps, each with the same top panel (Step n of 8, its name, eight segments, one line, "App and bank differ by"), then
-  its lists and one gold button. Between steps, a list of what's left. An entry kept near the statement's end is "Waiting at the bank" (`calc/bankmatch.ts`).
-- **Advisor** (`app/orbit/advisor.ts`): the month's check-up in short (Good / Have a look), quick questions, then the chat in one panel with its box at the end.

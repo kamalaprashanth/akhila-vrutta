@@ -12,7 +12,7 @@ const fyL = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, "0"
 export const years = (m: number): string => [Math.floor(m / 12) ? `${Math.floor(m / 12)} year${Math.floor(m / 12) === 1 ? "" : "s"}` : "", m % 12 || m < 12 ? mos(m % 12) : ""].filter(Boolean).join(" ");
 const foot = (t: string): string => html`<p class="o-mut o-ord" style="padding:0 6px;--n:98">${t}</p>`;
 const page = (L: string[], R: string[] = []): string => (R.length ? `<div class="o-pg"><div class="o-cols half"><div class="o-col">${L.join("")}</div><div class="o-col">${R.join("")}</div></div></div>` : `<div class="o-pg o-one">${L.join("")}</div>`);
-const top = (lbl: string, fig: string, says: string, more = "", words = false): string => html`<section class="o-panel o-total o-sec"><p class="o-lbl">${lbl}</p><p class="o-fig"${raw(words ? ' style="font-size:calc(26px*min(var(--ts,1),1.35));line-height:1.2"' : "")}>${raw(fig)}</p><p class="o-mut">${says}</p>${raw(more)}</section>`;
+const top = (lbl: string, fig: string, says: string, more = "", words = false): string => html`<section class="o-panel o-total o-sec"><p class="o-lbl">${lbl}</p><p class="o-fig"${raw(words ? ' style="font-size:calc(26px/var(--ts,1)*min(var(--ts,1),1.35));line-height:1.2"' : "")}>${raw(fig)}</p><p class="o-mut">${says}</p>${raw(more)}</section>`;
 const slipSays = (R: SlipRow[]): string => { const { rows } = slipTotals(R), bad = slipBad(R).length; return !rows.length ? "Add a payslip to compare them" : bad ? `${mos(bad)} ${bad === 1 ? "doesn't" : "don't"} match` : `${mos(rows.length)} match`; };
 
 export function newEpfTax(d: MoneyData, h: Holding, e: EpfC): string {

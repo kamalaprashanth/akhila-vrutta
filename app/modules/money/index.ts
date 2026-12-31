@@ -103,11 +103,11 @@ function innerName(): string {
   if (EPFTAX_NAMES[S.view]) return EPFTAX_NAMES[S.view]!;
   if (S.view === "taxpart") return PART_NAMES[(S as { tPart?: "sal" }).tPart ?? "sal"];
   if (TAX_NAMES[S.view]) return TAX_NAMES[S.view]!;
-  if (isNew() && S.view === "gains") return "Stocks and funds";
+  if (isNew() && S.view === "gains") return "Stocks and funds"; if (isNew() && S.view === "gainwd") return "If I sell or withdraw";
   if (GAIN_NAMES[S.view]) return GAIN_NAMES[S.view]!;
   if (S.view === "bigbills") return "Money for big bills"; if (S.view === "updates") return "Update this month";
   if (S.view === "npsyears") return "NPS history";
-  if (S.view === "vested") return "Vested"; if (S.view === "vestedwal") return "Vested wallet"; if (S.view === "indus") return "INDmoney US stocks"; if (S.view === "induswal") return "INDmoney wallet"; if (S.view === "usca") return "For your CA"; if (S.view === "uscap") return CA_NAMES[String((S as { caPart?: string }).caPart ?? "a3")] ?? "For your CA";
+  if (S.view === "vested") return "Vested"; if (S.view === "vestedwal") return "Vested wallet"; if (S.view === "indus") return "INDmoney US stocks"; if (S.view === "induswal") return "INDmoney wallet"; if (S.view === "usca") return isNew() ? "US shares for the return" : "For your CA"; if (S.view === "uscap") return CA_NAMES[String((S as { caPart?: string }).caPart ?? "a3")] ?? "For your CA";
   if (S.view === "kite") return "Kite"; if (S.view === "kitemoney") return "Kite money"; if (S.view === "kiteold") return "Older Kite trades"; if (S.view === "kitediv") return "Dividends"; if (S.view === "kiteadded") return "Added from Kite"; if (S.view === "kitelinks") return "Kite links"; if (S.view === "kitepath") return pathName(currentData(), String((S as { kPath?: string }).kPath ?? ""));
   const st = S as { loanId?: string; cardId?: string; accId?: string; propId?: string };
   const [c, id] = S.view === "loan" ? ["loans", st.loanId] : S.view === "card" ? ["accounts", st.cardId] : S.view === "account" ? ["accounts", st.accId] : S.view === "prop" ? ["props", st.propId] : ["", ""];
@@ -144,6 +144,7 @@ function level(): (() => void) | null {
 function levelName(): string {
   if (!isNew() || !level()) return "";
   if (S.view === "plan") return { regular: "Regular items", cashflow: "Cash flow", goals: "Goals" }[String(S.planTab)] ?? "";
+  if ((S as { taxDed?: boolean }).taxDed && S.insTab === "tax") return "Deductions";
   if (S.insTab === "year") return { expense: "Categories by month", income: "Income by month", reserve: "Big-bills money", table: "Month by month", review: "Year in review" }[String(S.yearTab)] ?? "By year";
   return { trends: "Trends", home: "By home" }[String(S.insTab)] ?? "";
 }

@@ -20,6 +20,7 @@ import { openStock } from "./gains.ts";
 import type { Page } from "./pages.ts";
 import { isNew } from "../../../core/look.ts";
 import { newKite, newKiteMoney, type KiteStep } from "../../../orbit/broker.ts";
+import { newKiteOld } from "../../../orbit/investpages.ts";
 import { money } from "./txlist.ts";
 
 interface S1 { view: string; kMon?: string | null; kUp?: boolean }
@@ -74,6 +75,8 @@ export function kiteOldHtml(d: MoneyData): string {
   const T = d.live<Rec & { broker?: string; date?: string; note?: boolean }>("trades").filter((t) => t.broker === "Kite"), by = new Map<number, number>(); for (const t of T) if (t.date && !t.note) by.set(fyOf(t.date), (by.get(fyOf(t.date)) ?? 0) + 1);
   const now = fyOf(d.today), first = Math.min(now - 2, ...by.keys()), Y = Array.from({ length: now - first + 1 }, (_, i) => now - i), K = kiteRec(d), led = K ? Object.keys(K.led).sort() : [];
   const miss = onKite(d).map((h) => holdGains(d, h)).filter((g) => g.units > 1e-6 && g.undated > 1e-6);
+  if (isNew()) return newKiteOld({ years: Y.map((y) => ({ t: fyLbl(y), n: by.get(y) ?? 0, file: fileBox(`kFy${y}`, "Load", "o-ob sm") })), funds: led.length ? `Kite's balance is known from ${long(led[0]!)} to ${long(led[led.length - 1]!)}` : "Not loaded. It shows the money added, charges and what went back", fundsFile: fileBox("kFl", "Load", "o-ob sm"), how: isNative() ? "Console opens in a window here. You sign in and tap Download: the app doesn't fill anything in or press anything, it only takes the file. The Tradebook is under Reports, the statement under Funds." : "Console opens in a new tab. You sign in and download the files there, then load them here. The Tradebook is under Reports, the statement under Funds.",
+    miss: miss.map((g) => ({ id: g.h.id, name: String(g.h.name ?? ""), says: `${kq(g.units)} held, ${kq(+(g.units - g.undated).toFixed(4))} with a buy date` })) });
   return `<div class="card"><p class="cnote" style="margin:0">Profit and tax need the day and price of every share you still hold. Zerodha gives one file for each year, from your first trade.</p></div>
     <h2>Tradebook</h2><div class="list">${Y.map((y) => `<div class="row"><div class="main"><div class="t">${fyLbl(y)}</div><div class="s">${by.get(y) ? `${by.get(y)} ${by.get(y) === 1 ? "trade" : "trades"}` : "Not loaded"}</div></div>${by.get(y) ? TICK : fileBox(`kFy${y}`, "Load")}</div>`).join("")}</div>
     <h2>Funds statement</h2><div class="list"><div class="row"><div class="main"><div class="t">From 1 April 2026</div><div class="s">${led.length ? `Kite's balance is known from ${long(led[0]!)} to ${long(led[led.length - 1]!)}` : "Not loaded. It shows the money added, charges and what went back"}</div></div>${fileBox("kFl", "Load")}</div></div>

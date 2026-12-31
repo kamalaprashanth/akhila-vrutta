@@ -6,6 +6,8 @@ import { fyOf, npsCalc } from "../calc/invest.ts";
 import { npsHistory } from "../calc/npsstmt.ts";
 import { accountsPage, rs0 } from "./accounts.ts";
 import { npsHold, type NpsState } from "./nps.ts";
+import { isNew } from "../../../core/look.ts";
+import { newNpsYears } from "../../../orbit/investpages.ts";
 import type { Page } from "./pages.ts";
 
 const fyLbl = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
@@ -16,6 +18,7 @@ type P = ReturnType<typeof npsHistory>[number]["paid"][number];
 
 export function npsYearsHtml(d: MoneyData, S: S1): string | null {
   const h = npsHold(d, S); if (!h) return null; const Y = npsHistory(d, h), n = npsCalc(d, h), N = n.N, now = fyOf(d.today);
+  if (isNew()) return newNpsYears(!Y.length ? null : { paid: N.contrib ?? sumBy(Y, (y) => y.total), worth: n.x.value, charges: N.charges ?? 0, got: N.got ? `${+N.got.slice(8, 10)} ${FULL[+N.got.slice(5, 7) - 1]} ${N.got.slice(0, 4)}` : "", years: Y.map((y) => ({ y: y.fy, t: fyLbl(y.fy), total: y.total, pays: y.paid.map((p) => ({ d: p.d, v: p.amt, entry: p.entry })), now: y.fy === now, on: S.npsFy === y.fy })) });
   if (!Y.length) return `<div class="card"><p class="cnote" style="margin:0">Your payments show here after Get from Protean.</p></div>`;
   const pay = (p: P): string => `<div class="row npy"><span class="epd"><b>${+p.d.slice(8, 10)}</b>${MON[+p.d.slice(5, 7) - 1]}</span><div class="main"><div class="t">${rs0(p.amt)}</div><div class="s">${p.entry === null ? p.d.slice(0, 4) : p.entry ? `Your entry, ${+p.entry.slice(8, 10)} ${FULL[+p.entry.slice(5, 7) - 1]}` : "In the statement, not in your entries"}</div></div>${p.entry === null ? "" : p.entry ? TICK : `<button class="btn sm" type="button" data-na="addp" data-d="${p.d}" data-amt="${p.amt}">Add</button>`}</div>`;
   const cur = Y.find((y) => y.fy === now), old = Y.filter((y) => y.fy !== now), no = '<div class="empty">No payments.</div>';

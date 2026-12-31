@@ -12,6 +12,8 @@ import { linkDiv } from "../ui/gainforms.ts";
 import { closeModal, openSheet, toast } from "../ui/kit.ts";
 import { kiteEdit, kq, note, on, openConsole, row, said, TICK } from "../ui/kitefiles.ts";
 import { long } from "../ui/npsset.ts";
+import { isNew } from "../../../core/look.ts";
+import { newKiteLinks, newKitePath } from "../../../orbit/investpages.ts";
 import type { Page } from "./pages.ts";
 import { money } from "./txlist.ts";
 
@@ -21,12 +23,18 @@ const FULL = "January February March April May June July August September Octobe
 const n = (c: number, a: string, b = `${a}s`): string => `${c} ${c === 1 ? a : b}`, amt = (v: Paise): string => `<div class="amt">${money(v)}</div>`, mon = (day: string): string => FULL[+day.slice(5, 7) - 1]!;
 const ask = (t: string, s: string, attrs: string): string => `<div class="row tap" ${attrs} role="button" tabindex="0"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${LOOK}</div>`, done = (t: string, s: string, v: Paise): string => `<div class="row">${TICK}<div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${amt(v)}</div>`;
 const accName = (d: MoneyData, id: unknown): string => esc(d.byId<Rec & { name?: string }>("accounts", String(id ?? ""))?.name ?? "Bank");
+const accPlain = (d: MoneyData, id: unknown): string => d.byId<Rec & { name?: string }>("accounts", String(id ?? ""))?.name ?? "Bank", stockPlain = (d: MoneyData, e: KEv): string => String(holdsOf(d, e)[0]?.name ?? e.sym ?? "");
 const stock = (d: MoneyData, e: KEv): string => esc(holdsOf(d, e)[0]?.name ?? e.sym ?? "");
 const write = (L: Op[], at = Date.now()): void => { E().write(L.map((o) => ({ c: o.c, r: { ...o.r, updatedAt: at } }))); E().refresh(); };
 
 /** One line for the Kite page. */
 export const linkLine = (L: Links): string => (L.ask ? `${n(L.ask, "thing needs", "things need")} your answer` : `${L.done} linked`);
 export function kiteLinksHtml(d: MoneyData): string {
+  if (isNew()) {
+    const K = kiteRec(d), L = links(d); if (!K || !L.all) return newKiteLinks(null); const bank = accPlain(d, K.bank), wal = accPlain(d, K.wallet);
+    return newKiteLinks({ done: L.done, all: L.all, open: L.open, need: [...L.direct.map((g): [string, string, string] => [`${mon(g.day)}: ${n(g.E.length, "purchase")} skipped the wallet`, `${bank} paid ${money(g.paid)}. Kite shows ${money(g.spent)}`, `data-kln="${esc(g.id)}"`]), ...L.older.map((o): [string, string, string] => [`${mon(o.t.date!)}: one payment, ${n(new Set(o.E.map(([, e]) => e.isin || e.sym)).size, "stock")}`, `${money(num(o.t.amount))} from ${bank} on ${long(o.t.date!)}`, `data-klo="${esc(o.t.id)}"`]), ...(L.loose.length ? [[`${n(L.loose.length, "dividend")}: which stock?`, "The note doesn't say, or more than one could be right", 'data-kld="1"'] as [string, string, string]] : [])],
+      did: ([[L.buys.n, n(L.buys.n, "purchase"), "Same date, units and amount", L.buys.amt], [L.sells.n, n(L.sells.n, "sale"), "Same date, units and amount", L.sells.amt], [L.moves.n, `Money between ${bank} and ${wal}`, n(L.moves.n, "transfer"), L.moves.amt], [L.pays.n, L.pays.steps ? n(L.pays.steps, "older purchase") : "Older money into Kite", `With ${n(L.pays.n, "payment")} from ${bank}`, L.pays.amt], [L.divs.n, n(L.divs.n, "dividend"), "Each with its stock", L.divs.amt]] as [number, string, string, Paise][]).filter(([c]) => c).map(([, a, b, v]) => [a, b, v]) });
+  }
   const K = kiteRec(d), L = links(d); if (!K || !L.all) return `<div class="card"><p class="cnote" style="margin:0">The links show here after you load Console's Tradebook.</p></div>`;
   const bank = accName(d, K.bank), wal = accName(d, K.wallet), need = [
     ...L.direct.map((g) => ask(`${mon(g.day)}: ${n(g.E.length, "purchase")} skipped the wallet`, `${bank} paid ${money(g.paid)}. Kite shows ${money(g.spent)}`, `data-kln="${esc(g.id)}"`)),
@@ -40,6 +48,15 @@ export function kiteLinksHtml(d: MoneyData): string {
     <button class="btn pri epget kgap" type="button" data-klc="1">Open Zerodha Console</button>`;
 }
 export function kitePathHtml(d: MoneyData, key: string): string {
+  if (isNew()) {
+    const P = pathOf(d, key), K = kiteRec(d); if (!P || !K) return newKitePath(null);
+    const { e, pay } = P, t = txOf(d, e), w = t ? differs(e, t) : "", bank = accPlain(d, pay?.accountId ?? K.bank), wal = accPlain(d, K.wallet), nm = stockPlain(d, e), sold = e.k === "sell", each = `${kq(e.q ?? 0)} ${e.q === 1 ? "share" : "shares"} at ${money(e.amt / (e.q || 1))}`, val = t ? Math.abs(num(t.amount)) : e.amt, st = (a: string, b: string, c: string, v: Paise): { d: string; t: string; s: string; v: Paise } => ({ d: a, t: b, s: c, v });
+    const way = sold ? [st(e.d, `${nm} to ${wal}`, each, val), ...(P.back ? [st(P.back.date!, `${wal} to ${accPlain(d, P.back.toAccountId)}`, "The next money that went back", num(P.back.amount))] : [])]
+      : P.via ? [...(pay ? [st(pay.date!, `${bank} to ${wal}`, P.sibs.length ? `One transfer for ${P.sibs.length + 1} purchases` : "One transfer", num(pay.amount))] : []), st(e.d, `${wal} to ${nm}`, each, val)]
+        : pay ? [st(pay.date!, `${bank} to ${nm}`, P.sibs.length ? `One payment for ${P.sibs.length + 1} purchases. It stays as you entered it` : "Straight from the bank in your entries", num(pay.amount)), st(e.d, "Bought in Kite", each, e.amt)] : [];
+    return newKitePath({ sold, d: e.d, amt: val, key, way, differs: w ? w[0]!.toUpperCase() + w.slice(1) : "", mine: t ? "y" : null, kin: P.sibs.map(([k, x]) => ({ k, d: x.d, t: stockPlain(d, x), s: `${kq(x.q ?? 0)} at ${money(x.amt / (x.q || 1))}`, v: x.amt })),
+      none: way.length ? (P.via && !pay && !sold ? ["No transfer just before it", `It was paid from what was already in ${wal}`] : null) : ["Not linked to a payment", "Kite's file has this step, but none of your entries does. If your balances already include it, there's nothing to do"] });
+  }
   const P = pathOf(d, key), K = kiteRec(d); if (!P || !K) return `<div class="card"><p class="cnote" style="margin:0">This step isn't in Kite's files any more.</p></div>`;
   const { e, pay } = P, t = txOf(d, e), w = t ? differs(e, t) : "", bank = accName(d, pay?.accountId ?? K.bank), wal = accName(d, K.wallet), nm = stock(d, e), sell = e.k === "sell", day = (x: string): string => `<span class="epd"><b>${+x.slice(8, 10)}</b>${mon(x).slice(0, 3)}</span>`;
   const ln = (x: string, a: string, b: string, v: Paise): string => `<div class="row npy">${day(x)}<div class="main"><div class="t">${a}</div><div class="s">${b}</div></div>${amt(v)}</div>`, each = `${kq(e.q ?? 0)} ${e.q === 1 ? "share" : "shares"} at ${money(e.amt / (e.q || 1))}`, val = t ? Math.abs(num(t.amount)) : e.amt;

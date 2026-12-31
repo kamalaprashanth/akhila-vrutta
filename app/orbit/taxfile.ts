@@ -10,6 +10,7 @@ import { toast } from "../modules/money/ui/kit.ts";
 import type { Page } from "../modules/money/views/pages.ts";
 import { big, doneMark, due, gold, monthName, outline, panel, pill, quiet, row, rs, section, segments, stat, tile, type Tint } from "./parts.ts";
 import type { Icon } from "./icons.ts";
+import { copyText } from "./copy.ts";
 
 export const PART_NAMES: Record<PartId, string> = { sal: "Salary", house: "House", gains: "Capital gains", other: "Other income", abroad: "Income from abroad", ustax: "US tax claimed back", shares: "Shares abroad", paid: "Tax paid" };
 const PIC: Record<PartId, [Icon, Tint]> = { sal: ["rupee", "blue"], house: ["house", "pink"], gains: ["line", "aqua"], other: ["coin", "amber"], abroad: ["globe", "blue"], ustax: ["shield", "pink"], shares: ["globe", "aqua"], paid: ["book", "amber"] };
@@ -51,7 +52,7 @@ export const taxFilePage = (year: (d: MoneyData, fy: number) => TaxYear): Page =
     const S = h.state() as unknown as St, x = el.dataset, d = h.data(), Y = endedYears(d), fy = Y.includes(S.tFy ?? 0) ? S.tFy! : Y[0]!;
     if (x.tpart) { S.tPart = x.tpart as PartId; h.go("taxpart"); return; }
     if (x.tus) { S.caFy = fy; if (x.tus === "abroad" || x.tus === "ustax" || x.tus === "shares") h.go("usca"); return; }
-    if (x.tcopy !== undefined) { const v = x.tcopy; void (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject(new Error())).then(() => { h.toast(`Copied ${v}`); el.textContent = "Copied"; }).catch(() => h.toast(`Couldn't copy. It's ${v}`)); return; }
+    if (x.tcopy !== undefined) { copyText(x.tcopy, el); return; }
     if (x.tfill) { const r = filedRec(d, fy), f = { ...(r.filled ?? {}) }, on = !!f[x.tfill]; if (on) delete f[x.tfill]; else f[x.tfill] = Date.now(); E().write([{ c: "settings", r: { ...r, filled: f, updatedAt: Date.now() } as Rec }]); toast(on ? "Marked as not filled in" : "Marked as filled in"); if (on) redraw(); else h.go("taxfile"); return; }
     return false;
   },

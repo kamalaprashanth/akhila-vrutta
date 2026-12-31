@@ -21,6 +21,7 @@ import { addDividend, usDivForm } from "../ui/taxforms.ts";
 import { importTradebooks } from "../ui/trades.ts";
 import { holdingForm } from "../ui/holdform.ts";
 import { money } from "./txlist.ts";
+import { newDates, newGuide, newSell, newSellResult } from "../../../orbit/investpages.ts";
 import type { Page, PageHost } from "./pages.ts";
 import { isNew } from "../../../core/look.ts";
 import { newDivs, newStock, newStocks } from "../../../orbit/stocks.ts";
@@ -160,6 +161,7 @@ function addSheet(g: HoldGains): void {
 const readVal = (S: GState): number => { const v = parseFloat(String(S.gVal ?? "").replace(/,/g, "")); return isFinite(v) && v > 0 ? v : 0; };
 function wdResult(d: MoneyData, g: HoldGains, S: GState): string {
   const have = unitsLeft(g), v = readVal(S), ask = S.gMode === "all" ? Math.max(have, g.units) : S.gMode === "units" ? v : g.price > 0 ? (v * 100) / g.price : 0;
+  if (!(ask > 0) && isNew()) return newSellResult(null);
   if (!(ask > 0)) return `<div class="card"><p class="note" style="margin:0">Type how much you'd take out to see the gain and the tax.</p></div>`;
   const q = quote(d, g, ask), short = ask > have + 0.001, F = freeUnits(d, g), fy = fyOf(d.today), Y = yearGains(d), nx = q.lines.filter((x) => !x.long && x.from && x.gain > 0).map((x) => x.from).sort().pop();
   const stN = g.kind === "equity" ? "20% and 4% cess" : `Your slab, ${Math.round(slabOf(d) * 100)}%, and 4% cess`;
@@ -169,6 +171,8 @@ function wdResult(d: MoneyData, g: HoldGains, S: GState): string {
   if (q.tax > 50 && g.kind === "equity" && q.lt > Y.freeLeft + 50) tips.push(`A new ₹1.25 lakh free starts on <b>1 April ${fy + 1}</b>. Selling part then uses it.`);
   if (q.tax >= 1000000) tips.push("If ₹10,000 or more of the year's tax is left after TDS, the rest is due as advance tax by 15 March.");
   const loss = q.lt + q.st < -50;
+  if (isNew()) { const none = q.tax <= 50 && !loss; return newSellResult({ few: short ? `Only ${qty(have)} ${unitName(g.h, have)} have a purchase date` : "", out: q.value, keep: q.keep, tax: q.tax, loss, lt: q.lt, st: q.st, ltTax: q.ltTax, stTax: q.stTax, ltNote: g.kind === "debt" ? "Older units only" : `Held over ${span(g.kind)}`, stNote: `Taxed at ${stN[0]!.toLowerCase()}${stN.slice(1)}`, tips,
+    free: !none || tips.length ? "" : g.kind === "equity" && q.lt > 50 ? `It uses ${money(Math.min(q.lt, Y.freeLeft))} of the ${money(Y.freeLeft)} tax-free gain left this year` : "There's no taxable gain here", unit: unitName(g.h).replace(/^./, (c) => c.toUpperCase()), lines: q.lines.slice(0, 40).map((x) => ({ d: x.d, says: `${qty(x.q)}${x.of - x.q > 0.0001 ? ` of ${qty(x.of)}` : ""} ${unitName(g.h, x.q)}, bought at ${per(g, x.p, x.u)}`, gain: x.gain, long: x.long })), more: Math.max(0, q.lines.length - 40), note: g.kind === "us" ? usNoteOf(d, g).replace(/<[^>]*>/g, "") : "" }); }
   return `${short ? `<div class="card gflag"><b>Only ${qty(have)} ${unitName(g.h, have)} have a purchase date</b><p class="cnote">The rest is left out here${g.undated > 0 ? "" : ": it's more than you hold"}.</p></div>` : ""}
     <div class="card">${two(g, q).replace('class="g2"', 'class="g2 gtop"')}<div class="kv">
       <span>You take out</span><b>${signed(q.value)}</b><span>Tax on LTCG</span><b>${taxTxt(q.ltTax)}</b><span>Tax on STCG<small>${stN}</small></span><b>${taxTxt(q.stTax)}</b><span class="tot">You keep<small>Before any exit load or charges</small></span><b class="tot">${signed(q.keep)}</b></div>
@@ -179,6 +183,7 @@ function wdResult(d: MoneyData, g: HoldGains, S: GState): string {
 }
 function wdHtml(d: MoneyData, g: HoldGains, S: GState): string {
   const m = S.gMode ?? (S.gMode = "amount");
+  if (isNew()) return newSell({ name: String(g.h.name ?? ""), value: g.value, says: `${qty(g.units)} ${unitName(g.h, g.units)} at ${per(g, g.price)}`, mode: m, unit: g.h.type === "Gold" ? "Grams" : g.h.type === "Mutual Fund" ? "Units" : "Shares", typed: String(S.gVal ?? "") }, wdResult(d, g, S));
   return `<div class="card"><b>${esc(g.h.name)}</b><div class="s">${qty(g.units)} ${unitName(g.h, g.units)} at ${per(g, g.price)} · value ${signed(g.value)}</div>
     <div class="seg" role="group" aria-label="How much" style="margin-top:12px">${([["amount", "Amount"], ["units", g.h.type === "Gold" ? "Grams" : g.h.type === "Mutual Fund" ? "Units" : "Shares"], ["all", "All of it"]] as const).map(([k, l]) => `<button type="button" data-gmode="${k}" aria-pressed="${m === k}">${l}</button>`).join("")}</div>
     ${m === "all" ? "" : `<div class="f" style="margin-top:12px"><label for="gwIn">${m === "units" ? "How many" : "Withdraw (₹)"}</label><input id="gwIn" type="text" inputmode="decimal" autocomplete="off" value="${esc(S.gVal ?? "")}" placeholder="0"></div>`}</div><div id="gwRes" aria-live="polite">${wdResult(d, g, S)}</div>`;
@@ -188,6 +193,8 @@ function wdHtml(d: MoneyData, g: HoldGains, S: GState): string {
 function datesHtml(d: MoneyData): string {
   const H = holds(d).map((h) => holdGains(d, h)).filter((g) => g.units > 0), T = d.live<{ id: string; broker?: string; hold?: string; date?: string }>("trades"), kite = T.filter((t) => !t.hold), hand = T.filter((t) => t.hold);
   const last = kite.reduce((m, t) => (String(t.date) > m ? String(t.date) : m), "");
+  if (isNew()) return newDates({ kite: kite.length ? `${kite.length} trades, up to ${fmtD(d, last)}` : "Indian stocks, nothing loaded yet", hand: hand.length, file: '<label class="o-ob sm" for="gtFile" tabindex="0" role="button">Load</label><input type="file" id="gtFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>',
+    rows: H.sort((a, b) => b.value - a.value).map((g) => ({ id: g.h.id, name: String(g.h.name ?? ""), dated: `${qty(g.units - g.undated)} of ${qty(g.units)} ${unitName(g.h, g.units)} have one`, left: g.undated > 0 ? qty(g.undated) : "" })) });
   const row = (g: HoldGains): string => `<div class="row tap" data-ghold="${esc(g.h.id)}" role="button" tabindex="0"><div class="main"><div class="t">${esc(g.h.name)}</div><div class="s">${qty(g.units - g.undated)} of ${qty(g.units)} ${unitName(g.h, g.units)} have a date</div></div><span class="pill ${g.undated > 0 ? "warn" : "good"}">${g.undated > 0 ? `${qty(g.undated)} left` : "All dated"}</span></div>`;
   return `<div class="card"><b>Each purchase keeps its own date</b><p class="cnote">Every SIP instalment has its own 12 months. The oldest units are taken as sold first, as the tax rules do.</p></div>
     <div class="btns"><button class="btn pri" type="button" data-gact="buy">Add a purchase</button><button class="btn" type="button" data-gact="sale">Add a sale</button></div>
@@ -210,17 +217,23 @@ const guideHtml = (): string => `<div class="card"><b>Mutual funds: CAMS and KFi
   <div class="card"><b>US stocks: Vested</b><p class="cnote">On the website</p>${ol("<b>Profile</b>, then <b>Transactions</b>", "Download, as Excel")}</div>
   <p class="note">These steps can change when a site is updated. The dates and units in the statement are what you need for "Add a purchase".</p>`;
 
+const GUIDE = [{ t: "Mutual funds: CAMS and KFintech", s: "One PDF for all your funds, sent by email", steps: ["Open camsonline.com, then <b>Statements</b>", "Choose <b>CAS, CAMS + KFintech</b>", "Pick <b>Detailed</b>, from 1 January 1990 to today", "Include folios with a zero balance", "Set a password for the PDF"] },
+  { t: "Indian stocks: Kite", s: "An Excel file, at most 365 days in each. You can load this one now", steps: ["Open console.zerodha.com", "<b>Reports</b>, then <b>Tradebook</b>", "Pick Equity and one year", "Download <b>XLSX</b>, and repeat for each year"] },
+  { t: "US stocks: INDmoney", s: "", steps: ["Open the <b>US Stocks</b> tab, then <b>Manage</b>", "<b>US Stocks Reports</b>, then <b>US Trades Report</b>", "Choose <b>Since inception</b>. It comes to your email"] }, { t: "US stocks: Vested", s: "On the website", steps: ["<b>Profile</b>, then <b>Transactions</b>", "Download, as Excel"] }];
 export const gainsPage: Page = {
   html(d, h) {
     const S = h.state() as unknown as GState;
     if (S.view === "gainhold" || S.view === "gainwd") {
       const g = curHold(d, S);
       if (g && isNew() && S.view === "gainhold") return newStock(d, g, happened(d, g), g.kind === "us" ? usNoteOf(d, g) : "");
+      if (g && isNew()) return wdHtml(d, g, S);
       if (g) return `<div class="gpage">${S.view === "gainwd" ? wdHtml(d, g, S) : holdHtml(d, g, S)}</div>`;
       S.view = "gains";
     }
     if (isNew() && S.view === "gains") return newStocks(d, S);
     if (isNew() && S.view === "gaindivs") return newDivs(d, (S as { dvFy?: number }).dvFy, `<div class="gpage">${divsHtml(d)}</div>`);
+    if (isNew() && S.view === "gaindates") return datesHtml(d);
+    if (isNew() && S.view === "gainguide") return newGuide(GUIDE);
     return `<div class="gpage">${S.view === "gaindates" ? datesHtml(d) : S.view === "gaindivs" ? divsHtml(d) : S.view === "gainguide" ? guideHtml() : listHtml(d)}</div>`;
   },
   act(el, h, redraw) {

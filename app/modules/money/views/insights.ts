@@ -27,6 +27,7 @@ import { oldFound } from "../calc/olddeductions.ts";
 import { KIND_LBL, short } from "./accounts.ts";
 import { taxHub } from "./tax.ts";
 import { otherForm } from "../ui/taxforms.ts";
+import { newDeductions, type DedPart } from "../../../orbit/deductions.ts";
 import type { Page } from "./pages.ts";
 import { E } from "../ui/env.ts";
 import { txnForm } from "../ui/txform.ts";
@@ -195,7 +196,7 @@ function resvYear(d: MoneyData, y: number): string {
   const now = ymOf(d.today), { rows: Rw, put: tp, out: to } = H, nb = (v: Paise): string => (Math.abs(v) < 50 ? '<span class="mut">—</span>' : money(v).replace("₹", ""));
   const W = 340, Hh = 120, P = 8, mx = Math.max(1, ...Rw.map((r) => R(r.end))), X = (i: number): number => P + i * (W - 2 * P) / Math.max(1, Rw.length - 1), Y = (v: number): number => Hh - P - (Math.max(0, v) / mx) * (Hh - 2 * P - 14);
   const pts = Rw.map((r, i) => `${X(i).toFixed(1)},${Y(R(r.end)).toFixed(1)}`).join(" ");
-  const chart = `<div class="card" style="padding:12px 14px"><div class="kv" style="margin:0 0 6px"><span>Reserve held at month-end</span><b>${money(Rw[Rw.length - 1]!.end)} now</b></div>
+  const chart = `<div class="card" style="padding:12px 14px"><div class="kv" style="margin:0 0 6px"><span>Reserve held at month-end${isNew() ? ", now" : ""}</span><b>${money(Rw[Rw.length - 1]!.end)}${isNew() ? "" : " now"}</b></div>
     <svg viewBox="0 0 ${W} ${Hh + 16}" width="100%" role="img" aria-label="Reserve held at each month-end"><line x1="${P}" x2="${W - P}" y1="${Hh - P}" y2="${Hh - P}" stroke="var(--line)"/>
     <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
     ${Rw.map((r, i) => `<circle cx="${X(i)}" cy="${Y(R(r.end))}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/><text x="${X(i)}" y="${Hh + 12}" font-size="10" text-anchor="${i === 0 ? "start" : i === Rw.length - 1 ? "end" : "middle"}" fill="var(--muted)">${MN[+r.m.slice(5) - 1]}</text>`).join("")}
@@ -208,6 +209,14 @@ function resvYear(d: MoneyData, y: number): string {
 }
 function taxPanel(d: MoneyData, st: InsState): string {
   const fy = st.taxFy || fyOf(d.today), { c80, nps, npsP, npsB, health, hlI, hl } = oldFound(d, fy);
+  const homes = d.live<Loan & { taxHome?: boolean; name?: string; lender?: string }>("loans").filter((l) => isEmiLike(kindOf(l)) || kindOf(l) === "hybrid");
+  if (isNew()) {
+    const P = (name: string, was: string, lim: Paise, parts: [string, Paise][], note: string): DedPart => ({ name, was, lim, parts, note, got: sumBy(parts, ([, x]) => x) });
+    return newDeductions({ fy: fyLbl(fy), planned: fy >= fyOf(d.today), loans: homes.map((l) => ({ id: l.id, name: String(l.name ?? ""), who: String(l.lender || KIND_LBL[kindOf(l)]), on: !!l.taxHome })), parts: [
+      P("Savings, insurance and home loan", "Section 123, was 80C", 15000000, c80, c80.length ? "" : "Nothing found yet. PPF, ELSS (fund name with ELSS or Tax Saver), EPF (add your monthly share on the EPF holding), life insurance premiums, tuition fees and home loan principal count here."),
+      P("Your own NPS", "Section 124, was 80CCD(1B)", 5000000, nps + npsP > 50 ? [["NPS, your own contributions", npsB]] : [], "On top of Section 123's limit."), P("Health insurance", "Section 126, was 80D", 2500000, health > 50 ? [["Health insurance", health]] : [], "₹25,000.00 for yourself, spouse and children (₹50,000.00 if a senior citizen), and up to ₹25,000.00 more for parents. Entries with health insurance or mediclaim in the category or note are counted."),
+      P("Home loan interest", "Was section 24(b)", 20000000, hlI > 50 ? [["Interest", hlI]] : [], hl.length ? `From ${hl.map((l) => l.name).join(", ")}.` : "")] });
+  }
   const sec = (name: string, old: string, lim: Paise, parts: [string, number][], note: string): string => {
     const v = sumBy(parts, ([, x]) => x), p = Math.min(100, v / lim * 100);
     return `<div class="card taxs" style="margin-top:12px"><div class="tl"><b>${name} <span class="note" style="margin:0;font-weight:600">(was ${old})</span></b><b>${money(Math.min(v, lim))}</b></div>
@@ -223,7 +232,7 @@ function taxPanel(d: MoneyData, st: InsState): string {
   ${sec("Section 126", "80D", 2500000, health > 50 ? [["Health insurance", health]] : [], "₹25,000 for yourself, spouse and children (₹50,000 if a senior citizen), plus up to ₹25,000 more for parents. Entries with health insurance or mediclaim in the category or note are counted.")}
   ${sec("Home loan interest", "Sec 24(b)", 20000000, hlI > 50 ? [["Interest", hlI]] : [], hl.length ? `From ${esc(hl.map((l) => l.name).join(", "))}.` : "")}
   <div class="sh"><h3 aria-level="2">Which loans are home loans?</h3></div>
-  <div class="list">${d.live<Loan & { taxHome?: boolean; name?: string; lender?: string }>("loans").filter((l) => isEmiLike(kindOf(l)) || kindOf(l) === "hybrid").map((l) => `<label class="row" style="cursor:pointer"><div class="main"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.lender || KIND_LBL[kindOf(l)])}</div></div><input type="checkbox" data-taxhome="${esc(l.id)}" ${l.taxHome ? "checked" : ""} aria-label="${esc(l.name)} is a home loan"></label>`).join("") || '<div class="empty">No bank loans.</div>'}</div>
+  <div class="list">${homes.map((l) => `<label class="row" style="cursor:pointer"><div class="main"><div class="t">${esc(l.name)}</div><div class="s">${esc(l.lender || KIND_LBL[kindOf(l)])}</div></div><input type="checkbox" data-taxhome="${esc(l.id)}" ${l.taxHome ? "checked" : ""} aria-label="${esc(l.name)} is a home loan"></label>`).join("") || '<div class="empty">No bank loans.</div>'}</div>
   <p class="note">Tick a loan to count its principal under Section 123 and its interest under home loan interest, for a self-occupied home.</p>`;
 }
 function vYear(d: MoneyData, st: InsState): string {
@@ -327,7 +336,7 @@ export function insightsHtml(d: MoneyData, st: InsState): string {
     if (!["expense", "income", "reserve", "table"].includes(st.yearTab ?? "")) return newYear(d, st);
     return `<div class="o-pg"><div class="o-old">${dress(vYear(d, st.yearTab === "table" ? { ...st, yearTab: "summary" } : st))}</div></div>`;
   }
-  if (isNew()) return st.taxDed ? `<div class="o-pg"><div class="o-old">${dress(taxPanel(d, st))}</div></div>` : taxHub(d);
+  if (isNew()) return st.taxDed ? taxPanel(d, st) : taxHub(d);
   const seg = `<div class="seg" role="group" aria-label="Insights" style="margin-top:4px">${[["month", "Month"], ["trends", "Trends"], ["year", "Year"], ["tax", "Tax"], ["home", esc(homeTag(d))]].map(([k, l]) => `<button type="button" data-ins="${k}" aria-pressed="${t === k}">${l}</button>`).join("")}</div>`;
   // Advisor lives here since the revamp (owner, 10 Dec 2026); it was a tab of its own
   return (aiOn() ? advButton(d) : "") + seg + (t === "year" ? vYear(d, st) : t === "tax" ? (st.taxDed ? taxPanel(d, st) : taxHub(d)) : t === "home" ? homePanel(d, st) : t === "trends" ? trendsPanel(d, st) : monthView(d, st));

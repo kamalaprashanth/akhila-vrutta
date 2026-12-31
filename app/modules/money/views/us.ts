@@ -18,9 +18,11 @@ import { openStock } from "./gains.ts";
 import type { Page } from "./pages.ts";
 import { isNew } from "../../../core/look.ts";
 import { newUs, newUsStart, newUsWallet } from "../../../orbit/broker.ts";
+import { newUsPart, newUsReturn } from "../../../orbit/usreturn.ts";
+import { copyText } from "../../../orbit/copy.ts";
 import { money } from "./txlist.ts";
 
-interface S1 { view: string; caFy?: number; caPart?: string }
+interface S1 { view: string; caFy?: number; caPart?: string; /** the purchase whose figures are open */ caLot?: string }
 /** The statement's words without its codes and trailing dates. */
 const clean = (t?: string): string => String(t ?? "").split(/[(_]/)[0]!.trim();
 /** The broker whose page is open: set from the page's name each time it's drawn or tapped. */
@@ -68,6 +70,7 @@ const caYear = (d: MoneyData, S: S1): number => { const Y = caYears(d); return S
 const pack = (d: MoneyData, fy: number): CaPack => d.memo(`capack:${fy}`, () => caPack(d, fy));
 export function caHtml(d: MoneyData, S: S1): string {
   const fy = caYear(d, S), P = pack(d, fy); if (!caYears(d).length) return vestedHtml(d); const rest = US_SITES.filter((s) => !usRec(d, s.key) && usHolds(d, s).length);
+  if (isNew()) return newUsReturn(P, caYears(d), rest.map((s) => ({ name: s.name, go: s.key === "ind" ? "indus" : "vested" })));
   const part = (k: string, t: string, s: string): string => row(t, s, CHEV, `data-cap="${k}"`);
   return `<div class="card usyr"><div><span class="cnote">US stocks, for the return of</span><b>${fyName(fy)}</b></div><button class="btn sm" type="button" data-us="year">Change year</button></div><p class="cnote">Foreign assets go by calendar year: January to December ${fy}.</p>
     <h2>What's in it</h2><div class="list">${P.have.map((h) => row(h.site.name, `${n(h.n, "statement")} in ${fy}, up to ${mName(h.to)}`, P.missing.some((x) => x.startsWith(h.site.name)) ? "" : TICK)).join("")}${rest.map((s) => row(s.name, "Load its statements to add it", '<span class="pill warn">Load</span>', `data-go="${s.key === "ind" ? "indus" : "vested"}"`)).join("")}</div>
@@ -77,6 +80,7 @@ export function caHtml(d: MoneyData, S: S1): string {
 }
 export const CA_NAMES: Record<string, string> = { a2: "Accounts abroad", a3: "Shares abroad", fsi: "Income from abroad", tr: "US tax to claim back", sbi: "SBI rates used" };
 export function caPartHtml(d: MoneyData, S: S1): string {
+  if (isNew()) return newUsPart(pack(d, caYear(d, S)), S.caPart ?? "a3", S.caLot);
   const fy = caYear(d, S), P = pack(d, fy), k = S.caPart ?? "a3", v = (a: Amt): string => rs(inrOf(P, a)), how = (a: Amt): string => `${usd(a.usd)} on ${long(a.on)}, at ₹${rateOf(P, a.on).toFixed(2)}`, tot = (L: Amt[]): string => rs(inrTotal(P, L)), none = (t: string): string => `<div class="card"><p class="cnote" style="margin:0">${t}</p></div>`, yr = `<p class="cnote">Tax year ${fyName(fy)}. Rupees are at SBI's rate on the last day of the month before, as the return needs, so they can differ a little from the stocks' own pages.</p>`;
   if (k === "a2") return `<p class="cnote">Table A2, January to December ${fy}.</p>${P.accounts.map((a) => `<h2>${esc(a.site.name)}</h2><div class="card"><b>${esc(a.who)}</b><p class="cnote">${esc(a.at)}. It holds your ${esc(a.site.name)} account</p>${kv(["Highest in the year", v(a.peak), how(a.peak)], [`Value on 31 December`, v(a.close), how(a.close)], ["Dividends received", tot(a.cred.filter((c) => c.k === "div"))], ["Interest received", tot(a.cred.filter((c) => c.k === "int"))], ["Money from sales", tot(a.cred.filter((c) => c.k === "sale"))], ["Bonus and other", tot(a.cred.filter((c) => c.k === "other"))])}</div>`).join("") || none("No account abroad that year.")}<p class="cnote">The highest is from month-end statements. Your CA can change it in the Excel.</p>`;
   if (k === "a3") { const by = new Map<string, CaLot[]>(); for (const l of P.lots) by.set(l.name, [...(by.get(l.name) ?? []), l]); return `<p class="cnote">Table A3, January to December ${fy}. One line for each purchase, with its value on 31 December. Tap one to see how it was worked out.</p>${[...by].map(([nm, L]) => `<h2>${esc(title(nm))}</h2><div class="list">${L.map((l) => row(`${+l.q.toFixed(4)} ${l.q === 1 ? "share" : "shares"}`, `${l.d.slice(0, 4)}. Paid ${v(l.first)}`, amt(v(l.close)), `data-cal="${esc(l.id)}"`, day(l.d))).join("")}</div>`).join("") || none("No shares abroad that year.")}`; }
@@ -94,7 +98,8 @@ export const usPage: Page = {
   html(d, h) { const S = h.state() as unknown as S1; siteOf(S); return S.view === "vestedwal" || S.view === "induswal" ? walletHtml(d) : S.view === "usca" ? caHtml(d, S) : S.view === "uscap" ? caPartHtml(d, S) : vestedHtml(d); },
   act(el, h, redraw) {
     const x = el.dataset, S = h.state() as unknown as S1, d = h.data(); siteOf(S);
-    if (x.ghold) { openStock(h, x.ghold, isInd() ? "indus" : "vested"); return; } if (x.cap) { S.caPart = x.cap; h.go("uscap"); return; } if (x.cal) { lotSheet(pack(d, caYear(d, S)), x.cal); return; }
+    if (x.ghold) { openStock(h, x.ghold, isInd() ? "indus" : "vested"); return; } if (x.cap) { S.caPart = x.cap; S.caLot = undefined; h.go("uscap"); return; } if (x.cay) { S.caFy = +x.cay; S.caLot = undefined; redraw(); return; } if (x.tcopy !== undefined) { copyText(x.tcopy, el); return; }
+    if (x.cal && isNew()) { S.caLot = x.cal; redraw(); document.querySelector<HTMLElement>("#moneyView")?.scrollTo({ top: 0 }); window.scrollTo({ top: 0 }); return; } if (x.cal) { lotSheet(pack(d, caYear(d, S)), x.cal); return; }
     if (x.usd) { editDep(KEY, x.usd); return; }
     if (x.us === "how") { openSheet(`${usSite(KEY).name}'s statements`, `<ol class="gol">${(isInd() ? IND : VES).map((t) => `<li>${t}</li>`).join("")}</ol><p class="cnote">The app never asks for your ${usSite(KEY).name} sign-in or PIN.</p><div class="btns"><button class="btn pri" type="button" id="cD">OK</button></div>`, (s) => on(s, "cD", () => closeModal())); return; }
     if (x.us === "year") { openSheet("Which return?", `<div class="list">${caYears(d).map((y) => row(fyName(y), `Assets of January to December ${y}`, y === caYear(d, S) ? TICK : "", `data-y="${y}"`)).join("")}</div>`, (s) => s.querySelectorAll<HTMLElement>("[data-y]").forEach((b) => { const go = (): void => { S.caFy = +b.dataset.y!; closeModal(); redraw(); }; b.addEventListener("click", go); b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }); })); return; }
