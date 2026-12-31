@@ -233,7 +233,11 @@ colours and type.
   says its visits, and its address and number wait until it's opened (Call is on the row).
 - **A person's, home's or policy's papers** (`docs.ts`, `newPapers`): how many main papers are in place, what's still to add (Add, Not
   needed), those in place with a green tick, then what isn't needed. An ID number stays hidden until Show number.
-- **Check**: `tests/e2e/newlook.mjs`, the longer jobs in `newflows.mjs`, and Life in `newlife.mjs`.
+- **A habit's own page**: its streak, then its month (a tick under each day done), what can be done, then the look back.
+- **Admin, the plan page, the activity log** (`admin.ts`): Admin says what's wrong first. Emails show only when a person is opened.
+- **Lock** (`core/lock.ts`): the same forms in both looks; only the picture and colours change. **Chats**: the PIN is six dots; the list
+  never shows a message, since each chat has its own PIN; your own messages are light violet.
+- **Check**: `tests/e2e/newlook.mjs`, the longer jobs in `newflows.mjs`, Life in `newlife.mjs`, Admin in `newadmin.mjs`.
 
 ## Keyboard and screen reader (Phase 5, approved 23 Dec 2026)
 - A sheet takes the focus, keeps Tab inside, and gives the focus back to its button when it closes (`openSheet` does this).
