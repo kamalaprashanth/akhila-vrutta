@@ -2,8 +2,9 @@
 import { addM, ymOf, type YM } from "./dates.ts";
 import { num, type MoneyData, type Paise } from "./data.ts";
 
-/** Adds up one figure of each item, in the list's order. */
-export const sumBy = <T>(list: readonly T[], f: (x: T, i: number) => number): number => list.reduce((a, x, i) => a + f(x, i), 0);
+/** Adds up one figure of each item, in the list's order. `f` gets the item alone: given its place too, a function whose second
+ *  value means something else (usInr) would add up wrongly (caught by taxflow, 31 Dec 2026). */
+export const sumBy = <T>(list: readonly T[], f: (x: T) => number): number => list.reduce((a, x) => a + f(x), 0);
 /** Plain total of a list of figures. */
 export const total = (list: readonly number[]): number => sumBy(list, (x) => x);
 /** The amounts of some entries, added up. */
