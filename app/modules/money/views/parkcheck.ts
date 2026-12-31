@@ -13,7 +13,7 @@ import { MONEY_COLLECTIONS } from "../../../core/store.ts";
 import { mainAcc } from "../calc/forecast.ts";
 import { parkAcc, parkHeldRaw } from "../calc/properties.ts";
 import { monthSetAside, parkNeed, parkOwnNeed } from "../calc/reserve.ts";
-import { mainFigures } from "./home.ts";
+import { mainFigures } from "../calc/today.ts";
 
 type T = Rec & { type?: string; accountId?: string; toAccountId?: string; amount?: Paise; date?: string; pot?: string; back?: string; parts?: { park?: string; amt: Paise; keys?: string[] }[] };
 

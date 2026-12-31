@@ -10,7 +10,7 @@ import { interestPlanned } from "../../app/modules/money/calc/interest.ts";
 import { formatINR, formatShort } from "../../app/core/money.ts";
 
 Object.assign(globalThis, { window: globalThis, document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, createElement: () => ({}) } });
-const { expenseTree } = await import("../../app/modules/money/views/home.ts");
+const { expenseTree } = await import("../../app/modules/money/calc/months.ts");
 
 const rs = (x: number): number => Math.round(x * 100);
 type R = Record<string, unknown> & { id: string };

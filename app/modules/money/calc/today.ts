@@ -1,0 +1,46 @@
+/** The main account and this week's bills, worked out once for every page and both designs. In paise. Nothing here draws. */
+import { addDays, lastDay, ymOf, type Day, type YM } from "./dates.ts";
+import { num, type MoneyData, type Paise, type Tx } from "./data.ts";
+import { balances } from "./accounts.ts";
+import { balancesToday, earlyIn, forecast, mainAcc, type ForecastRow } from "./forecast.ts";
+import { monthSetAside, obligations, parkComingBack, payTue, reserveState } from "./reserve.ts";
+import { reserveAcc } from "./properties.ts";
+import { sumBy } from "./lists.ts";
+
+type Row = ForecastRow;
+export interface MainFigures { name: string; cb: Paise; inS: Paise; outS: Paise; end: Paise; back: Paise; intIn: Paise; later: Paise; early: Paise }
+/** The main account today and at month-end: what's still coming in and going out this month. */
+export function mainFigures(d: MoneyData): MainFigures | null {
+  const m = mainAcc(d);
+  if (!m) return null;
+  const cur = forecast(d, 1).months[0]!;
+  // today's balance leaves out entries dated after today; those dated later this month still count by month-end, and
+  // income in early for next month (a salary on the 29th) doesn't (owner's choice, 29 Dec 2026)
+  const cbToday = balancesToday(d).get(m.id) ?? 0, later = (balances(d, lastDay(ymOf(d.today))).get(m.id) ?? 0) - cbToday, early = earlyIn(d, m.id, ymOf(d.today));
+  const on = (id?: string | null): boolean => !id || id === m.id, isIn = (r: Row): boolean => r.type === "income" || (r.type === "transfer" && r.toAccountId === m.id);
+  const pend = (cur.rows as Row[]).filter((r) => !r.paid && (r.type === "transfer" ? (r.accountId === m.id) !== (r.toAccountId === m.id) && (r.accountId === m.id || r.toAccountId === m.id) : on(r.accountId)));
+  // the reserve's set-aside this month, less what it nets off (that money stays in the main account for the card bills)
+  const ra = reserveAcc(d), msa = monthSetAside(d), sa = ra ? (msa && msa.from.id === m.id ? msa.reserve : reserveState(d).setAside) : 0;
+  // parked bills paid from the reserve's account leave the main account for good (7 Dec 2026); those it pays itself come back
+  // (12 Dec 2026: what's left to park is net of money already parked and spare; only the part for the main account's own
+  // bills comes back, so the rest is what leaves: counting the reserve account's bills in full counted the spare twice)
+  const pk = msa?.park ? msa.bills - Math.min(msa.bills, sumBy([...msa.park.cards, ...msa.park.budgets].filter((c) => c.acc === m.id), (c) => c.amt)) : 0;
+  // and money already parked for bills the main account pays comes back for them (8 Dec 2026: it was counted out twice)
+  const back = parkComingBack(d);
+  const saOut = ra && ra.id !== m.id ? sa + pk : 0, saIn = ra && ra.id === m.id ? sa : 0;
+  const amt = (r: Row): Paise => num(r.amount);
+  const inS = sumBy(pend.filter(isIn), amt) + saIn + back, outS = sumBy(pend.filter((r) => !isIn(r)), amt) + saOut;
+  const intIn = sumBy(pend.filter((r) => r.src === "i"), amt);
+  return { name: String(m.name), cb: cbToday, inS, outS, end: cbToday + later + inS - outS - early, back, intIn, later, early };
+}
+
+type Due = ReturnType<typeof obligations>[number];
+/** What Pay by Tuesday holds: the bills to pay before the Tuesday after it, those that pay themselves, and next week's. */
+export function weekBills(d: MoneyData): { pay: Due[]; total: Paise; auto: Due[]; next: Due[]; nextTotal: Paise; nextT: Day } {
+  const T = payTue(d), end = addDays(T, 6), O = obligations(d, 21), bill = (o: Due): boolean => o.type !== "income" && o.type !== "investment" && !o.budget;
+  const pay = O.filter((o) => !o.auto && bill(o) && o.date <= end), auto = O.filter((o) => o.auto && bill(o) && o.date >= d.today && o.date <= end);
+  const next = O.filter((o) => !o.auto && bill(o) && o.date > end && o.date <= addDays(end, 7));
+  return { pay, total: sumBy(pay, (o) => o.amount), auto, next, nextTotal: sumBy(next, (o) => o.amount), nextT: addDays(T, 7) };
+}
+/** Spent in a month, by the date it was spent (not history brought in from before). */
+export const spentIn = (d: MoneyData, ym: YM): Paise => sumBy(d.live<Tx & { hist?: boolean }>("txns").filter((t) => t.type === "expense" && !t.hist && ymOf(t.date ?? "") === ym), (t) => num(t.amount));

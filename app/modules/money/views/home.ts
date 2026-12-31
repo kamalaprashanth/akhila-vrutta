@@ -10,17 +10,19 @@ import { aiOn } from "../../../core/ai.ts";
 import { esc } from "../../../core/dom.ts";
 import { addDays, addM, dayDiff, dayIn, dLabel, lastDay, mLabel, MN, mShort, ymOf, type Day, type YM, newerFirst } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
-import { balances, countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "../calc/accounts.ts";
-import { accName, catName, catTop, cemiDue, paidMap, planFor } from "../calc/plan.ts";
-import { balancesToday, earlyIn, forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
-import { backBy, bigBills, isAutoItem, itemDate, monthSetAside, parkEarns, fromSavings, parkComingBack, parkedMainLines, obligations, payTue, readiness, reserveBack, reserveState, resvPaid, resvPlanned, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
-import { parkAcc, reserveAcc } from "../calc/properties.ts";
+import { balances, type Account } from "../calc/accounts.ts";
+import { accName, catName, paidMap } from "../calc/plan.ts";
+import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
+import { backBy, bigBills, isAutoItem, itemDate, monthSetAside, parkEarns, parkedMainLines, obligations, payTue, readiness, reserveBack, reserveState, type MonthSetAside, type Shortfall } from "../calc/reserve.ts";
+import { parkAcc } from "../calc/properties.ts";
 import { parkOff, parkPick } from "../ui/parksel.ts";
-import { catLbl, feeCat, invChg, isRepay, monthFigures, offBook, type MonthFigures } from "../calc/insights.ts";
+import { catLbl } from "../calc/insights.ts";
 import { kindOf, schedule } from "../calc/loans.ts";
 import { money, txLine, type Tx } from "./txlist.ts";
 import { CC, rs0, short } from "./accounts.ts";
-import { lastMonths } from "../calc/lists.ts";
+import { sumBy } from "../calc/lists.ts";
+import { mainFigures, spentIn, weekBills } from "../calc/today.ts";
+import { catJump, expenseTree, incOf, limitRows, mfigI, usualSpend } from "../calc/months.ts";
 import { nwHistory } from "../calc/wealth.ts";
 import { dFull, findRepeats, goalSum } from "./plan.ts";
 import type { Page, PageHost } from "./pages.ts";
@@ -87,7 +89,7 @@ function parkCard(d: MoneyData, m: MonthSetAside): string {
   const all = [...p.cards, ...p.budgets];
   const bills = `<div class="pksec"><div class="pksh"><i class="pkb"></i>For bills · goes out this month</div>
       ${all.map((l) => tick(l.key, `${esc(l.name.replace(/ bill$/, ""))} ${sub(l)}`, rs0(l.amt))).join("")}
-      ${p.carry > 50 && pick.lines.length ? line("Already parked (carried over)", `−${rs0(Math.min(p.carry, pick.lines.reduce((x, l) => x + l.amt, 0)))}`) : ""}
+      ${p.carry > 50 && pick.lines.length ? line("Already parked (carried over)", `−${rs0(Math.min(p.carry, sumBy(pick.lines, (l) => l.amt)))}`) : ""}
       ${line("Parked for bills", rs0(pick.bills), "st")}</div>`;
   const res = pick.reserve, reserve = res > 50 ? `<div class="pksec"><div class="pksh"><i class="pkr"></i>Into the big-bills reserve · stays</div>
       ${m.share ? line("This month's set-aside", rs0(m.share)) : ""}
@@ -103,7 +105,7 @@ function parkCard(d: MoneyData, m: MonthSetAside): string {
     const have = balances(d).get(m.from.id) ?? 0, needBy = m.short ? `needs ${rs0(m.short.need)} more by ${dShort(m.short.by ?? m.short.date)} for its bills` : `needs what it has until ${dShort(m.firstBack ?? d.today)}`;
     return `<div class="sacard pkcard" id="setAside"><div class="sah"><b>Park in ${esc(m.to.name)}</b><button type="button" class="ii" data-sainfo="1" aria-label="What's in it">${INFO_ICON}</button></div>
       <div class="sawarn">${esc(m.from.name)} can't spare this: it has ${rs0(Math.max(0, have))} and ${needBy}. Nothing to park this month${m.short ? `; see Pay by Tuesday for the move into ${esc(m.from.name)}` : ""}.</div>
-      <div class="pkl"><span class="mut">${all.map((l) => esc(l.name.replace(/ bill$/, ""))).join(", ")} · ${+all[0]!.due.slice(8)}${all.length > 1 ? `–${+all[all.length - 1]!.due.slice(8)}` : ""} ${mon}</span><b>${rs0(all.reduce((x, l) => x + l.amt, 0))}</b></div>
+      <div class="pkl"><span class="mut">${all.map((l) => esc(l.name.replace(/ bill$/, ""))).join(", ")} · ${+all[0]!.due.slice(8)}${all.length > 1 ? `–${+all[all.length - 1]!.due.slice(8)}` : ""} ${mon}</span><b>${rs0(sumBy(all, (l) => l.amt))}</b></div>
       <div class="satot"><b>Nothing to move</b><span class="btns" style="flex-wrap:nowrap;gap:6px"><button class="btn sm pri" type="button" data-pkskip="1">Not this month</button></span></div></div>`;
   }
   const partial = !none && all.some((l) => !m.fits.has(l.key));
@@ -148,7 +150,7 @@ export function dashMoney(d: MoneyData): DashMoney | null {
   const f = mainFigures(d), mn = mainAcc(d);
   if (!f || !mn) return null;
   const td = d.today, T = payTue(d), end = addDays(T, 6), endM = lastDay(ymOf(td));
-  const pay = obligations(d, 21).filter((o) => !o.auto && o.type !== "income" && o.type !== "investment" && !o.budget && o.date <= end).map((o) => ({ key: o.key, name: o.name, amount: o.amount, date: o.date }));
+  const pay = weekBills(d).pay.map((o) => ({ key: o.key, name: o.name, amount: o.amount, date: o.date }));
   const moves = tueReadiness(d).filter((s) => s.from && s.by! <= end).map((s) => isBringBack(d, s)
     ? { from: String(s.from!.name), to: String(s.acc.name), amt: s.first, act: `data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(parkedFor(d, s))}"`, why: `Parked for ${esc(parkedFor(d, s))}; ${esc(s.acc.name)} pays them on ${dShort(s.date)}.` }
     : { from: String(s.from!.name), to: String(s.acc.name), amt: s.first, act: `data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(s.item.name)}"`, why: `${esc(s.acc.name)} is ${shortHead(s)}: ${shortWhy(s)}.` });
@@ -175,9 +177,7 @@ export function payTueParts(d: MoneyData, st: HomeState) {
   // looks as far ahead as the short-balance alert (to the month's end, or this card's week when that's later), so both
   // pick the same account to move from: parked money first (fix, 16 Dec 2026: 45 days ahead chose another bank)
   const Rd = tueReadiness(d);
-  const bill = (o: typeof O[number]): boolean => o.type !== "income" && o.type !== "investment" && !o.budget;
-  const pay = O.filter((o) => !o.auto && bill(o) && o.date <= end), auto = O.filter((o) => o.auto && bill(o) && o.date >= td && o.date <= end);
-  const next = O.filter((o) => !o.auto && bill(o) && o.date > end && o.date <= addDays(end, 7)), nextT = addDays(T, 7), nextSum = next.reduce((x, o) => x + o.amount, 0);
+  const { pay, total: tot, auto, next, nextTotal: nextSum, nextT } = weekBills(d);
   // the month's set-aside has its own card from the 1st (27 Nov 2026); what it nets off isn't shown here again
   const msa = monthSetAside(d), moves = Rd.filter((s) => s.from && s.by! <= end), backs = reserveBack(d, end, msa?.netted ?? 0);
   const asides: { k: string; name: string; amt: Paise; wrap?: boolean; sub: string }[] = [];
@@ -186,7 +186,7 @@ export function payTueParts(d: MoneyData, st: HomeState) {
   if (!pay.length && !moves.length && !backs.length && !asides.length && !auto.length && !next.length) return null;
   const nextLine = next.length ? `<button type="button" class="ptnext" data-ptnext="1" aria-expanded="${!!st.ptNext}"><span>Next Tue ${dLabel(nextT)} · ${next.length} to pay · ${rs0(nextSum)}</span><span aria-hidden="true">${st.ptNext ? "▴" : "›"}</span></button>
     ${st.ptNext ? `<div class="ptnl">${next.map((o) => `<div><span>${esc(o.name)}</span><b>${rs0(o.amount)}</b></div>`).join("")}</div>` : ""}` : "";
-  const tot = pay.reduce((x, o) => x + o.amount, 0), n = pay.length;
+  const n = pay.length;
   const split = (o: typeof O[number]): [string, string] => { const i = o.name.indexOf(" · "); return (o.src as string) === "pp" && i > 0 ? [o.name.slice(i + 3), o.name.slice(0, i)] : [o.name, ""]; };
   const when = (o: typeof O[number]): string => { if (o.date < td) return `<span class="ccbad">was due ${dShort(o.date)}</span>`; if (o.anyDay) return `any day in ${MN[+o.ym.slice(5) - 1]}`; if (!isTue && o.date < T) return `<span class="ccbad">due ${dShort(o.date)} · before Tue</span>`; return `due ${dLabel(o.date)}`; };
   const row = (main: string, sub: string, amt: string, btn: string): string => `<div class="ptrow"><div class="main"><div class="t">${main}</div><div class="s">${sub}</div></div><div class="amt">${amt}</div>${btn}</div>`;
@@ -203,7 +203,7 @@ export function payTueParts(d: MoneyData, st: HomeState) {
     ? row(`↩ Bring back from ${esc(s.from!.name)}`, `parked for ${esc(parkedFor(d, s))} · ${esc(s.acc.name)} pays them · ${dShort(s.date)}`, rs0(s.first), `<button class="btn sm pri" type="button" data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(parkedFor(d, s))}">Bring back</button>`)
     : row(`${esc(s.from!.name)} → ${esc(s.acc.name)}`, `for ${esc(s.item.name)} · ${dShort(s.date)}`, rs0(s.first), `<button class="btn sm pri" type="button" data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(s.item.name)}">Move</button>`)).join("");
   // reserve bills paid by card or another account: the money goes back out of the reserve's account (27 Nov 2026)
-  const backRows = backs.map((b) => { const n = b.groups.reduce((x, g) => x + g.items.length, 0), on = [...new Set(b.groups.map((g) => g.acc))].join(", ");
+  const backRows = backs.map((b) => { const n = sumBy(b.groups, (g) => g.items.length), on = [...new Set(b.groups.map((g) => g.acc))].join(", ");
     return row(`${esc(b.from.name)} → ${esc(b.to.name)}<button type="button" class="ii" data-rback="${esc(b.to.id)}" aria-label="Which bills, and why">${INFO_ICON}</button>`, `${n} reserve bill${n === 1 ? "" : "s"} · ${esc(on)}`, rs0(b.amt), `<button class="btn sm pri" type="button" data-ptback="${esc(b.to.id)}|${esc(b.from.id)}|${b.amt / 100}">Move</button>`); }).join("");
   const asideRows = asides.map((x) => row(esc(x.name), x.wrap ? `<span class="swrap">${esc(x.sub)}</span>` : esc(x.sub), rs0(x.amt), `<button class="btn sm pri" type="button" data-ptaside="${esc(x.k)}|${Math.round(x.amt / 100)}">Done</button>`)).join("");
   const autoLine = auto.length ? `<div class="ptauto">Auto · ${auto.map((o) => { const sh = Rd.find((x) => x.item.key === o.key); return `${esc(o.name)} ${rs0(o.amount)} ${wd(o.date)} ${+o.date.slice(8)} ${sh ? '<span class="ccbad">short</span>' : "✓"}`; }).join(" · ")}</div>` : "";
@@ -267,7 +267,7 @@ function investCard(d: MoneyData): string {
   const now = ymOf(d.today), td = d.today, m = forecast(d, 1).months[0]!, inv = m.rows.filter((r) => r.type === "investment" && num(r.amount) > 50) as Row[];
   const todo = inv.filter((r) => !r.paid && !isAutoItem(d, r)), auto = inv.filter((r) => isAutoItem(d, r));
   if (!todo.length) return "";
-  const dt = (r: Row): Day => itemDate(r, now) || td, day = todo.map(dt).sort()[0]!, tot = todo.reduce((s, r) => s + num(r.amount), 0), first = todo.find((r) => r.moved);
+  const dt = (r: Row): Day => itemDate(r, now) || td, day = todo.map(dt).sort()[0]!, tot = sumBy(todo, (r) => num(r.amount)), first = todo.find((r) => r.moved);
   const late = day < td, dd = dayDiff(td, day);
   return `<div class="ptcard inv"><div class="pth"><div><div class="ptt" style="cursor:default">Invest day</div><div class="pts">${dShort(day)} · ${late ? `<span class="ccbad">${-dd} day${dd === -1 ? "" : "s"} ago</span>` : dd === 0 ? "today" : dd === 1 ? "tomorrow" : `in ${dd} days`}${first ? (() => { const od = dayIn(+now.slice(0, 4), +now.slice(5), first.moved!), g = new Date(od + "T00:00").getDay(); return ` · ${dLabel(od)} is a ${g === 0 ? "Sunday" : g === 6 ? "Saturday" : "market holiday"}`; })() : ""}</div></div>
       <div class="ptr"><b>${rs0(tot)}</b><span>${todo.length} to buy</span></div></div>
@@ -309,43 +309,6 @@ export function needsYou(d: MoneyData): Need[] {
   return out.sort((a, b) => a.w - b.w || (a.d || 99) - (b.d || 99));
 }
 
-/* ---------- this month's spending, by account and category ---------- */
-type Grp = { name: string; order: number; total: Paise; cats: Map<string, { total: Paise; subs: Map<string, Paise> }> };
-export function expenseTree(d: MoneyData, ym: YM): [string, Grp][] {
-  const now = ymOf(d.today), G = new Map<string, Grp>();
-  const grp = (k: string, name: string, order: number): Grp => { if (!G.has(k)) G.set(k, { name, order, total: 0, cats: new Map() }); return G.get(k)!; };
-  const add = (g: Grp, top: string, sub: string | null, v: Paise): void => { g.total += v; if (!g.cats.has(top)) g.cats.set(top, { total: 0, subs: new Map() }); const c = g.cats.get(top)!; c.total += v; if (sub != null) c.subs.set(sub, (c.subs.get(sub) || 0) + v); };
-  const accGrp = (id?: string | null): Grp => { const a = id ? d.byId<Account>("accounts", id) : undefined; return a ? grp("a:" + a.id, String(a.name), a.type === "card" ? 1 : 0) : grp("a:none", "No account", 2); };
-  type T = Tx & { link?: string };
-  const sav = fromSavings(d);
-  for (const t of d.live<T & { loanId?: string }>("txns")) if (isRepay(t) && !offBook(t) && ymOf(t.date ?? "") === ym) { const l = d.byId<Rec & { name?: string; lender?: string }>("loans", t.loanId ?? ""); add(grp("repay", "Loan repayments", 4), l ? `Repay ${l.lender || l.name}` : "Repayment", null, num(t.amount)); }
-  for (const t of d.live<T>("txns")) if (t.type === "expense" && !offBook(t) && !histCovered(d, t) && expMonth(d, t) === ym) {
-    const v = resvPaid(d, t) ? sav.get(t.id) ?? 0 : num(t.amount);
-    if (!v) continue;
-    if (t.link && t.link.startsWith("l:")) { const l = d.byId<Rec & { name?: string }>("loans", t.link.slice(2).split("|")[0]!); add(grp("emi", "EMIs", 3), l ? `${l.name} EMI` : "EMI", null, v); continue; }
-    if (t.link && t.link.startsWith("p:")) { const l = d.byId<Rec & { name?: string; lender?: string }>("loans", t.link.slice(2).split(":")[0]!); add(grp("repay", "Loan repayments", 4), l ? `Repay ${l.lender || l.name}` : "Repayment", null, v); continue; }
-    const top = (t.categoryId ? catTop(d, t.categoryId) : "") || "none";
-    add(accGrp(t.accountId), top, t.categoryId || "none", v);
-  }
-  for (const t of d.live<T>("txns")) if (t.type === "investment" && invChg(t) && ymOf(t.date ?? "") === ym) { const f = feeCat(d); add(accGrp(t.accountId), (f ? catTop(d, f) : "") || "none", f || "none", invChg(t)); }
-  for (const a of d.live<Account & { stmtDay?: number }>("accounts")) { const od = openDateOf(a); if (a.type === "card" && countsAcc(a) && num(a.stmtDay) >= 1 && num(a.opening) < 0 && od && ymOf(dueOf(a, stmtFor(a, od))) === ym) add(accGrp(a.id), "cardopen", null, -num(a.opening)); }
-  if (ym >= now) {
-    const paid = paidMap(d);
-    for (const it of planFor(d, ym)) {
-      if (it.type === "investment" && it.chg && !paid.has(it.key)) { const f = feeCat(d); add(accGrp(it.accountId), (f ? catTop(d, f) : "") || "none", f || "none", Math.min(num(it.amount), it.chg)); continue; }
-      if (it.type !== "expense" || it.src === "c" || paid.has(it.key)) continue;
-      const v = resvPlanned(d, it) ? sav.get(it.key) ?? 0 : num(it.amount);
-      if (!v) continue;
-      if (it.src === "l") add(grp("emi", "EMIs", 3), it.name, null, v);
-      else if (it.src === "p") add(grp("repay", "Loan repayments", 4), it.name, null, v);
-      else if (it.src === "b") add(grp("budget", "Budgets left", 5), it.name, null, v);
-      else { const top = (it.categoryId ? catTop(d, it.categoryId) : "") || "none"; add(accGrp(it.accountId), top, it.categoryId || "none", v); }
-    }
-    for (const e of cemiDue(d, ym)) add(accGrp(e.card), (e.cat ? catTop(d, e.cat) : "") || "none", e.cat || "none", e.v);
-  }
-  return [...G.entries()].sort((a, b) => b[1].total - a[1].total);
-}
-
 /* ---------- insights ---------- */
 export const IC: Record<string, string> = {
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16l5-5 4 4 7-7"/><path d="M15 8h5v5"/></svg>',
@@ -355,43 +318,23 @@ export const IC: Record<string, string> = {
   piggy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11a7 6 0 0113-2h2v4l-2 1v3h-3v-2H9v2H6v-3a6 6 0 01-1-3z"/><path d="M15 10v.01"/></svg>',
   target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 12v.01"/></svg>',
 };
-const propTxSet = (d: MoneyData): Set<string> => d.memo("ptx", () => new Set(d.live<Rec & { txnId?: string }>("propItems").filter((i) => i.txnId && !i.deleted).map((i) => i.txnId!)));
-type MF = MonthFigures & { propEx?: Paise };
-/** Month figures without property payments (one-off, often loan-funded, they'd swamp the comparisons). */
-export const mfigI = (d: MoneyData, ym: YM): MF => d.memo("mfi:" + ym, () => {
-  const f = monthFigures(d, ym), P = propTxSet(d);
-  if (!P.size) return f;
-  let ex = 0;
-  const bc = new Map(f.byCat);
-  for (const t of d.live<Tx>("txns")) if (t.type === "expense" && P.has(t.id) && expMonth(d, t) === ym && !offBook(t) && !histCovered(d, t)) { ex += num(t.amount); const k = (t.categoryId ? catTop(d, t.categoryId) : "") || "none"; bc.set(k, (bc.get(k) || 0) - num(t.amount)); }
-  return ex ? { ...f, expense: f.expense - ex, byCat: bc, propEx: ex } : f;
-});
-const incOf = (f: MonthFigures): Paise => f.income - (f.byInc.get("carry") || 0);
-interface Cat extends Rec { name: string; kind?: string; parentId?: string | null; limit?: Paise }
-export function limitRows(d: MoneyData, ym: YM): { c: Cat; sp: Paise; lim: Paise; p: number }[] {
-  const f = monthFigures(d, ym);
-  return d.live<Cat>("categories").filter((c) => c.kind === "expense" && num(c.limit) > 0 && !c.parentId).map((c) => { const sp = f.byCat.get(c.id) || 0; return { c, sp, lim: num(c.limit), p: sp / num(c.limit) * 100 }; }).sort((a, b) => b.p - a.p);
-}
 interface Insight { cls: string; ic: string; tag: string; t: string; s: string; at: string }
 export function smartInsights(d: MoneyData, h: { pref<T>(k: string, d: T): T }): Insight[] {
-  const now = ymOf(d.today), out: Insight[] = [], f = mfigI(d, now), past = lastMonths(d, 6, addM(now, -1)).map((ym) => mfigI(d, ym)).filter((x) => x.expense > 50);
-  const med = (v: number[]): number => { const a = [...v].sort((x, y) => x - y), n = a.length; return n ? (n % 2 ? a[(n - 1) / 2]! : (a[n / 2 - 1]! + a[n / 2]!) / 2) : 0; };
-  const avg = med(past.map((x) => x.expense));
+  const now = ymOf(d.today), out: Insight[] = [], f = mfigI(d, now);
+  const { usual: avg, months: usualN } = usualSpend(d);
   if (avg > 0 && f.expense > 0) {
     const dd = (f.expense - avg) / avg * 100;
-    out.push(Math.abs(dd) < 8 ? { cls: "", ic: "piggy", tag: "On track", t: `${MN[+now.slice(5) - 1]} heads for ${money(f.expense)}`, s: `About the same as a typical month (${money(avg)}, the middle of the last ${past.length}).`, at: 'data-ins="trends"' }
+    out.push(Math.abs(dd) < 8 ? { cls: "", ic: "piggy", tag: "On track", t: `${MN[+now.slice(5) - 1]} heads for ${money(f.expense)}`, s: `About the same as a typical month (${money(avg)}, the middle of the last ${usualN}).`, at: 'data-ins="trends"' }
       : { cls: dd > 0 ? "bad" : "good", ic: dd > 0 ? "up" : "down", tag: dd > 0 ? "Higher" : "Lower", t: `Spending ${Math.abs(dd).toFixed(0)}% ${dd > 0 ? "above" : "below"} usual`, s: `${MN[+now.slice(5) - 1]} heads for ${money(f.expense)} (so far + still due); a typical month is ${money(avg)}. Property payments are left out.`, at: 'data-ins="trends"' });
   }
   {
-    const p3 = lastMonths(d, 3, addM(now, -1)).map((ym) => mfigI(d, ym));
-    let best: { k: string; v: number; a: number; d: number } | null = null;
-    for (const [k, v] of f.byCat) { if (k === "cardopen" || k === "repay" || k === "none") continue; const a = p3.reduce((s, x) => s + (x.byCat.get(k) || 0), 0) / 3, dd = v - a; if (dd > Math.max(200000, a * .3) && (!best || dd > best.d)) best = { k, v, a, d: dd }; }
+    const best = catJump(d);
     if (best) out.push({ cls: "warn", ic: "up", tag: "Category jump", t: `${catLbl(d, best.k)}: ${money(best.v)}`, s: best.a < 100 ? `New this month: nothing in this category in the last 3 months.` : `${money(best.d)} more than your 3-month average of ${money(best.a)}.`, at: 'data-ins="trends"' });
   }
   for (const x of limitRows(d, now).filter((x) => x.p >= 80).slice(0, 2)) out.push({ cls: x.p > 100 ? "bad" : "warn", ic: "alert", tag: x.p > 100 ? "Over limit" : "Near limit", t: `${x.c.name}: ${x.p.toFixed(0)}% of limit`, s: `${money(x.sp)} of ${money(x.lim)} this month${x.p > 100 ? `, over by ${money(x.sp - x.lim)}` : ""}.`, at: 'data-ins="month"' });
   { const hh = nwHistory(d); if (hh.length >= 2) { const a = hh[hh.length - 2]!, b = hh[hh.length - 1]!, dd = b.total - a.total; if (Math.abs(dd) > 100000) out.push({ cls: dd >= 0 ? "good" : "bad", ic: dd >= 0 ? "up" : "down", tag: "Net worth", t: `${dd >= 0 ? "Up" : "Down"} ${money(Math.abs(dd))} since ${MN[+a.ym.slice(5) - 1]}`, s: `Heading for ${money(b.total)} at month-end${a.est ? " (last month is estimated)" : ""}.`, at: 'data-acct="overview"' }); } }
   { const lm = mfigI(d, addM(now, -1)), li = incOf(lm); if (li > 50) { const r = (li - lm.expense) / li * 100; out.push({ cls: r >= 20 ? "good" : r < 0 ? "bad" : "", ic: "piggy", tag: "Savings rate", t: `You kept ${r.toFixed(0)}% of ${MN[+addM(now, -1).slice(5) - 1]}'s income`, s: `Income ${money(li)}, spent ${money(lm.expense)}. Investing counts as saving.`, at: 'data-ins="trends"' }); } }
-  { const Rp = findRepeats(d, h.pref<string[]>("repIgnore", [])); if (Rp.length) out.push({ cls: "", ic: "repeat", tag: "Repeat payments", t: `${Rp.length} regular payment${Rp.length === 1 ? "" : "s"} not in your plan`, s: `${esc(Rp.slice(0, 2).map((r) => r.name).join(", "))}${Rp.length > 2 ? "…" : ""} · about ${money(Rp.reduce((a, r) => a + r.monthly, 0))} a month.`, at: 'data-ptgo="regular"' }); }
+  { const Rp = findRepeats(d, h.pref<string[]>("repIgnore", [])); if (Rp.length) out.push({ cls: "", ic: "repeat", tag: "Repeat payments", t: `${Rp.length} regular payment${Rp.length === 1 ? "" : "s"} not in your plan`, s: `${esc(Rp.slice(0, 2).map((r) => r.name).join(", "))}${Rp.length > 2 ? "…" : ""} · about ${money(sumBy(Rp, (r) => r.monthly))} a month.`, at: 'data-ptgo="regular"' }); }
   for (const g of d.live<Rec & { name?: string; target?: Paise; by?: YM }>("goals")) { const x = goalSum(d, g); if (x.need > 50 && x.monthsLeft > 0) { out.push({ cls: "", ic: "target", tag: "Goal", t: `${g.name}: ${x.pct.toFixed(0)}% there`, s: `Put aside ${money(x.need)} a month to reach ${money(num(g.target))} by ${mShort(g.by!)}.`, at: 'data-ptgo="goals"' }); break; } }
   return out.slice(0, 5);
 }
@@ -402,29 +345,6 @@ function insightCards(d: MoneyData, st: HomeState, h: PageHost): string {
   return `<div class="sh"><h3 aria-level="2">Insights</h3><button class="lnk" type="button" data-insopen="1">Hide</button>${aiOn() ? `<button class="lnk" type="button" data-go="advisor">Ask your advisor ›</button>` : ""}</div><div class="icards">${I.map((x) => `<button class="icard ${x.cls}" type="button" ${x.at}><span class="ii">${IC[x.ic]}</span><span><span class="itag">${x.tag}</span><div class="it">${x.t}</div><div class="is">${x.s}</div></span></button>`).join("")}</div>`;
 }
 
-/** The main account today and at month-end: what's still coming in and going out this month. */
-export function mainFigures(d: MoneyData): { name: string; cb: Paise; inS: Paise; outS: Paise; end: Paise; back: Paise; intIn: Paise; later: Paise; early: Paise } | null {
-  const m = mainAcc(d);
-  if (!m) return null;
-  const cur = forecast(d, 1).months[0]!, bal = balances(d);
-  // today's balance leaves out entries dated after today; those dated later this month still count by month-end, and
-  // income in early for next month (a salary on the 29th) doesn't (owner's choice, 29 Dec 2026)
-  const cbToday = balancesToday(d).get(m.id) ?? 0, later = (balances(d, lastDay(ymOf(d.today))).get(m.id) ?? 0) - cbToday, early = earlyIn(d, m.id, ymOf(d.today));
-  const on = (id?: string | null): boolean => !id || id === m.id, isIn = (r: Row): boolean => r.type === "income" || (r.type === "transfer" && r.toAccountId === m.id);
-  const pend = (cur.rows as Row[]).filter((r) => !r.paid && (r.type === "transfer" ? (r.accountId === m.id) !== (r.toAccountId === m.id) && (r.accountId === m.id || r.toAccountId === m.id) : on(r.accountId))), cb = bal.get(m.id) || 0;
-  // the reserve's set-aside this month, less what it nets off (that money stays in the main account for the card bills)
-  const ra = reserveAcc(d), msa = monthSetAside(d), sa = ra ? (msa && msa.from.id === m.id ? msa.reserve : reserveState(d).setAside) : 0;
-  // parked bills paid from the reserve's account leave the main account for good (7 Dec 2026); those it pays itself come back
-  // (12 Dec 2026: what's left to park is net of money already parked and spare; only the part for the main account's own
-  // bills comes back, so the rest is what leaves: counting the reserve account's bills in full counted the spare twice)
-  const pk = msa?.park ? msa.bills - Math.min(msa.bills, [...msa.park.cards, ...msa.park.budgets].filter((c) => c.acc === m.id).reduce((x, c) => x + c.amt, 0)) : 0;
-  // and money already parked for bills the main account pays comes back for them (8 Dec 2026: it was counted out twice)
-  const back = parkComingBack(d);
-  const saOut = ra && ra.id !== m.id ? sa + pk : 0, saIn = ra && ra.id === m.id ? sa : 0;
-  const inS = pend.filter(isIn).reduce((x, r) => x + num(r.amount), 0) + saIn + back, outS = pend.filter((r) => !isIn(r)).reduce((x, r) => x + num(r.amount), 0) + saOut;
-  const intIn = pend.filter((r) => r.src === "i").reduce((x, r) => x + num(r.amount), 0);
-  return { name: String(m.name), cb: cbToday, inS, outS, end: cbToday + later + inS - outS - early, back, intIn, later, early };
-}
 /** The hero's tap-through (11 Dec 2026): how today's balance becomes the month-end one. */
 export function heroSheet(d: MoneyData): void {
   const f = mainFigures(d);
@@ -442,20 +362,19 @@ export function heroSheet(d: MoneyData): void {
 export function moneySummary(d: MoneyData): { name: string; cb: Paise; end: Paise; tue: Day; isTue: boolean; n: number; tot: Paise; spent: Paise; sa: string } | null {
   const f = mainFigures(d);
   if (!f) return null;
-  const td = d.today, T = payTue(d), end = addDays(T, 6);
-  const pay = obligations(d, 21).filter((o) => !o.auto && o.type !== "income" && o.type !== "investment" && !o.budget && o.date <= end);
+  const td = d.today, T = payTue(d), { pay, total } = weekBills(d);
   const m = monthSetAside(d), pk = parkedToday(d);
   const pp = m?.park ? parkPick(m) : null;
   const sa = m?.park && pp ? (m.park.more ? `Park ${rs0(pp.total)} more in ${m.to.name} · ${[...m.park.cards, ...m.park.budgets].filter((l) => pp.lines.includes(l)).map((l) => l.name.replace(/ bill$/, "")).join(", ")}`
       : `Park in ${m.to.name} ${rs0(pp.total)} · Bills ${rs0(pp.bills)} · Reserve ${rs0(pp.reserveOn ? pp.reserve : 0)}`)
     : m ? (m.total > 50 ? `Set aside for ${MN[+m.ym.slice(5) - 1]} · ${m.from.name} → ${m.to.name} ${rs0(m.total)}` : `Set aside for ${MN[+m.ym.slice(5) - 1]} · nothing to move, mark it done`)
     : pk ? `✓ Parked ${rs0(pk.amt)} in ${pk.to} · today` : "";
-  return { sa, name: f.name, cb: f.cb, end: f.end, tue: T, isTue: T === td, n: pay.length, tot: pay.reduce((x, o) => x + o.amount, 0), spent: d.live<Tx & { hist?: boolean }>("txns").filter((t) => t.type === "expense" && !t.hist && ymOf(t.date ?? "") === ymOf(td)).reduce((x, t) => x + num(t.amount), 0) };
+  return { sa, name: f.name, cb: f.cb, end: f.end, tue: T, isTue: T === td, n: pay.length, tot: total, spent: spentIn(d, ymOf(td)) };
 }
 
 /** The whole page. */
 export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"first" | "adv" | "pay" | "setAside" | "short" | "invest" | "renew" | "hero" | "needs" | "ins" | "recent", string> {
-  const now = ymOf(d.today), cur = forecast(d, 1).months[0]!, m = mainAcc(d), bal = balances(d);
+  const now = ymOf(d.today), m = mainAcc(d);
   const first = !d.live("txns").length && !d.live("recurring").length && !d.live("loans").length;
   let hero = "";
   if (m) {

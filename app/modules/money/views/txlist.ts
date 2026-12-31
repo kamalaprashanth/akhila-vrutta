@@ -6,7 +6,7 @@
 import { formatINR } from "../../../core/money.ts";
 import { atomsOf, type AtomAcc } from "../calc/atoms.ts";
 import { addM, MN, mLabel, mShort, ymOf, type Day, type YM } from "../calc/dates.ts";
-import { num, type MoneyData, type Paise, type Rec, type Txn } from "../calc/data.ts";
+import { num, type MoneyData, type Paise, type Rec, type Txn, type Tx } from "../calc/data.ts";
 import { accEff, forYmOf, monthNet, type Account } from "../calc/accounts.ts";
 import { accName, catName, fmtD } from "../calc/plan.ts";
 import { mainAcc } from "../calc/forecast.ts";
@@ -30,11 +30,7 @@ export const TX_TYPES: [string, string][] = [["all", "All"], ["expense", "Expens
 export const PERIODS: [string, string][] = [["month", "Month"], ["3m", "Last 3 months"], ["year", "This year"], ["all", "All time"], ["custom", "Custom range"]];
 export const blankFilter = (type = "all"): TxFilter => ({ type, cat: "", acc: "", tag: "", period: "month", from: "", to: "", q: "" });
 
-export interface Tx extends Txn {
-  toAccountId?: string; categoryId?: string; note?: string; instrument?: string; tags?: string[]; paidBy?: string;
-  carry?: Paise; dir?: "in" | "out"; fromLoan?: string; fundLoan?: string; fundAmt?: Paise; funds?: { loan?: string; amt?: Paise; part?: string }[];
-  budgetId?: string; splitOf?: string; charges?: Paise; link?: string; cemi?: string;
-}
+export type { Tx } from "../calc/data.ts";
 /** EPF, PPF and broker-trade entries listed for reference (never counted). Amounts in paise. */
 export interface RefItem { id: string; type: "epf" | "trade" | "move"; date: Day; amount: Paise; title: string; sub: string; note: string; out: boolean; updatedAt: number; ccy?: string; hid?: string; mid?: string | null; fy?: number }
 type Item = Tx | RefItem;

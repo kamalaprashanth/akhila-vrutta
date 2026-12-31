@@ -92,3 +92,9 @@ export class MoneyData {
     return this.cache.get(key) as T;
   }
 }
+/** An entry with everything it can carry. */
+export interface Tx extends Txn {
+  toAccountId?: string; categoryId?: string; note?: string; instrument?: string; tags?: string[]; paidBy?: string;
+  carry?: Paise; dir?: "in" | "out"; fromLoan?: string; fundLoan?: string; fundAmt?: Paise; funds?: { loan?: string; amt?: Paise; part?: string }[];
+  budgetId?: string; splitOf?: string; charges?: Paise; link?: string; cemi?: string;
+}

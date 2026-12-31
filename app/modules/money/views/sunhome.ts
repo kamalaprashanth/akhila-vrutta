@@ -7,10 +7,11 @@ import { pic } from "../../../sun/parts.ts";
 import { dLabel, lastDay, MN, ymOf, type Day } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise } from "../calc/data.ts";
 import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
+import { mainFigures } from "../calc/today.ts";
 import { itemDate, reserveState } from "../calc/reserve.ts";
 import { money } from "./txlist.ts";
 import { rs0 } from "./accounts.ts";
-import { homePage, homeParts, mainFigures, payTueCard, payTueParts, type HomeState } from "./home.ts";
+import { homePage, homeParts, payTueCard, payTueParts, type HomeState } from "./home.ts";
 import type { Page, PageHost } from "./pages.ts";
 
 const wd = (d: Day): string => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(d + "T00:00").getDay()]!;

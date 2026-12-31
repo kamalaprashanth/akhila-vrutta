@@ -9,7 +9,7 @@ import { fmtD } from "../calc/plan.ts";
 import { bankFor, bonusDue, fyMonths, netOf, payRec, payRecs, payYear, readSlip, type Pay, type Slip } from "../calc/salary.ts";
 import { regimeTax, taxYear, taxYearRec, usDivs, type UsDiv } from "../calc/tax.ts";
 import type { GHold } from "../calc/gains.ts";
-import { oldDeductions } from "../views/insights.ts";
+import { oldDeductions } from "../calc/olddeductions.ts";
 import { money } from "../views/txlist.ts";
 import { askConfirm, closeModal, field, openSheet, rs, toast, val } from "./kit.ts";
 import { del, E, upsert, uid } from "./env.ts";

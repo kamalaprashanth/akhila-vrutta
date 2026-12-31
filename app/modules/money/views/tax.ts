@@ -12,7 +12,7 @@ import { GAIN_TYPES, holdGains, yearGains, type GHold } from "../calc/gains.ts";
 import { divCat, NO_DIVCAT, bonusForm, handMonth, otherForm, payslipFile, usDivForm } from "../ui/taxforms.ts";
 import { divSheet, signed } from "../ui/gainforms.ts";
 import { txnForm } from "../ui/txform.ts";
-import { oldDeductions } from "./insights.ts";
+import { oldDeductions } from "../calc/olddeductions.ts";
 import { money } from "./txlist.ts";
 import { epfHubRow, slipHubRow } from "./epftax.ts";
 import type { Page } from "./pages.ts";
