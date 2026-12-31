@@ -20,6 +20,8 @@ import { advButton } from "./home.ts";
 import { aiOn } from "../../../core/ai.ts";
 import { AX, barChart, chartCard, donutChart, fmtMoney, legendHtml, lineChart, mTick, tableHtml, tipRows, VC } from "./charts.ts";
 import { lastMonths, sumBy } from "../calc/lists.ts";
+import { newReview, sunReview } from "../../../orbit/yearreview.ts";
+import { reviewPdf } from "../ui/reviewfile.ts";
 import { addUp, averageDone, dailySpend, expenseTree, homeYear, incOf, investTree, limitRows, plannedAmt, resvMonth, resvYearRows, runningSpend, savingsRate, whereWent, yearTotals } from "../calc/months.ts";
 import { oldFound } from "../calc/olddeductions.ts";
 import { KIND_LBL, short } from "./accounts.ts";
@@ -225,6 +227,7 @@ function taxPanel(d: MoneyData, st: InsState): string {
   <p class="note">Tick a loan to count its principal under Section 123 and its interest under home loan interest, for a self-occupied home.</p>`;
 }
 function vYear(d: MoneyData, st: InsState): string {
+  if (st.yearTab === "review") return sunReview(d, st.year || +d.today.slice(0, 4));
   const y = st.year || +d.today.slice(0, 4), tab = !st.yearTab || st.yearTab === "tax" ? "summary" : st.yearTab, now = ymOf(d.today);
   const months = Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`), F = months.map((m) => monthFigures(d, m));
   const T = yearTotals(F), SA = T.setAside > 50;
@@ -243,7 +246,7 @@ function vYear(d: MoneyData, st: InsState): string {
   <div class="monthbar"><button class="btn sm" type="button" data-yr="-1" aria-label="Previous year">‹</button><div class="m">${y}</div><button class="btn sm" type="button" data-yr="1" aria-label="Next year">›</button></div>
   <div class="seg" role="group" aria-label="Year view" style="margin-top:10px">${[["summary", "Summary"], ["expense", "Expenses"], ["income", "Income"], ["reserve", "Reserve"]].map(([k, l]) => `<button type="button" data-ytab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>
   ${tab === "reserve" ? resvYear(d, y) : tab === "summary" ? `
-  <div class="btns" style="margin-top:12px"><button class="btn sm" type="button" id="yrReview">Year in review ›</button></div>
+  <div class="btns" style="margin-top:12px"><button class="btn sm" type="button" data-ytab="review">Year in review ›</button></div>
   <div class="ywrap" style="margin-top:12px"><table class="ytab ysum ${SA ? "y5" : ""}"><thead><tr><th>Month</th><th>Income ₹</th><th>Expenses ₹</th><th>Invest ₹</th>${SA ? "<th>Aside ₹</th>" : ""}<th>Balance ₹</th></tr></thead><tbody>
     ${F.map((f, i) => `<tr class="tap ${months[i] === now ? "cur" : ""} ${f.kind === "plan" ? "pl" : ""}" data-ym="${months[i]}" role="button" tabindex="0"><td>${MN[i]} ${kindTag(f)}</td><td class="in">${nb(f.income)}</td><td>${nb(f.expense)}</td><td>${nb(f.investment)}</td>${SA ? `<td>${nb(f.setAside || 0)}</td>` : ""}<td class="${f.balance < -50 ? "neg" : ""}">${nb(f.balance)}</td></tr>`).join("")}
     <tr class="tot"><td>Total</td><td class="in">${nb(T.income)}</td><td>${nb(T.expense)}</td><td>${nb(T.investment)}</td>${SA ? `<td>${nb(T.setAside)}</td>` : ""}<td class="${T.balance < -50 ? "neg" : ""}">${nb(T.balance)}</td></tr>
@@ -320,6 +323,7 @@ export function insightsHtml(d: MoneyData, st: InsState): string {
     if (t === "month") return newMonth(d, st, { split: monthSplit(d, st), days: dailyHeat(d, st.hm || ymOf(d.today)), reserve: resvMonthCard(d, st.hm || ymOf(d.today)) });
     if (t === "trends") return newTrends(d, st);
     if (t === "home") return newHome(d, st);
+    if (st.yearTab === "review") return newReview(d, st.year || +d.today.slice(0, 4));
     if (!["expense", "income", "reserve", "table"].includes(st.yearTab ?? "")) return newYear(d, st);
     return `<div class="o-pg"><div class="o-old">${dress(vYear(d, st.yearTab === "table" ? { ...st, yearTab: "summary" } : st))}</div></div>`;
   }
@@ -347,6 +351,8 @@ export const insightsPage: Page = {
     if (x.hmo !== undefined) { S.hmOpen = S.hmOpen === x.hmo ? "" : x.hmo; S.hmOpen2 = ""; return redraw(); }
     if (x.hmo2 !== undefined) { S.hmOpen2 = S.hmOpen2 === x.hmo2 ? "" : x.hmo2; return redraw(); }
     if (x.yr !== undefined) { S.year = (S.year || +h.data().today.slice(0, 4)) + +x.yr; return redraw(); }
+    if (x.ypdf !== undefined) { void reviewPdf(h.data(), +x.ypdf); return; }
+    if (x.yall !== undefined) { const s = S as unknown as { f: TxFilter; txLimit?: number }; s.f = { ...blankFilter("expense"), period: "custom", from: `${x.yall}-01-01`, to: `${x.yall}-12-31` }; s.txLimit = 0; return h.go("activity"); }
     if (x.ytab !== undefined) { S.yearTab = x.ytab; return redraw(); }
     if (x.taxfy !== undefined) { S.taxFy = (S.taxFy || fyOf(h.data().today)) + +x.taxfy; return redraw(); }
     if (x.trn !== undefined) { S.trN = +x.trn; return redraw(); }

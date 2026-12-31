@@ -141,7 +141,7 @@ function level(): (() => void) | null {
 function levelName(): string {
   if (!isNew() || !level()) return "";
   if (S.view === "plan") return { regular: "Regular items", cashflow: "Cash flow", goals: "Goals" }[String(S.planTab)] ?? "";
-  if (S.insTab === "year") return { expense: "Categories by month", income: "Income by month", reserve: "Big-bills money", table: "Month by month" }[String(S.yearTab)] ?? "By year";
+  if (S.insTab === "year") return { expense: "Categories by month", income: "Income by month", reserve: "Big-bills money", table: "Month by month", review: "Year in review" }[String(S.yearTab)] ?? "By year";
   return { trends: "Trends", home: "By home" }[String(S.insTab)] ?? "";
 }
 /** Closes the open level, if there is one. */

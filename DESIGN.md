@@ -219,6 +219,8 @@ colours and type.
   `.s-sec`. Both put the heading above a white panel.
 - **Forms and menus**: `openSheet` adds a round ✕ (`.o-x`). Title 22 px, labels 16 px, fields with 14 px corners, the main button gold, the others outlined,
   deleting in red outline. The + opens a list, each with a line saying what it's for. The page behind is darkened, not blurred.
+- **Year in review** (`yearreview.ts`, sums in `calc/yearreview.ts`): By year's totals without the months to come. A line shows only when there's something
+  to say, and this year is set against the same months of last year. Sunrise has it in its own parts (`sunReview`).
 - **Check**: `tests/e2e/newlook.mjs`.
 
 ## Keyboard and screen reader (Phase 5, approved 23 Dec 2026)
