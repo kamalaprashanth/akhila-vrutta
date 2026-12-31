@@ -16,6 +16,9 @@ import { oldDeductions } from "../calc/olddeductions.ts";
 import { money } from "./txlist.ts";
 import { epfHubRow, slipHubRow } from "./epftax.ts";
 import type { Page } from "./pages.ts";
+import { isNew } from "../../../core/look.ts";
+import { newIncome, newSalary, newTax } from "../../../orbit/tax.ts";
+import { restHero } from "../../../orbit/rest.ts";
 
 export const TAX_UP: Record<string, string> = { tax: "insights", taxpay: "tax", taxint: "tax" };
 export const TAX_NAMES: Record<string, string> = { tax: "Tax", taxpay: "Salary", taxint: "Interest and dividends" };
@@ -28,6 +31,7 @@ const slipIn = (l: string, pri = true): string => `<label class="btn ${pri ? "pr
 
 /** Insights › Tax (approved screen 14, 27 Dec 2026): the ways in to everything about tax. */
 export function taxHub(d: MoneyData): string {
+  if (isNew()) return newTax(d, calc(d, fyOf(d.today)), "taxgo", epfHubRow(d) + slipHubRow(d));
   const fy = fyOf(d.today), has = payYear(d, fy).length > 0, H = d.live<GHold>("holdings").filter((h) => GAIN_TYPES.includes(String(h.type))), un = H.filter((h) => holdGains(d, h).undated > 0).length;
   const row = (t: string, s: string, at: string): string => `<div class="row tap" ${at} role="button" tabindex="0"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${chev}</div>`;
   const nDiv = usDivs(d).filter((x) => fyOf(x.date ?? "") === fy).length + allDivs(d).filter((x) => fyOf(x.t.date ?? "") === fy).length;
@@ -85,7 +89,8 @@ function intHtml(d: MoneyData): string {
 }
 
 export const taxPage: Page = {
-  html(d, h) { const S = h.state() as unknown as TState; return `<div class="gpage">${S.view === "taxpay" ? payHtml(d, S) : S.view === "taxint" ? intHtml(d) : mainHtml(d)}</div>`; },
+  html(d, h) { const S = h.state() as unknown as TState, fy = fyOf(d.today); if (isNew()) return S.view === "taxpay" ? newSalary(d, calc(d, fy), !!S.tAll) : S.view === "taxint" ? newIncome(d, calc(d, fy)) : newTax(d, calc(d, fy), "go", (epfHubRow(d) + slipHubRow(d)).replace(/data-taxgo/g, "data-go")); return `<div class="gpage">${S.view === "taxpay" ? payHtml(d, S) : S.view === "taxint" ? intHtml(d) : mainHtml(d)}</div>`; },
+  after(root) { if (isNew()) restHero(root); },
   act(el, h, redraw) {
     const x = el.dataset, S = h.state() as unknown as TState & { insTab?: string; taxDed?: boolean }, d = h.data();
     if (x.tpay !== undefined) { const m = payYear(d, fyOf(d.today)).find((q) => q.ym === x.tpay); if (m?.bonusDue) bonusForm(m.ym); else handMonth(x.tpay as YM); return; }

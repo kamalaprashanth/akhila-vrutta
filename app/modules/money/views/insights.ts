@@ -24,6 +24,7 @@ import { addUp, averageDone, dailySpend, expenseTree, homeYear, incOf, investTre
 import { oldFound } from "../calc/olddeductions.ts";
 import { KIND_LBL, short } from "./accounts.ts";
 import { taxHub } from "./tax.ts";
+import { otherForm } from "../ui/taxforms.ts";
 import type { Page } from "./pages.ts";
 import { E } from "../ui/env.ts";
 import { txnForm } from "../ui/txform.ts";
@@ -322,6 +323,7 @@ export function insightsHtml(d: MoneyData, st: InsState): string {
     if (!["expense", "income", "reserve", "table"].includes(st.yearTab ?? "")) return newYear(d, st);
     return `<div class="o-pg"><div class="o-old">${dress(vYear(d, st.yearTab === "table" ? { ...st, yearTab: "summary" } : st))}</div></div>`;
   }
+  if (isNew()) return st.taxDed ? `<div class="o-pg"><div class="o-old">${dress(taxPanel(d, st))}</div></div>` : taxHub(d);
   const seg = `<div class="seg" role="group" aria-label="Insights" style="margin-top:4px">${[["month", "Month"], ["trends", "Trends"], ["year", "Year"], ["tax", "Tax"], ["home", esc(homeTag(d))]].map(([k, l]) => `<button type="button" data-ins="${k}" aria-pressed="${t === k}">${l}</button>`).join("")}</div>`;
   // Advisor lives here since the revamp (owner, 10 Dec 2026); it was a tab of its own
   return (aiOn() ? advButton(d) : "") + seg + (t === "year" ? vYear(d, st) : t === "tax" ? (st.taxDed ? taxPanel(d, st) : taxHub(d)) : t === "home" ? homePanel(d, st) : t === "trends" ? trendsPanel(d, st) : monthView(d, st));
@@ -337,6 +339,7 @@ export const insightsPage: Page = {
     const S = h.state() as unknown as InsState, x = el.dataset, now = ymOf(h.data().today);
     if (x.ins !== undefined) { if (x.ins === "forecast") { S.planTab = "cashflow"; return h.go("plan"); } S.insTab = x.ins; S.taxDed = false; return redraw(); }
     if (x.taxded !== undefined) { S.taxDed = x.taxded === "1"; return redraw(); }
+    if (x.tact === "other") { otherForm(fyOf(h.data().today)); return; }
     if (x.taxgo !== undefined) { S.gainUp = "insights"; return h.go(x.taxgo); }   // its back arrow returns here
     if (x.hyr !== undefined) { S.homeYr = String(x.hyr); return redraw(); }
     if (x.hm !== undefined) { S.hm = addM(S.hm || now, +x.hm); S.hmOpen = ""; return redraw(); }

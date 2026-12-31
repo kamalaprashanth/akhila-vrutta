@@ -75,3 +75,5 @@ export function advanceDue(d: MoneyData, fy: number): { date: string; share: num
   for (const [m, s] of [[`${fy}-06-15`, 0.15], [`${fy}-09-15`, 0.45], [`${fy}-12-15`, 0.75], [`${fy + 1}-03-15`, 1]] as [string, number][]) if (d.today <= m) return { date: m, share: s };
   return { date: "", share: 1 };
 }
+/** The year's tax already paid or being cut: by the company, by others and yourself, and in the US (as far as India gives credit for it). */
+export const taxPaid = (T: TaxYear): { company: Paise; you: Paise; us: Paise; total: Paise } => ({ company: T.tds, you: T.other + T.advance, us: T.credit, total: T.tds + T.other + T.advance + T.credit });
