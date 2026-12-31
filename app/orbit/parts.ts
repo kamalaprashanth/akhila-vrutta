@@ -25,13 +25,14 @@ export const pill = (t: string): string => html`<span class="o-pill">${t}</span>
 export const doneMark = (t = "Done"): string => html`<span class="o-done"><i>${raw(ic("tick", 16))}</i>${t}</span>`;
 
 /* ---------- rows and panels ---------- */
-export interface RowOpts {
+export interface RowOpts { /** The amount beside the name, with the words under both: for columns with long amounts. */ top?: boolean;
   tile?: string; sub?: string; /** second line made of parts (tags, words) */ subHtml?: string; amount?: string; good?: boolean; bold?: boolean;
   /** opens something: the whole row is the link, with a chevron */ href?: string;
   /** attributes of a row that's a button (data-…), with a chevron */ act?: string;
   /** at the right, under the amount */ button?: string; /** full width under the row */ under?: string; tag?: string; label?: string;
 }
 export function row(name: string, o: RowOpts = {}): string {
+  if (o.top && o.amount !== undefined) { const { top, amount, ...rest } = o; void top; const out = row(name, rest), at = out.indexOf('<span class="o-name'), end = out.indexOf("</span>", at) + 7; return out.slice(0, at) + `<span class="o-hd">${out.slice(at, end)}${html`<span class="o-amt">${amount}</span>`}</span>` + out.slice(end); }
   const words = html`<span class="o-grow"><span class="o-name${o.bold ? " b" : ""}">${name}</span>${raw(o.sub ? html`<span class="o-mut">${o.sub}</span>` : "")}${raw(o.subHtml ? `<span class="o-mut o-mix">${o.subHtml}</span>` : "")}</span>`;
   const side = o.amount !== undefined || o.button || o.tag ? html`<span class="o-side">${raw(o.amount !== undefined ? html`<span class="o-amt${o.good ? " good" : ""}">${o.amount}</span>` : "")}${raw(o.tag ?? "")}${raw(o.button ?? "")}</span>` : "";
   const main = (o.tile ?? "") + words + side;
@@ -105,3 +106,9 @@ export function bar(name: string, amount: string, pct: string, wide: number, i: 
 export const pctOf = (v: number, all: number): string => (all > 0 ? `${(v / all * 100).toFixed(1)}%` : "");
 /** "December 2026", or "December" alone. */
 export const monthName = (ym: string, year = true): string => new Date(ym + "-01T00:00").toLocaleDateString("en-IN", { month: "long", ...(year ? { year: "numeric" } : {}) });
+/** All the investments as a ring, a piece for each kind (the largest first), its colour the one of its row. */
+export function donut(parts: { v: number; i: number }[], words: string, says: string): string {
+  const all = parts.reduce((a, x) => a + x.v, 0), gap = parts.length > 1 ? 5 : 0; let at = 0;
+  const arcs = parts.map((x) => { const len = x.v / all * C, [a] = BARS[Math.min(x.i, BARS.length - 1)]!, s = `<circle cx="160" cy="160" r="124" stroke="${a}" stroke-width="22" stroke-dasharray="${Math.max(1, len - gap).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}"/>`; at += len; return s; }).join("");
+  return html`<div class="o-ring"><svg viewBox="0 0 320 320" role="img" aria-label="${says}">${raw(DEFS)}<circle cx="160" cy="170" r="104" fill="#14085A" opacity=".4"/><circle cx="160" cy="160" r="104" fill="url(#oDisc)"/><g fill="none" transform="rotate(-90 160 160)">${raw(arcs)}</g></svg><div class="o-disc">${raw(words)}</div></div>`;
+}

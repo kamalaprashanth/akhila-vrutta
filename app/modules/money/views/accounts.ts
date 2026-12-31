@@ -3,7 +3,9 @@
  * Investments · Loans · Property). Same page as KP Money Planner's, built from the stored data (paise).
  */
 import { isNew } from "../../../core/look.ts";
+import { restHero } from "../../../orbit/rest.ts";
 import { newBanks } from "../../../orbit/banks.ts";
+import { newInvest, newLoans, newProps, newWealth } from "../../../orbit/wealth.ts";
 import { loansVisible } from "../../../core/adminkey.ts";
 import { moneyExtras } from "./extras.ts";
 import { term } from "../../../core/helpview.ts";
@@ -20,7 +22,7 @@ import { reserveState } from "../calc/reserve.ts";
 import { CREDIT_LBL, interestNow, type IntAccount } from "../calc/interest.ts";
 import { atomBals, atomsOf, atomsTotal, type AtomAcc } from "../calc/atoms.ts";
 import { money } from "./txlist.ts";
-import { AX, chartCard, donutChart, fmtMoney, legendHtml, lineChart, barChart, mTick, mTicks, tableHtml, tipRows, VC } from "./charts.ts";
+import { halfCharts, AX, chartCard, donutChart, fmtMoney, legendHtml, lineChart, barChart, mTick, mTicks, tableHtml, tipRows, VC } from "./charts.ts";
 import { field } from "../ui/kit.ts";
 import { importTradebooks } from "../ui/trades.ts";
 import { bankLine } from "./bank.ts";
@@ -313,7 +315,13 @@ export function accountsHtml(d: MoneyData, st: AccState, host: AccHost): string 
     </div>
     <div class="hrow"><div><div class="lbl">Net worth at the end of ${mLabel(ymOf(d.today))}</div><div class="nwv">${nw.total < 0 ? "−" : ""}${money(Math.abs(nw.total))}</div></div>${left > 50 ? `<div class="flow">Not counted<br>${money(left)} property</div>` : ""}</div>
   </div>`;
-  if (isNew() && (t === "banks" || t === "cards")) return newBanks(d, bal, st);
+  if (isNew()) {
+    if (t === "banks" || t === "cards") return newBanks(d, bal, st);
+    if (t === "invest") return newInvest(d, new Set(host.pref<string[]>("holdOpen", [])), host.plannerHtml("pxLine"));
+    if (t === "loans") return newLoans(d, halfCharts(() => payoffPanel(d, host)), moneyExtras.sharedLoans());
+    if (t === "props") return newProps(d);
+    return newWealth(d, st);
+  }
   const seg = `<div class="seg accseg" role="group" aria-label="Accounts sections">${ACC_TABS.map(([k, l]) => `<button type="button" data-acct="${k}" aria-pressed="${t === k}">${l}</button>`).join("")}</div>`;
   const body = t === "banks" || t === "cards" ? accBanks(d, bal, st) : t === "invest" ? investSection(d, host) : t === "loans" ? accLoans(d, host) + moneyExtras.sharedLoans() : t === "props" ? propsBody(d) : accOverview(d, bal, nw, st);
   return hero + seg + `<div class="accb">${body}</div>`;
@@ -321,6 +329,7 @@ export function accountsHtml(d: MoneyData, st: AccState, host: AccHost): string 
 
 /** The page in the app: its own taps; forms and other pages still open in the planner. */
 export const accountsPage: Page = {
+  after(root) { if (isNew()) restHero(root); },
   html(d, h) {
     const S = h.state() as unknown as AccState;
     return accountsHtml(d, S, { pref: h.pref, plannerHtml: h.plannerHtml });

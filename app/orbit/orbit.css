@@ -207,3 +207,13 @@ html.orb .o-old details{padding:0 16px!important}
 .o-pg .o-say{font-size:calc(26px/var(--ts,1)*min(var(--ts,1),1.35))!important;line-height:1.2}
 .o-goals{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}.o-goal{padding:6px 16px 16px}.o-goal .o-track{margin-top:4px}.o-goalsay{font-size:16px;padding-top:10px}.o-goal details{margin-top:8px}html.orb .o-goal summary{list-style:none;font-size:15px!important;display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--o-link);font-size:15px;font-weight:700;cursor:pointer}.o-goal summary::-webkit-details-marker{display:none}.o-goal summary .o-ic{width:18px;height:18px}.o-goal details[open] summary .o-ic{transform:rotate(90deg)}.o-goal .o-stat{padding:8px 0}.o-goal .o-stat .o-name{font-size:15px;color:var(--o-soft)}.o-goal .o-stat .o-amt{font-size:16px}.o-goal details .o-mut{padding-top:8px}
 .o-round:disabled{opacity:.4}
+/* ---------- Wealth ---------- */
+.o-gain{font-size:14px;font-weight:700;white-space:nowrap}.o-gain.good{color:var(--o-good)}.o-gain.bad{color:var(--o-bad)}.o-side:has(.o-gain){gap:2px}
+.o-inner{margin:0 0 8px;padding:0 0 0 14px;border-left:3px solid var(--o-tint)}.o-turn{display:flex;transition:transform .2s}.o-turn.on{transform:rotate(90deg)}
+.o-c0{background:radial-gradient(circle at 35% 30%,#fff,#8FB0FF 45%,#2F56D0)}.o-c1{background:radial-gradient(circle at 35% 30%,#fff,#FF9CC0 45%,#C22E6E)}.o-c2{background:radial-gradient(circle at 35% 30%,#fff,#5EE6D8 45%,#0C948E)}.o-c3{background:radial-gradient(circle at 35% 30%,#fff,#FFD25E 45%,#C97A0A)}.o-c4{background:radial-gradient(circle at 35% 30%,#fff,#BBA2FF 45%,#6A49E0)}.o-c5{background:radial-gradient(circle at 35% 30%,#fff,#FFB07A 45%,#C2500A)}.o-c6{background:radial-gradient(circle at 35% 30%,#fff,#C9CCE4 45%,#7A80A8)}
+.o-row .o-track{margin-top:6px}
+.o-goals .o-goal .o-stat{padding:9px 0}
+.o-hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 10px}.o-hd .o-amt{white-space:nowrap}
+.o-hd:has(>.o-gain:only-child){justify-content:flex-end}html.orb .o-old .pill{background:var(--o-tint);color:var(--o-violet,#4636D9);border-radius:99px;padding:5px 10px;font-weight:700}html.orb .o-old .pill.warn{background:#FFB84D;color:#14163A}
+html.big :is(a,button).o-row:has(>.o-side){position:relative;padding-right:30px}html.big :is(a,button).o-row:has(>.o-side)>svg:last-child{position:absolute;right:0;top:16px}
+html.big .o-line .o-stat{flex-wrap:wrap}

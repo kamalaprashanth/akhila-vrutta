@@ -208,6 +208,8 @@ colours and type.
 - **Words**: the app never sends money, so a button says "Mark paid", "Mark moved" or "Mark set aside", never Pay. Paid, Moved and Done are only for
   what's done (owner, 31 Dec 2026). Green, and a tick in a circle, mean done: a button or an empty circle still to press is never green.
 - **Left at month end** (Money's ring, Entries) is the main account's, the same figure as Today's. Insights adds up every account and says so.
+- **Wealth** (`app/orbit/wealth.ts`): the net worth ring is owed out of owned; Investments is a ring with a piece for each kind, largest first, in the
+  colour of its row. Loans shows what is owed now and after this month's payments, the second being net worth's figure.
 - **Check**: `tests/e2e/newlook.mjs`.
 
 ## Keyboard and screen reader (Phase 5, approved 23 Dec 2026)
