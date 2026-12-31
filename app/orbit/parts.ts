@@ -70,12 +70,13 @@ const at = (f: number, r = 124): [string, string] => { const a = f * 2 * Math.PI
 const DEFS = `<defs><linearGradient id="oRing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD25E"/><stop offset=".45" stop-color="#FFF3B8"/><stop offset="1" stop-color="#7FF3E3"/></linearGradient>
   <radialGradient id="oDisc" cx=".35" cy=".25" r=".95"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".7" stop-color="#F1EEFF"/><stop offset="1" stop-color="#D9D2FF"/></radialGradient>
   <radialGradient id="oSun" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFF8DC"/><stop offset=".5" stop-color="#FFB84D"/><stop offset="1" stop-color="#D2600E"/></radialGradient>
-  <radialGradient id="oMoon" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFE3EC"/><stop offset=".55" stop-color="#FF7AA8"/><stop offset="1" stop-color="#A81F58"/></radialGradient></defs>`;
+  <radialGradient id="oMoon" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFE3EC"/><stop offset=".55" stop-color="#FF7AA8"/><stop offset="1" stop-color="#A81F58"/></radialGradient>
+  <linearGradient id="oOut" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD25E"/><stop offset="1" stop-color="#FF8FB8"/></linearGradient></defs>`;
 const planet = (f: number): string => { const [x, y] = at(f); return `<circle class="o-halo" cx="${x}" cy="${y}" r="18" style="transform-origin:${x}px ${y}px"/><circle cx="${x}" cy="${(+y + 4.7).toFixed(1)}" r="15" fill="#14085A" opacity=".35"/><circle cx="${x}" cy="${y}" r="15" fill="url(#oSun)"/><ellipse cx="${x}" cy="${y}" rx="25" ry="7" fill="none" stroke="#FFFFFF" stroke-width="2.5" transform="rotate(-24 ${x} ${y})"/>`; };
 /** The filled arc from the top to `f` of the way round, with its glow, its light edge and the glint. */
-const arc = (f: number): string => { const a = Math.max(0.001, Math.min(1, f)); return `<circle class="o-arc" cx="160" cy="160" r="124" stroke="url(#oRing)" stroke-width="38" opacity=".22" stroke-dasharray="${(a * C).toFixed(2)} ${C.toFixed(2)}"/><circle class="o-arc" cx="160" cy="160" r="124" stroke="url(#oRing)" stroke-width="20" stroke-dasharray="${(a * C).toFixed(2)} ${C.toFixed(2)}"/><circle class="o-arc" cx="160" cy="160" r="129" stroke="#FFFFFF" stroke-opacity=".7" stroke-width="3" stroke-dasharray="${(a * C2).toFixed(2)} ${C2.toFixed(2)}"/><circle class="o-glint" cx="160" cy="160" r="124" stroke="#FFFFFF" stroke-width="9" stroke-dasharray="14 ${(C - 14).toFixed(2)}" style="--far:${(-(a * C - 22)).toFixed(0)}"/>`; };
-const ring = (says: string, track: string, f: number, over1: string, words: string): string => html`<div class="o-ring"><svg viewBox="0 0 320 320" role="img" aria-label="${says}">${raw(DEFS)}<circle cx="160" cy="170" r="104" fill="#14085A" opacity=".4"/><circle cx="160" cy="160" r="104" fill="url(#oDisc)"/>
-  <g fill="none" transform="rotate(-90 160 160)" stroke-linecap="round">${raw(track + arc(f))}</g>${raw(over1 + planet(f))}</svg><div class="o-disc">${raw(words)}</div></div>`;
+const arc = (f: number, ink = "oRing"): string => { const a = Math.max(0.001, Math.min(1, f)); return `<circle class="o-arc" cx="160" cy="160" r="124" stroke="url(#${ink})" stroke-width="38" opacity=".22" stroke-dasharray="${(a * C).toFixed(2)} ${C.toFixed(2)}"/><circle class="o-arc" cx="160" cy="160" r="124" stroke="url(#${ink})" stroke-width="20" stroke-dasharray="${(a * C).toFixed(2)} ${C.toFixed(2)}"/><circle class="o-arc" cx="160" cy="160" r="129" stroke="#FFFFFF" stroke-opacity=".7" stroke-width="3" stroke-dasharray="${(a * C2).toFixed(2)} ${C2.toFixed(2)}"/><circle class="o-glint" cx="160" cy="160" r="124" stroke="#FFFFFF" stroke-width="9" stroke-dasharray="14 ${(C - 14).toFixed(2)}" style="--far:${(-(a * C - 22)).toFixed(0)}"/>`; };
+const ring = (says: string, track: string, f: number, over1: string, words: string, ink?: string): string => html`<div class="o-ring"><svg viewBox="0 0 320 320" role="img" aria-label="${says}">${raw(DEFS)}<circle cx="160" cy="170" r="104" fill="#14085A" opacity=".4"/><circle cx="160" cy="160" r="104" fill="url(#oDisc)"/>
+  <g fill="none" transform="rotate(-90 160 160)" stroke-linecap="round">${raw(track + arc(f, ink))}</g>${raw(over1 + planet(f))}</svg><div class="o-disc">${raw(words)}</div></div>`;
 /** Today's ring: the month as an orbit, the planet at today, a moon on each day a bill is due (its number beside it). */
 export function orbit(day: number, days: number, bills: number[], words: string, says: string): string {
   const step = C / days, dots = `<circle cx="160" cy="160" r="124" stroke="#FFFFFF" stroke-opacity=".45" stroke-width="7" stroke-dasharray="1 ${(step - 1).toFixed(3)}" stroke-dashoffset="${(-step / 2).toFixed(2)}"/>`;
@@ -87,6 +88,19 @@ export function orbit(day: number, days: number, bills: number[], words: string,
   return ring(says, dots, f(day), `${moons}<g fill="#FFFFFF" font-size="14" font-weight="700" text-anchor="middle">${text}</g>`, words);
 }
 /** One part of a whole: money out of money in, tax paid of tax in all, owed out of owned. */
-export const share = (f: number, words: string, says: string): string => ring(says, `<circle cx="160" cy="160" r="124" stroke="#FFFFFF" stroke-opacity=".28" stroke-width="20"/>`, Math.max(0, Math.min(1, f)), "", words);
+/** `out`: money gone, in gold and pink; otherwise what's done, in gold and aqua. */
+export const share = (f: number, words: string, says: string, out = false): string => ring(says, `<circle cx="160" cy="160" r="124" stroke="#FFFFFF" stroke-opacity=".28" stroke-width="20"/>`, Math.max(0, Math.min(1, f)), "", words, out ? "oOut" : undefined);
 export const discWords = (label: string, amount: string, second = "", value = ""): string => html`<p class="o-lbl">${label}</p><p class="o-fig${amount.replace(/<[^>]*>/g, "").length > 11 ? " long" : ""}">${raw(amount)}</p>${raw(second ? html`<p class="o-lbl two">${second}</p><p class="o-fig2">${value}</p>` : "")}`;
-export const key = (kind: "sun" | "moon" | "full" | "rest", t: string): string => html`<span class="o-key"><i class="${kind}"></i>${t}</span>`;
+export const key = (kind: "sun" | "moon" | "full" | "rest" | "out", t: string): string => html`<span class="o-key"><i class="${kind}"></i>${t}</span>`;
+
+/* ---------- shares with bars ---------- */
+/** The six colours lists of shares go through, the largest first; the last is for what's left over. */
+export const BARS = [["#8FB0FF", "#2F56D0"], ["#FF9CC0", "#C22E6E"], ["#5EE6D8", "#0C948E"], ["#FFD25E", "#C97A0A"], ["#BBA2FF", "#6A49E0"], ["#FFB07A", "#C2500A"], ["#C9CCE4", "#7A80A8"]] as const;
+/** A name with its colour, its share, its amount and a bar as long as its part of the largest. */
+export function bar(name: string, amount: string, pct: string, wide: number, i: number, o: { href?: string; act?: string } = {}): string {
+  const [a, b] = BARS[Math.min(i, BARS.length - 1)]!, body = html`<span class="o-bar1"><i class="o-ball" style="background:radial-gradient(circle at 35% 30%,#fff,${a} 45%,${b})"></i><span class="o-name">${name}</span>${raw(pct ? html`<span class="o-mut">${pct}</span>` : "")}<span class="o-amt">${amount}</span></span><span class="o-track"><i style="width:${String(Math.max(0, Math.min(100, Math.round(wide * 100))))}%;background:linear-gradient(90deg,${a},${b})"></i></span>`;
+  return o.href ? html`<a class="o-bar" href="${o.href}">${raw(body)}</a>` : o.act ? html`<button type="button" class="o-bar" ${raw(o.act)}>${raw(body)}</button>` : `<div class="o-bar">${body}</div>`;
+}
+export const pctOf = (v: number, all: number): string => (all > 0 ? `${(v / all * 100).toFixed(1)}%` : "");
+/** "December 2026", or "December" alone. */
+export const monthName = (ym: string, year = true): string => new Date(ym + "-01T00:00").toLocaleDateString("en-IN", { month: "long", ...(year ? { year: "numeric" } : {}) });

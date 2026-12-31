@@ -1,27 +1,18 @@
 /** Today in the new design (drawn in round 1, approved 31 Dec 2026). It only draws: the lists, the figures and what a tap does are today/index.ts's. */
-import { html, raw } from "../core/dom.ts";
+import { esc, html, raw } from "../core/dom.ts";
 import type { HomeView } from "../modules/today/sun.ts";
 import type { Area, Item } from "../modules/today/index.ts";
 import { big, discWords, due, gold, hero, key, orbit, over, paid, panel, quiet, row, rs, section, segments, tick, tile, type Tint } from "./parts.ts";
 import type { Icon } from "./icons.ts";
+import { billTile, habitTile } from "./tiles.ts";
 
 const LOOK: Record<Area, [Icon, Tint]> = { Money: ["card", "blue"], Health: ["med", "pink"], Habit: ["check", "pink"], Home: ["wrench", "aqua"], Papers: ["file", "blue"], Records: ["note", "pink"], Family: ["gift", "amber"] };
-/** A picture that fits a bill's name. */
-export function billTile(name: string): string {
-  const M: [RegExp, Icon, Tint][] = [[/rent|house|home loan|maintenance|flat/i, "house", "pink"], [/electric|power|bescom|current/i, "bolt", "amber"], [/card/i, "card", "blue"], [/water/i, "drop", "aqua"], [/phone|mobile|broadband|internet|wifi/i, "wifi", "blue"], [/insur|premium|lic/i, "shield", "aqua"], [/gas|fuel|petrol/i, "fuel", "amber"], [/car|vehicle/i, "car", "amber"], [/loan|emi/i, "bank", "blue"], [/school|fee|tuition/i, "book", "pink"]];
-  const m = M.find(([re]) => re.test(name)); return m ? tile(m[1], m[2]) : tile("file", "blue");
-}
 const picOf = (x: Item): string => (x.key.startsWith("v:") ? tile("car", "amber") : x.area === "Money" ? billTile(x.title) : tile(...LOOK[x.area]));
 /** "Due in 2 days" as a tag when it's close, else the day in words. */
 function when(d: string, t: string, v: HomeView): string {
   const n = Math.round((Date.parse(d) - Date.parse(t)) / 864e5), day = `${v.weekday(d)} ${v.short(d)}`;
   if (n < 0) return over(`Overdue by ${-n} day${n === -1 ? "" : "s"}`) + html` ${day}`;
   return n === 0 ? due("Due today") : n === 1 ? due("Due tomorrow") + html` ${day}` : n === 2 ? due("Due in 2 days") + html` ${day}` : html`Due ${day}`;
-}
-/** A picture that fits a habit's name. */
-export function habitTile(name: string): string {
-  const M: [RegExp, Icon][] = [[/walk|run|jog|steps/i, "walk"], [/read|book|study|learn/i, "book"], [/water|drink/i, "drop"], [/pray|puja|pooja|sandhya|japa|lamp|diya|medit/i, "flame"], [/medic|tablet|vitamin|pill/i, "med"], [/sleep|wake|early/i, "sunn"], [/eat|food|fruit|meal/i, "fork"], [/yoga|exercise|gym|workout|stretch/i, "heart"]];
-  return tile(M.find(([re]) => re.test(name))?.[1] ?? "check", "pink");
 }
 /** Habits shown on this visit: those ticked here stay, struck through, until the page is left. */
 let shown: Set<string> | null = null;
@@ -41,8 +32,8 @@ export function newToday(v: HomeView, again: boolean): string {
     const rows = dm.pay.slice(0, 6).map((o) => row(o.name, { tile: billTile(o.name), subHtml: when(o.date, t, v), amount: rs(o.amount), button: paid("Paid", html`data-ptpay="${o.key}"`, `Mark ${o.name} as paid`) }));
     if (rows.length > 1) rows.push(`<div class="o-row o-stat b o-lap"><span class="o-name">Total</span><span class="o-amt">${rs(s.tot)}</span></div>`);
     if (rows.length) out.push(add(dm.isTue ? "Bills to pay today" : "Bills to pay by Tuesday", `<div class="dbmc">${panel(...rows)}</div>`, { link: "See all", href: "#/money/plan", id: "tdPay" }));
-    const move = dm.moves.map((x, i) => row(`${x.from} to ${x.to}`, { tile: tile("loop", "aqua"), sub: `Move by Tuesday ${v.short(s.tue)}`, amount: rs(x.amt), button: html`<span class="o-two">${raw(`<button type="button" class="o-ob" data-why="mv${i}" aria-expanded="${v.why.has(`mv${i}`)}">Why</button>`)}<button type="button" class="o-paid" ${raw(x.act)} aria-label="Move ${x.from} to ${x.to}: record it">Moved</button></span>`, under: why(`mv${i}`, x.why) }));
-    if (dm.park) move.push(row(`Park in ${dm.park.to}`, { tile: tile("bank", "blue"), sub: [dm.park.till ? `Back by Tuesday ${v.short(dm.park.till)}` : "", dm.park.earns > 5000 ? `earns about ${rs(dm.park.earns)}` : ""].filter(Boolean).join(", "), amount: rs(dm.park.amt), button: html`<span class="o-two"><button type="button" class="o-ob" data-why="park" aria-expanded="${String(v.why.has("park"))}">Why</button><button type="button" class="o-paid" data-samove="1">Moved</button></span>`, under: why("park", dm.park.why) }));
+    const move = dm.moves.map((x, i) => row(`${x.from} to ${x.to}`, { tile: tile("loop", "aqua"), sub: `Move by Tuesday ${v.short(s.tue)}`, amount: rs(x.amt), under: `<div class="o-two o-acts"><button type="button" class="o-yes" ${x.act} aria-label="${esc(`Moved ${x.from} to ${x.to}: record it`)}">Moved</button><button type="button" class="o-ob" data-why="mv${i}" aria-expanded="${v.why.has(`mv${i}`)}">Why</button></div>${why(`mv${i}`, x.why)}` }));
+    if (dm.park) move.push(row(`Park in ${dm.park.to}`, { tile: tile("bank", "blue"), sub: [dm.park.till ? `Back by Tuesday ${v.short(dm.park.till)}` : "", dm.park.earns > 5000 ? `earns about ${rs(dm.park.earns)}` : ""].filter(Boolean).join(", "), amount: rs(dm.park.amt), under: `<div class="o-two o-acts"><button type="button" class="o-yes" data-samove="1">Moved</button><button type="button" class="o-ob" data-why="park" aria-expanded="${v.why.has("park")}">Why</button></div>${why("park", dm.park.why)}` }));
     if (move.length) out.push(add("Money to move", `<div class="dbmc">${panel(...move)}</div>`));
     const u = dm.toValue, inv = u && u.left.length ? [row("Update investments this month", { tile: tile("bars", "blue"), subHtml: html`<span>${`${u.of - u.left.length} of ${u.of} done. Left: ${u.left.slice(0, 3).join(", ")}${u.left.length > 3 ? ` and ${u.left.length - 3} more` : ""}`}</span>` + (u.of <= 12 ? segments(u.of - u.left.length, u.of) : ""), href: "#/money/invest" })] : [], asks = dm.confirm.length + inv.length;
     if (asks) out.push(add("To confirm", `<div class="dbmc">${panel(...dm.confirm.slice(0, 4).map((c) => row(c.t, { tile: billTile(c.t), sub: c.s, amount: rs(c.a), under: `<div class="o-two o-acts">${c.act}</div>` })), ...inv)}</div>`, dm.confirm.length > 4 ? { link: `See all ${dm.confirm.length}`, href: "#/money/plan" } : { count: String(asks) }));

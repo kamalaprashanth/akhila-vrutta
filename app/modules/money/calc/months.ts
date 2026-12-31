@@ -189,3 +189,16 @@ export function homeYear(d: MoneyData, y: string): { any: boolean; years: string
   }
   return { any: tx.length > 0, years, months, cats: [...cats.entries()].sort((a, b) => (b[1].you + b[1].her) - (a[1].you + a[1].her)), you: sumBy(months, (m) => m.you), her: sumBy(months, (m) => m.her) };
 }
+
+/* ---------- the new design's Overview (31 Dec 2026) ---------- */
+/** This month with what's still planned: in, out (spending, investing, set aside) and what's left. `left` is the month's Balance in Insights. */
+export function monthLeft(d: MoneyData, ym: YM): { in: Paise; out: Paise; left: Paise; used: number } {
+  const f = monthFigures(d, ym), out = f.expense + f.investment + f.setAside;
+  return { in: f.income, out, left: f.balance, used: f.income > 0 ? Math.max(0, Math.min(1, out / f.income)) : out > 0 ? 1 : 0 };
+}
+/** Everything that goes out in a month, by kind, the largest first and the rest together: it adds up to `monthLeft`'s out. */
+export function outShares(d: MoneyData, ym: YM, n = 7): { rows: [string, Paise][]; total: Paise } {
+  const f = monthFigures(d, ym), all: [string, Paise][] = [...f.byCat, ["__inv", f.investment], ["__aside", f.setAside]], pos = all.filter((e) => e[1] > 0), back = sumBy(all.filter((e) => e[1] < 0), (e) => e[1]);
+  const rows = topN(pos, n); if (back) rows.push(["__back", back]);
+  return { rows, total: sumBy(rows, ([, v]) => v) };
+}

@@ -1,0 +1,44 @@
+/** Money's pages in the new design (approved 31 Dec 2026). They only draw: figures come from calc/, and what a tap does is each page's own. */
+import { html, raw } from "../core/dom.ts";
+import type { MoneyData } from "../modules/money/calc/data.ts";
+import { catLbl } from "../modules/money/calc/insights.ts";
+import { ymOf } from "../modules/money/calc/dates.ts";
+import { monthLeft, outShares } from "../modules/money/calc/months.ts";
+import { mainFigures } from "../modules/money/calc/today.ts";
+import { dashMoney, homeParts, needsYou, payTueParts, renewalList, type HomeState } from "../modules/money/views/home.ts";
+import type { PageHost } from "../modules/money/views/pages.ts";
+import { bar, big, discWords, gold, hero, ic, key, panel, pctOf, plain, quiet, row, rs, section, share, tile } from "./parts.ts";
+import { billTile } from "./tiles.ts";
+
+/** The name of a part of what goes out. */
+export const outName = (d: MoneyData, k: string): string => (k === "__inv" ? "Investments" : k === "__aside" ? "Set aside for big bills" : k === "__back" ? "Money back" : k === "__other" ? "Everything else" : catLbl(d, k));
+const list = (n: string[], max = 3): string => (n.length > max ? `${n.slice(0, max).join(", ")} and ${n.length - max} more` : n.join(", "));
+/** One sentence on what took the most. */
+function mostly(d: MoneyData, rows: [string, number][], total: number): string {
+  const [a, b] = rows.filter(([k]) => k !== "__other" && k !== "__back"); if (!a || total <= 0) return "";
+  const A = outName(d, a[0]), low = (s: string): string => (/^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
+  if (a[1] > total / 2) return `${A} took over half of what went out.`;
+  return b && a[1] + b[1] > total / 2 ? `${A} and ${low(outName(d, b[0]))} took over half of what went out.` : `${A} took the most.`;
+}
+export function newOverview(d: MoneyData, st: HomeState, h: PageHost): string {
+  const p = homeParts(d, st, h), f = mainFigures(d), t = payTueParts(d, st), dm = dashMoney(d), now = ymOf(d.today), m = monthLeft(d, now), out = outShares(d, now);
+  const over = m.left < -50, n = t?.n ?? 0, says = `This month: out is ${rs(m.out)} of ${rs(m.in)} in, so ${over ? `${rs(m.left)} more goes out than comes in` : `${rs(m.left)} is left`}`;
+  const top = hero("money", share(m.used, discWords(over ? "Over this month" : "Left this month", big(Math.abs(m.left))) + html`<p class="o-lbl two">after everything planned</p>`, says, true),
+    key("rest", `In + ${rs(m.in)}`) + key("out", `Out − ${rs(m.out)}`), n ? gold(`See ${n} bill${n === 1 ? "" : "s"} to pay`, "", "#/money/tue") : gold("See bills and plan", "", "#/money/plan"));
+  const need: string[] = [];
+  if (n && t && dm) need.push(row(`${n} bill${n === 1 ? "" : "s"} to pay ${t.isTue ? "today" : "by Tuesday"}`, { tile: tile("clock", "amber"), sub: list(dm.pay.map((x) => x.name)), amount: rs(t.tot), href: "#/money/tue" }));
+  if (t && (t.moveRows || t.backRows || t.asideRows)) need.push(row("Money to move by Tuesday", { tile: tile("loop", "aqua"), sub: dm?.moves.length ? list(dm.moves.map((x) => `${x.from} to ${x.to}`), 2) : "What to move, and why", href: "#/money/tue" }));
+  for (const c of dm?.confirm ?? []) need.push(row(c.t, { tile: billTile(c.t), sub: `${c.s}. Tap to confirm`, amount: rs(c.a), act: html`data-pay="${c.key}"` }));
+  for (const x of needsYou(d).filter((y) => y.w === 1 && / budget$/.test(y.t))) need.push(row(x.t, { tile: tile("warn", "pink"), sub: x.s, href: "#/money/plan" }));
+  for (const x of renewalList(d)) need.push(row(x.name, { tile: billTile(x.name), sub: `Due in ${x.days} day${x.days === 1 ? "" : "s"}`, amount: rs(x.amt), href: "#/money/plan" }));
+  const a: string[] = [], b: string[] = []; let k = 0; const add = (to: string[], title: string, body: string, o: Parameters<typeof section>[2] = {}): void => { to.push(section(title, body, { ...o, n: k++ })); };
+  if (p.first) add(a, "", p.first);
+  if (p.short) add(a, "", p.short);
+  add(a, "Needs attention", panel(...(need.length ? need.slice(0, 8) : [quiet("Nothing needs you right now.")])), need.length ? { count: String(need.length) } : {});
+  if (p.setAside) add(a, "", p.setAside);
+  if (p.invest) add(a, "", p.invest);
+  if (f) add(a, "Main bank", panel(row(f.name, { sub: "Balance today", amount: plain(f.cb), button: `<button type="button" class="o-link" id="pickMain">Change</button>` }), html`<button type="button" class="o-row" id="heroMore"><span class="o-grow"><span class="o-name">How the month ends</span><span class="o-mut">What comes in and goes out until then</span></span>${raw(ic("chev"))}</button>`), { link: "Banks and cards", href: "#/money/banks" });
+  const most = out.rows[0]?.[1] ?? 0, line = mostly(d, out.rows, out.total);
+  add(b, "Where the money went", `<div class="o-panel o-bars">${line ? html`<p>${line}</p>` : ""}${out.rows.length ? out.rows.map(([c, v], i) => bar(outName(d, c), plain(v), pctOf(v, out.total), most ? v / most : 0, c === "__other" || c === "__back" ? 6 : i)).join("") : quiet("Nothing has gone out this month.")}</div>`, { link: "Insights", href: "#/money/insights" });
+  return `<div class="o-pg"><div class="o-cols"><div class="o-col">${top}</div><div class="o-col">${a.join("")}</div><div class="o-col">${b.join("")}</div></div></div>`;
+}

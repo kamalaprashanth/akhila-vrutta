@@ -138,6 +138,7 @@ test("the figures add up in every household: no impossible numbers, and parts al
     for (const x of f.monthPages[2]) { const t = x[0].reduce((a: number, g: any) => a + g[1].total, 0); for (const [, g] of x[0]) near(g.cats.reduce((a: number, c: any) => a + c[1].total, 0), g.total, 1, `${h}: a group's categories make its total`); void t; }
     near(sum(f.spending[0]), f.spending[1].top.concat(f.spending[1].rest).reduce((a: number, x: any) => a + x[1].v, 0), 1, `${h}: spending by category and by who paid`);
     { const m = f.mainAccount[0]; if (m) near(m.cb + m.later + m.inS - m.outS - m.early, m.end, 1, `${h}: today to month-end`); }
+    { const ym = ymOf(d.today); for (const m of [addM(ym, -1), ym, addM(ym, 1)]) { const L = months.monthLeft(d, m), O = months.outShares(d, m); near(L.in - L.out, L.left, 1, `${h}: ${m}, in less out is what's left`); near(O.total, L.out, 1, `${h}: ${m}, the parts make what goes out`); near(L.left, ins.monthFigures(d, m).balance, 0, `${h}: ${m}, the Overview's ring and Insights' balance`); assert.ok(L.used >= 0 && L.used <= 1); } }
     const r = f.reserve[0]; if (r.a) near(r.free + r.held + r.funds.reduce((a: number, x: any) => a + x.have, 0) + r.parked + r.inAtoms, r.bal, 2, `${h}: savings' parts and its balance`);
     for (const b of f.bills) for (const x of b) assert.ok(x[2].left >= 0, `${h}: a bill below zero`);
   }

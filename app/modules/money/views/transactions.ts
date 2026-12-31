@@ -2,6 +2,8 @@
  * The Transactions page: drawn by Akhila Vrutta from the encrypted store (paise). Its state (filter, month,
  * selection) is the planner's shared page state, which the planner's other pages also set when they link here.
  */
+import { isNew } from "../../../core/look.ts";
+import { newEntries } from "../../../orbit/entries.ts";
 import { maskLoans } from "../calc/hidden.ts";
 import { addM, todayOf } from "../calc/dates.ts";
 import { MoneyData, type Rec } from "../calc/data.ts";
@@ -20,7 +22,7 @@ export const txPage: Page = {
     const S = h.state();
     S.f = S.f || blankFilter();
     S.cv = S.cv || {};
-    return activityHtml(d, { f: S.f, month: S.month, txLimit: S.txLimit, selOn: S.selOn, sel: S.sel, cv: S.cv, pkOpen: S.pkOpen, intOpen: S.intOpen });
+    return (isNew() ? newEntries : activityHtml)(d, { f: S.f, month: S.month, txLimit: S.txLimit, selOn: S.selOn, sel: S.sel, cv: S.cv, pkOpen: S.pkOpen, intOpen: S.intOpen });
   },
   after(root) {
     if (!keepFocus) return;

@@ -47,7 +47,10 @@ export function mountPages(box: HTMLElement, pages: Record<string, Page>, host: 
     const same = !first && shownView === S.view;
     const before = same ? new Set([...v.querySelectorAll(KEYS)].map(keyOf)) : null;
     resetCharts();
-    v.innerHTML = dress(page.html(host.data(), host));
+    const body = page.html(host.data(), host), drawn = body.includes('class="o-pg');
+    // a page of the new design is drawn whole: its amounts are written as they're meant to look
+    v.innerHTML = drawn ? (same ? body.replace('class="o-pg', 'class="o-pg still') : body) : dress(body);
+    if (drawn) document.body.dataset.drawn = "1"; else delete document.body.dataset.drawn;
     host.decorate?.(v);
     if (before && before.size) v.querySelectorAll(KEYS).forEach((e) => { if (!before.has(keyOf(e))) e.classList.add("enter"); });
     if (!same) { v.classList.remove("swap"); void v.offsetWidth; v.classList.add("swap"); window.setTimeout(() => v.classList.remove("swap"), 600); box.scrollTop = 0; }

@@ -182,7 +182,8 @@ const ICO_RULES: [RegExp, string, string][] = [
   [/insur/i, "shield", "teal"], [/rent|maint|housing|home|furniture|property/i, "home", "sand"],
   [/beauty|groom|personal|salon/i, "spark", "rose"], [/family|support/i, "people", "coral"], [/cash/i, "cash", "green"],
 ];
-function txIcon(d: MoneyData, t: { type?: string; categoryId?: string }): string {
+/** Which picture an entry has, by its kind and category. */
+export function txKind(d: MoneyData, t: { type?: string; categoryId?: string }): string {
   let k = "tag";
   if (t.type === "carry") k = "carry";
   else if (t.type === "transfer") k = "swap";
@@ -193,32 +194,29 @@ function txIcon(d: MoneyData, t: { type?: string; categoryId?: string }): string
     const r = ICO_RULES.find(([re]) => re.test(hay));
     if (r) k = r[1]; else if (t.type === "income") k = "wallet";
   }
-  return pic(SUN_ICO[k] ?? "receipt", 40);
+  return k;
 }
+const txIcon = (d: MoneyData, t: { type?: string; categoryId?: string }): string => pic(SUN_ICO[txKind(d, t)] ?? "receipt", 40);
 
-export function txLine(d: MoneyData, it: Item, st: TxState): string {
-  if (it.type === "trade") {
-    const t = it as RefItem;
-    return `<div class="row tap epftx" data-tx="${esc(t.id)}" role="button" tabindex="0">${txIcon(d, { type: "investment" })}<div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.sub)}</div></div><div class="amt ${t.out ? "in" : "mute"}">${t.out ? "+" : ""}${t.ccy === "USD" ? usd(t.amount / 100) : moneyP(t.amount)}</div></div>`;
-  }
-  if (it.type === "move") {
-    const t = it as RefItem;
-    return `<div class="row tap epftx" data-tx="${esc(t.id)}" role="button" tabindex="0">${txIcon(d, { type: "transfer" })}<div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.sub)}</div></div><div class="amt mute">${moneyP(t.amount)}</div></div>`;
-  }
-  if (it.type === "epf") {
-    const t = it as RefItem;
-    return `<div class="row tap epftx" data-tx="${esc(t.id)}" role="button" tabindex="0">${txIcon(d, { type: "investment" })}<div class="main"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.sub)}</div></div><div class="amt ${t.out ? "out" : "mute"}">${t.out ? "−" : "+"}${moneyP(t.amount)}</div></div>`;
+export interface TxWords { kind: string; title: string; marks: string[]; sub: string; cls: string; sign: string; amt: string; family: string; tags: string[]; ref?: boolean }
+/** An entry's words, its sign and its amount: the same for every design. */
+export function txWords(d: MoneyData, it: Item): TxWords {
+  const plain = { marks: [], family: "", tags: [] };
+  if (it.type === "trade" || it.type === "move" || it.type === "epf") {
+    const t = it as RefItem, amt = it.type === "trade" && t.ccy === "USD" ? usd(t.amount / 100) : moneyP(t.amount);
+    const [cls, sign] = it.type === "trade" ? [t.out ? "in" : "mute", t.out ? "+" : ""] : it.type === "move" ? ["mute", ""] : [t.out ? "out" : "mute", t.out ? "−" : "+"];
+    return { ...plain, kind: it.type === "move" ? "transfer" : "investment", title: t.title, sub: t.sub, cls, sign, amt, ref: true };
   }
   const t = it as Tx;
   if (t.type === "carry") {
     const v = t.dir === "in" ? num(t.carry) : -num(t.carry);
-    return `<div class="row tap" data-tx="${esc(t.id)}" role="button" tabindex="0">${txIcon(d, t)}<div class="main"><div class="t">${t.dir === "in" ? "Last month balance" : "Carried to next month"}</div><div class="s">${t.dir === "in" ? `From ${mLabel(t.ym ?? "")}` : `Into ${mLabel(addM(t.ym ?? "", 1))}`} · ${esc(accName(d, t.accountId))}</div></div><div class="amt ${v >= 0 ? "in" : ""}">${v >= 0 ? "+" : "−"}${moneyP(Math.abs(v))}</div></div>`;
+    return { ...plain, kind: "carry", title: t.dir === "in" ? "Last month balance" : "Carried to next month", sub: `${t.dir === "in" ? `From ${mLabel(t.ym ?? "")}` : `Into ${mLabel(addM(t.ym ?? "", 1))}`} · ${accName(d, t.accountId)}`, cls: v >= 0 ? "in" : "", sign: v >= 0 ? "+" : "−", amt: moneyP(Math.abs(v)) };
   }
-  let title: string, sub: string, cls = "out", sign = "", ptag = "";
+  let title: string, sub: string, cls = "out", sign = ""; const marks: string[] = [];
   if (t.type === "transfer") {
     // money parked for bills shows as its own row, tagged (owner, 10 Dec 2026; was folded into one line)
     const pkd = !!(t as Tx & { parts?: { park?: string }[] }).parts?.some((p) => p.park) || (t as Tx & { back?: string }).back === "park";
-    title = `${accName(d, t.accountId)} → ${accName(d, t.toAccountId)}`; if (pkd) ptag = ' <span class="chip pktag">Parked</span>'; sub = t.note ? `Transfer · ${t.note}` : "Transfer"; cls = "mute";
+    title = `${accName(d, t.accountId)} → ${accName(d, t.toAccountId)}`; if (pkd) marks.push("Parked"); sub = t.note ? `Transfer · ${t.note}` : "Transfer"; cls = "mute";
   }
   else if (t.type === "investment" && (t as { sale?: boolean }).sale) { title = `Sold ${t.instrument || "investment"}`; sub = `Investment sold · ${accName(d, t.accountId)}`; cls = "in"; sign = "+"; }
   else if (t.type === "investment") { title = t.instrument || "Investment"; sub = `Investment · ${accName(d, t.accountId)}${invChg(t) ? ` · ${moneyP(invNet(t))} invested + ${moneyP(invChg(t))} charges` : ""}`; }
@@ -238,7 +236,7 @@ export function txLine(d: MoneyData, it: Item, st: TxState): string {
   const bud = t.budgetId ? d.byId<Rec & { name?: string }>("recurring", t.budgetId) : undefined;
   if (bud) sub += ` · ${bud.name} budget`;
   if (t.splitOf) sub += " · split";
-  { const f = forYmOf(t as Txn); if (f) ptag += ` <span class="chip">For ${esc(mLabel(f).split(" ")[0]!)}</span>`; }   // income in early (29 Dec 2026)
+  { const f = forYmOf(t as Txn); if (f) marks.push(`For ${mLabel(f).split(" ")[0]!}`); }   // income in early (29 Dec 2026)
   { // atoms (9 Dec 2026): which atom an entry is in, and how a day's interest was shared
     const x = t as Tx & { atom?: string; toAtom?: string; split?: Record<string, Paise> }, nm = (accId: string | undefined, id: string): string => atomsOf(d.byId<AtomAcc>("accounts", accId ?? "")).find((q) => q.id === id)?.name ?? "";
     if (x.split) { const parts = Object.entries(x.split).map(([id, v]) => [nm(t.accountId, id), num(v)] as [string, number]).filter(([n]) => n), sv = num(t.amount) - sumBy(parts, ([, v]) => v);
@@ -247,13 +245,17 @@ export function txLine(d: MoneyData, it: Item, st: TxState): string {
     if (x.toAtom && nm(t.toAccountId, x.toAtom)) sub += ` · to ${nm(t.toAccountId, x.toAtom)} atom`;
   }
   if (t.hist && (t.date ?? "") >= "2026-11-01") sub += " · already in balances";
-  const picked = !!st.sel?.has(t.id);
-  // shared in the family space: who added it
-  // …and who changed it last, when that's someone else (review #9)
   const own = (t as { ownerName?: string; owner?: string; editedBy?: string; editedName?: string });
-  const fam = own.owner ? `<span class="tagmini famtag">Family · ${esc((own.ownerName || "?").slice(0, 1).toUpperCase())}${own.editedBy && own.editedBy !== own.owner ? ` · changed by ${esc(own.editedName || "the other member")}` : ""}</span>` : "";
+  const family = own.owner ? `Family · ${(own.ownerName || "?").slice(0, 1).toUpperCase()}${own.editedBy && own.editedBy !== own.owner ? ` · changed by ${own.editedName || "the other member"}` : ""}` : "";
+  return { kind: String(t.type ?? ""), title, marks, sub, cls, sign, amt: moneyP((t as { sale?: boolean }).sale ? Math.abs(num(t.amount)) : num(t.amount)), family, tags: t.tags ?? [] };
+}
+
+export function txLine(d: MoneyData, it: Item, st: TxState): string {
+  const w = txWords(d, it), t = it as Tx, picked = !!st.sel?.has(it.id);
+  if (w.ref || w.kind === "carry") return `<div class="row tap${w.ref ? " epftx" : ""}" data-tx="${esc(it.id)}" role="button" tabindex="0">${txIcon(d, w.ref ? { type: w.kind } : t)}<div class="main"><div class="t">${esc(w.title)}</div><div class="s">${esc(w.sub)}</div></div><div class="amt ${w.cls}">${w.sign}${w.amt}</div></div>`;
+  const ptag = w.marks.map((m) => (m === "Parked" ? ' <span class="chip pktag">Parked</span>' : ` <span class="chip">${esc(m)}</span>`)).join(""), fam = w.family ? `<span class="tagmini famtag">${esc(w.family)}</span>` : "";
   const selC = st.selOn ? ` selon ${picked ? "picked" : ""}` : "";
-  return `<div class="row tap${selC}" data-tx="${esc(t.id)}" role="button" tabindex="0" ${selC ? `aria-pressed="${picked}"` : ""}>${txIcon(d, t)}<div class="main"><div class="t">${esc(title)}${ptag}</div><div class="s">${esc(sub)}</div>${(t.tags ?? []).length || fam ? `<div class="tagrow">${fam}${(t.tags ?? []).map((g) => `<span class="tagmini">${esc(g)}</span>`).join("")}</div>` : ""}</div><div class="amt ${cls}">${sign}${moneyP((t as { sale?: boolean }).sale ? Math.abs(num(t.amount)) : num(t.amount))}</div></div>`;
+  return `<div class="row tap${selC}" data-tx="${esc(t.id)}" role="button" tabindex="0" ${selC ? `aria-pressed="${picked}"` : ""}>${txIcon(d, t)}<div class="main"><div class="t">${esc(w.title)}${ptag}</div><div class="s">${esc(w.sub)}</div>${w.tags.length || fam ? `<div class="tagrow">${fam}${w.tags.map((g) => `<span class="tagmini">${esc(g)}</span>`).join("")}</div>` : ""}</div><div class="amt ${w.cls}">${w.sign}${w.amt}</div></div>`;
 }
 
 /* ---------- saved views and the bulk bar ---------- */
@@ -264,12 +266,12 @@ export const viewOf = (f: Partial<TxFilter>): Record<string, unknown> => {
   return o;
 };
 const sameView = (a: TxFilter, b: Partial<TxFilter> | undefined): boolean => JSON.stringify(viewOf(a)) === JSON.stringify(viewOf({ type: "all", period: "month", ...b }));
-function viewChips(d: MoneyData, f: TxFilter): string {
+export function viewChips(d: MoneyData, f: TxFilter): string {
   const V = [...d.live<SavedView>("views")].sort((a, b) => String(a.name).localeCompare(String(b.name)));
   if (!V.length) return "";
   return `<div class="vchips" role="group" aria-label="Saved views">${V.map((v) => `<button type="button" class="vc ${sameView(f, v.f) ? "on" : ""}" data-view="${esc(v.id)}">★ ${esc(v.name)}</button>`).join("")}</div>`;
 }
-function bulkBar(st: TxState): string {
+export function bulkBar(st: TxState): string {
   if (!st.selOn) return "";
   const n = st.sel?.size ?? 0;
   return `<div class="bulkbar" role="toolbar" aria-label="Selected transactions"><b>${n} selected</b><button type="button" data-bulk="all">Select all shown</button>${n ? `<button type="button" data-bulk="cat">Category</button><button type="button" data-bulk="tag">Add tag</button><button type="button" class="del" data-bulk="del">Delete</button>` : ""}<button type="button" data-bulk="done">Done</button></div>`;
@@ -291,7 +293,8 @@ export function txRows(d: MoneyData, st: TxState): { tx: Tx[]; etx: RefItem[]; a
 const TXMORE = "av.tx.more";
 export const txMoreOn = (): boolean => { try { return localStorage.getItem(TXMORE) === "1"; } catch { return false; } };
 export function txMoreSet(on: boolean): void { try { if (on) localStorage.setItem(TXMORE, "1"); else localStorage.removeItem(TXMORE); } catch { /* private window */ } }
-export function activityHtml(d: MoneyData, st: TxState): string {
+/** What Entries lists and adds up, for every design: the entries by day, the interest folded, the totals and the filters that are on. */
+export function txData(d: MoneyData, st: TxState) {
   const f = st.f, { tx, etx, all } = txRows(d, st);
   const homeF = !!f.tag;
   const tot = { income: 0, expense: 0, investment: 0 } as Record<string, number>, sp = { n: 0, v: 0 }, ob = { n: 0, v: 0, who: new Set<string>() };
@@ -314,13 +317,7 @@ export function activityHtml(d: MoneyData, st: TxState): string {
   const intG = new Map<string, Item[]>();
   for (const t of ints) { const k = `${(t as Tx).accountId}|${ymOf(t.date ?? "")}`; if (!intG.has(k)) intG.set(k, []); intG.get(k)!.push(t); }
   for (const t of shown) { if ((pk.length && isPk(t)) || (ints.length && isDailyInt(t as Tx & { auto?: string }))) continue; const k = t.date ?? ""; if (!g2.has(k)) g2.set(k, []); g2.get(k)!.push(t); }
-  const intFold = [...intG.entries()].map(([k, ts]) => {
-    const [aid, ym] = k.split("|") as [string, YM], a = d.byId<Account & { rate?: number }>("accounts", aid), open = (st.intOpen ?? []).includes(k), tot = entriesTotal(ts as Tx[]);
-    return `<div class="list pkfold"><button type="button" class="row tap" data-intfold="${esc(k)}" aria-expanded="${open}"><div class="main"><div class="t">${open ? "▾" : "▸"} Interest · ${esc(a?.name ?? "")} · ${MN[Number(ym.slice(5)) - 1]}</div><div class="s">${ts.length} day${ts.length === 1 ? "" : "s"} · one a day${a?.rate ? `, worked out at ${esc(a.rate)}%` : ""}</div></div><div class="amt in">+${money(tot)}</div></button>${open ? ts.map((t) => txLine(d, t as Tx, st)).join("") : ""}</div>`;
-  }).join("");
-  const pkIn = entriesTotal(pk.filter((t) => (t as PkT).back !== "park") as Tx[]), pkBack = entriesTotal(pk.filter((t) => (t as PkT).back === "park") as Tx[]);
-  const pkFold = pk.length ? `<div class="list pkfold"><button type="button" class="row tap" id="pkFold" aria-expanded="${!!st.pkOpen}"><div class="main"><div class="t">${st.pkOpen ? "▾" : "▸"} Parked money · ${pk.length} move${pk.length === 1 ? "" : "s"}</div><div class="s">in ${money(pkIn)}${pkBack ? ` · back ${money(pkBack)}` : ""}</div></div></button>${st.pkOpen ? pk.map((t) => txLine(d, t as Tx, st)).join("") : ""}</div>` : "";
-  const chip = (k: string, label: string): string => `<button type="button" class="chip fchip" data-fclear="${k}" aria-label="Remove filter ${esc(label)}">${esc(label)} ✕</button>`;
+  const chip = (k: string, label: string): [string, string] => [k, label];
   const pyF = f.acc && f.acc.startsWith("@") ? payersAll(d).find((p) => "@" + p.id === f.acc) : null;
   const actChips = [
     f.tag && chip("tag", `Tag: ${f.tag}`), f.cat && chip("cat", catName(d, f.cat)), acc && chip("acc", String(acc.name)), pyF && chip("acc", `Paid by ${pyF.name}`),
@@ -328,8 +325,8 @@ export function activityHtml(d: MoneyData, st: TxState): string {
     f.hist && chip("hist", f.hist === "only" ? "Only history" : "No history"), f.uncat && chip("uncat", "Uncategorised"),
     f.period !== "month" && chip("period", f.period === "custom" ? `${f.from ? fmtD(d, f.from) : "…"} – ${f.to ? fmtD(d, f.to) : "…"}` : PERIODS.find((p) => p[0] === f.period)![1]),
     f.q && chip("q", `"${f.q}"`), f.type !== "all" && chip("type", TX_TYPES.find((x) => x[0] === f.type)?.[1] ?? f.type),
-  ].filter(Boolean) as string[];
-  const dayTot = (ts: Item[]): string => {
+  ].filter(Boolean) as [string, string][];
+  const dayTot = (ts: Item[]): { i: Paise; o: Paise } => {
     let i = 0, o = 0;
     for (const it of ts) {
       const t = it as Tx;
@@ -338,25 +335,45 @@ export function activityHtml(d: MoneyData, st: TxState): string {
       else if (t.type === "expense" && (homeF || !offBook(t))) o += num(t.amount);
       else if (t.type === "carry") { const v = t.dir === "in" ? num(t.carry) : -num(t.carry); if (v > 0) i += v; else o -= v; }
     }
-    return `${i ? `<span class="amt in">+${money(i)}</span>` : ""}${o ? `<span class="amt">${money(o)}</span>` : ""}`;
+    return { i, o };
   };
-  const tags = allTags(d);
+  const [li, lo] = acc ? [ain, aout] : homeF ? [0, tot.expense! + ob.v] : [tot.income!, tot.expense!];
+  return { tx, etx, acc, homeF, tot, sp, ob, ain, aout, shown, more, g2, pk, intG, actChips, dayTot, li, lo };
+}
+/** Entries' totals in detail, the main account's month and spending by category. */
+export function entriesMore(d: MoneyData, st: TxState, moreBtn = ""): string {
+  const f = st.f, { tx, etx, acc, homeF, tot, sp, ob, ain, aout } = txData(d, st);
   const tiles = acc
     ? `<div class="sr"><span>Money in</span><b class="in">${money(ain)}</b></div><div class="sr"><span>Money out</span><b>${money(aout)}</b></div><div class="sr tot"><span>Net</span><b class="${ain - aout < 0 ? "neg" : ""}">${money(ain - aout)}</b></div>`
     : homeF
       ? `<div class="sr"><span>Paid by you</span><b>${money(tot.expense! + ob.v - sp.v)}</b></div>${sp.v > 50 ? `<div class="sr"><span>Paid by ${esc(othersName(d))}</span><b>${money(sp.v)}</b></div>` : ""}<div class="sr tot"><span>Total ${esc(f.tag)}</span><b>${money(tot.expense! + ob.v)}</b></div>`
       : `<div class="sr"><span>Spent (recorded)</span><b>${money(tot.expense!)}</b></div><div class="sr"><span>Income</span><b class="in">${money(tot.income!)}</b></div><div class="sr"><span>Invested</span><b>${money(tot.investment!)}</b></div>${ob.n ? `<div class="sr cnt"><span>Not counted: ${money(ob.v)} paid by ${[...ob.who].join(", ")} (no balance kept)</span></div>` : ""}`;
-  const moreOn = txMoreOn();
-  const [li, lo] = acc ? [ain, aout] : homeF ? [0, tot.expense! + ob.v] : [tot.income!, tot.expense!];
-  const r0 = (p: number): string => formatINR(p, { paise: false });
-  const ioLine = `<div class="txiol"><div class="txio1">${homeF ? `Total ${esc(f.tag)} <b>${r0(lo)}</b>` : `In <b class="in">+${r0(li)}</b> <span class="txsep">·</span> Out <b>${r0(lo)}</b>`}</div><div class="mut">${tx.length} transaction${tx.length === 1 ? "" : "s"}</div></div>`;
-  const moreBtn = `<button class="lnk txmorebtn" type="button" id="txMoreSum" aria-expanded="${moreOn}">${moreOn ? "Less ▴" : "More ▾"}</button>`;
   const carryRow = ((): string => {
     const m = mainAcc(d);
     if (!m || f.period !== "month" || f.cat || f.acc || f.tag || f.q || f.type !== "all") return "";
     const net = monthNet(d, m.id, st.month), co = d.live<Tx>("txns").find((t) => t.type === "carry" && t.dir === "out" && t.ym === st.month && t.accountId === m.id);
     return `<div class="list" style="margin-bottom:8px"><div class="row ${co ? "tap" : ""}" ${co ? `data-tx="${esc(co.id)}" role="button" tabindex="0"` : ""}><div class="main"><div class="t">${esc(m.name)}: money in − out this month</div><div class="s">${co ? `${money(num(co.carry))} carried to ${mLabel(addM(st.month, 1))} · tap to edit` : st.month < ymOf(d.today) ? "Nothing to carry" : "Entries recorded so far · carries to next month on the 1st"}</div></div><div class="amt ${net < 0 ? "neg" : ""}">${money(net)}</div></div></div>`;
   })();
+  return `<div class="sumcard">${tiles}<div class="sr cnt"><span>${tx.length} transaction${tx.length === 1 ? "" : "s"}${acc ? ` touching ${esc(acc.name)}` : ""}${etx.length ? ` + ${etx.length} EPF / trade entr${etx.length === 1 ? "y" : "ies"} (not counted)` : ""}</span>${moreBtn}</div></div>
+  ${carryRow}
+  ${catCard(d, f, st.month, st.cv ?? {}, (t) => homeF || !offBook(t), (t) => othersPaid(d, t), othersName(d))}`;
+}
+export function activityHtml(d: MoneyData, st: TxState): string {
+  const f = st.f, { tx, etx, acc, homeF, tot, sp, ob, ain, aout, more, g2, pk, intG, actChips: chipsOn, dayTot: dayIO, li, lo } = txData(d, st);
+  type PkT = Tx & { parts?: { park?: string }[]; back?: string };
+  const intFold = [...intG.entries()].map(([k, ts]) => {
+    const [aid, ym] = k.split("|") as [string, YM], a = d.byId<Account & { rate?: number }>("accounts", aid), open = (st.intOpen ?? []).includes(k), tot = entriesTotal(ts as Tx[]);
+    return `<div class="list pkfold"><button type="button" class="row tap" data-intfold="${esc(k)}" aria-expanded="${open}"><div class="main"><div class="t">${open ? "▾" : "▸"} Interest · ${esc(a?.name ?? "")} · ${MN[Number(ym.slice(5)) - 1]}</div><div class="s">${ts.length} day${ts.length === 1 ? "" : "s"} · one a day${a?.rate ? `, worked out at ${esc(a.rate)}%` : ""}</div></div><div class="amt in">+${money(tot)}</div></button>${open ? ts.map((t) => txLine(d, t as Tx, st)).join("") : ""}</div>`;
+  }).join("");
+  const pkIn = entriesTotal(pk.filter((t) => (t as PkT).back !== "park") as Tx[]), pkBack = entriesTotal(pk.filter((t) => (t as PkT).back === "park") as Tx[]);
+  const pkFold = pk.length ? `<div class="list pkfold"><button type="button" class="row tap" id="pkFold" aria-expanded="${!!st.pkOpen}"><div class="main"><div class="t">${st.pkOpen ? "▾" : "▸"} Parked money · ${pk.length} move${pk.length === 1 ? "" : "s"}</div><div class="s">in ${money(pkIn)}${pkBack ? ` · back ${money(pkBack)}` : ""}</div></div></button>${st.pkOpen ? pk.map((t) => txLine(d, t as Tx, st)).join("") : ""}</div>` : "";
+  const actChips = chipsOn.map(([k, label]) => `<button type="button" class="chip fchip" data-fclear="${k}" aria-label="Remove filter ${esc(label)}">${esc(label)} ✕</button>`);
+  const dayTot = (ts: Item[]): string => { const { i, o } = dayIO(ts); return `${i ? `<span class="amt in">+${money(i)}</span>` : ""}${o ? `<span class="amt">${money(o)}</span>` : ""}`; };
+  const tags = allTags(d);
+  const moreOn = txMoreOn();
+  const r0 = (p: number): string => formatINR(p, { paise: false });
+  const ioLine = `<div class="txiol"><div class="txio1">${homeF ? `Total ${esc(f.tag)} <b>${r0(lo)}</b>` : `In <b class="in">+${r0(li)}</b> <span class="txsep">·</span> Out <b>${r0(lo)}</b>`}</div><div class="mut">${tx.length} transaction${tx.length === 1 ? "" : "s"}</div></div>`;
+  const moreBtn = `<button class="lnk txmorebtn" type="button" id="txMoreSum" aria-expanded="${moreOn}">${moreOn ? "Less ▴" : "More ▾"}</button>`;
   const days = g2.size
     ? [...g2.entries()].map(([day, ts]) => {
       const dt = new Date(day + "T00:00");
@@ -370,9 +387,7 @@ export function activityHtml(d: MoneyData, st: TxState): string {
   ${void tags, ""}
   ${actChips.length ? `<div class="typechips">${actChips.join("")}<button type="button" class="chip mute fchip" data-fclear="all">Clear all</button></div>` : ""}
   ${f.period === "month" ? `<div class="monthbar"><button class="btn sm" type="button" data-m="-1" aria-label="Previous month">‹</button><div class="m"><label class="pick">${mLabel(st.month)}<input type="month" id="mpick" value="${st.month}" aria-label="Pick a month"></label></div><button class="btn sm" type="button" data-m="1" aria-label="Next month">›</button></div>` : ""}
-  ${moreOn ? `<div class="sumcard">${tiles}<div class="sr cnt"><span>${tx.length} transaction${tx.length === 1 ? "" : "s"}${acc ? ` touching ${esc(acc.name)}` : ""}${etx.length ? ` + ${etx.length} EPF / trade entr${etx.length === 1 ? "y" : "ies"} (not counted)` : ""}</span>${moreBtn}</div></div>
-  ${carryRow}
-  ${catCard(d, f, st.month, st.cv ?? {}, (t) => homeF || !offBook(t), (t) => othersPaid(d, t), othersName(d))}` : `<div class="sumcard txio">${ioLine}${moreBtn}</div>`}
+  ${moreOn ? entriesMore(d, st, moreBtn) : `<div class="sumcard txio">${ioLine}${moreBtn}</div>`}
   </div><div>
   ${pkFold}${intFold}${g2.size || !(pkFold || intFold) ? days : ""}
   ${more > 0 ? `<div class="btns" style="margin-top:12px;justify-content:center"><button class="btn" type="button" id="txMore">Show ${Math.min(more, 300)} more</button></div>` : ""}

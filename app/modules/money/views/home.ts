@@ -3,6 +3,9 @@
  * month-end, what needs confirming, this month so far, insights, and recent entries. As in KP Money
  * Planner, built from the stored data (paise).
  */
+import { isNew } from "../../../core/look.ts";
+import { newOverview } from "../../../orbit/money.ts";
+import { restHero } from "../../../orbit/rest.ts";
 import { isDailyInt } from "../calc/interest.ts";
 
 import { sunOverview } from "./sunhome.ts";
@@ -277,10 +280,15 @@ function investCard(d: MoneyData): string {
     ${todo.length > 1 ? `<div class="btns" style="padding:4px 16px 4px;justify-content:flex-end"><button class="btn sm" type="button" data-invall="1">Invest all · ${rs0(tot)}</button></div>` : ""}
     ${auto.length ? `<div class="ptbot"><div class="ptauto" style="padding-bottom:10px">Auto · ${auto.map((r) => `${esc(r.name.replace(/ - Direct Plan - Growth$/i, ""))} ${rs0(num(r.amount))} ${r.paid ? "✓" : dLabel(dt(r))}`).join(" · ")}</div></div>` : ""}</div>`;
 }
-function renewalsSoon(d: MoneyData): string {
+/** Big bills coming within their own reminder days. */
+export function renewalList(d: MoneyData): { name: string; amt: Paise; date: Day; days: number }[] {
   const td = d.today, L = bigBills(d).map((x) => ({ x, dt: itemDate({ day: x.r.day || 1 }, x.next)! })).filter(({ x, dt }) => num((x.r as { remind?: number }).remind) > 0 && dayDiff(td, dt) >= 0 && dayDiff(td, dt) <= num((x.r as { remind?: number }).remind));
+  return L.map(({ x, dt }) => ({ name: String(x.r.name), amt: x.amt, date: dt, days: dayDiff(td, dt) }));
+}
+function renewalsSoon(d: MoneyData): string {
+  const L = renewalList(d);
   if (!L.length) return "";
-  return `<div class="note rnsoon">🔔 Coming renewals: ${L.map(({ x, dt }) => `<b>${esc(x.r.name)}</b> ${money(x.amt)} due ${dYr(d, dt)} · in ${dayDiff(td, dt)} days`).join(" · ")}</div>`;
+  return `<div class="note rnsoon">🔔 Coming renewals: ${L.map((x) => `<b>${esc(x.name)}</b> ${money(x.amt)} due ${dYr(d, x.date)} · in ${x.days} days`).join(" · ")}</div>`;
 }
 
 /* ---------- what needs you ---------- */
@@ -402,13 +410,13 @@ export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"fir
 /** The Overview (Calm): the balance first, then what to pay, move and put aside this week, what needs you, this
  *  month's investments and renewals, insights and recent; the advisor last. Same parts as the planner's. */
 export function homeHtml(d: MoneyData, st: HomeState, h: PageHost): string {
-  return sunOverview(d, st, h);
+  return isNew() ? newOverview(d, st, h) : sunOverview(d, st, h);
 }
 
 export const homePage: Page = {
   html(d, h) { return homeHtml(d, h.state() as unknown as HomeState, h); },
   // the Money self-check (8 Dec 2026), once a day on this device: reports to Admin › Errors, changes nothing here
-  after(_root, h) { advAuto(h); void import("./parkcheck.ts").then(async (c) => c.parkSelfCheck(h.data(), (await import("../../../core/errlog.ts")).report)).catch(() => {}); },
+  after(root, h) { if (isNew()) restHero(root); advAuto(h); void import("./parkcheck.ts").then(async (c) => c.parkSelfCheck(h.data(), (await import("../../../core/errlog.ts")).report)).catch(() => {}); },
   act(el, h, redraw) {
     const S = h.state() as unknown as HomeState & { planTab?: string }, x = el.dataset;
     if (x.ptnext !== undefined) { S.ptNext = !S.ptNext; return redraw(); }

@@ -79,6 +79,19 @@ await go(p, "#/household/veh"); await p.click("#oAdd"); await p.waitForTimeout(3
 ok((await p.textContent("#addHere")) === "Add vehicle", "a page's own add button leads the + menu");
 await p.click("#addHere"); await p.waitForTimeout(400); ok(await p.evaluate(() => !document.querySelector("#addHere") && !!document.querySelector(".sheet input")), "and opens its form"); await p.keyboard.press("Escape"); await p.waitForTimeout(200);
 await p.evaluate(() => document.querySelectorAll(".scrim").forEach((x) => x.remove()));
+// Money: the ring, the bars and Insights say the same; Entries lists, filters and selects
+await go(p, "#/money/home");
+const mo = await p.evaluate(() => ({ left: document.querySelector(".o-disc .o-fig").textContent, io: [...document.querySelectorAll(".o-legend .o-key")].map((e) => e.textContent), bars: [...document.querySelectorAll(".o-bar .o-amt")].map((e) => e.textContent) }));
+const cents = (s) => Math.round(num(s) * 100);
+ok(cents(mo.io[0]) - cents(mo.io[1]) === cents(mo.left), `in less out is what's left (${mo.left})`); ok(mo.bars.reduce((a, x) => a + cents(x), 0) === cents(mo.io[1]), "the bars add up to what goes out");
+await go(p, "#/money/activity"); ok(await p.evaluate((l) => document.querySelector(".o-total .o-fig").textContent === l, mo.left), "Entries shows the same month");
+await go(p, "#/money/insights"); ok(await p.evaluate((l) => [...document.querySelectorAll("#view .v")].some((e) => Math.round(Number(e.textContent.replace(/[^\d.]/g, "")) * 100) === l), cents(mo.left)), "and so does Insights");
+await go(p, "#/money/activity"); await p.evaluate(() => { const a = FAKE.all("accounts").find((x) => x.type === "bank"), c = FAKE.all("categories").find((x) => x.kind !== "income"); FAKE.writeMany([["n1", 12345, "Vegetables", "2026-12-16"], ["n2", 5000, "Bus", "2026-12-16"], ["n3", 70000, "Shoes", "2026-12-12"]].map(([id, amount, note, date]) => ({ c: "txns", id, r: { id, type: "expense", amount, note, date, accountId: a.id, categoryId: c.id } }))); }); await go(p, "#/money/home"); await go(p, "#/money/activity");
+ok(await p.evaluate(() => { const h = [...document.querySelectorAll(".o-day")].map((e) => e.textContent); const i = h.indexOf("Wednesday, 16 December− ₹173.45"), j = h.indexOf("Saturday, 12 December− ₹700.00"); return i >= 0 && j > i || JSON.stringify(h.slice(0, 5)); }) === true, "each day has its total, the newest first");
+await p.click('[data-ftype="income"]'); await p.waitForTimeout(300); ok(await p.evaluate(() => !document.querySelector('[data-tx="n1"]') && document.querySelector('[data-ftype="income"]').getAttribute("aria-pressed") === "true"), "Income shows income only"); await p.click('[data-ftype="all"]'); await p.waitForTimeout(300);
+await p.fill("#txq", "shoes"); await p.waitForTimeout(500); ok(await p.evaluate(() => document.querySelectorAll("[data-tx]").length === 1 && document.activeElement.id === "txq"), "search finds an entry and keeps the cursor"); await p.fill("#txq", ""); await p.waitForTimeout(500);
+await p.click("#txSel"); await p.waitForTimeout(200); await p.click('[data-tx="n1"]'); await p.waitForTimeout(200); ok(await p.evaluate(() => document.querySelector('[data-tx="n1"]').getAttribute("aria-pressed") === "true" && /1 selected/.test(document.querySelector(".bulkbar").textContent)), "entries can be selected"); await p.click('[data-bulk="done"]'); await p.waitForTimeout(200);
+await p.click('[data-tx="n1"]'); await p.waitForTimeout(400); ok(await p.evaluate(() => !!document.querySelector("#mvLayer .sheet, .sheet")), "an entry opens its form"); await p.evaluate(() => closeModal()); await p.waitForTimeout(200);
 // a swipe stays in its place
 const swipe = (dx) => p.evaluate(async (d) => { const e = document.querySelector("#moneyView #view > *"), t = (x) => new Touch({ identifier: 1, target: e, clientX: x, clientY: 500 }), f = (n, x) => e.dispatchEvent(new TouchEvent(n, { bubbles: true, cancelable: true, touches: n === "touchend" ? [] : [t(x)], changedTouches: [t(x)] })); f("touchstart", 200); for (const k of [.3, .6, 1]) f("touchmove", 200 + d * k); f("touchend", 200 + d); await new Promise((r) => setTimeout(r, 600)); }, dx);
 await go(p, "#/money/loans"); await swipe(-190); ok((await spot()).tab === "Property", "a swipe in Wealth goes from Loans to Property"); await swipe(-190); ok((await spot()).tab === "Tax", "then to Tax"); await swipe(-190); ok((await spot()).tab === "Tax", "and stops at the last page");
@@ -89,7 +102,7 @@ await go(p, "#/today"); ok(!!(await p.$(".s-home")) && !(await p.$(".o-pg")), "a
 // 4. sizes: nothing wider than the screen, buttons big enough
 for (const [w, h, s] of [[320, 640, 1], [393, 852, 1], [393, 852, 1.35], [393, 852, 2], [360, 740, 2], [844, 390, 1], [1024, 768, 1], [1440, 900, 1]]) {
   textScale = s; p = await open(w, h, { design: "new" }); const bad = [];
-  for (const r of ["#/today", "#/life", "#/settings/look", "#/money/home", "#/money/wealth", "#/habits", "#/household"]) {
+  for (const r of ["#/today", "#/life", "#/settings/look", "#/money/home", "#/money/activity", "#/money/wealth", "#/habits", "#/household"]) {
     await go(p, r);
     bad.push(...await p.evaluate((r) => { const out = [], W = innerWidth; if (document.documentElement.scrollWidth > W + 1) out.push(`${r}: page ${document.documentElement.scrollWidth}`);
       for (const e of document.querySelectorAll(".o-pg *, .nav *, .top *")) { const b = e.getBoundingClientRect(); if (!b.width || e.closest(".o-hero") && !e.matches(".o-gold,.o-disc *")) continue; if (b.right > W + 1 || b.left < -1) out.push(`${r}: ${e.className || e.tagName} ${Math.round(b.left)}–${Math.round(b.right)}`); }
