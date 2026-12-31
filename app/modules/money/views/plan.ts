@@ -4,6 +4,7 @@
  * fund, renewals, big months, the forecast), Calendar, and Goals. Built from the stored data (paise).
  */
 import { isNew } from "../../../core/look.ts";
+import { newCash, newGoals } from "../../../orbit/cash.ts";
 import { newPlan } from "../../../orbit/bills.ts";
 import { newRegular, searchRegular } from "../../../orbit/regular.ts";
 import { emergencyAtom, type AtomAcc } from "../calc/atoms.ts";
@@ -19,7 +20,7 @@ import { isBringBack, multi, parkedFor, saWarn, shortHead, shortMove, shortWhy }
 import { catLbl, emExcluded, emMonths, retireBase, spendByCat } from "../calc/insights.ts";
 import { kindOf, loanSum } from "../calc/loans.ts";
 import { money } from "./txlist.ts";
-import { AX, barChart, chartCard, legendHtml, lineChart, mTick, tableHtml, tipRows } from "./charts.ts";
+import { halfCharts, AX, barChart, chartCard, legendHtml, lineChart, mTick, tableHtml, tipRows } from "./charts.ts";
 import { short } from "./accounts.ts";
 import { sumBy } from "../calc/lists.ts";
 import { plannedAmt } from "../calc/months.ts";
@@ -141,7 +142,7 @@ function readyTab(d: MoneyData, st: PlanState, h: PageHost): string {
   const p = readyParts(d, st, h);
   return p.rd + p.rs + p.em + p.renew + p.big + `<div style="height:6px"></div>` + p.fc + p.holi;
 }
-function readyParts(d: MoneyData, st: PlanState, h: PageHost) {
+export function readyParts(d: MoneyData, st: PlanState, h: PageHost) {
   const Rd = readiness(d, 45), rst = reserveState(d), m0 = mainAcc(d);
   const acc = (a: unknown): Rec & { name: string; minBal?: Paise; emTarget?: Paise } => a as Rec & { name: string; minBal?: Paise; emTarget?: Paise };
   const rd = `<div class="sh"><h3 aria-level="2">${term("readiness")} · next 45 days</h3></div>
@@ -316,6 +317,8 @@ export function planHtml(d: MoneyData, st: PlanState, h: PageHost): string {
   const seg = `<div class="seg accseg planseg" role="group" aria-label="Plan" style="margin-top:4px">${tabs.map(([k, l]) => `<button type="button" data-pt="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
   if (tab === "month" && isNew()) return newPlan(d);
   if (tab === "regular" && isNew()) return newRegular(d, st, h);
+  if (tab === "cashflow" && isNew() && !st.classic) return newCash(d, st, halfCharts(() => readyParts(d, st, h)));
+  if (tab === "goals" && isNew()) return newGoals(d);
   if (tab === "month") {
     const { out, inc, todo, done, total, left, pct } = monthList(d);
     const incTodo = inc.filter((r) => !r.paid), incDone = inc.filter((r) => r.paid);

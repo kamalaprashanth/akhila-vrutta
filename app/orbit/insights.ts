@@ -17,7 +17,7 @@ const nav = (label: string, back: string, next: string, stop = false): string =>
 const chips = (list: [string, string][], attr: string, on: string, label: string): string => html`<div class="o-chips" role="group" aria-label="${label}">${raw(list.map(([k, l]) => html`<button type="button" class="o-pick1" data-${raw(attr)}="${k}" aria-pressed="${String(k === on)}">${l}</button>`).join(""))}</div>`;
 const mon = (ym: YM): string => MN[+ym.slice(5) - 1]!;
 const p100 = (v: number | null): Paise => Math.round((v ?? 0) * 100);
-const fold = (title: string, body: string, n: number): string => (body ? `<details class="o-more" style="order:${n}"><summary>${title}${ic("chev")}</summary><div class="o-old">${dress(body)}</div></details>` : "");
+export const fold = (title: string, body: string, n: number): string => (body ? `<details class="o-more" style="--n:${n}"><summary>${title}${ic("chev")}</summary><div class="o-old">${dress(body)}</div></details>` : "");
 const two = (l: string[], r: string[], cls = "half"): string => `<div class="o-cols ${cls}"><div class="o-col">${l.join("")}</div><div class="o-col">${r.join("")}</div></div>`;
 
 export function newMonth(d: MoneyData, st: InsState, old: { split: string; days: string; reserve: string }): string {

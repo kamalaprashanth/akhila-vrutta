@@ -38,7 +38,7 @@ export function newTue(d: MoneyData, st: HomeState, h: PageHost): string {
   if (p.setAside) add(R, "", p.setAside);
   if (auto.length) add(R, "The bank pays these itself", panel(...auto.map((o) => { const bad = t.list.short.some((x) => x.item.key === o.key); return row(o.name, { subHtml: html`<span>${dayOf(o.date)}${accOf(d, o.acc) ? `, ${accOf(d, o.acc)}` : ""}</span>` + (bad ? over("Not enough money") : ""), amount: `− ${rs(o.amount)}` }); }), auto.length > 1 ? stat("In all", `− ${rs(autoTotal(d))}`, { bold: true }) : ""));
   if (next.length) add(R, `Next Tuesday, ${shortDay(t.nextT)}`, panel(...next.map((o) => row(o.name, { tile: billTile(o.name), sub: dayOf(o.date), amount: rs(o.amount) })), next.length > 1 ? stat("In all", rs(t.list.nextSum), { bold: true }) : ""));
-  R.push(`<p class="o-mut" style="padding:0 6px;order:99">The app never sends money. You pay in your bank's app, then mark it here.</p>`);
+  R.push(`<p class="o-mut" style="padding:0 6px;--n:99">The app never sends money. You pay in your bank's app, then mark it here.</p>`);
   return `<div class="o-pg"><div class="o-cols half"><div class="o-col">${L.join("")}</div><div class="o-col">${R.join("")}</div></div></div>`;
 }
 

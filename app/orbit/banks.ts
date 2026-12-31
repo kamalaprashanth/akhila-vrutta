@@ -6,6 +6,7 @@ import { banksTotal, cardTotals, shownBanks, type Acc } from "../modules/money/c
 import { mainAcc } from "../modules/money/calc/forecast.ts";
 import { countsAcc } from "../modules/money/calc/accounts.ts";
 import { cardCharts, insideAcc, intLine, type AccState } from "../modules/money/views/accounts.ts";
+import { halfCharts } from "../modules/money/views/charts.ts";
 import { dress } from "../modules/money/views/txlist.ts";
 import { BARS, big, doneMark, due, gold, monthName, outline, over, panel, pill, plain, quiet, row, rs, section, stat, tile } from "./parts.ts";
 
@@ -32,8 +33,8 @@ export function newBanks(d: MoneyData, bal: Map<string, Paise>, st: AccState): s
     return row(a.name ?? "", { tile: tile("card", "pink"), subHtml: tag + (un > 50 ? html`<span>${rs(un)} not billed yet</span>` : ""), amount: rs(pay), act: html`data-card="${a.id}"` });
   };
   add(R, "Cards", panel(...(C.all.length ? cards.map(cardRow) : [quiet("No credit cards.")]), fold ? html`<button type="button" class="o-row" id="moreCards"><span class="o-grow"><span class="o-name">${String(quietOnes.length)} more with nothing owed</span></span></button>` : ""), C.all.length ? { count: "To pay" } : {});
-  const charts = cardCharts(d, bal); if (charts) add(R, "Card spending", `<div class="o-old">${dress(charts)}</div>`);
+  const charts = halfCharts(() => cardCharts(d, bal)); if (charts) add(R, "Card spending", `<div class="o-old">${dress(charts)}</div>`);
   if (hidden.length) add(R, "Hidden accounts", panel(...hidden.map((a) => row(a.name ?? "", { tile: tile("eyeoff", "blue"), amount: plain(at(a)), act: html`data-acc="${a.id}"` }))));
-  R.push(`<p class="o-mut" style="padding:0 6px;order:98">Record a card purchase on the card, and its bill as a transfer from your bank, so spending isn't counted twice.</p>`);
+  R.push(`<p class="o-mut" style="padding:0 6px;--n:98">Record a card purchase on the card, and its bill as a transfer from your bank, so spending isn't counted twice.</p>`);
   return `<div class="o-pg"><div class="o-cols half"><div class="o-col">${L.join("")}</div><div class="o-col">${R.join("")}</div></div></div>`;
 }

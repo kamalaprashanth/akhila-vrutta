@@ -22,6 +22,8 @@ export const CW = (half?: boolean): number => {
   const v = document.getElementById("view"), vw = v?.clientWidth || areaW() - 32, two = half && areaW() >= 900;
   return Math.round(Math.max(280, Math.min(1100, two ? (vw - 16) / 2 - 24 : vw - 24)));
 };
+/** The new design's pages have two columns on a laptop: the charts in them are drawn for one column. */
+export function halfCharts<T>(f: () => T): T { const was = fixedW, w = areaW(); if (w >= 900) fixedW = Math.round((w - 72 - 28) / 2 - 40); try { return f(); } finally { fixedW = was; } }
 export const VC = ["var(--v1)", "var(--v2)", "var(--v3)", "var(--v4)", "var(--v5)", "var(--v6)"];
 export const AX = (v: number): string => {
   const a = Math.abs(v), s = v < 0 ? "−" : "";
