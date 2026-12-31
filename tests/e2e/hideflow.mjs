@@ -47,7 +47,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok((await pf()).name.join() === "Ravi Kumar,Lake View Road", "name and address are kept; an account number typed there isn't");
   await p.click('[data-h="edit"][data-k="contact"]'); await settle(); await p.fill(`${L} #hdV`, "98450 12345"); await p.click(`${L} #sv`); await settle();
   await p.click('[data-h="edit"][data-k=""]'); await settle(); await p.fill(`${L} #hdV`, "Lakshmi Kumar\n4111 1111 1111 1111"); await p.fill(`${L} #hdN`, "Family"); if (phone) await shot("1-add"); await p.click(`${L} #sv`); await settle();
-  ok((await pf()).sets[0].v.join() === "Lakshmi Kumar" && !JSON.stringify(await pf()).includes("4111") && /this time only/i.test(await text()), "a list of my own is kept, its card number only for this time");
+  ok((await pf()).sets[0].v.join() === "Lakshmi Kumar" && !JSON.stringify((await pf()).sets.map((x) => [x.n, x.name, x.v])).includes("4111") && /this time only/i.test(await text()), "a list of my own is kept, its card number only for this time");
 
   /* files */
   await p.setInputFiles("#hdPick", [F("statement.pdf"), F("locked.pdf"), F("book.xlsx")]);

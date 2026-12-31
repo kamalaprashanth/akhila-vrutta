@@ -6,6 +6,8 @@
 
 import { guess, ownTile, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
+import { isNew } from "../../core/look.ts";
+import { newHousehold, newLists, newThings, type Job, type Soon, type Thing } from "../../orbit/household.ts";
 import { html, raw } from "../../core/dom.ts";
 import { tickTodo, todoOf, todosOf, todoSub, type Todo } from "../habits/todos.ts";
 import { ctx } from "../../core/app.ts";
@@ -63,6 +65,10 @@ const row = (attrs: string, t: string, s: string, side: string, cls = "tap", ic 
   html`<div class="row ${cls}" ${raw(attrs)} role="button" tabindex="0">${raw(ic ? (tileOf(attrs, t, ic)) : "")}<div class="main"><div class="t">${t}</div>${raw(s ? html`<div class="s">${s}</div>` : "")}</div>${raw(side)}</div>`;
 const chip = ([t, c]: [string, string]): string => html`<span class="due ${c}">${t}</span>`;
 
+/** The words of a due chip, as the new design's pills say them. */
+const soonOf = (c: [string, string]): { when: string; soon: Soon } => ({ when: c[1] ? c[0].replace(/^./, (x) => x.toUpperCase()) : c[0], soon: c[1] === "bad" ? "late" : c[1] === "warn" ? "soon" : "" });
+const words = (x: string): string => x.replace(/ · /g, ", ");
+const homesOf = (r: Reader) => ({ all: homes(r).map((h) => ({ id: h.id, name: h.name })), on: view.home });
 function dueTab(r: Reader, t: string): string {
   // vehicles belong to no home: their renewals and service show whichever home is picked
   const veh = vehicleDue(r, t).map((x) => ({ kind: "vehicle" as const, id: x.id, title: x.title, sub: x.sub, date: x.date, late: x.late }));
@@ -71,6 +77,12 @@ function dueTab(r: Reader, t: string): string {
   const noJobs = hs.filter((h) => !live<{ home: string } & Rec>(r, "hhJobs").some((j) => j.home === h.id));
   const attr = (x: (typeof rows)[number]): string => (x.kind === "job" ? `data-job="${x.id}"` : x.kind === "todo" ? `data-item="${x.id}"` : x.kind === "vehicle" ? `data-veh="${x.id}"` : `data-appl="${x.id}"`);
   const icOf = (x: (typeof rows)[number]): string => (x.kind === "vehicle" ? "car" : x.kind === "todo" ? "todo" : x.kind === "job" ? jobIcon(x.title) : "appl");
+  if (isNew()) {
+    const A = live<Appliance>(r, "hhAppliances").filter((a) => !view.home || a.home === view.home), over = A.filter((a) => { const e = [a.warrantyTo, a.amcTo].filter((d): d is string => !!d).sort().pop(); return !!e && e < t; }).length, V = vehicles(r), I = [...live<Item>(r, "hhItems").filter((i) => i.list !== "todo"), ...todosOf(r) as Item[]].filter((i) => !i.doneOn), c = (k: string): number => I.filter((i) => i.list === k).length;
+    const kind = (k: (typeof rows)[number]["kind"]): Job["kind"] => (k === "job" || k === "todo" || k === "vehicle" ? k : "appl");
+    return newHousehold({ homes: homesOf(r), empty: noJobs, jobs: rows.map((x) => ({ kind: kind(x.kind), attr: attr(x), title: x.title, sub: words(x.kind === "todo" && x.sub === "to do" ? "From your list" : x.sub), date: x.date, ...soonOf(dueChip(x, t)) })),
+      appl: A.length ? `${A.length} here${over ? `, ${over} out of warranty` : ""}` : "With their warranty and bill", veh: V.length ? V.map((v) => v.name).slice(0, 3).join(", ") : "Insurance, pollution certificate, service and fuel", lists: `${c("todo")} to do, ${c("grocery")} to buy` });
+  }
   // what's due now gets a Done (the row's own tap: Mark done)
   const side = (x: (typeof rows)[number], g: string): string => html`<span class="hhside">${raw(chip(dueChip(x, t)))}${raw(x.kind === "job" && !/coming/i.test(g) ? html`<span class="hhgo">Done</span>` : "")}</span>`;
   return html`${raw(groups.map(([g, l]) => html`<div class="sh"><h3 aria-level="2">${g}</h3></div><div class="list">${l.map((x) => raw(row(attr(x), x.title, x.sub, side(x, g), "tap", icOf(x))))}</div>`).join(""))}
@@ -91,6 +103,8 @@ function applTab(r: Reader, t: string): string {
     return w ? chip([`ended ${dayLabel(w, t)}`, ""]) : "";
   };
   const block = (h: string, l: Appliance[]): string => (l.length ? html`<div class="sh"><h3 aria-level="2">${h}</h3></div><div class="list">${l.map((a) => raw(row(`data-appl="${a.id}"`, a.name, sub(a), side(a), "tap", "appl")))}</div>` : "");
+  if (isNew()) { const th = (a: Appliance): Thing => { const c = cover(a), w = a.warrantyTo ?? a.amcTo, n = c ? Math.round((+new Date(c) - +new Date(t)) / 864e5) : 0; return { attr: `data-appl="${a.id}"`, name: a.name, sub: words(sub(a)), when: c ? `${n <= 60 ? "Ends" : "Until"} ${dayLabel(c, t)}` : w ? `Ended ${dayLabel(w, t)}` : "", soon: c && n <= 60 ? "soon" : "" }; };
+    return newThings({ homes: homesOf(r), kind: "appl", groups: [["Under warranty or AMC", under.map(th)], ["Out of warranty", out.map(th)]], empty: "No appliances yet. Add the washing machine, ACs, fridge and so on, with their warranty, bill and warranty card.", id: "addAppl", add: "Add an appliance" }); }
   return html`${raw(block("Under warranty or AMC", under))}${raw(block("Out of warranty", out))}
     ${raw(!list.length ? html`<div class="empty">No appliances yet. Add the washing machine, ACs, fridge… with their warranty, bill and warranty card.</div>` : "")}
     <button class="hhfab" type="button" id="addAppl" aria-label="Add appliance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
@@ -105,6 +119,7 @@ function vehTab(r: Reader, t: string): string {
     return chip([n < 0 ? "renew" : n <= 60 ? `renew ${dayLabel(next, t)}` : `ok to ${dayLabel(next, t)}`, n < 0 ? "bad" : n <= 60 ? "warn" : ""]);
   };
   const sub = (v: (typeof list)[number]): string => { const odo = odometer(r, v), m = mileage(fuelOf(r, v.id)); return [v.reg, v.model, odo ? `${odo.toLocaleString("en-IN")} km` : "", m ? `${m} km/${v.fuel === "ev" ? "kWh" : "l"}` : ""].filter(Boolean).join(" · "); };
+  if (isNew()) return newThings({ kind: "vehicle", groups: [["Your vehicles", list.map((v): Thing => { const next = RENEWALS.map(([k]) => v.renew?.[k]).filter((d): d is string => !!d).sort()[0], n = next ? Math.round((+new Date(next) - +new Date(t)) / 864e5) : 0; return { attr: `data-veh="${v.id}"`, name: v.name, sub: words(sub(v)), when: !next ? "" : n < 0 ? "Something to renew" : n <= 60 ? `Renew by ${dayLabel(next, t)}` : `All fine until ${dayLabel(next, t)}`, soon: !next || n > 60 ? "" : n < 0 ? "late" : "soon" }; })]], empty: "No vehicles yet. Add the car or bike with its insurance, pollution certificate and service; log fuel to see the mileage.", id: "addVeh", add: "Add a vehicle" });
   return html`${raw(list.length ? html`<div class="list">${list.map((v) => raw(row(`data-veh="${v.id}"`, v.name, sub(v), side(v), "tap", "car")))}</div>` : html`<div class="empty">No vehicles yet. Add the car or bike with its insurance, PUC and service schedule; log fuel to see the mileage.</div>`)}
     <button class="hhfab" type="button" id="addVeh" aria-label="Add vehicle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
 }
@@ -116,6 +131,8 @@ function listsTab(r: Reader, t: string): string {
   const mine = all.filter((i) => i.list === view.list), open = mine.filter((i) => !i.doneOn).sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9") || b.added.localeCompare(a.added));
   const done = mine.filter((i) => i.doneOn).sort((a, b) => b.doneOn!.localeCompare(a.doneOn!)).slice(0, 15);
   const isOn = (i: Item): boolean => !!i.doneOn || (i as Todo).last === t;   // a repeating one done today can be taken back
+  if (isNew()) { const it = (i: Item) => ({ id: i.id, text: i.text, on: isOn(i), done: !!i.doneOn, sub: words([view.home ? "" : homeName(r, i.home), i.doneOn ? `done ${dayLabel(i.doneOn, t)}` : (i as Todo).rep ? todoSub(i as Todo, "", t) : i.due ? `by ${dayLabel(i.due, t)}` : ""].filter(Boolean).join(" · ")) });
+    return newLists({ homes: homesOf(r), list: view.list, todo: n("todo"), grocery: n("grocery"), open: open.map(it), done: done.map(it) }); }
   const line = (i: Item): string => html`<div class="row hhitem"><button type="button" class="hhbox ${isOn(i) ? "on" : ""}" data-tick="${i.id}" aria-label="${isOn(i) ? "Not done" : "Done"}: ${i.text}"></button><div class="main tap" data-item="${i.id}" role="button" tabindex="0"><div class="t ${i.doneOn ? "hhdone" : ""}">${i.text}</div><div class="s">${[view.home ? "" : homeName(r, i.home), i.doneOn ? `done ${dayLabel(i.doneOn, t)}` : (i as Todo).rep ? todoSub(i as Todo, "", t) : i.due ? `by ${dayLabel(i.due, t)}` : ""].filter(Boolean).join(" · ")}</div></div></div>`;
   return html`${raw(seg([["todo", "To do", n("todo")], ["grocery", "Groceries", n("grocery")]], view.list, "list"))}
     <form class="hhadd" id="hhAdd"><input id="hhNew" placeholder="${view.list === "todo" ? "Add a to-do… (e.g. fix the bathroom tap)" : "Add groceries… (e.g. rice 5 kg)"}" aria-label="Add to the list" autocomplete="off"><button class="btn" type="submit">Add</button></form>
@@ -130,6 +147,7 @@ function draw(root: HTMLElement): void {
   const chips = html`<div class="hhtop" role="group" aria-label="Which home">${[["", "All homes"], ...hs.map((h) => [h.id, h.name])].map(([k, l]) => raw(html`<button type="button" class="hchip ${k === view.home ? "on" : ""}" data-home="${k}" aria-pressed="${String(k === view.home)}">${l}</button>`))}<button type="button" class="hchip add" id="addHome" aria-label="Add a home">+ Home</button></div>`;
   const body = view.tab === "due" ? dueTab(r, t) : view.tab === "appl" ? applTab(r, t) : view.tab === "veh" ? vehTab(r, t) : listsTab(r, t);
   const scroll = window.scrollY;
+  if (isNew()) { root.innerHTML = body; document.body.dataset.drawn = "1"; window.scrollTo(0, scroll); return; }
   root.innerHTML = html`<div class="mv hhv"><div class="wrap" id="hhView">${raw(chips)}<div class="hhbody">${raw(body)}</div></div></div>`;
   window.scrollTo(0, scroll);
 }
@@ -193,9 +211,13 @@ export const household: Module = {
   icon: ICON,
   subs: () => TABS.map(([id, label, icon]) => ({ id, label, icon, href: `#/household/${id}` })),
   sub: () => view.tab,
+  // in the new design Household opens on its jobs; appliances, vehicles and lists are pages of it, with their own name and arrow
+  title: () => (isNew() ? { due: "Household", appl: "Appliances", veh: "Vehicles", lists: "Lists" }[view.tab] : "Household"),
+  back: () => (isNew() && view.tab !== "due" ? "#/household" : ""),
   render(root) {
     // #/household/<tab> picks the tab (the bottom tabs and the side menu link there)
     const want = location.hash.split("/")[2] as View["tab"] | undefined;
+    if (isNew() && !want) view.tab = "due";
     if (want && TABS.some(([k]) => k === want) && want !== view.tab) { view.tab = want; keep(); }
     ensureLayer();
     startMoney();   // Money's accounts and categories, for "add the cost to Money"

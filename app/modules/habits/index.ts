@@ -7,6 +7,9 @@ import { petals } from "../../sun/parts.ts";
 
 import { guess, ownButton, ownTile, tintOf, type OwnLook } from "../../sun/own.ts";
 import type { Module } from "../types.ts";
+import { isNew } from "../../core/look.ts";
+import { newHabit, newHabits } from "../../orbit/habits.ts";
+import { habitTile } from "../../orbit/tiles.ts";
 import { html, raw } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
 import type { Rec } from "../../core/store.ts";
@@ -82,8 +85,10 @@ const pct = (n: number | null): string => (n == null ? "–" : `${n}%`);
 const fire = (n: number, unit = "days"): string => html`<span class="hbfire">🔥 ${String(n)}</span>${unit ? ` ${n === 1 ? unit.replace(/s$/, "") : unit}` : ""}`;
 
 /* ---------- today ---------- */
+/** A habit's picture: in the new design one that fits its name, unless its own icon or colour was picked. */
+const picture = (h: { name: string } & OwnLook): string => (isNew() && !h.pic && !h.tint ? habitTile(h.name) : ownTile(h, guess(h.name, "🪷")));
 function rowFor(h: Habit, L: Logs, d: Day, t: Day): string {
-  const icon = ownTile(h as Habit & OwnLook, guess(h.name, "🪷"));
+  const icon = picture(h as Habit & OwnLook);
   const main = (title: string, sub: string, extra = ""): string => html`<div class="main" data-habit="${h.id}"><div class="t" role="button" tabindex="0">${title}</div><div class="s">${raw(sub)}</div>${raw(extra)}</div>`;
   const tick = (on: boolean): string => html`<button type="button" class="hbtick ${on ? "on" : ""}" data-tick="${h.id}" aria-pressed="${String(on)}" aria-label="${on ? "Done" : "Not done"}: ${h.name}">${on ? "✓" : ""}</button>`;
   const v = valueOn(L, h, d), st = streak(L, h, t), l = logOn(reader(), h, d), say = l?.note ? html`<div class="hbnote">“${l.note}”</div>` : "";
@@ -169,6 +174,17 @@ function todayPage(r: Reader): string {
   const dayName = d === t ? "Today" : d === addDays(t, -1) ? "Yesterday" : `${DN[(new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).getDay() + 6) % 7]} ${dayLabel(d, t)}`;
   const isThisWeek = ws === weekStart(t);
   const finished = all.filter((h) => ended(h, t) || (going.includes(h) && h.goal && goalState(L, h, t).complete));
+  if (isNew()) {
+    const lead = going.map((h) => ({ h, n: h.kind === "weekly" || h.goal ? 0 : streak(L, h, t) })).sort((a, b) => b.n - a.n)[0];
+    return newHabits({ day: dayName, date: new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }), done: tc.done, due: tc.due, off: shownAll.filter((h) => isOff(L, h, d)).length, best: lead?.n ? `${lead.n} day${lead.n === 1 ? "" : "s"}, ${lead.h.name}` : "", week: pct(sc), last: pct(last), thisWeek: isThisWeek, any: all.length > 0,
+      bars: Array.from({ length: 7 }, (_, k) => { const x = addDays(ws, k); return { d: x, name: DN[k]!, n: +x.slice(8, 10), share: x > t ? null : dayShare(all, L, x, t), on: x === d, today: x === t, future: x > t, says: `${DN[k]} ${dayLabel(x, t)}` }; }), groups, group, look: weekCard(),
+      finished: finished.map((h) => html`<div class="card hbgoal"><b>${h.goal ? `${h.name}: ${h.goal} days done.` : `${h.name}: its last day was ${dayLabel(h.ends!, t)}.`}</b><div class="btns"><button class="btn pri sm" type="button" data-goaldone="${h.id}">What next?</button></div></div>`).join(""),
+      rows: shown.map((h) => rowFor(h, L, d, t)).join(""), empty: all.length ? html`<div class="card"><p class="cnote">Nothing asked for ${group ? `in ${group} ` : ""}${d === t ? "today" : "on this day"}.</p></div>` : html`<div class="card hbstart"><b>Start with a few habits</b><p class="note">Walking, water, yoga, reading, sleep, or something to give up. Pick from the usual ones or add your own.</p><div class="btns"><button class="btn pri" type="button" id="hbStarters">Pick from the usual ones</button></div></div>`,
+      paused: paused.map((h) => html`<div class="hbrow">${raw(picture(h as Habit & OwnLook))}<div class="main" data-habit="${h.id}"><div class="t" role="button" tabindex="0">${h.name}</div><div class="s">${backLabel(pauseNow(h, t)!)}</div></div><button type="button" class="btn hbopen" data-resume="${h.id}" aria-label="Resume ${h.name}">Resume</button></div>`).join("") + (paused.length > 1 ? '<button type="button" class="btn hbresall" data-resume="">Resume all</button>' : ""),
+      todos: todos.map((i) => todoRow(i, d, t)).join(""), ahead: ahead.length ? html`<button type="button" class="hbmoreb" id="hbSoon" aria-expanded="${String(soon)}">Coming up, ${String(ahead.length)}<span aria-hidden="true">${soon ? "−" : "+"}</span></button>${raw(soon ? ahead.map((i) => todoRow(i, d, t)).join("") : "")}` : "",
+      stopped: notNow.length ? html`<div class="list">${raw(notNow.map((h) => html`<div class="row tap" data-habit="${h.id}" role="button" tabindex="0"><div class="main"><div class="t">${h.name}</div><div class="s">${h.completed ? `${h.goal ? `${h.goal} days, ` : ""}finished ${dayLabel(h.completed, t)}` : ended(h, t) ? `last day ${dayLabel(h.ends!, t)}` : h.stopped ? `stopped ${dayLabel(h.stopped, t)}` : `starts ${dayLabel(h.start, t)}`}</div></div></div>`).join(""))}</div>` : "",
+      nudge: nudgeTime(r) ? `At ${timeLabel(nudgeTime(r))}, if anything is left for the day${isNative() ? "" : ". On the phone"}` : "Off", hint: shown.length || todos.length ? `${shown.length ? "Hold a habit for a day off, a pause or a note. " : ""}Hold and drag to change the order.` : "" });
+  }
   return html`<div class="hbhead"><button type="button" class="hbnav" id="hbPrev" ${isThisWeek ? "" : "disabled"} aria-label="Last week">‹</button><span>${isThisWeek ? "This week" : "Last week"}</span><button type="button" class="hbnav" id="hbNext" ${isThisWeek ? "disabled" : ""} aria-label="This week">›</button></div>
     <div class="hbdays">${raw(strip)}</div>
     ${raw(weekCard())}
@@ -176,7 +192,7 @@ function todayPage(r: Reader): string {
     ${raw(all.length ? html`<div class="card hbscore">${raw(petals(tc.done, tc.due, shownAll.filter((h) => !isOff(L, h, d)).map((h) => ({ on: doneOn(L, h, d), c: tintOf((h as Habit & OwnLook).tint) }))))}<div><div class="t">${dayName} ${String(tc.done)} of ${String(tc.due)} done</div>${raw(shownAll.some((h) => isOff(L, h, d)) ? html`<div class="s">${String(shownAll.filter((h) => isOff(L, h, d)).length)} on a day off, not counted against you</div>` : "")}<div class="s">${isThisWeek ? "This week" : "Last week"} ${pct(sc)}${isThisWeek ? ` · last week ${pct(last)}` : ""}</div></div></div>` : "")}
     ${raw(finished.map((h) => html`<div class="card hbgoal"><b>${h.goal ? `🎉 ${h.name}: ${h.goal} days done.` : `${h.name}: its last day was ${dayLabel(h.ends!, t)}.`}</b><div class="btns"><button class="btn pri sm" type="button" data-goaldone="${h.id}">What next?</button></div></div>`).join(""))}
     ${raw(shown.length ? html`<div class="card hblist" data-list="habits">${raw(todos.length ? '<h3 class="hbh" aria-level="2">Habits</h3>' : "")}${raw(shown.map((h) => rowFor(h, L, d, t)).join(""))}</div>` : group ? "" : all.length ? html`<div class="empty">Nothing asked for ${d === t ? "today" : "on this day"}.</div>` : html`<div class="card hbstart"><b>Start with a few habits</b><p class="note">Walking, water, yoga, reading, sleep, or something to give up. Pick from the usual ones or add your own.</p><div class="btns"><button class="btn pri" type="button" id="hbStarters">Pick from the usual ones</button></div></div>`)}
-    ${raw(paused.length ? html`<div class="card hblist"><h3 class="hbh" aria-level="2">Paused, ${String(paused.length)}</h3>${raw(paused.map((h) => html`<div class="hbrow">${raw(ownTile(h as Habit & OwnLook, guess(h.name, "🪷")))}<div class="main" data-habit="${h.id}"><div class="t" role="button" tabindex="0">${h.name}</div><div class="s">${backLabel(pauseNow(h, t)!)}</div></div><button type="button" class="btn hbopen" data-resume="${h.id}" aria-label="Resume ${h.name}">Resume</button></div>`).join(""))}${raw(paused.length > 1 ? '<button type="button" class="btn hbresall" data-resume="">Resume all</button>' : "")}</div>` : "")}
+    ${raw(paused.length ? html`<div class="card hblist"><h3 class="hbh" aria-level="2">Paused, ${String(paused.length)}</h3>${raw(paused.map((h) => html`<div class="hbrow">${raw(picture(h as Habit & OwnLook))}<div class="main" data-habit="${h.id}"><div class="t" role="button" tabindex="0">${h.name}</div><div class="s">${backLabel(pauseNow(h, t)!)}</div></div><button type="button" class="btn hbopen" data-resume="${h.id}" aria-label="Resume ${h.name}">Resume</button></div>`).join(""))}${raw(paused.length > 1 ? '<button type="button" class="btn hbresall" data-resume="">Resume all</button>' : "")}</div>` : "")}
     ${raw(todos.length || (group && !shown.length) ? html`<div class="card hblist" data-list="todos"><h3 class="hbh" aria-level="2">To do</h3>${raw(todos.map((i) => todoRow(i, d, t)).join("") || html`<p class="note">Nothing in ${group} ${d === t ? "today" : "on this day"}.</p>`)}</div>` : "")}
     ${raw(ahead.length ? html`<div class="card hblist hbahead"><button type="button" class="hbmoreb" id="hbSoon" aria-expanded="${String(soon)}">Coming up, ${String(ahead.length)}<span aria-hidden="true">${soon ? "−" : "+"}</span></button>${raw(soon ? ahead.map((i) => todoRow(i, d, t)).join("") : "")}</div>` : "")}
     <button class="hbadd" type="button" id="addHabit" aria-label="Add a habit or to-do"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -221,9 +237,7 @@ function habitPage(r: Reader, h: Habit): string {
     <div class="hblegend">Off or paused <i class="free"></i> ${h.kind === "avoid" ? "Slipped" : "Missed"} <i class="missed"></i><i class="done"></i> ${h.kind === "avoid" ? "Clean" : "Done"}</div></div>`;
   const weeks = Array.from({ length: 6 }, (_, i) => addDays(weekStart(t), -7 * i)).filter((w) => addDays(w, 6) >= h.start).map((w) => [w === weekStart(t) ? "This week" : dayLabel(w, t), weekScore([h], L, w, t)] as const).filter(([, v]) => v != null);
   const over = ended(h, t) || (!!h.goal && !h.completed && !h.stopped && goalState(L, h, t).complete), goingOn = !h.stopped && !h.completed && !ended(h, t), pz = goingOn ? pauseNow(h, t) : undefined, nowP = !!pz && pz.from <= t;
-  return html`<div class="hbtitle">${raw(ownButton(HABITS, h as Habit & OwnLook, h.name, guess(h.name, "🪷")))}<div><h2>${h.name}</h2><div class="s">${h.kind === "amount" ? `${h.target} ${h.unit ?? ""} a day · ` : h.kind === "avoid" ? "to avoid · " : h.kind === "steps" ? `${String(h.target ?? 1)} of ${String(h.steps?.length ?? 0)} steps · ` : ""}${daysLabel(h)} · since ${dayLabel(h.start, t)}${h.goal && !h.completed ? (() => { const g = goalState(L, h, t); return g.complete ? "" : ` · day ${g.day}, ends ${dayLabel(g.ends, t)}`; })() : h.ends ? ` · till ${dayLabel(h.ends, t)}` : ""}</div></div></div>
-    <div class="hbstats">${raw(stats.map(([v, l]) => html`<div class="card"><b>${v!}</b><span>${l!}</span></div>`).join(""))}</div>
-    ${raw(over ? html`<div class="card hbgoal"><b>${h.goal ? `🎉 All ${h.goal} days done.` : `Its last day was ${dayLabel(h.ends!, t)}.`}</b><div class="btns"><button class="btn pri sm" type="button" data-goaldone="${h.id}">What next?</button></div></div>` : "")}
+  const about = html`${h.kind === "amount" ? `${h.target} ${h.unit ?? ""} a day · ` : h.kind === "avoid" ? "to avoid · " : h.kind === "steps" ? `${String(h.target ?? 1)} of ${String(h.steps?.length ?? 0)} steps · ` : ""}${daysLabel(h)} · since ${dayLabel(h.start, t)}${h.goal && !h.completed ? (() => { const g = goalState(L, h, t); return g.complete ? "" : ` · day ${g.day}, ends ${dayLabel(g.ends, t)}`; })() : h.ends ? ` · till ${dayLabel(h.ends, t)}` : ""}`, body = html`${raw(over ? html`<div class="card hbgoal"><b>${h.goal ? `🎉 All ${h.goal} days done.` : `Its last day was ${dayLabel(h.ends!, t)}.`}</b><div class="btns"><button class="btn pri sm" type="button" data-goaldone="${h.id}">What next?</button></div></div>` : "")}
     ${raw(pz ? html`<div class="card hbcard hbmore hbpaused"><div><b>${nowP ? "Paused" : soonLabel(h, t)}</b><span class="note">${backLabel(pz)}</span></div><button class="btn" type="button" id="hbPause">Change</button>${raw(nowP ? html`<button class="btn pri" type="button" data-resume="${h.id}">Resume</button>` : "")}</div>` : "")}
     ${raw(goingOn ? html`<div class="hbacts">${raw(!pz && canPause(h, t) ? '<button class="btn" type="button" id="hbPause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>Pause</button>' : "")}<button class="btn" type="button" id="hbEdit">Edit</button><button class="btn" type="button" id="hbStop">${h.goal ? "Give up" : "Stop"}</button></div>` : "")}
     ${raw(grid)}
@@ -234,6 +248,10 @@ function habitPage(r: Reader, h: Habit): string {
     ${raw(weeks.length ? html`<div class="sh"><h3 aria-level="2">Weekly score</h3></div><div class="card hbcard">${raw(weeks.map(([l, v]) => html`<div class="hbws"><span>${l}</span><div class="hbbar"><i style="width:${String(v)}%"></i></div><b>${String(v)}%</b></div>`).join(""))}</div>` : "")}
     ${raw(goingOn && !h.slots?.length ? html`<div class="card hbcard hbmore"><div><b>Reminder</b><span class="note">${(() => { const x = cleanRemind(h.remind); return x ? `${x.times.map(timeLabel).join(", ")}${x.days ? ` on ${daysLabel({ ...h, kind: "check", repeat: undefined, goal: undefined, days: x.days })}` : ""}, only if it isn't done yet${x.loud ? ", as an alarm" : ""}` : "None"; })()}</span></div><button class="btn" type="button" id="hbRemind">${h.remind ? "Change" : "Add"}</button></div>` : "")}
     <div class="btns" style="margin-top:16px"><button class="btn" type="button" id="hbBack">Back</button>${raw(goingOn ? "" : html`<button class="btn" type="button" id="hbEdit">Edit</button><button class="btn pri" type="button" id="hbRestart">Start again</button>`)}</div>`;
+  if (isNew()) return newHabit({ title: h.goal ? "Days done" : h.kind === "avoid" ? "Without it" : "In a row", big: h.goal ? stats[0]![0]! : String(st), unit: h.goal ? `of ${h.goal} days` : wk ? `${per}${st === 1 ? "" : "s"}` : `day${st === 1 ? "" : "s"}`, about: about.replace(/ · /g, ", ").replace(/&amp;/g, "&"), lines: stats.slice(1).map(([v, l]): [string, string] => [l!, v!]), body: html`<div class="card hbcard hbmore">${raw(ownButton(HABITS, h as Habit & OwnLook, h.name, guess(h.name, "🪷")))}<div><b>Picture</b><span class="note">Tap to pick another icon or colour</span></div></div>${raw(body)}` });
+  return html`<div class="hbtitle">${raw(ownButton(HABITS, h as Habit & OwnLook, h.name, guess(h.name, "🪷")))}<div><h2>${h.name}</h2><div class="s">${raw(about)}</div></div></div>
+    <div class="hbstats">${raw(stats.map(([v, l]) => html`<div class="card"><b>${v!}</b><span>${l!}</span></div>`).join(""))}</div>
+    ${raw(body)}`;
 }
 const goalMissed = (L: Logs, h: Habit, t: Day): number => { let n = 0; for (let d = h.start; d < (h.completed ?? t); d = addDays(d, 1)) if (!doneOn(L, h, d) && !isOff(L, h, d)) n++; return n; };
 
@@ -243,6 +261,7 @@ function draw(root: HTMLElement): void {
   const body = id === "stats" ? statsPage() : id === "week" ? weekPage() : h && !h.deleted ? (onTimer() && canTime(h) ? timerPage(h) : habitPage(r, h)) : todayPage(r);
   const scroll = window.scrollY;
   root.innerHTML = html`<div class="mv hbv"><div class="wrap" id="hbView">${raw(body)}</div></div>`;
+  if (isNew() && root.querySelector(".o-pg")) document.body.dataset.drawn = "1"; else if (isNew()) delete document.body.dataset.drawn;
   if (!id) window.scrollTo(0, scroll);
 }
 
@@ -399,6 +418,9 @@ export const habits: Module = {
   id: "habits",
   label: "Habits",
   icon: ICON,
+  // in the new design a habit's page, its timer, Statistics and Your week have their own name and arrow
+  title: () => { const id = isNew() ? pageId() : ""; return !id ? "Habits" : id === "stats" ? "Statistics" : id === "week" ? "Your week" : ctx.store?.get<Habit>(HABITS, id)?.name ?? "Habits"; },
+  back: () => { const id = isNew() ? pageId() : ""; return !id ? "" : onTimer() ? `#/habits/${encodeURIComponent(id)}` : "#/habits"; },
   render(root) {
     ensureLayer();
     startHabits();
