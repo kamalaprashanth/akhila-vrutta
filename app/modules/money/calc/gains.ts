@@ -267,3 +267,12 @@ export function dividends(d: MoneyData): Div[] {
     const m = clearMatch(d, String(t.note ?? "")); return { t, hid: m, auto: !!m };
   }).sort((a, b) => String(b.t.date).localeCompare(String(a.t.date))));
 }
+
+/** A US stock's profit in two parts: what the share price did (at the rate each purchase was made at) and what the dollar did since. Null unless every share's own dollar price is known. In paise. */
+export function profitSplit(g: HoldGains): { price: Paise; dollar: Paise; paidUsd: number; nowUsd: number; paidRate: number; nowRate: number } | null {
+  const now = num(g.h.fx), q = g.lots.reduce((a, l) => a + l.q, 0);
+  if (g.kind !== "us" || !(now > 0) || !(g.price > 0) || g.undated > 0 || q <= EPS || g.lots.some((l) => !(num(l.u) > 0) || !(l.p > 0))) return null;
+  const nowUsd = g.price / 100 / now, usd = g.lots.reduce((a, l) => a + l.q * l.u!, 0), cost = g.lots.reduce((a, l) => a + l.q * l.p, 0);
+  const price = g.lots.reduce((a, l) => a + l.q * (nowUsd - l.u!) * (l.p / l.u!), 0), all = q * g.price - cost;
+  return { price: Math.round(price), dollar: Math.round(all - price), paidUsd: usd / q, nowUsd, paidRate: cost / 100 / usd, nowRate: now };
+}

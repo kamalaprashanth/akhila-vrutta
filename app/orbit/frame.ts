@@ -21,7 +21,7 @@ export const PLACES: { id: Place; label: string; href: string; icon: Icon; tint:
 /** Which of Money's pages belong to Wealth, and the tab each lights. */
 const WEALTH: Record<string, string> = {
   epf: "invest", ppf: "invest", nps: "invest", npsyears: "invest", kite: "invest", kitemoney: "invest", kiteold: "invest", kitediv: "invest", kiteadded: "invest", kitelinks: "invest", kitepath: "invest", vested: "invest", vestedwal: "invest", indus: "invest", induswal: "invest",
-  gains: "taxes", gainhold: "invest", gainwd: "taxes", gaindates: "invest", gaindivs: "invest", gainguide: "taxes", epftax: "taxes", epfwd: "taxes", epfsvc: "taxes", epfslip: "taxes", tax: "taxes", taxpay: "taxes", taxint: "taxes", usca: "taxes", uscap: "taxes", loan: "loans", prop: "props",
+  gains: "invest", gainhold: "invest", gainwd: "invest", gaindates: "invest", gaindivs: "invest", gainguide: "invest", epftax: "taxes", epfwd: "taxes", epfsvc: "taxes", epfslip: "taxes", tax: "taxes", taxpay: "taxes", taxint: "taxes", usca: "taxes", uscap: "taxes", loan: "loans", prop: "props",
 };
 /** Where one of Money's pages is: `view` with the section open inside Accounts or Insights. */
 export function moneySpot(view: string, acc: string, ins: string): Spot {

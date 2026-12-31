@@ -22,12 +22,14 @@ import { importTradebooks } from "../ui/trades.ts";
 import { holdingForm } from "../ui/holdform.ts";
 import { money } from "./txlist.ts";
 import type { Page, PageHost } from "./pages.ts";
+import { isNew } from "../../../core/look.ts";
+import { newStock, newStocks } from "../../../orbit/stocks.ts";
 
 /** Each page and the one its back arrow goes to. */
 export const GAIN_UP: Record<string, string> = { gains: "accounts", gainhold: "gains", gainwd: "gainhold", gaindates: "gains", gaindivs: "gains", gainguide: "gaindates" };
 export const GAIN_NAMES: Record<string, string> = { gains: "Funds and stocks", gainwd: "If I withdraw", gaindates: "Purchase dates", gaindivs: "Dividends", gainguide: "Get your statements" };
 import { allDivs, stepOf } from "../calc/kitelink.ts";
-interface GState { view: string; gHold?: string; gMode?: "amount" | "units" | "all"; gVal?: string; gAll?: boolean; ghUp?: string }
+interface GState { view: string; gHold?: string; gMode?: "amount" | "units" | "all"; gVal?: string; gAll?: boolean; ghUp?: string; gsType?: string; gsBrk?: string; gsSort?: string }
 
 const holds = (d: MoneyData): GHold[] => d.live<GHold>("holdings").filter((h) => GAIN_TYPES.includes(String(h.type)));
 const MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
@@ -213,9 +215,11 @@ export const gainsPage: Page = {
     const S = h.state() as unknown as GState;
     if (S.view === "gainhold" || S.view === "gainwd") {
       const g = curHold(d, S);
+      if (g && isNew() && S.view === "gainhold") return newStock(d, g, happened(d, g), g.kind === "us" ? usNoteOf(d, g) : "");
       if (g) return `<div class="gpage">${S.view === "gainwd" ? wdHtml(d, g, S) : holdHtml(d, g, S)}</div>`;
       S.view = "gains";
     }
+    if (isNew() && S.view === "gains") return newStocks(d, S);
     return `<div class="gpage">${S.view === "gaindates" ? datesHtml(d) : S.view === "gaindivs" ? divsHtml(d) : S.view === "gainguide" ? guideHtml() : listHtml(d)}</div>`;
   },
   act(el, h, redraw) {
@@ -223,6 +227,7 @@ export const gainsPage: Page = {
     if (x.gundo !== undefined) { linkDiv(x.gundo, ""); h.toast("Not linked any more"); return; }
     if (x.gdiv !== undefined) { divSheet(x.gdiv); return; }
     if (x.gudiv !== undefined) { usDivForm(x.gudiv); return; }
+    if (x.gsf !== undefined) { S.gsType = x.gsf; redraw(); return; }
     if (x.ghold !== undefined) { openStock(h, x.ghold); return; }
     if (x.ghand !== undefined) { const t = d.byId("trades", x.ghand); if (t) openHand({ ...t }); return; }
     if (x.klp) { (h.state() as unknown as { kPath?: string }).kPath = x.klp; h.go("kitepath"); return; }
@@ -247,5 +252,5 @@ export const gainsPage: Page = {
     const S = h.state() as unknown as GState, g = curHold(h.data(), S); S.gVal = t.value;
     const box = document.querySelector("#moneyView #gwRes"); if (g && box) box.innerHTML = wdResult(h.data(), g, S);
   },
-  change(t) { if (t.id === "gtFile") { const f = [...(t.files ?? [])]; t.value = ""; void importTradebooks(f); } },
+  change(t, h, redraw) { if (t.id === "gsBrk" || t.id === "gsSort") { const S = h.state() as unknown as GState; if (t.id === "gsBrk") S.gsBrk = t.value; else S.gsSort = t.value; redraw(); return; } if (t.id === "gtFile") { const f = [...(t.files ?? [])]; t.value = ""; void importTradebooks(f); } },
 };

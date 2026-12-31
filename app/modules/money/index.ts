@@ -95,6 +95,7 @@ function innerName(): string {
   if (BANK_NAMES[S.view]) return BANK_NAMES[S.view]!;
   if (EPFTAX_NAMES[S.view]) return EPFTAX_NAMES[S.view]!;
   if (TAX_NAMES[S.view]) return TAX_NAMES[S.view]!;
+  if (isNew() && S.view === "gains") return "Stocks and funds";
   if (GAIN_NAMES[S.view]) return GAIN_NAMES[S.view]!;
   if (S.view === "npsyears") return "NPS history";
   if (S.view === "vested") return "Vested"; if (S.view === "vestedwal") return "Vested wallet"; if (S.view === "indus") return "INDmoney US stocks"; if (S.view === "induswal") return "INDmoney wallet"; if (S.view === "usca") return "For your CA"; if (S.view === "uscap") return CA_NAMES[String((S as { caPart?: string }).caPart ?? "a3")] ?? "For your CA";
