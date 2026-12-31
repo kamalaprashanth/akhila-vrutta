@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { rows } from "../android/npsstmt.mjs";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
 import { holdingSum, type Holding } from "../../app/modules/money/calc/invest.ts";
-import { samePran, npsHistory, npsReads, periodIn, periodOf, putBack, readStatement, readYear, stmtUpTo, takeStatements, takeYears, yearsWanted } from "../../app/modules/money/calc/npsstmt.ts";
+import { samePran, npsHistory, npsYear, npsReads, periodIn, periodOf, putBack, readStatement, readYear, stmtUpTo, takeStatements, takeYears, yearsWanted } from "../../app/modules/money/calc/npsstmt.ts";
 
 const NOV = { from: "2026-11-01", to: "2026-11-30" }, s = { E: [4812.331, 60.2914], C: [1204.118, 48.101], G: [905.442, 42.365] };
 test("the period is in the email's subject", () => {
@@ -73,4 +73,15 @@ test("a payment that older history has as spending under NPS isn't missing", () 
 });
 test("what Protean's words after a sign-in mean: a doubtful one is never taken for the captcha alone", () => {
   for (const [w, r] of [["Captcha entered is incorrect", "captcha"], ["Invalid User ID or Password", "password"], ["Invalid User ID, Password or Captcha", "either"], ["Your password has expired", "expired"], ["Your account is locked", "locked"], ["Service unavailable", "other"]]) assert.equal(npsReads(w!), r);
+});
+
+test("this year's payments: Protean's, whether they're kept as investments or as NPS spending, and newer ones it doesn't show yet", () => {
+  const pays: [string, string][] = [["08-Apr-2026", "3,000.00"], ["08-May-2026", "3,000.00"], ["09-Jun-2026", "3,000.00"], ["08-Jul-2026", "3,000.00"], ["10-Aug-2026", "3,000.00"], ["08-Sep-2026", "3,000.00"], ["08-Oct-2026", "3,000.00"], ["09-Nov-2026", "3,000.00"], ["08-Dec-2026", "3,000.00"]];
+  const h = takeYears(hold, [readYear(table(2026, "December 28, 2026", pays))!], "2026-12-29"), iso = ["2026-04-05", "2026-05-05", "2026-06-05", "2026-07-05", "2026-08-05", "2026-09-05", "2026-10-05", "2026-11-05", "2026-12-05"];
+  const spend = iso.slice(0, 7).map((date, i) => ({ id: `s${i}`, type: "expense", date, amount: 300000, categoryId: "n", accountId: "b" })), inv = iso.slice(7).map((date, i) => ({ ...t(`i${i}`, date, 300000) }));
+  const D = (more: object[] = []) => new MoneyData({ holdings: [h], accounts: [], settings: [], categories: [{ id: "n", name: "NPS" }], txns: [...spend, ...inv, ...more] } as never, "2026-12-31");
+  assert.equal(npsYear(D(), h, 2026), 2700000);   // all nine, not only the two kept as investments
+  assert.equal(npsYear(D([t("late", "2026-12-30", 300000)]), h, 2026), 3000000);   // paid since: Protean doesn't show it yet
+  assert.equal(npsYear(D([t("late", "2026-12-07", 300000)]), h, 2026), 2700000);   // before its last payment: not counted twice
+  assert.equal(npsYear(new MoneyData({ holdings: [hold], accounts: [], settings: [], categories: [], txns: inv } as never, "2026-12-31"), hold, 2026), 600000);   // without Protean's year: his entries, as before
 });

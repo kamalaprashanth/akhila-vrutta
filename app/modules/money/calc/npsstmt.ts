@@ -109,15 +109,16 @@ const KEEP = ["npsLines", "npsMode", "unitsAsOf", "nps", "openInvested", "inclTo
 export const stmtUpTo = (h: Holding): Day => [h.unitsAsOf, h.nps?.stmtDate].reduce<Day>((m, x) => (x && x > m ? x : m), "");
 const dayAdd = (d: Day, n: number): Day => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
 /** Each payment in a statement and his entry for it: money leaves the bank some days before, and the charge may have come off it. */
-export function matchPaid(d: MoneyData, h: Holding, paid: StPaid[]): NpsNews["paid"] {
-  // older history has them as spending under "NPS" (else they're offered as missing, and adding them takes the money from the bank twice)
-  const named = (t: Txn): boolean => t.type === "expense" && /^nps\b/i.test(String(d.byId<Rec & { name?: string }>("categories", String(t.categoryId ?? ""))?.name ?? "").trim());
-  const E: Txn[] = [...npsCalc(d, h).entries, ...d.live<Txn>("txns").filter(named)];
-  return [...paid].sort((a, b) => a.d.localeCompare(b.d)).map((p) => {
+/** His entries for this NPS: investments, and older history kept as spending under "NPS" (else they're offered as missing, and adding them takes the money from the bank twice). */
+const ownNps = (d: MoneyData, h: Holding): Txn[] => [...npsCalc(d, h).entries, ...d.live<Txn>("txns").filter((t) => t.type === "expense" && /^nps\b/i.test(String(d.byId<Rec & { name?: string }>("categories", String(t.categoryId ?? ""))?.name ?? "").trim()))];
+export function matchPaid(d: MoneyData, h: Holding, paid: StPaid[], left?: (E: Txn[]) => void): NpsNews["paid"] {
+  const E = ownNps(d, h);
+  const M = [...paid].sort((a, b) => a.d.localeCompare(b.d)).map((p) => {
     const off = (t: { date?: string }): number => (Date.parse(p.d) - Date.parse(t.date ?? "")) / 864e5, fit = (a: Paise): boolean => p.amt <= a + 100 && p.amt >= a * 0.97;
     const c = E.filter((t) => off(t) >= -4 && off(t) <= 14 && (fit(num(t.amount)) || fit(invNet(t)))).sort((a, b) => Math.abs(off(a)) - Math.abs(off(b)))[0];
-    if (c) E.splice(E.indexOf(c), 1); return { d: p.d, amt: p.amt, entry: c?.date ?? "" };
+    if (c) E.splice(E.indexOf(c), 1); return { d: p.d, amt: p.amt, entry: (c?.date ?? "") as Day | "" };
   });
+  left?.(E); return M;
 }
 /** The holding after `all` (oldest first; the newest has the units), and what to tell him. `sent`: the day of its email. */
 export function takeStatements(d: MoneyData, h: Holding, all: Statement[], sent: Day): { h: Holding; news: NpsNews } {
@@ -166,6 +167,14 @@ export function takeYears(h: Holding, L: YearPage[], today: Day): Holding {
 export function npsHistory(d: MoneyData, h: Holding): { fy: number; total: Paise; paid: { d: Day; amt: Paise; entry: Day | "" | null }[] }[] {
   const Y = Object.entries(h.nps?.years ?? {}).map(([fy, y]) => ({ fy: +fy, paid: y.paid })), M = matchPaid(d, h, Y.flatMap((y) => y.paid).filter((p) => p.d >= MATCH_FROM));
   return Y.sort((a, b) => b.fy - a.fy).map((y) => ({ fy: y.fy, total: y.paid.reduce((a, p) => a + p.amt, 0), paid: [...y.paid].sort((a, b) => b.d.localeCompare(a.d)).map((p) => { const i = M.findIndex((m) => m.d === p.d && m.amt === p.amt); return { ...p, entry: i < 0 ? null : M.splice(i, 1)[0]!.entry }; }) }));
+}
+/** What went in during a financial year: Protean's own payments, plus his newer entries it doesn't show yet (each payment counts once).
+ *  Without Protean's payments for that year: his investment entries. The value, Invested and the entries aren't touched. */
+export function npsYear(d: MoneyData, h: Holding, fy: number): Paise {
+  const Y = h.nps?.years?.[fy]?.paid ?? [], own = npsCalc(d, h).entries.filter((t) => fyOf(t.date ?? "") === fy); if (!Y.length) return own.reduce((a, t) => a + invNet(t), 0);
+  const last = Y.reduce((m, p) => (p.d > m ? p.d : m), ""); let newer = 0;
+  matchPaid(d, h, Y, (E) => { newer = E.filter((t) => (t.date ?? "") > last && fyOf(t.date ?? "") === fy).reduce((a, t) => a + invNet(t), 0); });
+  return Y.reduce((a, p) => a + p.amt, 0) + newer;
 }
 /** What Protean's words after a sign-in mean. One that names the password and the captcha together could be either. */
 /** Is a statement's PRAN this account's? The account may keep only its last digits ("…7766"), or none: then nothing says otherwise. */

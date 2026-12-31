@@ -2,11 +2,11 @@
  * The NPS page, as in KP Money Planner: value by scheme (units × NAV), then Schemes, Contributions (by
  * financial year) and Projection to retirement.
  */
-import { sumBy } from "../calc/lists.ts";
 import { esc } from "../../../core/dom.ts";
 import { mLabel } from "../calc/dates.ts";
 import type { MoneyData } from "../calc/data.ts";
 import { npsCalc, type Holding } from "../calc/invest.ts";
+import { npsYear } from "../calc/npsstmt.ts";
 import { invNet } from "../calc/insights.ts";
 import { accName, fmtD } from "../calc/plan.ts";
 import { accountsPage, rs0, shortR } from "./accounts.ts";
@@ -38,7 +38,7 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
     <div class="epfsub">${esc(N.pfm || "")}${N.choice ? ` · ${esc(N.choice)}` : ""}${N.pran ? ` · PRAN ${esc(N.pran)}` : ""}</div>${from ? `<div class="epfsub">${from}</div>` : ""}
     <div class="hrow epfsplit">${lines.map((l) => `<div><div class="k">${esc(NPS_LBL[l.key] || l.key)}</div><div class="hv">${shortR(l.value)}</div></div>`).join("")}</div></div>`;
   const tile = (k: string, v: string, s = ""): string => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="ts">${s}</div>` : ""}</div>`;
-  const tiles = `<div class="tiles t4 epft">${tile("Invested", shortR(x.inv), `${rs0(n.fyIn)} this year`)}${tile("Gain", (x.gain >= 0 ? "+" : "") + shortR(x.gain), `${x.pct.toFixed(1)}% on invested`)}${tile("Return (XIRR)", N.xirr ? N.xirr + "%" : "—", N.stmtDate ? `per statement, ${fmtD(d, N.stmtDate)}` : "")}${tile(`At ${n.at}`, n.corpus ? "≈ " + shortR(n.corpus) : "—", n.retYm ? mLabel(n.retYm) : "add date of birth")}</div>`;
+  const tiles = `<div class="tiles t4 epft">${tile("Invested", shortR(x.inv), `${rs0(npsYear(d, h, fyOf(d.today)))} this year`)}${tile("Gain", (x.gain >= 0 ? "+" : "") + shortR(x.gain), `${x.pct.toFixed(1)}% on invested`)}${tile("Return (XIRR)", N.xirr ? N.xirr + "%" : "—", N.stmtDate ? `per statement, ${fmtD(d, N.stmtDate)}` : "")}${tile(`At ${n.at}`, n.corpus ? "≈ " + shortR(n.corpus) : "—", n.retYm ? mLabel(n.retYm) : "add date of birth")}</div>`;
   const TABS = [["overview", "Schemes"], ["entries", "Contributions"], ["projection", "Projection"]];
   const seg = `<div class="seg" role="group" aria-label="NPS sections" style="margin-top:16px">${TABS.map(([k, l]) => `<button type="button" data-nt="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
   const alloc = n.alloc as Record<string, number>;
@@ -56,7 +56,7 @@ export function npsHtml(d: MoneyData, S: NpsState): string | null {
   const yrs = N.years ? `<div class="list"><div class="row tap" data-go="npsyears" role="button" tabindex="0"><div class="main"><div class="t">Every year's payments</div><div class="s">From Protean, matched with your entries</div></div><span class="chev" style="transform:rotate(-90deg)" aria-hidden="true"></span></div></div>` : "";
   if (tab === "entries") {
     const g = new Map<number, typeof n.entries>(); for (const t of n.entries) { const y = fyOf(t.date ?? ""); if (!g.has(y)) g.set(y, []); g.get(y)!.push(t); }
-    body = n.entries.length ? [...g.entries()].map(([y, ts]) => `<h2>FY ${fyLbl(y)}<span class="sp"></span><span class="chip mute">${rs0(sumBy(ts, invNet))}</span></h2><div class="list">${ts.map((t) => `<div class="row tap" data-tx="${esc(t.id)}" role="button" tabindex="0"><div class="main"><div class="t">Contribution</div><div class="s">${fmtD(d, t.date!)} · ${esc(accName(d, t.accountId))}</div></div><div class="amt">${rs0(invNet(t))}</div></div>`).join("")}</div>`).join("")
+    body = n.entries.length ? [...g.entries()].map(([y, ts]) => `<h2>FY ${fyLbl(y)}<span class="sp"></span><span class="chip mute">${rs0(npsYear(d, h, y))}</span></h2><div class="list">${ts.map((t) => `<div class="row tap" data-tx="${esc(t.id)}" role="button" tabindex="0"><div class="main"><div class="t">Contribution</div><div class="s">${fmtD(d, t.date!)} · ${esc(accName(d, t.accountId))}</div></div><div class="amt">${rs0(invNet(t))}</div></div>`).join("")}</div>`).join("")
       + `<p class="note">Your NPS entries in Transactions. The statement says ${N.contrib ? rs0(N.contrib) : "—"} went in up to ${N.stmtDate ? fmtD(d, N.stmtDate) : "—"}; that is the invested figure used here.</p>`
       : `<div class="list"><div class="empty">No NPS entries yet.</div></div>`;
   }

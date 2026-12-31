@@ -4,18 +4,19 @@ import { ymOf, type YM } from "../modules/money/calc/dates.ts";
 import type { MoneyData, Paise } from "../modules/money/calc/data.ts";
 import { entriesTotal } from "../modules/money/calc/lists.ts";
 import { monthLeft } from "../modules/money/calc/months.ts";
+import { mainMonth } from "../modules/money/calc/today.ts";
 import { bulkBar, dress, entriesMore, TX_TYPES, txData, txKind, txMoreOn, txWords, viewChips, type Tx, type TxState } from "../modules/money/views/txlist.ts";
 import type { Icon } from "./icons.ts";
 import { big, ic, monthName, panel, pctOf, pill, quiet, rs, signed, stat, tile, type Tint } from "./parts.ts";
 
-const PIC: Record<string, [Icon, Tint]> = { wallet: ["tray", "aqua"], spark: ["rupee", "aqua"], bank: ["bank", "blue"], trend: ["line", "blue"], cart: ["cart", "aqua"], food: ["fork", "pink"], car: ["car", "blue"], plane: ["plane", "blue"], heart: ["med", "pink"], bag: ["shirt", "pink"], bolt: ["bolt", "amber"], wifi: ["wifi", "amber"], repeat: ["loop", "blue"], play: ["play", "pink"], book: ["book", "pink"], gift: ["gift", "pink"], lamp: ["flame", "amber"], receipt: ["file", "blue"], shield: ["shield", "aqua"], home: ["house", "amber"], people: ["people", "pink"], cash: ["noent", "aqua"], swap: ["loop", "aqua"], carry: ["cal", "blue"], tag: ["tag", "blue"] };
+export const PIC: Record<string, [Icon, Tint]> = { wallet: ["tray", "aqua"], spark: ["rupee", "aqua"], bank: ["bank", "blue"], trend: ["line", "blue"], cart: ["cart", "aqua"], food: ["fork", "pink"], car: ["car", "blue"], plane: ["plane", "blue"], heart: ["med", "pink"], bag: ["shirt", "pink"], bolt: ["bolt", "amber"], wifi: ["wifi", "amber"], repeat: ["loop", "blue"], play: ["play", "pink"], book: ["book", "pink"], gift: ["gift", "pink"], lamp: ["flame", "amber"], receipt: ["file", "blue"], shield: ["shield", "aqua"], home: ["house", "amber"], people: ["people", "pink"], cash: ["noent", "aqua"], swap: ["loop", "aqua"], carry: ["cal", "blue"], tag: ["tag", "blue"] };
 /** An entry: its picture, words, tags and amount. The whole row opens it (or picks it, while selecting). */
 export function entryRow(d: MoneyData, it: Parameters<typeof txWords>[1], st: Pick<TxState, "selOn" | "sel">): string {
   const w = txWords(d, it), [i, t] = PIC[txKind(d, w.ref ? { type: w.kind } : it as Tx)] ?? PIC.tag!, on = !!st.sel?.has(it.id), good = w.cls === "in";
   const sign = w.sign === "+" ? "+ " : w.sign === "−" || w.cls === "out" ? "− " : "", more = [...w.marks, ...w.tags, ...(w.family ? [w.family] : [])];
   return html`<button type="button" class="o-row${st.selOn && on ? " picked" : ""}" data-tx="${it.id}"${raw(st.selOn ? html` aria-pressed="${String(on)}"` : "")}>${raw(st.selOn ? `<span class="o-pick2">${on ? ic("tick", 16) : ""}</span>` : "")}${raw(tile(i, t))}<span class="o-grow"><span class="o-name">${w.title}</span><span class="o-mut o-mix"><span>${w.sub}</span>${raw(more.map(pill).join(""))}</span></span><span class="o-side"><span class="o-amt${good ? " good" : ""}">${sign}${w.amt}</span></span></button>`;
 }
-const dayName = (day: string): string => { const x = new Date(day + "T00:00"), y = x.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const }; return x.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", ...y }); };
+export const dayName = (day: string): string => { const x = new Date(day + "T00:00"), y = x.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const }; return x.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", ...y }); };
 const chipBtn = (label: string, attrs: string, on: boolean): string => html`<button type="button" class="o-pick1" ${raw(attrs)} aria-pressed="${String(on)}">${label}</button>`;
 
 export function newEntries(d: MoneyData, st: TxState): string {
@@ -25,8 +26,8 @@ export function newEntries(d: MoneyData, st: TxState): string {
   const io = (i: Paise, o: Paise): string => (i ? stat("In", signed(i), { good: true }) : "") + stat("Out", o ? `− ${rs(o)}` : rs(0));
   let top: string;
   if (month && asIs) {
-    const m = monthLeft(d, st.month), name = monthName(st.month, false), over = m.left < -50;
-    top = html`<section class="o-panel o-total"><p class="o-lbl">${over ? `Over in ${name}` : `Left in ${name}`}</p><p class="o-fig">${raw(big(Math.abs(m.left)))}</p>${raw(m.in > 0 ? html`<span class="o-track" aria-hidden="true"><i style="width:${String(Math.round(m.used * 100))}%;background:linear-gradient(90deg,#FFD25E,#FF8FB8)"></i></span><p class="o-mut">Out is ${pctOf(m.out, m.in)} of what came in${st.month >= now ? ", with what's still planned" : ""}</p>` : "")}${raw(io(m.in, m.out))}</section>`;
+    const x1 = mainMonth(d, st.month), m = x1 ?? monthLeft(d, st.month), name = monthName(st.month, false), over = m.left < -50, at = x1 ? `${over ? "Short at the end of" : "Left at the end of"} ${name}, in ${x1.name}` : `${over ? "Over" : "Left"} in ${name}, as planned`;
+    top = html`<section class="o-panel o-total"><p class="o-lbl">${at}</p><p class="o-fig">${raw(big(Math.abs(m.left)))}</p>${raw(m.in > 0 ? html`<span class="o-track" aria-hidden="true"><i style="width:${String(Math.round(m.used * 100))}%;background:linear-gradient(90deg,#FFD25E,#FF8FB8)"></i></span><p class="o-mut">Out is ${pctOf(m.out, m.in)} of what it had and got${st.month === now ? ", with what's still planned" : ""}${x1 && x1.moved > 50 ? `. ${rs(x1.moved)} was moved to your other accounts` : ""}</p>` : "")}${raw(io(m.in, m.out))}</section>`;
   } else {
     const net = x.li - x.lo;
     top = html`<section class="o-panel o-total"><p class="o-lbl">${x.homeF ? `Spent on ${f.tag}` : "In these entries"}</p><p class="o-fig">${raw(big(x.homeF ? x.lo : net))}</p>${raw(x.homeF ? "" : io(x.li, x.lo))}</section>`;

@@ -205,7 +205,9 @@ colours and type.
 - **Colours**: ink #14163A, soft #565B7E, page #F5F5FC, links #4636D9. Each place takes one of six colours (`colors.ts`). Due amber,
   overdue and loss red, done green never change.
 - **Type**: Anek Latin (`/fonts/anek.woff2`, OFL). At large text amounts and buttons go below the words; the ring keeps its size.
-- **Words**: the app never sends money, so buttons say Paid, Moved or Set aside, never Pay.
+- **Words**: the app never sends money, so a button says "Mark paid", "Mark moved" or "Mark set aside", never Pay. Paid, Moved and Done are only for
+  what's done (owner, 31 Dec 2026). Green, and a tick in a circle, mean done: a button or an empty circle still to press is never green.
+- **Left at month end** (Money's ring, Entries) is the main account's, the same figure as Today's. Insights adds up every account and says so.
 - **Check**: `tests/e2e/newlook.mjs`.
 
 ## Keyboard and screen reader (Phase 5, approved 23 Dec 2026)

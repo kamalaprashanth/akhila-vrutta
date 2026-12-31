@@ -48,7 +48,7 @@ export function paidByLoan(d: MoneyData, loan: string): { rows: [Tx, { loan: str
 /* ---------- one card ---------- */
 const CHARGE_RX = /interest|finance charge|service charge|late|fee|gst|charges|penal/i;
 type Cat = { id: string; name: string; parentId?: string | null };
-export interface CardTxn extends BalTxn { categoryId?: string; note?: string; instrument?: string; act?: string; cemi?: unknown }
+export interface CardTxn extends BalTxn { categoryId?: string; budgetId?: string; note?: string; instrument?: string; act?: string; cemi?: unknown }
 /** Interest, a fee or its GST, not something bought. */
 function isCharge(d: MoneyData, t: CardTxn): boolean {
   const c = t.categoryId ? d.byId<Cat>("categories", t.categoryId) : undefined;

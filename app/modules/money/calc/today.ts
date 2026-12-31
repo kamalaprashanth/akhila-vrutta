@@ -1,7 +1,7 @@
 /** The main account and this week's bills, worked out once for every page and both designs. In paise. Nothing here draws. */
 import { addDays, lastDay, ymOf, type Day, type YM } from "./dates.ts";
-import { num, type MoneyData, type Paise, type Tx } from "./data.ts";
-import { balances } from "./accounts.ts";
+import { num, type MoneyData, type Paise, type Rec, type Tx } from "./data.ts";
+import { accEff, balances } from "./accounts.ts";
 import { balancesToday, earlyIn, forecast, mainAcc, type ForecastRow } from "./forecast.ts";
 import { monthSetAside, obligations, parkComingBack, payTue, reserveState } from "./reserve.ts";
 import { reserveAcc } from "./properties.ts";
@@ -34,6 +34,16 @@ export function mainFigures(d: MoneyData): MainFigures | null {
   return { name: String(m.name), cb: cbToday, inS, outS, end: cbToday + later + inS - outS - early, back, intIn, later, early };
 }
 
+/** The main account's month (owner, 31 Dec 2026): what it had and got, what goes out of it, and what's left at the month's end, which is
+ *  Today's own month-end figure. Money moved to his other accounts is out of this one; `moved` is how much. Months that are over end at their last balance. */
+export function mainMonth(d: MoneyData, ym: YM): { name: string; in: Paise; out: Paise; left: Paise; moved: Paise; used: number } | null {
+  const m = mainAcc(d), f = mainFigures(d), now = ymOf(d.today); if (!m || !f || ym > now) return null;
+  const T = d.live<Tx>("txns").filter((t) => ymOf(t.date ?? "") === ym), e = T.map((t) => accEff(m.id, t as never)), got = sumBy(e.filter((v) => v > 0), (v) => v), gone = -sumBy(e.filter((v) => v < 0), (v) => v);
+  const cur = ym === now, end = cur ? f.cb + f.later : balances(d, lastDay(ym)).get(m.id) ?? 0, start = end - got + gone;   // what it had before the month's entries
+  const inn = start + got + (cur ? f.inS - f.early : 0), out = gone + (cur ? f.outS : 0);
+  const moved = sumBy(T.filter((t, i) => e[i]! < 0 && t.type === "transfer" && d.byId<Rec & { type?: string }>("accounts", t.toAccountId ?? "")?.type !== "card"), (t) => num(t.amount));
+  return { name: f.name, in: inn, out, left: cur ? f.end : end, moved, used: inn > 0 ? Math.max(0, Math.min(1, out / inn)) : out > 0 ? 1 : 0 };
+}
 type Due = ReturnType<typeof obligations>[number];
 /** What Pay by Tuesday holds: the bills to pay before the Tuesday after it, those that pay themselves, and next week's. */
 export function weekBills(d: MoneyData): { pay: Due[]; total: Paise; auto: Due[]; next: Due[]; nextTotal: Paise; nextT: Day } {

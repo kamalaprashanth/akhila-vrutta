@@ -4,7 +4,7 @@ import type { MoneyData } from "../modules/money/calc/data.ts";
 import { catLbl } from "../modules/money/calc/insights.ts";
 import { ymOf } from "../modules/money/calc/dates.ts";
 import { monthLeft, outShares } from "../modules/money/calc/months.ts";
-import { mainFigures } from "../modules/money/calc/today.ts";
+import { mainFigures, mainMonth } from "../modules/money/calc/today.ts";
 import { dashMoney, homeParts, needsYou, payTueParts, renewalList, type HomeState } from "../modules/money/views/home.ts";
 import type { PageHost } from "../modules/money/views/pages.ts";
 import { bar, big, discWords, gold, hero, ic, key, panel, pctOf, plain, quiet, row, rs, section, share, tile } from "./parts.ts";
@@ -21,9 +21,9 @@ export function mostly(d: MoneyData, rows: [string, number][], total: number): s
   return b && a[1] + b[1] > total / 2 ? `${A} and ${low(outName(d, b[0]))} took over half of what went out.` : `${A} took the most.`;
 }
 export function newOverview(d: MoneyData, st: HomeState, h: PageHost): string {
-  const p = homeParts(d, st, h), f = mainFigures(d), t = payTueParts(d, st), dm = dashMoney(d), now = ymOf(d.today), m = monthLeft(d, now), out = outShares(d, now);
-  const over = m.left < -50, n = t?.n ?? 0, says = `This month: out is ${rs(m.out)} of ${rs(m.in)} in, so ${over ? `${rs(m.left)} more goes out than comes in` : `${rs(m.left)} is left`}`;
-  const top = hero("money", share(m.used, discWords(over ? "Over this month" : "Left this month", big(Math.abs(m.left))) + html`<p class="o-lbl two">after everything planned</p>`, says, true),
+  const p = homeParts(d, st, h), f = mainFigures(d), t = payTueParts(d, st), dm = dashMoney(d), now = ymOf(d.today), m = mainMonth(d, now) ?? { name: "", moved: 0, ...monthLeft(d, now) }, out = outShares(d, now);
+  const over = m.left < -50, n = t?.n ?? 0, says = `${m.name || "This month"}: ${rs(m.out)} goes out of ${rs(m.in)}, so ${over ? `it ends ${rs(m.left)} short` : `${rs(m.left)} is left at the month's end`}`;
+  const top = hero("money", share(m.used, discWords(over ? "Short at month end" : "Left at month end", big(Math.abs(m.left))) + html`<p class="o-lbl two">${m.name ? `in ${m.name}` : "after everything planned"}</p>`, says, true),
     key("rest", `In + ${rs(m.in)}`) + key("out", `Out − ${rs(m.out)}`), n ? gold(`See ${n} bill${n === 1 ? "" : "s"} to pay`, "", "#/money/tue") : gold("See bills and plan", "", "#/money/plan"));
   const need: string[] = [];
   if (n && t && dm) need.push(row(`${n} bill${n === 1 ? "" : "s"} to pay ${t.isTue ? "today" : "by Tuesday"}`, { tile: tile("clock", "amber"), sub: list(dm.pay.map((x) => x.name)), amount: rs(t.tot), href: "#/money/tue" }));
@@ -37,8 +37,8 @@ export function newOverview(d: MoneyData, st: HomeState, h: PageHost): string {
   add(a, "Needs attention", panel(...(need.length ? need.slice(0, 8) : [quiet("Nothing needs you right now.")])), need.length ? { count: String(need.length) } : {});
   if (p.setAside) add(a, "", p.setAside);
   if (p.invest) add(a, "", p.invest);
-  if (f) add(a, "Main bank", panel(row(f.name, { sub: "Balance today", amount: plain(f.cb), button: `<button type="button" class="o-link" id="pickMain">Change</button>` }), html`<button type="button" class="o-row" id="heroMore"><span class="o-grow"><span class="o-name">How the month ends</span><span class="o-mut">What comes in and goes out until then</span></span>${raw(ic("chev"))}</button>`), { link: "Banks and cards", href: "#/money/banks" });
+  if (f) add(a, "Main bank", panel(row(f.name, { sub: "Balance today", amount: plain(f.cb), button: `<button type="button" class="o-link" id="pickMain">Change</button>` }), html`<button type="button" class="o-row" id="heroMore"><span class="o-grow"><span class="o-name">How the month ends</span><span class="o-mut">What comes in and goes out until then</span></span>${raw(ic("chev"))}</button>`, m.moved > 50 ? row("Moved to your other accounts", { sub: "Part of what went out of it this month", amount: `− ${rs(m.moved)}`, href: "#/money/activity" }) : ""), { link: "Banks and cards", href: "#/money/banks" });
   const most = out.rows[0]?.[1] ?? 0, line = mostly(d, out.rows, out.total);
-  add(b, "Where the money went", `<div class="o-panel o-bars">${line ? html`<p>${line}</p>` : ""}${out.rows.length ? out.rows.map(([c, v], i) => bar(outName(d, c), plain(v), pctOf(v, out.total), most ? v / most : 0, c === "__other" || c === "__back" ? 6 : i)).join("") : quiet("Nothing has gone out this month.")}</div>`, { link: "Insights", href: "#/money/insights" });
+  add(b, "Where the money went", `<div class="o-panel o-bars">${html`<span class="o-mut">${rs(out.total)} from all your accounts and cards. Moves between them aren't counted.</span>`}${line ? html`<p>${line}</p>` : ""}${out.rows.length ? out.rows.map(([c, v], i) => bar(outName(d, c), plain(v), pctOf(v, out.total), most ? v / most : 0, c === "__other" || c === "__back" ? 6 : i)).join("") : quiet("Nothing has gone out this month.")}</div>`, { link: "Insights", href: "#/money/insights" });
   return `<div class="o-pg"><div class="o-cols"><div class="o-col">${top}</div><div class="o-col">${a.join("")}</div><div class="o-col">${b.join("")}</div></div></div>`;
 }

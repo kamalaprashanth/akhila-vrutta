@@ -51,9 +51,10 @@ export function section(title: string, body: string, o: { link?: string; href?: 
 }
 export const gold = (t: string, attrs: string, href = ""): string => href ? html`<a class="o-gold" href="${href}" ${raw(attrs)}>${t}</a>` : html`<button type="button" class="o-gold" ${raw(attrs)}>${t}</button>`;
 export const outline = (t: string, attrs: string): string => html`<button type="button" class="o-ob" ${raw(attrs)}>${t}</button>`;
-/** The green button that marks something done. The app never sends money, so it never says Pay. */
+/** The button that marks something as done: it says what it will do ("Mark paid"), and isn't green, so it never looks done already (owner, 31 Dec 2026).
+ *  The app never sends money, so it never says Pay. */
 export const paid = (t: string, attrs: string, says: string): string => html`<button type="button" class="o-paid" ${raw(attrs)} aria-label="${says}">${t}</button>`;
-export const tick = (on: boolean, attrs: string, says: string): string => html`<button type="button" class="o-tick${on ? " on" : ""}" ${raw(attrs)} aria-pressed="${String(on)}" aria-label="${says}">${raw(ic("tick"))}</button>`;
+export const tick = (on: boolean, attrs: string, says: string): string => html`<button type="button" class="o-tick${on ? " on" : ""}" ${raw(attrs)} aria-pressed="${String(on)}" aria-label="${says}">${raw(on ? ic("tick") : "")}</button>`;
 export const segments = (done: number, of: number, says = `${String(done)} of ${String(of)}`): string => html`<div class="o-seg" role="img" aria-label="${says}">${raw(Array.from({ length: of }, (_, i) => `<i${i < done ? ' class="on"' : ""}></i>`).join(""))}</div>`;
 
 /* ---------- the hero ---------- */
