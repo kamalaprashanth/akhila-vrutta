@@ -137,14 +137,6 @@ export function donutChart(o: { items: DonutItem[]; center: [string, string]; fm
     <text x="100" y="98" text-anchor="middle" style="font:500 21px var(--display);fill:var(--ink)">${esc(o.center[0])}</text><text x="100" y="118" text-anchor="middle" style="font-size:11px">${esc(o.center[1])}</text></svg>`;
 }
 export const chartCard = (title: string, sub: string, body: string, extra = ""): string => `<div class="chart">${title || sub ? `<div class="chd"><b>${title}</b><span>${sub || ""}</span></div>` : ""}${body}${extra}</div>`;
-/** Top-N + "Other" for part-to-whole: colors follow the rank in this chart, fixed order, never cycled. */
-export function topN(entries: [string, number][], n = 6): [string, number][] {
-  const s = [...entries].filter((e) => e[1] > 0.005).sort((a, b) => b[1] - a[1]);
-  if (s.length <= n) return s;
-  const rest = s.slice(n - 1).reduce((a, e) => a + e[1], 0);
-  return [...s.slice(0, n - 1), ["__other", rest]];
-}
-
 /* tooltip: pointer over any [data-ci] inside a chart; on touch the first tap shows it, the second acts */
 let chPtr = "mouse", chArmed: Element | null = null;
 const inMoved = (t: EventTarget | null): boolean => !!(t as Element | null)?.closest?.("#moneyView, #mvLayer");

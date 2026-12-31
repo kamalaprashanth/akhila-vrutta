@@ -11,7 +11,8 @@ import { epfCalc, epfInfo, holdingSum, npsLines, ppfInfo, UNIT_TYPES, type Holdi
 import { fmtD } from "../calc/plan.ts";
 import { money } from "../views/txlist.ts";
 import { ONE_OF, short } from "../views/accounts.ts";
-import { INV_TYPES, instOptions, instruments } from "./txform.ts";
+import { INV_TYPES } from "../calc/lists.ts";
+import { instOptions, instruments } from "./txform.ts";
 import { askConfirm, attachInstPicker, closeModal, field, openSheet, toast, val } from "./kit.ts";
 import { pxAfterSave, pxKey, pxKind, pxNames, pxPrice, pxSearch, pxSet, pxTable } from "./prices.ts";
 import { canFetch, epfoGet } from "./epfofetch.ts";

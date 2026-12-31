@@ -28,7 +28,7 @@ import { E, del, uid, upsert } from "./env.ts";
 void _U;
 
 const TYPE_LBL: Record<string, string> = { expense: "Expense", income: "Income", investment: "Investment", transfer: "Transfer" };
-export const INV_TYPES = ["Mutual Fund", "Stock", "US Stocks", "PPF", "NPS", "EPF", "Gold", "FD / RD", "Bonds", "Real estate", "Other"];
+import { INV_TYPES } from "../calc/lists.ts";
 interface Payer extends Rec { name: string; own?: boolean; tag?: string }
 const payersAll = (d: MoneyData): Payer[] => d.all<Payer>("payers");
 const payerNote = (p: Payer): string => p.own
