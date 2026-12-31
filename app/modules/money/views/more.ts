@@ -43,6 +43,8 @@ function profSub(d: MoneyData, k: string, P: Profile): string {
   return "";
 }
 /** Profile › About you (moved out of Money settings, 26 Nov 2026). */
+/** About you's parts, with what is filled in, for Profile in the new design. */
+export const profileParts = (d: MoneyData): { parts: { k: string; says: string }[]; updated: string } => { const P = prof(d); return { parts: PROF_SECS.map(([k]) => ({ k, says: profSub(d, k, P).split(" · ").join(", ") })), updated: P.updated ? dLabel(P.updated) : "" }; };
 export function profileSection(d: MoneyData): string {
   const P = prof(d);
   return `<h2>About you<span class="sp"></span>${P.updated ? `<span class="chip">Updated ${dLabel(P.updated)}</span>` : ""}</h2>

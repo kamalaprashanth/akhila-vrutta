@@ -6,6 +6,8 @@ import { HABITS, type Habit, type TimerSet } from "./data.ts";
 import { hidden } from "./alerts.ts";
 import { keepAwake, phoneTimer } from "./phone.ts";
 import { clock, endsAt, face, firstSet, gone, inMinutes, over, pause, resume, saveRun, timedOn, whole, type Run } from "./timer.ts";
+import { isNew } from "../../core/look.ts";
+import { newTimer } from "../../orbit/habitpages.ts";
 import { hbWrite, reader, today } from "./index.ts";
 
 const KEY = "av.habitTimer";
@@ -74,6 +76,9 @@ export function timerPage(h: Habit): string {
   const x0 = load(), x = x0?.h === h.id ? x0 : null, other = x0 && !x ? habitOf(x0.h) : undefined, t = today(), had = timedOn(reader(), h, t);
   if (pick?.h === h.id && !x0) typed(); else if (pick?.h !== h.id) pick = { h: h.id, set: { ...firstSet(h, t) } };
   const s = x ?? pick.set, left: Run = { ...s, h: h.id, d: t, at: 0, held: 0, paused: true, had: s.mode === "down" && had < (s.min ?? 0) ? had : 0 }, f = face(x ?? left, Date.now());
+  if (isNew()) return newTimer({ id: h.id, name: h.name, had: had ? `${had} minute${had === 1 ? "" : "s"} today` : "Nothing timed today", modes: (["down", "up", "rounds"] as const).map((m) => [m, LABEL[m], m === s.mode]), running: !!x, paused: !!x?.paused, time: clock(f.secs), label: x?.paused ? `Paused, ${f.label}` : f.label, part: f.part, other: other ? { id: other.id, name: other.name } : null, go: left.had ? "Go on" : "Start",
+    fields: s.mode === "down" ? field(["tmmin", "Minutes", "number", { value: s.min ?? 20 }]) : s.mode === "rounds" ? field(["tmwork", "Work, seconds", "number", { value: s.work ?? 40 }]) + field(["tmrest", "Rest, seconds", "number", { value: s.rest ?? 20 }]) + field(["tmrounds", "Rounds", "number", { value: s.rounds ?? 8 }]) : "",
+    foot: `Keeps the right time if you leave the app or the phone locks. ${s.mode === "up" ? "Finish now saves the minutes and ticks the habit." : h.kind === "steps" ? "At the end it rings and saves the minutes." : `At the end it rings and ${inMinutes(h) ? "saves the minutes" : "ticks the habit"}. Finish now saves only the minutes done.`}${s.mode === "rounds" ? " The beeps between rounds need this page open." : ""}` });
   return html`<div class="hbtitle"><div><h2>${h.name}</h2><div class="s">${had ? `${had} minute${had === 1 ? "" : "s"} today` : "Nothing timed today"}</div></div></div>
     <div class="card hbtm"><div class="hbpick" role="group" aria-label="Timer">${raw((["up", "down", "rounds"] as const).map((m) => html`<button type="button" class="btn ${m === s.mode ? "on" : ""}" data-tmode="${m}" aria-pressed="${String(m === s.mode)}" ${x ? "disabled" : ""}>${LABEL[m]}</button>`).join(""))}</div>
       <div class="tmring" id="tmFace"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle id="tmArc" class="arc" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${(f.part * 100).toFixed(2)} 100"/></svg>

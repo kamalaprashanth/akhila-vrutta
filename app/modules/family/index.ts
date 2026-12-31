@@ -10,6 +10,9 @@ import { formatINR } from "../../core/money.ts";
 import { connectDrive, famDrive } from "../../core/files.ts";
 import { notInMyDrive, syncFamilyFiles } from "../../core/famfiles.ts";
 import { createFamily, familyOpen, forgetFamily, handOver, inviteByEmail, lostAccess, refreshRole, retryFamily, setShared, shares, leaveFamily, members, myUid, onFamily, removeMember, setSharedTags, sharedTags, space, togetherThisMonth } from "../../core/family.ts";
+import { isNew } from "../../core/look.ts";
+import { incoming } from "../../core/requests.ts";
+import { newFamilyPage, newLostFamily, newNoFamily } from "../../orbit/people.ts";
 import { askConfirm, closeModal, ensureLayer, openSheet, toast } from "../../core/ui.ts";
 import { findPerson, NOT_FOUND, type Person } from "../../core/requests.ts";
 import { FAMILY_MAX, plan } from "../../core/plan.ts";
@@ -24,6 +27,8 @@ const allTags = (): string[] => { const s = new Set<string>(sharedTags()); for (
 function draw(root: HTMLElement): void {
   if (!ctx.store) { root.innerHTML = html`<section class="card"><h2>Family</h2><p>Opens once the app is unlocked.</p></section>`; return; }
   const sp = space();
+  if (isNew() && !sp) { root.innerHTML = newNoFamily({ can: plan().family, max: FAMILY_MAX, req: incoming("family").length }); return; }
+  if (isNew() && lostAccess()) { root.innerHTML = newLostFamily(); return; }
   if (!sp) {
     root.innerHTML = html`<div class="mv fmv"><div class="wrap">
       <h2>Family</h2>
@@ -43,6 +48,12 @@ function draw(root: HTMLElement): void {
     return;
   }
   const ms = members(), me = myUid(), owner = sp.role === "owner", tg = sharedTags(), mo = togetherThisMonth(ym());
+  if (isNew()) {
+    const left = FAMILY_MAX - ms.length, nf = notInMyDrive();
+    root.innerHTML = newFamilyPage({ people: ms.map((m) => ({ id: m.id, name: m.id === me ? m.name || "You" : m.name || "Member", says: m.id === me ? (owner ? "You, the owner" : "You") : owner ? "Sees what's shared below" : "Family", more: owner && m.id !== me })), max: FAMILY_MAX, busy, open: familyOpen(), invite: owner && left > 0 && plan().family ? `By their sign-up email. ${left} place${left === 1 ? "" : "s"} left. They must accept before anything is shared` : "", plan: owner && !plan().family,
+      files: nf ? { n: nf, ask: !famDrive.ready(), says: famDrive.ready() ? "Copying now; they open meanwhile. If it stays, your Google Drive may be full" : "They open meanwhile. This device can save them to your Drive" } : null, tags: allTags().map((t) => ({ t, on: tg.includes(t) })), days: shares("days"), lists: shares("lists"), month: new Date().toLocaleDateString("en-IN", { month: "long" }), by: mo.by.map((x) => ({ name: x.name, v: x.amount })), total: mo.total, leave: !(owner && ms.length > 1) });
+    return;
+  }
   const ownerName = ms.find((m) => sp.role === "owner" ? m.id === me : m.id !== me)?.name || "Your";
   root.innerHTML = html`<div class="mv fmv"><div class="wrap">
     <div class="fmhero"><b>${sp.role === "owner" ? (ms.find((m) => m.id === me)?.name || "Your") : ownerName}'s family</b><span>${String(ms.length)} of ${String(FAMILY_MAX)} people · end-to-end encrypted</span></div>

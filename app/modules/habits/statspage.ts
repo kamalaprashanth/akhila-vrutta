@@ -4,9 +4,11 @@ import { html, raw } from "../../core/dom.ts";
 import { guess, ownTile, type OwnLook } from "../../sun/own.ts";
 import { closeModal, field, openSheet, toast, val } from "../../core/ui.ts";
 import type { Rec } from "../../core/store.ts";
-import { active, addDays, dayLabel, DN, dow, habitsOf, HABITS, logsOf, monthName, PREFS, weekStart, type Day, type Habit } from "./data.ts";
+import { isNew } from "../../core/look.ts";
+import { newStats, newWeek, type HabitStat, type WeekCell } from "../../orbit/habitpages.ts";
+import { active, addDays, best, cellOn, streak, dayLabel, DN, dow, habitsOf, HABITS, logsOf, monthName, PREFS, weekStart, type Day, type Habit } from "./data.ts";
 import { cleanRemind } from "./alerts.ts";
-import { challengeState, lookBack, statsOf, tipTime, weekOf, type Challenge, type Span } from "./stats.ts";
+import { challengeState, lookBack, statsOf, sum, tally, tipTime, weekOf, type Challenge, type Span } from "./stats.ts";
 import { hbWrite, reader, timeLabel, today } from "./index.ts";
 
 let span: Span = "month";
@@ -22,6 +24,12 @@ export function statsPage(): string {
   const r = reader(), t = today(), s = statsOf(r, span, t), names: Record<Span, string> = { week: "Week", month: "Month", year: "Year", all: "All" }, heads: Record<Span, string> = { week: "Week by week", month: "Month by month", year: `Each month of ${t.slice(0, 4)}`, all: "Year by year" };
   const c = pref<Challenge>("challenge"), h = c ? r.get<Habit & { deleted?: boolean }>(HABITS, c.h) : undefined, st = c && h && !h.deleted && active(h, t) ? challengeState(logsOf(r), h, c.n, t) : null;
   const ym = t.slice(0, 7), note = pref<{ text: string }>(`note_${ym}`), old = r.all<Rec & { text?: string; deleted?: boolean }>(PREFS).filter((x) => x.id.startsWith("note_") && x.id !== `note_${ym}` && !x.deleted && x.text).sort((a, b) => b.id.localeCompare(a.id)).slice(0, 12);
+  if (isNew()) {
+    const L = logsOf(r), going = habitsOf(r).filter((x) => active(x, t)), unit = (x: Habit): string => (x.kind === "weekly" ? x.per ?? "week" : "day"), rate = (x: HabitStat): number => (x.due ? x.done / x.due : 0);
+    const each = going.map((x): HabitStat => ({ id: x.id, name: x.name, streak: streak(L, x, t), best: best(L, x, t), unit: unit(x), ...tally(L, x, addDays(t, -29), t, t) })).filter((x) => x.due > 0).sort((a, b) => rate(b) - rate(a)), topOne = going.map((x) => ({ n: best(L, x, t), name: x.name, on: streak(L, x, t) >= best(L, x, t), unit: unit(x) })).filter((x) => x.n > 1).sort((a, b) => Number(a.unit !== "day") - Number(b.unit !== "day") || b.n - a.n)[0] ?? null;
+    const known = s.bars.map((b) => b.pct).filter((x): x is number => x != null), diff = s.bars[s.bars.length - 1]?.pct != null && known.length > 1 ? known[known.length - 1]! - known[known.length - 2]! : null, name = (d: Day): string => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+    return newStats({ best: topOne, spans: (["week", "month", "year", "all"] as const).map((x) => [x, names[x], x === span]), label: s.period.label, score: s.score, diff, times: s.times, head: heads[span], bars: s.bars.map((b) => ({ label: b.label, full: b.label, pct: b.pct })), habits: each, groups: s.groups, challenge: st ? { name: h!.name, now: Math.min(st.now, c!.n), n: c!.n, left: st.left, reached: st.reached } : null, note: note?.text ?? "", month: name(`${ym}-01`), old: old.map((x) => ({ name: name(`${x.id.slice(5)}-01`), text: x.text! })), foot: `Days off aren't counted.${span === "week" ? "" : " A week of a habit asked for so many times a week counts in the month it ends."}` });
+  }
   return html`<div class="hbtitle"><div><h2>Statistics</h2></div></div>
     <div class="hbpick s-keep" role="group" aria-label="How long">${raw((["week", "month", "year", "all"] as const).map((x) => html`<button type="button" class="btn ${x === span ? "on" : ""}" data-span="${x}" aria-pressed="${String(x === span)}">${names[x]}</button>`).join(""))}</div>
     <div class="hbstats"><div class="card"><b>${s.score == null ? "–" : `${s.score}%`}</b><span>${s.period.label}</span></div><div class="card"><b>${String(s.best)}</b><span>Best streak</span></div><div class="card"><b>${String(s.times)}</b><span>Times done</span></div></div>
@@ -39,6 +47,13 @@ export function weekPage(): string {
   const r = reader(), t = today(), w = weekOf(r, weekShown(), t), first = habitsOf(r).reduce((a, h) => (h.start < a ? h.start : a), t), going = w.to >= t, p = addDays(w.from, -7), n = addDays(w.from, 7);
   const d = (x: Day): string => `${DN[dow(x)]!} ${dayLabel(x, t)}`, range = `${DN[0]!} ${w.from.slice(0, 7) === w.to.slice(0, 7) ? String(+w.from.slice(8)) : dayLabel(w.from, t)} to ${d(w.to)}`, tip = w.tip, no = !!pref<{ off: true }>(`tip_${w.from}`);
   const and = (l: string[]): string => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)!}`);
+  if (isNew()) {
+    const L = logsOf(r), D = Array.from({ length: 7 }, (_, i) => addDays(w.from, i)), T = sum(w.habits), long = (x: Day): string => new Date(`${x}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "long" }), o = tip && !no ? tipTime(tip.h) : null;
+    const at = (h: Habit, x: Day): WeekCell => { const v = cellOn(L, h, x, t); return v === "done" ? "done" : v === "free" ? "free" : v === "future" ? "future" : v === "missed" ? "missed" : x === t && h.kind !== "weekly" ? "todo" : "off"; };
+    return newWeek({ range: `${long(w.from)} to ${long(w.to)}`, prev: addDays(p, 6) >= first ? p : null, next: n <= t ? n : null, going, done: T.done, due: T.due, score: w.score, last: w.diff == null ? "" : w.diff === 0 ? "The same as the week before" : `${Math.abs(w.diff)} point${Math.abs(w.diff) === 1 ? "" : "s"} ${w.diff > 0 ? "up" : "down"} from the week before`,
+      days: D.map((x, i) => ({ d: x, name: DN[i]!, n: +x.slice(8), share: w.bars[i] ?? null, today: x === t, hard: i === w.hard })), hard: w.hard == null ? "" : `${FULL[w.hard]!} was the hardest day${going ? " so far" : ""}${w.again ? ", as it was the week before" : ""}.`, habits: w.habits.map((x) => ({ id: x.h.id, name: x.h.name, cells: D.map((y) => at(x.h, y)), says: x.off ? `${x.off} day${x.off === 1 ? "" : "s"} off${x.why ? `, ${x.why.toLowerCase()}` : ""}` : x.due ? `${x.done} of ${x.due}` : "" })),
+      tip: o && tip ? { id: tip.h.id, at: timeLabel(o.time), from: w.from, says: `${tip.h.kind === "avoid" ? "You slipped with" : "You missed"} ${tip.h.name} ${tip.missed.length === 7 ? "every day" : `on ${and(tip.missed.map((x) => FULL[dow(x)]!))}`}. ${o.earlier ? "An earlier reminder may help." : "A reminder may help."}` } : null });
+  }
   return html`<div class="hbtitle"><div><h2>Your week</h2></div></div>
     <div class="hbhead"><button type="button" class="hbnav" data-week="${p}" aria-label="The week before" ${addDays(p, 6) >= first ? "" : "disabled"}>‹</button><span>${range}</span><button type="button" class="hbnav" data-week="${n}" aria-label="The week after" ${n <= t ? "" : "disabled"}>›</button></div>
     <div class="card hbcard"><div class="hbwk1"><b>${w.score == null ? "–" : `${w.score}%`}</b>${raw(w.diff == null ? "" : html`<span class="${w.diff > 0 ? "up" : ""}">${w.diff === 0 ? "The same as the week before" : `${Math.abs(w.diff)} point${Math.abs(w.diff) === 1 ? "" : "s"} ${w.diff > 0 ? "up" : "down"} from the week before`}</span>`)}</div>

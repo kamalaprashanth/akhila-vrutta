@@ -9,7 +9,9 @@ import { ctx } from "../../core/app.ts";
 import { userName } from "../../core/firebase.ts";
 import { moneyNow, startMoney } from "../money/index.ts";
 import { ensureLayer, toast } from "../../core/ui.ts";
-import { profileSection } from "../money/views/more.ts";
+import { profileParts, profileSection } from "../money/views/more.ts";
+import { isNew } from "../../core/look.ts";
+import { newProfile } from "../../orbit/people.ts";
 import { profForm } from "../money/ui/profform.ts";
 import { members, sharedTags, space } from "../../core/family.ts";
 
@@ -19,6 +21,11 @@ let rootEl: HTMLElement | null = null, name = "";
 function draw(root: HTMLElement): void {
   const s = ctx.session;
   if (!ctx.store) { root.innerHTML = html`<section class="card"><h2>Profile</h2><p>Your profile opens once the app is unlocked.</p></section>`; return; }
+  if (isNew()) {
+    let A: ReturnType<typeof profileParts> = { parts: [], updated: "" };
+    try { A = profileParts(moneyNow()); } catch { /* Money isn't set up yet */ }
+    root.innerHTML = newProfile({ name, signed: !!s, ...A, family: space() ? `${members().length} ${members().length === 1 ? "person" : "people"}` : "Start a family space, or answer an invitation" }); return;
+  }
   let about = "";
   try { about = profileSection(moneyNow()); } catch { about = ""; }
   // how much of About you is filled in (approved mockup, 10 Dec 2026)
