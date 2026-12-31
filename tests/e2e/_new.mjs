@@ -4,7 +4,9 @@ import { build } from "esbuild";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
-const harness = (await build({ entryPoints: ["tests/e2e/layout-harness.ts"], bundle: true, format: "esm", write: false, target: "es2022", define: { __HEALTH__: "false" } })).outputFiles[0].text;
+/** Made-up answers from the cloud functions (window.AV_CALL), only in this test build. */
+const calls = { name: "calls", setup(b) { b.onLoad({ filter: /core[/]firebase[.]ts$/ }, async (a) => ({ loader: "ts", contents: (await readFile(a.path, "utf8")).replace(/(export async function callable\([^{]*?\{ data: unknown \}>> \{)/, "$1 const f = (globalThis as any).AV_CALL?.[name]; if (f) return async (d: unknown) => ({ data: await f(d) });") })); } };
+const harness = (await build({ plugins: [calls], entryPoints: ["tests/e2e/layout-harness.ts"], bundle: true, format: "esm", write: false, target: "es2022", define: { __HEALTH__: "false" } })).outputFiles[0].text;
 const shell = (await readFile("dist/index.html", "utf8")).replace(/<script src="config.js"><\/script>/, "").replace(/<script type="module" src="app.js"><\/script>/, '<script type="module" src="/harness.js"></script>');
 const T = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2" };
 // the phone's larger text, as in layout.mjs: every font size is multiplied
