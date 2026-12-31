@@ -2,6 +2,7 @@
  * The new design's frame: four places that are always in the same spot (the bar on a phone, the rail on a laptop), the
  * place's pages as a row of tabs, and the header with Search and Me. The addresses are the app's own, the same in both designs.
  */
+import { ringLogo } from "./ringlogo.ts";
 import { html, raw } from "../core/dom.ts";
 import { ctx } from "../core/app.ts";
 import { userName } from "../core/firebase.ts";
@@ -51,8 +52,7 @@ export function bar(s: Spot): string {
     + `<button type="button" class="o-gold o-plus" id="oAdd" aria-label="Add anything">${ic("plus", 28)}</button>`;
 }
 export function rail(s: Spot): string {
-  const logo = `<svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><defs><linearGradient id="oLogo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C2338F"/><stop offset=".5" stop-color="#4636D9"/><stop offset="1" stop-color="#1C9FB0"/></linearGradient></defs><circle cx="16" cy="16" r="11" fill="none" stroke="url(#oLogo)" stroke-width="5" stroke-linecap="round" stroke-dasharray="52 69.1" transform="rotate(-90 16 16)"/><circle cx="7.5" cy="23" r="4" fill="#FFB84D"/></svg>`;
-  return html`<div class="o-brand">${raw(logo)}<b>Akhila Vrutta</b></div><nav class="o-places" aria-label="Places">${raw(PLACES.map((p) => {
+  return html`<div class="o-brand">${raw(ringLogo())}<b>Akhila Vrutta</b></div><nav class="o-places" aria-label="Places">${raw(PLACES.map((p) => {
     const on = p.id === s.place;
     return html`<a href="${p.href}" class="o-place${on ? " on" : ""}" ${raw(on && !p.tabs.length ? 'aria-current="page"' : "")}>${raw(icon(p, true))}${p.label}</a>${raw(on ? p.tabs.map((t) => html`<a href="${t.href}" class="o-page${t.id === s.tab ? " on" : ""}" ${raw(t.id === s.tab ? 'aria-current="page"' : "")}>${t.label}</a>`).join("") : "")}`;
   }).join(""))}</nav><button type="button" class="o-gold" id="oAddWide">${raw(ic("plus"))}Add</button>`;

@@ -1,0 +1,3 @@
+/** The new design's mark: the ring. */
+let made = 0;
+export const ringLogo = (size = 34): string => { const id = `oLogo${String(made++)}`; return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C2338F"/><stop offset=".5" stop-color="#4636D9"/><stop offset="1" stop-color="#1C9FB0"/></linearGradient></defs><circle cx="16" cy="16" r="11" fill="none" stroke="url(#${id})" stroke-width="5" stroke-linecap="round" stroke-dasharray="52 69.1" transform="rotate(-90 16 16)"/><circle cx="7.5" cy="23" r="4" fill="#FFB84D"/></svg>`; };

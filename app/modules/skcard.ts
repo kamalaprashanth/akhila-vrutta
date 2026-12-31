@@ -4,6 +4,8 @@ import { ctx } from "../core/app.ts";
 import { formatSecretKey, newSecretKey, parseSecretKey, SecretKeyNeeded } from "../core/crypto.ts";
 import { saveBlob } from "../core/files.ts";
 import { kitPdf } from "../core/kit.ts";
+import { isNew } from "../core/look.ts";
+import { newSkBody, newSkCard } from "../orbit/setpages.ts";
 import { localSecretKey, passphraseRight, secretKeyOn, setSecretKey } from "../core/vault.ts";
 
 const KIT_NAME = "Akhila Vrutta Emergency Kit.pdf";
@@ -11,6 +13,7 @@ const account = (): string => `UID ...${(ctx.session?.uid ?? "").slice(-7)}`;
 
 export function skCard(): string {
   if (!ctx.session) return "";
+  if (isNew()) return newSkCard();
   return html`<section class="card" id="skCard"><h2>Secret Key</h2><div id="skBody"><p class="note">Checking…</p></div><div id="skArea"></div></section>`;
 }
 
@@ -26,7 +29,7 @@ export function wireSk(root: HTMLElement): void {
 
   void (async () => {
     const on = await secretKeyOn(s).catch(() => false), here = await localSecretKey();
-    body.innerHTML = on
+    body.innerHTML = isNew() ? newSkBody(on, !!here) : on
       ? html`<p><b>On.</b> Your data opens only with your passphrase and your Secret Key.</p>
         <p class="note">${here ? "This device remembers the key." : "This device doesn't have the key yet: it was turned on elsewhere. You'll be asked for it the next time you use your passphrase here."}</p>
         <div class="btns">${raw(here ? '<button class="btn" type="button" id="skKit">Download Emergency Kit again</button>' : "")}<button class="btn ghost" type="button" id="skOff">Turn off</button></div>`

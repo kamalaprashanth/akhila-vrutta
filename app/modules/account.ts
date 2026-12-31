@@ -12,6 +12,9 @@ import { html, raw } from "../core/dom.ts";
 
 import { pic } from "../sun/parts.ts";
 import { ctx } from "../core/app.ts";
+import { isNew } from "../core/look.ts";
+import { isNative } from "../core/native.ts";
+import { newAccount } from "../orbit/setpages.ts";
 import { callable, config, currentUser, signOutNow, userName } from "../core/firebase.ts";
 import { forgetDevice, passphraseRight, SecretKeyNeeded } from "../core/vault.ts";
 import { connectDrive, driveCheckNeedsTap, linkDrive, testLink, vaultIndex, wipeDrive, type FileRec } from "../core/files.ts";
@@ -27,6 +30,7 @@ const err = (e: unknown): string => String((e as { message?: string })?.message 
 export function accountCard(): string {
   const s = ctx.session;
   if (!s) return "";
+  if (isNew()) return newAccount(isNative() ? "Android phone" : /Android|iPhone|iPad/i.test(navigator.userAgent) ? "Phone browser" : "Computer browser");
   return html`<section class="card" id="acCard">
     <h2>Account</h2>
     <div class="acwho"><span class="acav" id="acAv">·</span><span><b id="acName">Signed in with Google</b><span class="note">Signed in with Google</span></span></div>
@@ -45,6 +49,10 @@ export function wireAccount(root: HTMLElement): void {
   // signed out on this device (22 Dec 2026): say so rather than "Signed in with Google"
   void currentUser().then((u) => { if (u || !config().firebase) return; const a = root.querySelector("#acName"), nt = root.querySelector(".acwho .note"); if (a) a.textContent = "Not signed in on this device"; if (nt) nt.textContent = "Not syncing · sign in from the line at the top"; }).catch(() => {});
   void userName().then((n) => { if (!n) return; const a = root.querySelector("#acName"), v = root.querySelector("#acAv"); if (a) a.textContent = n; if (v) v.textContent = n[0]!.toUpperCase(); });
+  if (isNew()) {   // the drawn page has a name, how it's signed in, and the user ID once asked for
+    void currentUser().then((u) => { if (u || !config().firebase) return; const w = root.querySelector("#acWith"); if (w) w.textContent = "Not signed in here"; }).catch(() => {});
+    root.querySelector<HTMLButtonElement>("#acShow")?.addEventListener("click", (e) => { const b = e.currentTarget as HTMLElement, u = root.querySelector("#acUid"), on = b.textContent === "Show"; if (u) u.textContent = on ? s.uid : "Needed only if you ask for help"; b.textContent = on ? "Hide" : "Show"; });
+  }
   root.querySelector("#acDel")?.addEventListener("click", () => {
     const area = root.querySelector<HTMLElement>("#acDelArea")!;
     // the owner of a family space with others in it hands it over first (or it would go for everyone)

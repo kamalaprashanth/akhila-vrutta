@@ -20,6 +20,8 @@ import { allTags, money, payers } from "./txlist.ts";
 import { FREQ_LBL, shortAmt } from "./plan.ts";
 import { family } from "./advisor.ts";
 import { catTree } from "../ui/kit.ts";
+import { isNew } from "../../../core/look.ts";
+import { newCats, newChecks, newMoneySet, newPayers, newReminders, newSafety, newTags, type CatRow } from "../../../orbit/moneyset.ts";
 import type { Page } from "./pages.ts";
 
 interface Profile extends Rec { dob?: string; age?: string | number; retire?: string; risk?: string; salary?: string; regime?: string; wifeCat?: string; termCover?: string; healthSum?: string; propUse?: Record<string, string>; assets?: string; nominees?: string; will?: string; updated?: string }
@@ -141,6 +143,19 @@ export function moreHtml(d: MoneyData, nOn: boolean): string {
 `,
     safety: () => hostedCard(),
   };
+  if (isNew()) {
+    const cats = (k: string): CatRow[] => catTree(d, k).map(({ c, subs }) => ({ id: c.id, name: String(c.name ?? ""), limit: num((c as C).limit), subs: subs.map((s) => ({ id: s.id, name: String(s.name ?? "") })) })), all = d.live<Rec & { paidBy?: string; tags?: string[] }>("txns"), R = reminderItems(d), pys = payers(d), noDay = CK.filter((x) => /no due day/.test(x.t)).length, held = !!reserveAcc(d);
+    if (part === "setup") return newChecks(CK);
+    if (part === "payers") return newPayers(pys.map((p) => ({ id: p.id, name: String(p.name ?? ""), says: `${p.own ? "Your money" : "Someone else's money"}${p.tag ? `, tagged ${p.tag}` : ""}`, n: all.filter((t) => t.paidBy === p.id).length })));
+    if (part === "tags") return newTags(tags.map((g) => ({ t: g, n: all.filter((t) => (t.tags ?? []).includes(g)).length })));
+    if (part === "expense" || part === "income") return newCats(cats(part), part === "expense");
+    if (part === "reminders") return newReminders({ items: R.map((x) => ({ t: x.t, says: `${x.s.replace(" · ", ", ")}. Next on ${fmtD(d, x.d)}`, link: gcalUrl(x.t, x.d, `${x.s}. From Akhila Vrutta.`, x.rr) })), on: nOn, phone: isNative() });
+    if (part === "safety") return newSafety();
+    const inc = cats("income").length, exp = cats("expense").length;
+    return newMoneySet({ todo: CK.length, steps: [{ t: "Income categories", says: `${inc} in use`, go: "#/money/more/income", ok: inc > 0 }, { t: "Expense categories", says: `${exp} in use`, go: "#/money/more/expense", ok: exp > 0 }, { t: "Other payers", says: pys.length ? pys.map((p) => p.name).join(", ") : "Cash, a meal card, your spouse paying", go: "#/money/more/payers", ok: pys.length > 0 },
+      { t: "Reminders", says: noDay ? `${noDay} ${noDay === 1 ? "bill has" : "bills have"} no due day` : `${R.length} with a due day`, go: noDay ? "#/money/more/setup" : "#/money/more/reminders", ok: !noDay && R.length > 0 }, { t: "Tags", says: tags.length ? `${tags.length} in use` : "None yet", go: "#/money/more/tags", ok: tags.length > 0 }, { t: "Big-bills money", says: held ? String(reserveAcc(d)!.name ?? "") : "No account holds it yet", go: held ? "#/money/bigbills" : "#/money/more/setup", ok: held }],
+      also: [["#/profile", "About you", "Income, goals, insurance and nominees", "people", "pink"], ["#/money/updates", "Prices, Kite, Vested and INDmoney", "What's up to date this month", "line", "aqua"], ["#/money/more/reminders", "Reminders", "On this device, and Google Calendar", "bell", "amber"], ["#/money/more/safety", "Where money data is kept", "Encrypted, on your devices", "shield", "blue"]] });
+  }
   if (part && P[part]) return `<div class="mspart">${P[part]!()}</div>`;   // the page title already names it (11 Dec 2026)
   const MPIC: Record<string, string> = { "About you": "people", "People and other payers": "people", Reminders: "bell", "Expense categories": "bag", "Income categories": "coins", Tags: "receipt", "Security and saving": "shield" };
   const row = (k: string, ic: string, t: string, sub: string, side = ""): string => `<a class="row msrow" href="${k.startsWith("#") ? k : `#/money/more/${k}`}">${pic(MPIC[t] ?? "wallet", 44)}<div class="main"><div class="t">${t}</div><div class="s">${esc(sub)}</div></div>${side || '<span class="mschev" aria-hidden="true">›</span>'}</a>`;
@@ -162,6 +177,8 @@ export function moreHtml(d: MoneyData, nOn: boolean): string {
 export const morePart = (): string => { const p = location.hash.replace(/^#\/?/, "").split("/"); return p[0] === "money" && p[1] === "more" ? p[2] ?? "" : ""; };
 export const MORE_TITLE: Record<string, string> = { setup: "Setup checklist", payers: "People and other payers", reminders: "Reminders", tags: "Tags", expense: "Expense categories", income: "Income categories", safety: "Security and saving" };
 
+/** Their names in the new design. */
+export const MORE_NEW: Record<string, string> = { setup: "What's missing", payers: "Other payers", safety: "Where money data is kept" };
 export const morePage: Page = {
   html(d, h) { return moreHtml(d, h.pref("notify", false)); },
   act(el, h) {

@@ -1,4 +1,5 @@
 import { isNew } from "../core/look.ts";
+import { newAbout, newAccount, newData, newPlanCard, newPrivacy, newRequests, newSettings, newUnlock } from "../orbit/setpages.ts";
 import { accountCard, adminCard, adminPart, adminTitle, toggleAdminMore, wireAccount, wireAdmin } from "./account.ts";
 import { pic } from "../sun/parts.ts";
 import { agreed, POINTS } from "../core/consent.ts";
@@ -19,7 +20,7 @@ import { exportSheet } from "./money/ui/exportsheet.ts";
 import { startMoney } from "./money/index.ts";
 import { html, raw, toast } from "../core/dom.ts";
 import { allSent, config, signOutNow } from "../core/firebase.ts";
-import { backupDrive, type LogRec } from "../core/backup.ts";
+import { backupDrive, lastBackup, type LogRec } from "../core/backup.ts";
 import { replaceBackups } from "../core/backup-auto.ts";
 import { connectDrive } from "../core/files.ts";
 import { ctx } from "../core/app.ts";
@@ -55,12 +56,14 @@ function dataCard(): string {
   if (!s) return "";
   const meta = s.get(META, "money");
   const main = ["txns", "accounts", "holdings", "categories"].map((c) => `${n(s.count(c))} ${LABELS[c]}`).join(" · ");
+  const imp = config().emulators ? html`<label class="btn ${meta ? "" : "pri"}" for="impFile">Import (test servers only)</label>
+    <input id="impFile" type="file" accept=".json,application/json" hidden>` : "";
+  if (isNew()) return newData({ has: !!meta, says: main.replaceAll(" · ", ", "), saving: s.pending ? `Saving ${n(s.pending)} change${s.pending === 1 ? "" : "s"}…` : "Everything is saved, encrypted, in your cloud", imp });
   return html`<section class="card" id="dataCard">
     <h2>Your data</h2>
     ${raw(meta ? html`<p>${main}</p>` : html`<p>Nothing in Money yet. Open Money to set it up.</p>`)}
     <p class="note">${s.pending ? `Saving ${n(s.pending)} change${s.pending === 1 ? "" : "s"}…` : "Everything is saved, encrypted, in your cloud."}</p>
-    <div class="btns">${raw(meta ? html`<button type="button" class="btn" id="dlMine">Download my data</button><button type="button" class="btn" id="dlMineX">Excel</button>` : "")}${raw(config().emulators ? html`<label class="btn ${meta ? "" : "pri"}" for="impFile">Import (test servers only)</label>
-    <input id="impFile" type="file" accept=".json,application/json" hidden>` : "")}</div>
+    <div class="btns">${raw(meta ? html`<button type="button" class="btn" id="dlMine">Download my data</button><button type="button" class="btn" id="dlMineX">Excel</button>` : "")}${raw(imp)}</div>
     <div id="impArea"></div>
   </section>`;
 }
@@ -70,6 +73,7 @@ function planCard(): string {
   if (!ctx.session) return "";
   const p = plan();
   const now = p.via === "owner" ? "Included for you" : p.via === "family" ? "Web, through your family" : p.via === "gift" ? (p.family ? "You have Web + Family (a gift)" : "You have Web (a gift)") : p.family ? "You have Web + Family" : p.web && p.via === "bought" ? "You have Web" : "The app is free; add the web and a family space, once";
+  if (isNew()) return newPlanCard(p, now, p.via === "owner" || p.family ? "Details" : "See Web and family");
   return html`<section class="card" id="planCard">
     <h2>Web &amp; family</h2>
     <p>${now}</p>
@@ -80,6 +84,7 @@ function planCard(): string {
 function securityCard(): string {
   const s = ctx.session;
   if (!s) return "";
+  if (isNew()) return newUnlock(s.mode, skCard());
   return html`<section class="card" id="secCard">
     <h2>Security</h2>
     <dl class="kv"><dt>This device</dt><dd>${MODE_LABEL[s.mode]}</dd></dl>
@@ -166,6 +171,24 @@ async function wireSecurity(root: HTMLElement): Promise<void> {
       area.querySelector("#outAny")!.addEventListener("click", () => void out());
     })();
   });
+  /** Another way to open this device: the passphrase first, except to go back to typing it every time. */
+  const change = async (m: UnlockMode): Promise<void> => {
+    if (m === s.mode) return;
+    let rawKey: Uint8Array<ArrayBuffer> | null = null;
+    if (m !== "pass") {
+      rawKey = await confirmPassphrase(s, `Enter your passphrase to switch to “${MODE_LABEL[m]}”.`);
+      if (!rawKey) return;
+    }
+    try { await setMode(s, m, rawKey ?? undefined); s.mode = m; toast(`Saved: ${MODE_LABEL[m]}`); ctx.rerender(); }
+    catch (e) { toast(`Couldn't set that up: ${e instanceof Error ? e.message : String(e)}`); }
+    finally { rawKey?.fill(0); }
+  };
+  // new design: the three ways are on the page itself; the fingerprint one only where the device has it
+  const ways = root.querySelectorAll<HTMLButtonElement>("[data-um]");
+  if (ways.length) {
+    ways.forEach((b) => b.addEventListener("click", () => void change(b.dataset.um as UnlockMode)));
+    void bioCapable().then((y) => { if (!y && s.mode !== "bio") root.querySelector("[data-um=\"bio\"]")?.remove(); });
+  }
   root.querySelector("#secMode")?.addEventListener("click", async () => {
     const canBio = await bioCapable();
     const modes: UnlockMode[] = canBio ? ["bio", "remember", "pass"] : ["remember", "pass"];
@@ -177,14 +200,7 @@ async function wireSecurity(root: HTMLElement): Promise<void> {
       ev.preventDefault();
       const m = area.querySelector<HTMLInputElement>('input[name="um"]:checked')?.value as UnlockMode | undefined;
       if (!m || m === s.mode) { area.innerHTML = ""; return; }
-      let rawKey: Uint8Array<ArrayBuffer> | null = null;
-      if (m !== "pass") {
-        rawKey = await confirmPassphrase(s, `Enter your passphrase to switch to “${MODE_LABEL[m]}”.`);
-        if (!rawKey) return;
-      }
-      try { await setMode(s, m, rawKey ?? undefined); s.mode = m; toast(`Saved: ${MODE_LABEL[m]}`); ctx.rerender(); }
-      catch (e) { toast(`Couldn't set that up: ${e instanceof Error ? e.message : String(e)}`); }
-      finally { rawKey?.fill(0); }
+      await change(m);
     });
   });
   root.querySelector("#secPass")?.addEventListener("click", () => {
@@ -243,7 +259,7 @@ const SECTIONS: Record<string, [string, () => string]> = {
   sec: ["Unlock and sign out", () => securityCard()],
   bk: ["Backup", () => backupCard()],
   data: ["Your data", () => dataCard()],
-  sk: ["Passphrase and Secret Key", () => skCard()],
+  sk: ["Passphrase and Secret Key", () => (isNew() ? securityCard() : skCard())],
   plan: ["Web & family", () => planCard()],
   acc: ["Your account", () => accountCard()],
   admin: ["Admin", () => adminCard()],
@@ -251,12 +267,18 @@ const SECTIONS: Record<string, [string, () => string]> = {
   req: ["Requests", () => requestsCard()],
   agree: ["Privacy policy and terms", () => agreeCard()],
   look: ["Look", () => lookCard()],
+  priv: ["Privacy", () => privacyPage()],
 };
 /** Settings › Privacy › Privacy policy and terms: what was agreed, and when. */
 function agreeCard(): string {
   const a = agreed();
   return html`<section class="card"><p class="note">${a?.at ? `You agreed on ${new Date(a.at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}.` : "Not agreed yet."}</p>${raw(POINTS())}
     <div class="btns"><a class="btn" href="/privacy" target="_blank" rel="noopener">Privacy policy</a><a class="btn" href="/terms" target="_blank" rel="noopener">Terms of use</a></div></section>`;
+}
+/** Settings › Privacy in the new design: the two choices, where things are kept, and what to read. */
+function privacyPage(): string {
+  const a = agreed();
+  return newPrivacy({ ai: aiOn(), claude: claudeOn(), signed: !!ctx.session, agreed: a?.at ? new Date(a.at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }) : "" });
 }
 const sub = (): string => { const k = location.hash.replace(/^#\/?/, "").split("/")[1] ?? ""; return SECTIONS[k] ? k : ""; };
 const SI: Record<string, string> = {
@@ -274,6 +296,7 @@ const srow = (href: string, ic: string, t: string, s: string, id = ""): string =
 const group = (h: string, rows: string[]): string => (rows.filter(Boolean).length ? html`<div class="sh setsh"><h3 aria-level="2">${h}</h3></div><section class="card setgrp">${raw(rows.filter(Boolean).join(""))}</section>` : "");
 
 function aboutCard(): string {
+  if (isNew()) return newAbout(version(config()), `mailto:akhilavrutta.support@gmail.com?subject=${encodeURIComponent(`Akhila Vrutta feedback (${version(config())})`)}`);
   return html`<section class="card" id="aboutCard">
         <h2>About</h2>
         <dl class="kv">
@@ -289,6 +312,9 @@ function aboutCard(): string {
 /** Requests to you (10 Dec 2026): a private chat (accept here), or a shared loan (accepted under Loans). */
 function requestsCard(): string {
   const l = incoming();
+  if (isNew()) return newRequests(l.map((q) => q.kind === "chat" ? { name: q.body.name, says: "Sent you an invitation. Open it to see what it is", btns: html`<button type="button" class="o-ob sm" data-reqsee="${q.id}">See</button>` }
+    : q.kind === "family" ? { name: q.body.name, says: "Wants to add you to their family space. You'll see what's shared with the family, and nothing else of yours is shared", btns: html`<button type="button" class="o-ob sm" data-famok="${q.id}">Accept</button><button type="button" class="o-ob sm" data-reqno="${q.id}">Decline</button>` }
+      : { name: q.body.name, says: `Wants to share a loan, “${q.body.what}”. View only`, btns: html`<a class="o-ob sm" style="text-decoration:none;display:inline-flex;align-items:center" href="#/money/loans">Open in Loans</a>` }));
   if (!l.length) return html`<section class="card" id="reqCard"><p class="note">No requests. When someone asks to share a loan or a private chat with you, it shows here.</p></section>`;
   return html`<section class="card" id="reqCard">${raw(l.map((q) => q.kind === "chat"
     ? html`<div class="reqrow"><b>You have an invitation</b><p class="note">From ${q.body.name}. Tap to see it.</p><div class="btns"><button type="button" class="btn pri" data-reqsee="${q.id}">See</button></div></div>`
@@ -327,6 +353,17 @@ function wireRequests(root: HTMLElement): void {
 /** The index: the privacy story folded into one row, then the rows in three groups. */
 function indexPage(): string {
   const s = ctx.session;
+  if (isNew()) {
+    const how: Record<string, string> = { bio: "Fingerprint", remember: "Stays unlocked", pass: "Passphrase every time" }, req = incoming().length, last = ctx.store ? lastBackup(ctx.store.all<LogRec>(BACKUP_LOG)) : undefined, p = plan();
+    return newSettings({ groups: [
+      { t: "This device", rows: [["#/settings/look", "Look", "The new design is on", "sunn", "amber"], isNative() ? '<div id="notifRow"></div>' : "", ...(s ? [["#/settings/sec", "Unlock and passphrase", `${how[s.mode] ?? ""}, and your Secret Key`, "lock", "blue"] as const] : [])].filter(Boolean) as never },
+      { t: "My things", rows: [["#/profile", "Profile", "About you, your income, cover and goals", "people", "pink"], ["#/family", "Family", "Who shares with you, and what", "heart", "pink"], ...(s ? [["#/settings/req", "Requests", req ? `${req} to answer` : "None now", "bell", "amber"] as const] : [])] as never },
+      { t: "Data", rows: [...(s ? [["#/settings/bk", "Backup", last ? `Last on ${new Date(last.made).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}` : "None yet", "cloud", "aqua"], ["#/settings/data", "Download and import", "Excel or a file", "clip", "blue"]] : []), ["#/settings/priv", "Privacy", aiOn() ? `Ask Claude is ${claudeOn() ? "on" : "off"}` : "Encrypted end to end", "shield", "aqua"]] as never },
+      { t: "Money", rows: ctx.store ? [["#/money/more", "Money setup", "Categories, tags, payers, reminders and the setup list", "rupee", "amber"]] as never : [] },
+      { t: "About the app", rows: [...(s ? [["#/settings/plan", "Web and family plan", p.via === "owner" ? "Included for you" : p.family ? "You have Web and Family" : p.web && p.via ? "You have Web" : "What this account has", "laptop", "blue"], ["#/settings/acc", "Account", "Your name, sign out, delete the account", "key", "pink"]] : []), ["#/help", "Help", "How things work, and questions people ask", "info", "pink"], ["#/settings/about", "About", `Version ${version(config())}`, "star", "amber"]] as never },
+      ...(s && isOwner() && adminVisible() ? [{ t: "Only you", rows: [["#/settings/admin", "Admin", "People, private space, errors", "star", "blue"]] as never }] : []),
+    ] });
+  }
   const pv = html`<button type="button" class="setpv" id="pvFold" aria-expanded="false" aria-controls="pvCard"><span class="setic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></svg></span><span class="main"><span class="t">Encrypted end to end</span><span class="s">How it works</span></span><span class="chev" aria-hidden="true">›</span></button><div id="pvFoldBody" hidden>${raw(privacyCard())}</div>`;
   return html`${raw(pv)}
     ${raw(group("This phone", [srow("#/settings/look", "sun", "Look", isNew() ? "Design, colours and effects" : "Design, sky, colour and effects"), isNative() ? html`<div id="notifRow"></div>` : "", isNew() ? "" : html`<button type="button" class="row morow setrow" id="barRow">${raw(pic("house", 44))}<span class="main"><span class="t">Bottom bar</span><span class="s">${(dockTabs)((id) => MODULES_IDS().includes(id)).map(barLabel).join(", ")}${", then All"}</span></span><span class="chev" aria-hidden="true">›</span></button>`, s ? srow("#/settings/sec", "lock", "Unlock", "How this device opens, passphrase, lock, sign out") : ""]))}
@@ -352,12 +389,14 @@ async function notifRow(root: HTMLElement): Promise<void> {
   } catch { box.remove(); }
 }
 
+/** What a page is called in the new design, where it differs. */
+const NEW_NAMES: Record<string, string> = { sec: "Unlock and passphrase", sk: "Unlock and passphrase", data: "Download and import", plan: "Web and family plan", acc: "Account" };
 let reqHooked = false;
 export const settings: Module = {
   id: "settings",
   label: "Settings",
   icon: ICON,
-  title: () => (sub() === "admin" && adminVisible() ? adminTitle() : sub() === "admin" ? "Settings" : sub() ? SECTIONS[sub()]![0] : "Settings"),
+  title: () => (sub() === "admin" && adminVisible() ? adminTitle() : sub() === "admin" ? "Settings" : sub() ? (isNew() && NEW_NAMES[sub()]) || SECTIONS[sub()]![0] : "Settings"),
   back: () => (sub() === "admin" && adminPart() ? "#/settings/admin" : sub() ? "#/settings" : ""),
   render(root) {
     // Admin hidden until the secret key is typed in Search (21 Dec 2026): its address alone shows Settings

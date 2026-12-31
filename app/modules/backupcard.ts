@@ -13,6 +13,8 @@ import type { FileCheck } from "../core/loadfile.ts";
 import { moneyFile, startMoney } from "./money/index.ts";
 import { keepBefore, keptBefore, undoRestore } from "../core/undorestore.ts";
 import { askConfirm, ensureLayer } from "../core/ui.ts";
+import { isNew } from "../core/look.ts";
+import { newBackup } from "../orbit/setpages.ts";
 
 const when = (t: number | string): string => new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 const WHERE: Record<LogRec["where"], string> = { drive: "to your Google Drive", file: "downloaded", "before-restore": "before a restore" };
@@ -21,6 +23,7 @@ export function backupCard(): string {
   const st = ctx.store;
   if (!st || !ctx.session) return "";
   const last = lastBackup(st.all<LogRec>(BACKUP_LOG)), on = weeklyOn((c) => st.all(c));
+  if (isNew()) return newBackup({ weekly: on, web: !isNative(), last: last ? { day: new Date(last.made).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }), says: `${WHERE[last.where].replace(/^./, (c) => c.toUpperCase())}, at ${new Date(last.made).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}. ${fileSize(last.size)}, encrypted` } : null });
   return html`<section class="card" id="bkCard">
     <p>One file with everything: Money, Household, Habits, and the list of your vault files. Encrypted with your passphrase.</p>
     <p class="note" id="bkLast">${last ? `Last backup: ${when(last.made)} (${WHERE[last.where]}) · ${fileSize(last.size)}` : "No backup yet."}</p>

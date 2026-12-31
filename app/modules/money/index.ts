@@ -10,7 +10,7 @@ import { loansVisible } from "../../core/adminkey.ts";
 import { reserveHeld } from "./calc/reserve.ts";
 import { pruneCopies } from "./ui/exportsheet.ts";
 import { claudeOk } from "../../core/claudenotice.ts";
-import { morePart, MORE_TITLE } from "./views/more.ts";
+import { morePart, MORE_NEW, MORE_TITLE } from "./views/more.ts";
 import type { Module } from "../types.ts";
 import { html } from "../../core/dom.ts";
 import { ctx } from "../../core/app.ts";
@@ -416,7 +416,7 @@ export const money: Module = {
     if (to && hist()?.mvFrom === to) { history.back(); return true; }
     return false;
   },
-  title: () => (S.view === "more" ? MORE_TITLE[morePart()] ?? "Money settings" : innerName() || levelName() || (isNew() && S.view === "advisor" ? "Advisor" : "") || SUN_TITLE[S.view] || "Money"),
+  title: () => (S.view === "more" ? (isNew() ? MORE_NEW[morePart()] : "") || (MORE_TITLE[morePart()] ?? (isNew() ? "Money setup" : "Money settings")) : innerName() || levelName() || (isNew() && S.view === "advisor" ? "Advisor" : "") || SUN_TITLE[S.view] || "Money"),
   render(root) {
     const s = ctx.store;
     if (!s) {
