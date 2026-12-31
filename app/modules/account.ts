@@ -311,10 +311,12 @@ export function wireAdmin(root: HTMLElement): void {
     });
   };
   // error reports (3 Dec 2026)
-  const errs = async (clear = false): Promise<void> => {
+  type Err = { id?: string; fixed?: number; back?: boolean; msg: string; where: string; plat: string; ver: string; page: string; n: number; people: number; last: number };
+  const errRow = (x: Err): string => { const self = /^Month-end self-check/.test(x.msg); return html`<div class="adrow${self ? " selfchk" : ""}"><span>${raw(self ? `<span class="selftag">Money self-check</span><br>` : "")}<b>${x.msg}</b><span class="note">${x.back ? "Came back after it was fixed · " : ""}${x.plat === "android" ? "Android" : "Web"} · ${x.page || "?"} · ${String(x.n)}× · ${String(x.people)} ${x.people === 1 ? "person" : "people"} · ${x.last ? new Date(x.last).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""} · ${x.ver}<br><code>${x.where}</code></span></span>${raw(x.id ? html`<button type="button" class="btn sm" data-er${raw(x.fixed ? "open" : "fix")}="${x.id}">${x.fixed ? "Open again" : "Mark as fixed"}</button>` : "")}</div>`; };
+  const errs = async (ask: { clear?: true; fixed?: string; open?: string } = {}): Promise<void> => {
     try {
-      const r = (await (await callable("adminErrors"))(clear ? { clear: true } : {})).data as { errors: { msg: string; where: string; plat: string; ver: string; page: string; n: number; people: number; last: number }[] };
-      card.querySelector("#erList")!.innerHTML = r.errors.length ? r.errors.map((x) => html`<div class="adrow${/^Month-end self-check/.test(x.msg) ? " selfchk" : ""}"><span>${raw(/^Month-end self-check/.test(x.msg) ? `<span class="selftag">Money self-check</span><br>` : "")}<b>${x.msg}</b><span class="note">${x.plat === "android" ? "Android" : "Web"} · ${x.page || "?"} · ${String(x.n)}× · ${String(x.people)} ${x.people === 1 ? "person" : "people"} · ${x.last ? new Date(x.last).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""} · ${x.ver}<br><code>${x.where}</code></span></span></div>`).join("") : html`<p class="note">No errors reported.</p>`;
+      const r = (await (await callable("adminErrors"))(ask)).data as { errors: Err[] }, now = r.errors.filter((x) => !x.fixed), done = r.errors.filter((x) => x.fixed);
+      card.querySelector("#erList")!.innerHTML = (now.length ? now.map(errRow).join("") : html`<p class="note">${done.length ? "Nothing left to fix." : "No errors reported"}</p>`) + (done.length ? html`<details class="erdone"><summary>Fixed, ${String(done.length)}</summary>${raw(done.map(errRow).join(""))}</details>` : "");
     } catch (e) { card.querySelector("#erList")!.innerHTML = html`<p class="note err">Couldn't load: ${err(e)}</p>`; }
   };
   void errs();
@@ -335,7 +337,9 @@ export function wireAdmin(root: HTMLElement): void {
     if (rm) { void set({ uid: rm.dataset.rm, remove: true }, "Removed"); return; }
     const au = t.closest<HTMLElement>("[data-au]");
     if (au) { const p = people.find((x) => x.uid === au.dataset.au); if (p && !p.you) personSheet(p); return; }
-    if (t.closest("#erClear")) { void errs(true).then(() => toast("Errors cleared")); return; }
+    const ef = t.closest<HTMLElement>("[data-erfix],[data-eropen]");
+    if (ef) { (ef as HTMLButtonElement).disabled = true; const id = ef.dataset.erfix; void errs(id ? { fixed: id } : { open: ef.dataset.eropen! }).then(() => toast(id ? "Marked as fixed" : "Open again")); return; }
+    if (t.closest("#erClear")) { void errs({ clear: true }).then(() => toast("Errors cleared")); return; }
     const seg = t.closest<HTMLElement>("[data-gfp]");
     if (seg) { card.querySelectorAll<HTMLElement>("[data-gfp]").forEach((b) => { b.classList.toggle("on", b === seg); b.setAttribute("aria-pressed", String(b === seg)); }); return; }
     const grm = t.closest<HTMLElement>("[data-gfrm]");

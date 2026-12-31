@@ -25,6 +25,8 @@ module.exports = ({ OWNER_UID, genuine = () => {} }) => {
     await db.doc(`errors/${id}`).set({
       msg, where, stack, plat, ver, page, n: FieldValue.increment(1), last: FieldValue.serverTimestamp(),
       who: FieldValue.arrayUnion(who),
+      // marked as fixed (approved 31 Dec 2026), and it still happens on a version other than the one it was fixed for: open again
+      ...(known.exists && known.data().fixed && known.data().fixedVer !== ver ? { fixed: FieldValue.delete(), back: true } : {}),
     }, { merge: true });
     return { ok: true };
   });
@@ -37,8 +39,15 @@ module.exports = ({ OWNER_UID, genuine = () => {} }) => {
       await Promise.all(all.docs.map((d) => d.ref.delete()));
       return { ok: true, errors: [] };
     }
+    if (req.data && (req.data.fixed || req.data.open)) {
+      const id = String(req.data.fixed || req.data.open);
+      if (!/^[0-9a-f]{32}$/.test(id)) throw new HttpsError("invalid-argument", "Which error?");
+      const ref = db.doc(`errors/${id}`), was = await ref.get();
+      if (!was.exists) throw new HttpsError("not-found", "It isn't in the list any more.");
+      await ref.set(req.data.fixed ? { fixed: FieldValue.serverTimestamp(), fixedVer: was.data().ver || "", back: FieldValue.delete() } : { fixed: FieldValue.delete(), fixedVer: FieldValue.delete() }, { merge: true });
+    }
     const snap = await db.collection("errors").orderBy("last", "desc").limit(30).get();
-    return { errors: snap.docs.map((x) => { const e = x.data(); return { msg: e.msg, where: e.where, plat: e.plat, ver: e.ver, page: e.page, n: e.n || 1, people: (e.who || []).length, last: e.last?.toMillis?.() ?? 0 }; }) };
+    return { errors: snap.docs.map((x) => { const e = x.data(); return { id: x.id, fixed: e.fixed?.toMillis?.() ?? 0, back: !!e.back, msg: e.msg, where: e.where, plat: e.plat, ver: e.ver, page: e.page, n: e.n || 1, people: (e.who || []).length, last: e.last?.toMillis?.() ?? 0 }; }) };
   });
 
   return { logError, adminErrors };

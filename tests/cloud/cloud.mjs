@@ -893,6 +893,11 @@ await part("family", () => ({ A, home, allowed, owner, intr, X, denied, xHome })
   check((await fnCall("adminErrors", intr, {})).body?.error?.status === "PERMISSION_DENIED", "functions: only the owner sees error reports");
   const er = (await fnCall("adminErrors", owner, {})).body?.result?.errors?.find((x) => x.where === "app.js:1:2");
   check(er && er.n === 2 && er.people === 1 && !/@example|123456/.test(er.msg) && er.ver === "abc1234", `functions: an error is counted once per kind, with no address or long number (${JSON.stringify(er)})`);
+  // Mark as fixed (31 Dec 2026): it stays marked while the same version sends it, and opens again when a newer one does
+  const erOf = (r) => r.body?.result?.errors?.find((x) => x.where === "app.js:1:2"), again = (ver) => fnCall("logError", intr, { msg: "x is undefined for kp@example.com at 123456", where: "app.js:1:2", plat: "android", ver, page: "money/home" });
+  check((await fnCall("adminErrors", intr, { fixed: er?.id })).body?.error?.status === "PERMISSION_DENIED", "functions: only the owner marks an error as fixed");
+  const erA = erOf(await fnCall("adminErrors", owner, { fixed: er?.id })); await again("abc1234"); const erB = erOf(await fnCall("adminErrors", owner, {})); await again("def5678"); const erC = erOf(await fnCall("adminErrors", owner, {}));
+  check(erA?.fixed > 0 && erB?.fixed > 0 && erB.n === 3 && !erC?.fixed && erC?.back === true, `functions: marked as fixed, it opens again only when a newer version sends it (${JSON.stringify([erA?.fixed > 0, erB?.fixed > 0, erC?.fixed, erC?.back])})`);
   check((await api(`${FS}/errors/anything`, {}, intr)).status === 403, "rules: nobody reads error reports directly");
   const ast = (await fnCall("adminStats", owner, {})).body?.result;
   check(ast && "trash" in ast, `functions: Admin shows the nightly trash emptying (${JSON.stringify(ast?.trash)})`);

@@ -50,7 +50,9 @@ import { addM, ymOf, todayOf } from "./calc/dates.ts";
 import type { MoneyData } from "./calc/data.ts";
 import { txFilterSheet } from "./ui/txsheets.ts";
 import { pxLine, pxRefresh } from "./ui/prices.ts";
-import { maybeNotify, plannerData } from "./ui/dataio.ts";
+import { maybeNotify, plannerData, restoreWrites } from "./ui/dataio.ts";
+import { formatINR } from "../../core/money.ts";
+import { checkFile, type FileCheck } from "../../core/loadfile.ts";
 import { autoEntries } from "./ui/auto.ts";
 import { repairNames, unmask } from "./calc/hidden.ts";
 import { familyShown } from "../../core/family.ts";
@@ -298,6 +300,11 @@ function startAsk(): void {
   });
 }
 
+/** What loading a data file (Download data's .json) would change here; nothing is written (the check page shows it first). */
+export function moneyFile(j: { exported?: string; data?: Record<string, unknown> }): FileCheck {
+  const d = dataNow(false), w = restoreWrites(d, j, false), x = (j.data ?? j) as Record<string, unknown>;
+  return checkFile(w, (c) => d.all(c), (c) => (Array.isArray(x[c]) ? (x[c] as unknown[]).length : 0), String(j.exported ?? ""), (p) => formatINR(p));
+}
 /** Test builds only (the emulator build and the test page): the planner's names for its data and page state. */
 function testHooks(): void {
   const w = window as unknown as Record<string, unknown>;

@@ -74,6 +74,12 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   const items = (await recs("hhItems")).map((i) => i.text), txns = (await recs("txns")).map((t) => t.note);
   ok(items.length === 1 && items[0] === "Fix the bathroom tap" && txns.includes("Sample rent"), "everything is put back as it was in the backup");
 
+  // …and Undo brings back what was here before it (31 Dec 2026)
+  await p.waitForSelector(`${C} #bkUndo`, { timeout: 5000 }); ok(/You restored a backup on/.test(await p.innerText(C)), "Backup offers to undo the restore"); if (name === "phone") await p.screenshot({ path: "test-results/backup-undo.png", fullPage: true });
+  await p.click(`${C} #bkUndo`); await p.waitForTimeout(300); await p.click("#mvLayer .btn.danger, #mvLayer #cfYes, #mvLayer #ok, #mvLayer .btn.pri"); await p.waitForFunction(() => /restore is undone/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 10000 });
+  ok((await recs("hhItems")).map((i) => i.text).sort().join() === "Added after the backup,Fix the bathroom tap" && !(await recs("txns")).some((t) => t.id === "t1"), "Undo puts back what was here before the restore"); await p.waitForTimeout(300); ok(!(await p.$(`${C} #bkUndo`)), "and then there's nothing more to undo");
+  await p.click(`${C} #bkRestore`); await p.click(`${C} #bkFromDrive`); await p.waitForSelector(`${C} .bkpick`); await p.click(`${C} .bkpick`); await p.waitForSelector(`${C} #bkPass`); await p.fill(`${C} #bkPass`, "five test words for backup"); await p.click(`${C} #bkPassF .btn.pri`); await p.waitForSelector(`${C} #bkGo`); await Promise.all([p.waitForEvent("download"), p.click(`${C} #bkGo`)]); await p.waitForFunction(() => /Restored from/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 10000 });
+
   // restore from the downloaded file
   await p.evaluate(() => window.FAKE.writeMany([{ c: "habits", id: "h1", r: null }]));
   await p.click(`${C} #bkRestore`);
@@ -82,11 +88,24 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   await p.waitForSelector(`${C} #bkGo`);
   await Promise.all([p.waitForEvent("download"), p.click(`${C} #bkGo`)]);
   await p.waitForFunction(() => /Restored from/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 10000 });
+  for (let i = 0; i < 50 && (await recs("habits")).length !== 1; i++) await p.waitForTimeout(100);
   ok((await recs("habits")).length === 1, "restoring from a downloaded file works too");
   await p.click(`${C} #bkRestore`);
   await p.setInputFiles(`${C} #bkFile`, { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
   await p.waitForTimeout(300);
   ok(/isn't an Akhila Vrutta backup/.test(await toast()), "a file that isn't a backup is said to be so");
+
+  // Load a data file (31 Dec 2026): checked and shown first, saved on a tap, taken back with Undo
+  const dataFile = (txns) => ({ name: "data.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ app: "KP Money Planner", exported: "2026-12-30T10:00:00.000Z", partsRupees: true, data: { schema: 1, txns } })) }), mine = (await recs("txns"))[0];
+  const load = async (f) => { await p.click(`${C} #bkLoad`); await p.setInputFiles(`${C} #bkData`, f); await p.waitForTimeout(500); };
+  await load({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") }); ok(/isn't a data file from this app/.test(await toast()), "a file that isn't one of ours is refused");
+  await load(dataFile([{ id: "lf1", type: "expense", amount: 250.5, date: "2026-12-29", note: "From the file", updatedAt: Date.now() }, { ...mine, amount: 1, updatedAt: 0 }])); const chk = await p.innerText(`${C} #bkCheck`);
+  ok(/1 change to save/.test(chk) && /From the file, 29 December 2026, ₹250\.50/.test(chk) && /1 new, 1 the same as here, or older/.test(chk) && !(await recs("txns")).some((t) => t.id === "lf1"), `the check page says what will change, and nothing is saved yet (${chk.replace(/\s+/g, " ").slice(0, 200)})`);
+  if (name === "phone") await p.screenshot({ path: "test-results/load-file.png", fullPage: true });
+  await p.click(`${C} #bkSaveFile`); await p.waitForFunction(() => /Saved 1 change/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 10000 }); await p.waitForTimeout(300);
+  ok((await recs("txns")).find((t) => t.id === "lf1")?.amount === 25050 && (await recs("txns")).find((t) => t.id === mine.id)?.amount === mine.amount, "Save adds what's new, in paise, and keeps the newer copy here");
+  await p.waitForSelector(`${C} #bkUndo`); await p.click(`${C} #bkUndo`); await p.waitForTimeout(300); await p.click("#mvLayer .btn.danger, #mvLayer #cfYes, #mvLayer #ok, #mvLayer .btn.pri"); await p.waitForFunction(() => /load is undone/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 10000 });
+  ok(!(await recs("txns")).some((t) => t.id === "lf1"), "and Undo takes it back");
 
   if (name === "phone") await p.screenshot({ path: "test-results/backup-phone.png", fullPage: true });
   ok(!errors.length, `no errors${errors.length ? ": " + errors.join(" | ") : ""}`);
