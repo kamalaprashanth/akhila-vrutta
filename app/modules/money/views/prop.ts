@@ -13,6 +13,8 @@ import { PG, pcHow, pcOf, propCalc, propCats, propFundHeld, propFundNeed, propNw
 import { money } from "./txlist.ts";
 import { accountsPage, PROP_ST, rs0, short, shortR } from "./accounts.ts";
 import type { Page } from "./pages.ts";
+import { isNew } from "../../../core/look.ts";
+import { newProp } from "../../../orbit/prop.ts";
 import { propPlanLoad, propStmtLoad } from "../ui/propforms.ts";
 
 export interface PropState { propId?: string; propTab?: string; accTab?: string }
@@ -39,15 +41,20 @@ function propPlanTab(d: MoneyData, p: Property): string {
     <p class="note">When a builder demand arrives, tap its row and choose "Demand received": give the date and how much the bank pays. Your share goes on Pay by Tuesday, and the 1% TDS (Form 26QB, due within 30 days after the month you pay) is added for you once it's paid.</p>`;
 }
 
+/** The page in the look that's on: the new design draws the first page itself, and puts the others' lists under its own top. */
 export function propHtml(d: MoneyData, S: PropState): string | null {
+  const p = S.propId ? d.byId<P>("props", S.propId) : undefined; if (!isNew() || !p || p.deleted) return propBody(d, S);
+  const tab = S.propTab || "overview"; return newProp(d, p, tab, tab === "overview" ? "" : propBody(d, S)!, PROP_KIND[String(p.kind)] ?? "");
+}
+function propBody(d: MoneyData, S: PropState): string | null {
   const p = S.propId ? d.byId<P>("props", S.propId) : undefined;
   if (!p || p.deleted) return null;
   const c = propCalc(d, p), I = c.I, tab = S.propTab || "overview";
   const IL = I.l as LoanN | null;
-  const head = `<div class="inkind"><span class="chip">${esc(PROP_ST[String(p.status)] || "")}</span></div>`;
+  const head = isNew() ? "" : `<div class="inkind"><span class="chip">${esc(PROP_ST[String(p.status)] || "")}</span></div>`;
   const where = [PROP_KIND[String(p.kind)], p.place, p.since ? `${p.status === "registered" || p.status === "possession" ? "registered" : "since"} ${fmtD(d, p.since)}` : ""].filter(Boolean).join(" · ");
-  const seg = `<div class="seg" role="group" aria-label="Property sections" style="margin-top:16px">${[["overview", "Overview"], ["payments", "Payments"], ["expected", "Expected"], ["loan", "Loan"]].map(([k, l]) => `<button type="button" data-ptab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
-  const acts = `<div class="btns epfacts"><button class="btn sm pri" type="button" data-pact="add">+ Add payment</button><button class="btn sm" type="button" data-pact="pick">Pick from Transactions</button><button class="btn sm" type="button" data-pact="edit">Edit</button></div>`;
+  const seg = isNew() ? "" : `<div class="seg" role="group" aria-label="Property sections" style="margin-top:16px">${[["overview", "Overview"], ["payments", "Payments"], ["expected", "Expected"], ["loan", "Loan"]].map(([k, l]) => `<button type="button" data-ptab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
+  const acts = isNew() ? "" : `<div class="btns epfacts"><button class="btn sm pri" type="button" data-pact="add">+ Add payment</button><button class="btn sm" type="button" data-pact="pick">Pick from Transactions</button><button class="btn sm" type="button" data-pact="edit">Edit</button></div>`;
   const value = num(p.value);
   let body = "";
   if (tab === "overview") {

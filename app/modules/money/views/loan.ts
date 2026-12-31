@@ -17,6 +17,8 @@ import { planPage } from "./plan.ts";
 import { chartCard, legendHtml, lineChart, mTicks, tipRows, type Series } from "./charts.ts";
 import { field } from "../ui/kit.ts";
 import type { Page } from "./pages.ts";
+import { isNew } from "../../../core/look.ts";
+import { newLoan } from "../../../orbit/loan.ts";
 
 /** The calculator's inputs, kept in rupees as typed (shared with the planner's page state). */
 export interface LoanSim { id?: string; amt: number | ""; ym: YM; extra: number | ""; mode: string }
@@ -43,8 +45,8 @@ function simLoan(d: MoneyData, l: Loan, sim: LoanSim | null): SimOut | null {
 
 /** "7 yrs 2 mo", "5 mo". */
 const sooner = (m: number): string => { const y = Math.floor(m / 12), r = m % 12; return [y ? `${String(y)} yr${y > 1 ? "s" : ""}` : "", r ? `${String(r)} mo` : ""].filter(Boolean).join(" ") || "0 mo"; };
-function loanCharts(d: MoneyData, l: L, x: LoanSum, S: LoanState): string {
-  const s = x.s; if (!s || !s.rows.length) return "";
+function loanCharts(d: MoneyData, l: L, x: LoanSum, S: LoanState): { chart: string; form: string } {
+  const s = x.s; if (!s || !s.rows.length) return { chart: "", form: "" };
   const now = ymOf(d.today), sim = S.lsim && S.lsim.id === l.id ? S.lsim : null, R = simLoan(d, l, sim);
   const rows = s.rows, M = rows.map((r) => r.ym), base = rows.map((r) => r.bal);
   const ser: (Series & { width?: number; paise: (number | null)[] })[] = [{ name: "As planned", color: "var(--v2)", values: base.map((v) => v / 100), paise: base }];
@@ -54,7 +56,7 @@ function loanCharts(d: MoneyData, l: L, x: LoanSum, S: LoanState): string {
     labels: M.map(mShort), ticks: mTicks(M), full: M.map(mLabel), series: ser, area: R ? 1 : 0, h: 200, mark: mi >= 0 ? mi : null, aria: `${l.name} outstanding balance by month`,
     tip: (i) => tipRows(ser.filter((z) => z.paise[i] != null).map((z) => ({ n: z.name, c: ser.length > 1 ? z.color : "", v: money(z.paise[i]!) })), mLabel(M[i]!), `EMI ${money(rows[i]!.emi)} · interest ${money(rows[i]!.int)}`),
   }), legendHtml(ser));
-  if (kindOf(l) === "cardemi" || l.closedOn) return chart;
+  if (kindOf(l) === "cardemi" || l.closedOn) return { chart, form: "" };
   const v: LoanSim = sim || { amt: "", ym: addM(now, 1), mode: "tenure", extra: "" };
   // aligned and honest (approved mockup, 12 Dec 2026): short labels, boxes level; the choice is about the one-time
   // payment; a monthly extra always ends it sooner, and the results say when, with each month in a table
@@ -71,7 +73,7 @@ function loanCharts(d: MoneyData, l: L, x: LoanSum, S: LoanState): string {
       <details class="fm" style="margin-top:10px"><summary><span class="mn">Month by month</span><span class="sub" style="text-align:right">${R.rows.length} months</span></summary>
       <div class="list" style="overflow-x:auto"><table class="sched"><thead><tr><th>Month</th>${R.extra ? "<th>EMI</th>" : ""}<th>Paid</th><th>Interest</th><th>Principal</th><th>Balance</th></tr></thead><tbody>${R.rows.map((q, i) => `<tr><td>${mShort(q.ym)}</td>${R.extra ? `<td>${money(q.e)}</td>` : ""}<td>${money(q.emi + (i === 0 ? (+v.amt || 0) * 100 : 0))}${i === 0 && +v.amt > 0 ? '<div class="cclbl">with the one-time</div>' : ""}</td><td>${money(q.int)}</td><td>${money(q.prin)}</td><td>${money(q.bal)}</td></tr>`).join("")}</tbody></table></div></details>
       <p class="cnote">Assumes today's rate of ${rateTxt(rows.find((r) => r.ym >= R.from)?.rate || 0)}% stays the same. Your bank may charge a fee or ask you to choose how the payment is applied. To record a real one, use Part payment. A guide to check, not financial advice.</p>` : ""}</div>`;
-  return chart + form;
+  return { chart, form };
 }
 
 function loanSpends(d: MoneyData, l: L): string {
@@ -117,6 +119,8 @@ function loanHistory(d: MoneyData, l: L, k: string, hist: LTx[], hpart: (t: LTx)
   ${ev.length ? `<div class="card lnhist">${ev.map((e, i) => `<div class="lnd">${e.when}</div><div class="lnrail${i === ev.length - 1 ? " last" : ""}"><i class="${e.first ? "f" : ""}"></i></div><div class="lnev${e.tx ? " tap" : ""}"${e.tx ? ` data-tx="${esc(e.tx)}" role="button" tabindex="0"` : ""}>${e.html}</div><div class="lna${e.inn ? " in" : ""}">${e.amt}</div>`).join("")}</div>` : `<div class="list"><div class="empty">${empty}</div></div>`}`;
 }
 
+/** What was worked out for paying this loan extra, if anything. */
+const R0 = (S: LoanState, l: L): string => (S.lsim && S.lsim.id === l.id ? "on" : "");
 export function loanHtml(d: MoneyData, S: LoanState): string | null {
   const l = S.loanId ? d.byId<L>("loans", S.loanId) : undefined;
   if (!l || l.deleted) return null;
@@ -166,6 +170,12 @@ export function loanHtml(d: MoneyData, S: LoanState): string | null {
   const lt = LT.some(([v]) => v === S.loanTab) ? S.loanTab : "overview";
   const bb = b as (typeof b & { lender?: string; principal?: Paise; rate?: number; start?: YM }) | null;
   const stx = { f: blankFilter(), month: now, selOn: S.selOn, sel: S.sel };
+  const charts = s && (isNew() || lt === "overview") ? loanCharts(d, l, x, S) : { chart: "", form: "" };
+  const history = (): string => (k === "cardemi" ? `<h2>History<span class="sp"></span>${hist.length ? `<span class="chip mute">${hist.length}</span>` : ""}</h2>
+  <div class="list">${hist.length ? hist.map((t) => txLine(d, t as never, stx)).join("") : '<div class="empty">EMIs are added to the card on each statement date and appear here once posted.</div>'}</div>` : loanHistory(d, l, k, hist, hpart)) + loanSpends(d, l);
+  if (isNew()) return newLoan(d, l, { x, kind: KIND_LBL[k]!, about: [l.lender, k === "hybrid" && bb!.lender ? `bank loan with ${bb!.lender}` : "", k === "cardemi" ? `counts under ${catName(d, l.categoryId)}, GST ${rateTxt(l.gstRate ?? 18)}% on interest${num(l.fee) ? `, fee ${money(num(l.fee))} and GST` : ""}` : "", isEmiLike(k) ? "" : "their own money has no interest"].filter(Boolean).join(", "),
+    form: charts.form && (R0(S, l) ? charts.chart : "") + charts.form, simOn: !!R0(S, l), missed: missedSec, toRecord: unmarked.length, schedule: s ? tbl(s.rows) : "", history: history(), extra: moneyExtras.loanBlock(l.id),
+    planSays: unpaidPlan.length ? `${money(planSum)} planned from ${mShort(unpaidPlan[0]!.ym)}${planSum + 50 >= x.own.out ? `, cleared by ${mShort(unpaidPlan[unpaidPlan.length - 1]!.ym)}` : `. ${money(x.own.out - planSum)} is still without a plan`}.` : "" });
   return `
   <div class="inkind"><span class="chip">${KIND_LBL[k]}</span></div>
   <p class="note">${esc(l.lender || "")}${k === "hybrid" && bb!.lender ? ` · bank loan with ${esc(bb!.lender)}` : ""}${k === "cardemi" ? ` · purchase category ${esc(catName(d, l.categoryId))}${num(l.fee) ? ` · processing fee ${money(num(l.fee))} + GST` : ""} · GST ${rateTxt(l.gstRate ?? 18)}% on interest` : ""}${!isEmiLike(k) ? `${l.lender ? " · " : ""}Their own money is interest-free` : ""}</p>
@@ -175,15 +185,14 @@ export function loanHtml(d: MoneyData, S: LoanState): string | null {
     <div class="bar"><i style="width:${(num(bb.principal) ? Math.min(100, (1 - x.bank / num(bb.principal)) * 100) : 0).toFixed(1)}%"></i></div></div>` : ""}
   <div class="btns" style="margin-top:12px">${acts.join("")}</div>
   <div class="seg" role="group" aria-label="Loan sections" style="margin-top:16px">${LT.map(([v, lb]) => `<button type="button" data-lt="${v}" aria-pressed="${lt === v}">${lb}</button>`).join("")}</div>
-  ${lt === "overview" && s ? loanCharts(d, l, x, S) : ""}
+  ${charts.chart}${charts.form}
   ${lt === "overview" ? `${missedSec}` : ""}
   ${lt === "schedule" && upcoming.length ? `<h2>Upcoming EMIs</h2>${tbl(upcoming)}
     <details class="fm" style="margin-top:8px"><summary><span class="mn">Full schedule</span><span class="sub" style="text-align:right">${s!.rows.length} EMIs</span></summary>${tbl(s!.rows)}</details>` : ""}
   ${lt === "overview" && bb && s && k !== "cardemi" ? `<h2>Rate changes</h2><div class="list"><div class="row"><div class="main"><div class="t">${rateTxt(bb.rate)}%</div><div class="s">Starting rate from ${mShort(bb.start ?? "")}</div></div></div>${rates.map((r) => `<div class="row tap" data-rc="${esc(r.id)}" role="button" tabindex="0"><div class="main"><div class="t">${rateTxt(r.rate)}%</div><div class="s">From ${mShort(r.ym)} · ${r.mode === "emi" ? "kept tenure, EMI changed" : "kept EMI, tenure changed"}</div></div></div>`).join("")}</div>` : ""}
   ${lt === "overview" && !isEmiLike(k) ? `<h2>Planned repayments</h2><div class="list">${(l.plans || []).length ? (l.plans || []).map((p) => `<div class="row tap" data-pl="${esc(p.id)}" role="button" tabindex="0"><div class="main"><div class="t">${p.freq === "monthly" ? "Monthly" : "One time"}</div><div class="s">${p.freq === "monthly" ? `From ${mShort(p.start)}${p.end ? ` to ${mShort(p.end)}` : " until repaid"}` : mLabel(p.start)}${(p as { accountId?: string }).accountId ? ` · ${esc(accName(d, (p as { accountId?: string }).accountId))}` : ""}</div></div><div class="amt">${money(num(p.amount))}</div></div>`).join("") : '<div class="empty">No repayments planned. Plan one to see it in the forecast.</div>'}</div>
     ${unpaidPlan.length ? `<p class="note">${money(planSum)} planned from ${mShort(unpaidPlan[0]!.ym)}${planSum + 50 >= x.own.out ? ` · cleared by ${mShort(unpaidPlan[unpaidPlan.length - 1]!.ym)}` : ` · ${money(x.own.out - planSum)} still unplanned`}.</p>` : ""}` : ""}
-  ${lt === "history" ? (k === "cardemi" ? `<h2>History<span class="sp"></span>${hist.length ? `<span class="chip mute">${hist.length}</span>` : ""}</h2>
-  <div class="list">${hist.length ? hist.map((t) => txLine(d, t as never, stx)).join("") : '<div class="empty">EMIs are added to the card on each statement date and appear here once posted.</div>'}</div>` : loanHistory(d, l, k, hist, hpart)) + loanSpends(d, l) : ""}
+  ${lt === "history" ? history() : ""}
   ${lt === "overview" && isEmiLike(k) && !(bb && s) ? '<p class="note">Add a tenure and first EMI month (Edit) to see the schedule.</p>' : ""}`;
 }
 
@@ -194,7 +203,7 @@ const simRead = (box: HTMLElement, d: MoneyData): Omit<LoanSim, "mode"> => {
 export const loanPage: Page = {
   html(d, h) {
     const x = loanHtml(d, h.state() as LoanState);
-    if (x != null) return x + moneyExtras.loanBlock((h.state() as LoanState).loanId ?? "");
+    if (x != null) return isNew() ? x : x + moneyExtras.loanBlock((h.state() as LoanState).loanId ?? "");
     (h.state() as { view: string }).view = "plan";   // the loan is gone: Plan, as the planner does
     return planPage.html(d, h);
   },

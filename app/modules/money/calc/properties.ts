@@ -222,6 +222,16 @@ export function propNwAt(d: MoneyData, p: Property, end?: Day): Paise {
   if (propRegd(p) && (!p.since || p.since <= at)) return num(p.cur) > 0 && (!p.curDate || p.curDate <= at) ? num(p.cur) : num(p.value) > 0 ? num(p.value) : c.cost;
   return c.items.filter((i) => !i.gone && pcOf(d, i.cat).g === "price" && i.date <= at).reduce((a, i) => a + i.amt, 0);
 }
+type PC = ReturnType<typeof propCalc>;
+/** Who paid for a property: you, its bank loan and any other loan, and the total (a prepayment made with another loan isn't counted twice). */
+export function whoPaid(c: PC): { rows: { id: string; amt: Paise }[]; total: Paise } {
+  const rows = [{ id: "me", amt: c.mine }, ...(c.I.l || c.bankPaid > 50 ? [{ id: "bank", amt: c.bankPaid }] : []), ...c.loans.map((o) => ({ id: o.l.id, amt: o.amt }))];
+  return { rows, total: rows.reduce((a, x) => a + x.amt, 0) - c.prinFunded };
+}
+/** Where the money went, by group, the largest first (the loan's interest and principal apart). */
+export function moneyWent(d: MoneyData, c: PC): { name: string; how: string; amt: Paise; cats: { name: string; amt: Paise }[] }[] {
+  return PG.map(([g, name, how]) => { const cats = propCats(d).filter((x) => x.g === g && Math.abs(c.by[x.k] || 0) > 0.4 && pcHow(x) !== "int" && pcHow(x) !== "prin").map((x) => ({ name: x.name, amt: c.by[x.k]! })); return { name, how, cats, amt: cats.reduce((a, x) => a + x.amt, 0) }; }).filter((g) => g.cats.length).sort((a, b) => b.amt - a.amt);
+}
 export function propNw(d: MoneyData): { on: Paise; off: Paise } {
   return d.memo("pnw", () => {
     let on = 0, off = 0;
