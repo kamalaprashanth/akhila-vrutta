@@ -98,6 +98,8 @@ ok(await p.evaluate(() => [...document.querySelectorAll("[data-pt]")].map((e) =>
 await go(p, "#/money/tue"); ok(await p.evaluate(() => { const c = (s) => Math.round(Number(s.replace(/[^\d.]/g, "")) * 100), rows = [...document.querySelectorAll("[data-ptpay]")].map((b) => c(b.closest(".o-row").querySelector(".o-amt").textContent)); return rows.length > 0 && rows.reduce((a, x) => a + x, 0) === c(document.querySelector(".o-total .o-fig").textContent); }), "Pay by Tuesday's bills add up to its total");
 await p.click("[data-ptpay]"); await p.waitForTimeout(400); ok(!!(await p.$(".sheet")), "its Paid opens the form too"); await p.evaluate(() => closeModal()); await p.waitForTimeout(200);
 ok(!(await p.evaluate(() => [...document.querySelectorAll(".o-pg button")].some((b) => /^Pay$/.test(b.textContent.trim())))), "no button says Pay: the app never sends money");
+await go(p, "#/money/banks"); ok(await p.evaluate(() => { const c = (s) => Math.round(Number(s.replace(/[^\d.]/g, "")) * 100) * (/^−/.test(s) ? -1 : 1); return [...document.querySelectorAll(".o-pg [data-acc] .o-amt")].reduce((a, e) => a + c(e.textContent), 0) === c(document.querySelector(".o-total .o-fig").textContent); }), "Banks and cards: the accounts add up to the total");
+await p.click(".o-pg [data-acc]"); await p.waitForTimeout(400); ok(!!(await p.$(".sheet")), "an account opens"); await p.evaluate(() => closeModal()); await p.waitForTimeout(200);
 // a swipe stays in its place
 const swipe = (dx) => p.evaluate(async (d) => { const e = document.querySelector("#moneyView #view > *"), t = (x) => new Touch({ identifier: 1, target: e, clientX: x, clientY: 500 }), f = (n, x) => e.dispatchEvent(new TouchEvent(n, { bubbles: true, cancelable: true, touches: n === "touchend" ? [] : [t(x)], changedTouches: [t(x)] })); f("touchstart", 200); for (const k of [.3, .6, 1]) f("touchmove", 200 + d * k); f("touchend", 200 + d); await new Promise((r) => setTimeout(r, 600)); }, dx);
 await go(p, "#/money/loans"); await swipe(-190); ok((await spot()).tab === "Property", "a swipe in Wealth goes from Loans to Property"); await swipe(-190); ok((await spot()).tab === "Tax", "then to Tax"); await swipe(-190); ok((await spot()).tab === "Tax", "and stops at the last page");
@@ -108,7 +110,7 @@ await go(p, "#/today"); ok(!!(await p.$(".s-home")) && !(await p.$(".o-pg")), "a
 // 4. sizes: nothing wider than the screen, buttons big enough
 for (const [w, h, s] of [[320, 640, 1], [393, 852, 1], [393, 852, 1.35], [393, 852, 2], [360, 740, 2], [844, 390, 1], [1024, 768, 1], [1440, 900, 1]]) {
   textScale = s; p = await open(w, h, { design: "new" }); const bad = [];
-  for (const r of ["#/today", "#/life", "#/settings/look", "#/money/home", "#/money/activity", "#/money/plan", "#/money/tue", "#/money/wealth", "#/habits", "#/household"]) {
+  for (const r of ["#/today", "#/life", "#/settings/look", "#/money/home", "#/money/activity", "#/money/plan", "#/money/tue", "#/money/banks", "#/money/wealth", "#/habits", "#/household"]) {
     await go(p, r);
     bad.push(...await p.evaluate((r) => { const out = [], W = innerWidth; if (document.documentElement.scrollWidth > W + 1) out.push(`${r}: page ${document.documentElement.scrollWidth}`);
       for (const e of document.querySelectorAll(".o-pg *, .nav *, .top *")) { const b = e.getBoundingClientRect(); if (!b.width || e.closest(".o-hero") && !e.matches(".o-gold,.o-disc *")) continue; if (b.right > W + 1 || b.left < -1) out.push(`${r}: ${e.className || e.tagName} ${Math.round(b.left)}–${Math.round(b.right)}`); }

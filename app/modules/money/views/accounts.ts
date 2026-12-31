@@ -2,6 +2,8 @@
  * The Accounts page: net worth on top, then one section at a time (Overview · Banks & cards ·
  * Investments · Loans · Property). Same page as KP Money Planner's, built from the stored data (paise).
  */
+import { isNew } from "../../../core/look.ts";
+import { newBanks } from "../../../orbit/banks.ts";
 import { loansVisible } from "../../../core/adminkey.ts";
 import { moneyExtras } from "./extras.ts";
 import { term } from "../../../core/helpview.ts";
@@ -77,7 +79,7 @@ export function cardTable(d: MoneyData, bal: Map<string, Paise>, fold: boolean, 
     ${fold && quiet.length >= 2 ? `<button class="ccmore" type="button" id="moreCards">${st.allCards ? "Hide cards with nothing due" : `${quiet.length} more cards with nothing due ›`}</button>` : ""}
   </div>`;
 }
-function cardCharts(d: MoneyData, bal: Map<string, Paise>): string {
+export function cardCharts(d: MoneyData, bal: Map<string, Paise>): string {
   if (!shownCards(d).length) return "";
   const M = lastMonths(d, 6), { top, others, total } = cardSpend(d, M);
   const ser = top.map(([a, v], i) => ({ name: String(a.name), color: VC[i]!, values: v as (number | null)[] }));
@@ -133,7 +135,7 @@ function accOverview(d: MoneyData, bal: Map<string, Paise>, nw: ReturnType<typeo
   return tiles + nwChart(d, st) + alloc + (todo.length ? `<div class="sh"><h3 aria-level="2">Needs a look</h3></div><div class="list">${todo.join("")}</div>` : "");
 }
 /** Interest under a bank row (approved 9 Dec 2026). */
-function intLine(d: MoneyData, a: Acc): string {
+export function intLine(d: MoneyData, a: Acc): string {
   const ia = a as unknown as IntAccount;
   if (!ia.credit || !(ia.rate! > 0)) return "";
   const x = interestNow(d, ia), head = `<div class="s">${rateTxt(ia.rate!)}% a year · ${CREDIT_LBL[ia.credit]}</div>`;
@@ -147,7 +149,7 @@ function intLine(d: MoneyData, a: Acc): string {
  * Inside a savings account with atoms (approved 9 Dec 2026): its savings balance (the parked bill money, big bills,
  * property funds and the free rest) and its atoms, each with its goal and its share of interest; add, move.
  */
-function insideAcc(d: MoneyData, a: AtomAcc, bal: Paise): string {
+export function insideAcc(d: MoneyData, a: AtomAcc, bal: Paise): string {
   const at = atomsOf(a), ab = atomBals(d, a), inA = atomsTotal(d, a);
   const st = a.reserve ? reserveState(d) : null, ia = a as unknown as IntAccount;
   const rows: [string, Paise][] = st?.a ? [
@@ -311,6 +313,7 @@ export function accountsHtml(d: MoneyData, st: AccState, host: AccHost): string 
     </div>
     <div class="hrow"><div><div class="lbl">Net worth at the end of ${mLabel(ymOf(d.today))}</div><div class="nwv">${nw.total < 0 ? "−" : ""}${money(Math.abs(nw.total))}</div></div>${left > 50 ? `<div class="flow">Not counted<br>${money(left)} property</div>` : ""}</div>
   </div>`;
+  if (isNew() && (t === "banks" || t === "cards")) return newBanks(d, bal, st);
   const seg = `<div class="seg accseg" role="group" aria-label="Accounts sections">${ACC_TABS.map(([k, l]) => `<button type="button" data-acct="${k}" aria-pressed="${t === k}">${l}</button>`).join("")}</div>`;
   const body = t === "banks" || t === "cards" ? accBanks(d, bal, st) : t === "invest" ? investSection(d, host) : t === "loans" ? accLoans(d, host) + moneyExtras.sharedLoans() : t === "props" ? propsBody(d) : accOverview(d, bal, nw, st);
   return hero + seg + `<div class="accb">${body}</div>`;

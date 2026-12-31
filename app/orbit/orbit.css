@@ -190,3 +190,8 @@ html.orb .mv .bulkbar{position:fixed;left:12px;right:12px;bottom:calc(104px + va
 @media (min-width:900px){html.orb .mv .bulkbar{left:284px;right:36px;bottom:20px}}
 .o-total .o-seg{margin:12px 0 8px}.o-sub{font-size:14px;font-weight:700;color:var(--o-soft);padding:12px 0 0}.o-sub+.o-row{border-top:0}
 .o-bar .o-mut{margin-top:6px}.o-undo{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;min-height:32px;display:inline-flex;align-items:center;gap:8px}
+/* ---------- Banks and cards ---------- */
+.o-split{display:flex;gap:3px;height:12px;margin:12px 0 6px}.o-split i{border-radius:6px;min-width:4px}
+.o-in{margin:0 0 4px 52px;color:var(--o-ink)}.o-in :is(.s,.i1,.i2){font-size:14px;color:var(--o-soft)}
+.o-inside{padding-bottom:12px}.o-inside>*{margin:0 0 0 12px!important}html.big .o-inside>*,html.big .o-in{margin-left:0!important}
+html.orb .o-old details{padding:0 16px!important}
