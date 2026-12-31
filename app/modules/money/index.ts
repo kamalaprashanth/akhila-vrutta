@@ -43,7 +43,8 @@ import { kiteAddedPage } from "./views/kiteadded.ts";
 import { forgetMail } from "./ui/kitefiles.ts";
 import { forgetOthers } from "./ui/npssite.ts";
 import { GAIN_NAMES, GAIN_UP, gainsPage } from "./views/gains.ts";
-import { TAX_NAMES, TAX_UP, taxPage } from "./views/tax.ts";
+import { TAX_NAMES, TAX_UP, taxOfYear, taxPage } from "./views/tax.ts";
+import { PART_NAMES, taxFilePage } from "../../orbit/taxfile.ts";
 import { EPFTAX_NAMES, EPFTAX_UP, epfTaxPage } from "./views/epftax.ts";
 import { BANK_NAMES, BANK_UP, bankPage } from "./views/bank.ts";
 import { propPage } from "./views/prop.ts";
@@ -72,7 +73,7 @@ import { recForm } from "./ui/planforms.ts";
 import { starterRec } from "./views/plan.ts";
 
 /** Every money page. */
-const PAGES = { home: homePage, tue: tuePage, activity: txPage, accounts: accountsPage, plan: planPage, insights: insightsPage, advisor: advisorPage, more: morePage, card: cardPage, account: accountPage, bigbills: bigBillsPage, updates: updatesPage, loan: loanPage, epf: epfPage, ppf: ppfPage, nps: npsPage, npsyears: npsYearsPage, kite: kitePage, kitemoney: kitePage, kiteold: kitePage, kitediv: kiteDivPage, vested: usPage, vestedwal: usPage, indus: usPage, induswal: usPage, usca: usPage, uscap: usPage, kiteadded: kiteAddedPage, kitelinks: kiteLinksPage, kitepath: kiteLinksPage, prop: propPage, gains: gainsPage, gainhold: gainsPage, gainwd: gainsPage, gaindates: gainsPage, gaindivs: gainsPage, gainguide: gainsPage, epftax: epfTaxPage, epfwd: epfTaxPage, epfsvc: epfTaxPage, epfslip: epfTaxPage, tax: taxPage, taxpay: taxPage, taxint: taxPage, ...Object.fromEntries(Object.keys(BANK_UP).map((k) => [k, bankPage])) as Record<"bank", typeof bankPage> };
+const PAGES = { home: homePage, tue: tuePage, activity: txPage, accounts: accountsPage, plan: planPage, insights: insightsPage, advisor: advisorPage, more: morePage, card: cardPage, account: accountPage, bigbills: bigBillsPage, updates: updatesPage, loan: loanPage, epf: epfPage, ppf: ppfPage, nps: npsPage, npsyears: npsYearsPage, kite: kitePage, kitemoney: kitePage, kiteold: kitePage, kitediv: kiteDivPage, vested: usPage, vestedwal: usPage, indus: usPage, induswal: usPage, usca: usPage, uscap: usPage, kiteadded: kiteAddedPage, kitelinks: kiteLinksPage, kitepath: kiteLinksPage, prop: propPage, gains: gainsPage, gainhold: gainsPage, gainwd: gainsPage, gaindates: gainsPage, gaindivs: gainsPage, gainguide: gainsPage, epftax: epfTaxPage, epfwd: epfTaxPage, epfsvc: epfTaxPage, epfslip: epfTaxPage, tax: taxPage, taxfile: taxFilePage(taxOfYear), taxpart: taxFilePage(taxOfYear), taxpay: taxPage, taxint: taxPage, ...Object.fromEntries(Object.keys(BANK_UP).map((k) => [k, bankPage])) as Record<"bank", typeof bankPage> };
 type View = keyof typeof PAGES;
 const isView = (v: string): v is View => v in PAGES;
 
@@ -99,6 +100,7 @@ function innerName(): string {
   if (S.view === "banksum") return String(currentData().byId<Rec & { name?: string }>("accounts", String(S.bk ?? ""))?.name ?? "Match with bank");
   if (BANK_NAMES[S.view]) return BANK_NAMES[S.view]!;
   if (EPFTAX_NAMES[S.view]) return EPFTAX_NAMES[S.view]!;
+  if (S.view === "taxpart") return PART_NAMES[(S as { tPart?: "sal" }).tPart ?? "sal"];
   if (TAX_NAMES[S.view]) return TAX_NAMES[S.view]!;
   if (isNew() && S.view === "gains") return "Stocks and funds";
   if (GAIN_NAMES[S.view]) return GAIN_NAMES[S.view]!;

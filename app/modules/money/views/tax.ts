@@ -20,11 +20,12 @@ import { isNew } from "../../../core/look.ts";
 import { newIncome, newSalary, newTax } from "../../../orbit/tax.ts";
 import { restHero } from "../../../orbit/rest.ts";
 
-export const TAX_UP: Record<string, string> = { tax: "insights", taxpay: "tax", taxint: "tax" };
-export const TAX_NAMES: Record<string, string> = { tax: "Tax", taxpay: "Salary", taxint: "Interest and dividends" };
+export const TAX_UP: Record<string, string> = { taxfile: "taxes", taxpart: "taxfile", tax: "insights", taxpay: "tax", taxint: "tax" };
+export const TAX_NAMES: Record<string, string> = { taxfile: "File it yourself", taxpart: "Tax",  tax: "Tax", taxpay: "Salary", taxint: "Interest and dividends" };
 interface TState { view: string; tAll?: boolean }
 const r0 = (p: Paise): string => signed(Math.round(p / 100) * 100), fyL = (fy: number): string => `${fy}-${String((fy + 1) % 100).padStart(2, "0")}`;
 const calc = (d: MoneyData, fy: number): TaxYear => d.memo(`taxyear:${fy}`, () => taxYear(d, fy, (e) => oldDeductions(d, fy, e)));
+export const taxOfYear = calc;
 const head = (t: string): string => `<div class="sh"><h3 aria-level="2">${t}</h3></div>`;
 const chev = '<span class="chev" aria-hidden="true"></span>';
 const slipIn = (l: string, pri = true): string => `<label class="btn ${pri ? "pri" : ""}" for="slipFile" tabindex="0" role="button">${l}</label><input type="file" id="slipFile" accept="application/pdf,.pdf" hidden>`;
