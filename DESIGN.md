@@ -199,6 +199,8 @@ colours and type.
 - **Same figures**: a page's drawing takes its amounts from `calc/`, as Sunrise's does, and never adds up. Every amount shows its
   paise (`rs`, `signed`, `plain`).
 - **Four places**, always in the same spot: a bar with the gold + on a phone, a rail from 900 px. A place's pages are its tabs.
+  Bills and plan (This month, Regular items, Cash flow, Goals) and Insights (Month, Trends, By year, By home) have a second row of tabs under them,
+  at the top of each of their pages (`row2`; owner, 1 Jan 2027): never links at the page's end. It scrolls sideways at large text.
   The gold + leads with the page's own add button.
 - **One coloured panel** on a main page (the ring, a legend, a gold button), only on Today, Money, Wealth, Investments and Tax.
   Everything else is white panels on a light page. Endless movement stays, and rests while it's out of sight or with Lighter effects.
@@ -207,7 +209,8 @@ colours and type.
 - **Type**: Anek Latin (`/fonts/anek.woff2`, OFL). At large text amounts and buttons go below the words; the ring keeps its size.
 - **Words**: the app never sends money, so a button says "Mark paid", "Mark moved" or "Mark set aside", never Pay. Paid, Moved and Done are only for
   what's done (owner, 31 Dec 2026). Green, and a tick in a circle, mean done: a button or an empty circle still to press is never green.
-- **Left at month end** (Money's ring, Entries) is the main account's, the same figure as Today's. Insights adds up every account and says so.
+- **Left at month end** (Money's ring, Entries) is the main account's, the same figure as Today's, after the money his other accounts
+  still need from it this month (`movesOut`, the moves the app asks for; owner, 1 Jan 2027). Insights adds up every account and says so.
 - **Wealth** (`app/orbit/wealth.ts`): the net worth ring is owed out of owned; Investments is a ring with a piece for each kind, largest first, in the
   colour of its row. Loans shows what is owed now and after this month's payments, the second being net worth's figure.
 - **Life**: its first page is a ring of today's habits, the week, what's coming up, then everything in Life. Household's appliances, vehicles and lists,

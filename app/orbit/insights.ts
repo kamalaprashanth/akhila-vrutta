@@ -42,8 +42,7 @@ export function newMonth(d: MoneyData, st: InsState, old: { split: string; days:
     const o = { subHtml: (p?.act === "missed" ? over("Missed") : done ? doneMark() : it.src === "b" ? html`<span>Budget</span>` : late ? due("Still to confirm") : "") + (it.day && it.src !== "c" ? html`<span>${String(it.day)} ${name}</span>` : "") + (it.changed ? due("Changed this month") : ""), amount: it.type === "income" ? signed(plannedAmt(it)) : rs(plannedAmt(it)), good: it.type === "income" };
     return act ? row(it.name, { ...o, act }) : row(it.name, o); };
   add(R, "Everything planned", panel(...(items.length ? items.map(planRow) : [quiet("Nothing planned for this month.")])) + `<p class="o-mut" style="padding:10px 6px 0">Tap a regular item to change its amount, or skip it, for ${name} only.</p>`, { link: "Bills and plan", href: "#/money/plan" });
-  const go = (n: string, s: string, i: Parameters<typeof tile>[0], c: Parameters<typeof tile>[1], ins: string): string => row(n, { sub: s, tile: tile(i, c), act: html`data-ins="${ins}"` });
-  add(R, "Look further", panel(go("Trends", "In, out and saving over the months", "line", "blue", "trends"), go("By year", "How the whole year went", "cal", "amber", "year"), go("By home", "What the home costs to run", "house", "pink", "home"), aiOn() ? row("Advisor", { sub: "A check-up of your whole picture, and your questions", tile: tile("chat", "aqua"), href: "#/money/advisor" }) : ""));
+  if (aiOn()) add(R, "Look further", panel(row("Advisor", { sub: "A check-up of your whole picture, and your questions", tile: tile("chat", "aqua"), href: "#/money/advisor" })));
   installLines();
   return `<div class="o-pg">${two(L, R)}</div>`;
 }

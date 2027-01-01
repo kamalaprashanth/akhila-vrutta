@@ -1,15 +1,26 @@
 /** The main account and this week's bills, worked out once for every page and both designs. In paise. Nothing here draws. */
-import { addDays, lastDay, ymOf, type Day, type YM } from "./dates.ts";
+import { addDays, dayDiff, lastDay, ymOf, type Day, type YM } from "./dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Tx } from "./data.ts";
 import { accEff, balances } from "./accounts.ts";
 import { bankMonth, inHistory } from "./bankend.ts";
 import { balancesToday, earlyIn, forecast, mainAcc, type ForecastRow } from "./forecast.ts";
-import { monthSetAside, obligations, parkComingBack, payTue, reserveState } from "./reserve.ts";
+import { monthSetAside, obligations, parkAcc, parkComingBack, payTue, readiness, reserveState } from "./reserve.ts";
 import { reserveAcc } from "./properties.ts";
 import { sumBy } from "./lists.ts";
 
 type Row = ForecastRow;
-export interface MainFigures { name: string; cb: Paise; inS: Paise; outS: Paise; end: Paise; back: Paise; intIn: Paise; later: Paise; early: Paise }
+export interface MainFigures { name: string; cb: Paise; inS: Paise; outS: Paise; end: Paise; back: Paise; intIn: Paise; later: Paise; early: Paise; /** part of `outS`: what other accounts still need from it this month */ moves: MoveOut[]; moveS: Paise }
+export interface MoveOut { to: string; amt: Paise; by: Day }
+/** What the main account must still give his other accounts this month, so that their EMIs, bills and purchases can go out: the moves the
+ *  app itself asks for (owner, 1 Jan 2027). Once a move is recorded, the other account has the money and it leaves this list. */
+export function movesOut(d: MoneyData): MoveOut[] {
+  const m = mainAcc(d); if (!m) return [];
+  // while bills wait to be parked, that move already counts what the parking account needs
+  const end = lastDay(ymOf(d.today)), pk = monthSetAside(d)?.park ? parkAcc(d)?.id : undefined;
+  return readiness(d, Math.max(1, dayDiff(d.today, end))).filter((s) => s.from?.id === m.id && s.acc.id !== m.id && s.acc.id !== pk && s.date <= end).map((s) => ({ to: String(s.acc.name), amt: s.last <= end ? s.need : s.first, by: s.by && s.by > d.today ? s.by : d.today }));
+}
+/** "Kite and ICICI": where that money goes, each account once. */
+export const moveNames = (M: MoveOut[]): string => { const n = [...new Set(M.map((x) => x.to))]; return n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]!}` : n[0] ?? ""; };
 /** The main account today and at month-end: what's still coming in and going out this month. */
 export function mainFigures(d: MoneyData): MainFigures | null {
   const m = mainAcc(d);
@@ -30,9 +41,9 @@ export function mainFigures(d: MoneyData): MainFigures | null {
   const back = parkComingBack(d);
   const saOut = ra && ra.id !== m.id ? sa + pk : 0, saIn = ra && ra.id === m.id ? sa : 0;
   const amt = (r: Row): Paise => num(r.amount);
-  const inS = sumBy(pend.filter(isIn), amt) + saIn + back, outS = sumBy(pend.filter((r) => !isIn(r)), amt) + saOut;
+  const inS = sumBy(pend.filter(isIn), amt) + saIn + back, moves = movesOut(d), moveS = sumBy(moves, (x) => x.amt), outS = sumBy(pend.filter((r) => !isIn(r)), amt) + saOut + moveS;
   const intIn = sumBy(pend.filter((r) => r.src === "i"), amt);
-  return { name: String(m.name), cb: cbToday, inS, outS, end: cbToday + later + inS - outS - early, back, intIn, later, early };
+  return { name: String(m.name), cb: cbToday, inS, outS, end: cbToday + later + inS - outS - early, back, intIn, later, early, moves, moveS };
 }
 
 /** The main account's month (owner, 31 Dec 2026): what it had and got, what goes out of it, and what's left at the month's end, which is

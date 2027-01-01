@@ -24,7 +24,7 @@ import { kindOf, schedule } from "../calc/loans.ts";
 import { money, txLine, type Tx } from "./txlist.ts";
 import { CC, rs0, short } from "./accounts.ts";
 import { sumBy } from "../calc/lists.ts";
-import { mainFigures, spentIn, weekBills } from "../calc/today.ts";
+import { mainFigures, moveNames, spentIn, weekBills } from "../calc/today.ts";
 import { catJump, expenseTree, incOf, limitRows, mfigI, usualSpend } from "../calc/months.ts";
 import { nwHistory, staleValues } from "../calc/wealth.ts";
 import { dFull } from "./plan.ts";
@@ -172,7 +172,7 @@ export function dashMoney(d: MoneyData): DashMoney | null {
     }
   }
   const confirm = needsYou(d).filter((x) => x.w === 0).map((x) => ({ key: /data-pay="([^"]*)"/.exec(x.act)?.[1] ?? "", t: x.t, s: x.s, a: x.a, act: x.act.replace(/<span class="pill[^"]*">[^<]*<\/span>/g, "") }));
-  const endWhy = `${esc(f.name)} has ${money(f.cb)} today. ${money(f.inS)} comes in and ${money(f.outS)} goes out by ${dShort(endM)}, leaving ${money(f.end)}.`;
+  const endWhy = `${esc(f.name)} has ${money(f.cb)} today. ${money(f.inS)} comes in and ${money(f.outS)} goes out by ${dShort(endM)}${f.moveS > 50 ? `, with ${money(f.moveS)} to move to ${esc(moveNames(f.moves))}` : ""}, leaving ${money(f.end)}.`;
   return { name: f.name, cb: f.cb, end: f.end, endWhy, tue: T, isTue: T === td, pay, moves, park, confirm, toValue: staleValues(d) };
 }
 
@@ -360,13 +360,14 @@ function insightCards(d: MoneyData, st: HomeState, h: PageHost): string {
 export function heroSheet(d: MoneyData): void {
   const f = mainFigures(d);
   if (!f) return;
-  const { cb, inS, outS, end, back, intIn, later, early } = f, pk = parkAcc(d)?.name ?? "", nxt = mLabel(addM(ymOf(d.today), 1)).split(" ")[0];
+  const { cb, inS, outS, end, back, intIn, later, early, moves, moveS } = f, pk = parkAcc(d)?.name ?? "", nxt = mLabel(addM(ymOf(d.today), 1)).split(" ")[0];
   const row = (k: string, v: string, c = ""): string => `<div class="row"><div class="main"><div class="t">${k}</div></div><b class="${c}">${v}</b></div>`;
   openSheet(`${esc(f.name)} this month`, `<div class="list heroflow">
       ${row("Balance today", money(cb))}${Math.abs(later) >= 100 ? row("Entered for later this month", `${later < 0 ? "−" : "+"}${money(Math.abs(later))}`, later > 0 ? "in" : "") : ""}${row("Coming in", `+${money(inS - back - intIn)}`, "in")}${intIn >= 100 ? row("Interest (estimate)", `+${money(intIn)}`, "in") : ""}${back > 50 ? row(`Back from ${esc(pk)}`, `+${money(back)}`, "in") : ""}
-      ${row("Still due", `−${money(outS)}`)}${early >= 100 ? row(`In early for ${nxt}`, `−${money(early)}`) : ""}${row("Month-end balance", money(end), end < -50 ? "neg" : "")}</div>
+      ${row("Still due", `−${money(outS - moveS)}`)}${moveS > 50 ? row(`To move to ${esc(moveNames(moves))}`, `−${money(moveS)}`) : ""}${early >= 100 ? row(`In early for ${nxt}`, `−${money(early)}`) : ""}${row("Month-end balance", money(end), end < -50 ? "neg" : "")}</div>
     ${early >= 100 ? `<p class="note">${money(early)} came in early for ${nxt} (a salary paid before the 1st). It's in your bank now, and counts as ${nxt}'s income.</p>` : ""}
     ${back > 50 ? `<p class="note">If the ${money(back)} stays in ${esc(pk)}, the month ends at ${money(end - back)}.</p>` : ""}
+    ${moveS > 50 ? `<p class="note">${esc(moveNames(moves))} ${new Set(moves.map((x) => x.to)).size > 1 ? "need" : "needs"} this from ${esc(f.name)} for what goes out of ${new Set(moves.map((x) => x.to)).size > 1 ? "them" : "it"} this month.</p>` : ""}
     <div class="btns"><button class="btn" type="button" id="hfOk">Done</button></div>`, (s) => { s.querySelector<HTMLElement>("#hfOk")!.onclick = closeModal; });
 }
 /** For the Dashboard: the main account, month-end, what to pay by Tuesday, and this month's spending. */

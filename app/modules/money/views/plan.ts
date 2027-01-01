@@ -7,6 +7,7 @@ import { isNew } from "../../../core/look.ts";
 import { newCash, newGoals } from "../../../orbit/cash.ts";
 import { newPlan } from "../../../orbit/bills.ts";
 import { newRegular, searchRegular } from "../../../orbit/regular.ts";
+import { row2 } from "../../../orbit/parts.ts";
 import { emergencyAtom, type AtomAcc } from "../calc/atoms.ts";
 import { smartGoalWrites } from "../ui/profform.ts";
 import { E } from "../ui/env.ts";
@@ -315,10 +316,10 @@ export function planHtml(d: MoneyData, st: PlanState, h: PageHost): string {
   const tabs = [["month", "Month"], ["regular", "Regular"], ["cashflow", "Cash flow"], ...(st.classic ? [["calendar", "Calendar"]] : []), ["goals", "Goals"]];
   if (tab === "calendar" && !st.classic) return planHtml(d, { ...st, planTab: "month" }, h);
   const seg = `<div class="seg accseg planseg" role="group" aria-label="Plan" style="margin-top:4px">${tabs.map(([k, l]) => `<button type="button" data-pt="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>`;
-  if (tab === "month" && isNew()) return newPlan(d);
-  if (tab === "regular" && isNew()) return newRegular(d, st, h);
-  if (tab === "cashflow" && isNew() && !st.classic) return newCash(d, st, halfCharts(() => readyParts(d, st, h)));
-  if (tab === "goals" && isNew()) return newGoals(d);
+  if (isNew() && !st.classic) {
+    const page = tab === "regular" ? newRegular(d, st, h) : tab === "cashflow" ? newCash(d, st, halfCharts(() => readyParts(d, st, h))) : tab === "goals" ? newGoals(d) : newPlan(d);
+    return row2("Bills and plan", "pt", tab, [["month", "This month"], ["regular", "Regular items"], ["cashflow", "Cash flow"], ["goals", "Goals"]]) + page;
+  }
   if (tab === "month") {
     const { out, inc, todo, done, total, left, pct } = monthList(d);
     const incTodo = inc.filter((r) => !r.paid), incDone = inc.filter((r) => r.paid);

@@ -112,3 +112,6 @@ export function donut(parts: { v: number; i: number }[], words: string, says: st
   const arcs = parts.map((x) => { const len = x.v / all * C, [a] = BARS[Math.min(x.i, BARS.length - 1)]!, s = `<circle cx="160" cy="160" r="124" stroke="${a}" stroke-width="22" stroke-dasharray="${Math.max(1, len - gap).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}"/>`; at += len; return s; }).join("");
   return html`<div class="o-ring"><svg viewBox="0 0 320 320" role="img" aria-label="${says}">${raw(DEFS)}<circle cx="160" cy="170" r="104" fill="#14085A" opacity=".4"/><circle cx="160" cy="160" r="104" fill="url(#oDisc)"/><g fill="none" transform="rotate(-90 160 160)">${raw(arcs)}</g></svg><div class="o-disc">${raw(words)}</div></div>`;
 }
+
+/** The second row of tabs, on a page that has pages of its own (Bills and plan, Insights): in the same place on each of them (owner, 1 Jan 2027). */
+export const row2 = (label: string, attr: string, on: string, tabs: [string, string][]): string => html`<div class="o-chips o-row2 nosw" role="group" aria-label="${label}">${raw(tabs.map(([k, l]) => html`<button type="button" class="o-pick1" data-${raw(attr)}="${k}" aria-pressed="${String(k === on)}">${l}</button>`).join(""))}</div>`;

@@ -11,10 +11,10 @@ const arrowTo = (): string => document.getElementById("backBtn")?.dataset.to ?? 
 export function stepFor(from: string, to: string, parent: string): Step {
   return !from || from === to || parent === to ? { seen: 1 } : { mvFrom: from, seen: 1 };
 }
-let last = "";
+let last = "", link = false;
 /** Marks a page just opened by a link; one already marked was reached with Back or Forward, and keeps its mark. */
 export function markStep(): void {
-  const here = location.hash;
+  const here = location.hash; link = !history.state;
   if (isNew() && !history.state) history.replaceState(stepFor(last, here, arrowTo()), "", here);
   last = here;
 }
@@ -25,3 +25,5 @@ export function stepBack(): boolean {
   if (!isNew() || !(history.state as Step | null)?.mvFrom) return false;
   history.back(); return true;
 }
+/** Whether a link or a tab opened this page, rather than Back or Forward; asked once for each opening. */
+export function byLink(): boolean { const l = link; link = false; return l; }

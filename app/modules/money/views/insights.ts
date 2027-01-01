@@ -5,6 +5,7 @@
  */
 import { isNew } from "../../../core/look.ts";
 import { newHome, newMonth, newTrends, newYear } from "../../../orbit/insights.ts";
+import { row2 } from "../../../orbit/parts.ts";
 import { ctx } from "../../../core/app.ts";
 import { countsIncome } from "../calc/accounts.ts";
 import { esc } from "../../../core/dom.ts";
@@ -329,11 +330,12 @@ function trendsPanel(d: MoneyData, st: InsState): string {
 export function insightsHtml(d: MoneyData, st: InsState): string {
   const t = st.insTab || "month";
   if (isNew() && t !== "tax") {
-    if (t === "month") return newMonth(d, st, { split: monthSplit(d, st), days: dailyHeat(d, st.hm || ymOf(d.today)), reserve: resvMonthCard(d, st.hm || ymOf(d.today)) });
-    if (t === "trends") return newTrends(d, st);
-    if (t === "home") return newHome(d, st);
+    const tabs = row2("Insights", "ins", t, [["month", "Month"], ["trends", "Trends"], ["year", "By year"], ["home", "By home"]]);
+    if (t === "month") return tabs + newMonth(d, st, { split: monthSplit(d, st), days: dailyHeat(d, st.hm || ymOf(d.today)), reserve: resvMonthCard(d, st.hm || ymOf(d.today)) });
+    if (t === "trends") return tabs + newTrends(d, st);
+    if (t === "home") return tabs + newHome(d, st);
     if (st.yearTab === "review") return newReview(d, st.year || +d.today.slice(0, 4));
-    if (!["expense", "income", "reserve", "table"].includes(st.yearTab ?? "")) return newYear(d, st);
+    if (!["expense", "income", "reserve", "table"].includes(st.yearTab ?? "")) return tabs + newYear(d, st);
     return `<div class="o-pg"><div class="o-old">${dress(vYear(d, st.yearTab === "table" ? { ...st, yearTab: "summary" } : st))}</div></div>`;
   }
   if (isNew()) return st.taxDed ? taxPanel(d, st) : taxHub(d);

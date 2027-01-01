@@ -4,7 +4,7 @@
  * or card is open) lives here too. Writes go straight to the store, then the automatic entries are made
  * and the page is drawn again; other devices' changes redraw it as well.
  */
-import { stepFor, type Step } from "../../core/steps.ts";
+import { byLink, stepFor, type Step } from "../../core/steps.ts";
 import { isNew } from "../../core/look.ts";
 import { moneySpot } from "../../orbit/frame.ts";
 import { loansVisible } from "../../core/adminkey.ts";
@@ -135,19 +135,16 @@ const hist = (): Hist => history.state as Hist;
 function level(): (() => void) | null {
   if (S.view === "insights" && S.insTab === "tax" && S.taxDed) return () => { S.taxDed = false; };
   if (S.view === "insights" && S.insTab === "trends" && S.trD) return () => { S.trD = ""; };
-  // in the new design the pages inside Insights and Bills and plan open from their first page, with their own name and arrow
+  // in the new design the pages inside By year have their own name and arrow; those in a second row of tabs don't (1 Jan 2027)
   if (isNew() && S.view === "insights" && S.insTab === "year" && S.yearTab && S.yearTab !== "summary") return () => { S.yearTab = "summary"; };
-  if (isNew() && S.view === "insights" && ["trends", "year", "home"].includes(String(S.insTab))) return () => { S.insTab = "month"; };
-  if (isNew() && S.view === "plan" && ["regular", "cashflow", "goals"].includes(String(S.planTab))) return () => { S.planTab = "month"; };
   return null;
 }
 /** What an open level is called, in the new design. */
 function levelName(): string {
   if (!isNew() || !level()) return "";
-  if (S.view === "plan") return { regular: "Regular items", cashflow: "Cash flow", goals: "Goals" }[String(S.planTab)] ?? "";
   if ((S as { taxDed?: boolean }).taxDed && S.insTab === "tax") return "Deductions";
   if (S.insTab === "year") return { expense: "Categories by month", income: "Income by month", reserve: "Big-bills money", table: "Month by month", review: "Year in review" }[String(S.yearTab)] ?? "By year";
-  return { trends: "Trends", home: "By home" }[String(S.insTab)] ?? "";
+  return S.insTab === "trends" ? "Trends" : "";
 }
 /** Closes the open level, if there is one. */
 function stepUp(): boolean {
@@ -187,7 +184,7 @@ function go(v0: string): void {
   if (v === "props") { S.accTab = "props"; v = "accounts"; }
   // the new design's places name these pages themselves (31 Dec 2026): the same pages as Accounts' and Insights' own buttons
   if (["banks", "invest", "loans", "wealth"].includes(v)) { S.accTab = v === "wealth" ? "overview" : v; prefSet("accTab", S.accTab); v = "accounts"; }
-  if (v === "taxes") { S.insTab = "tax"; v = "insights"; } else if (v0 === "insights" && isNew() && S.insTab === "tax") S.insTab = hist()?.mvLevel && insWas ? insWas : "month";   // back to the page inside Insights it was opened from
+  if (v === "taxes") { S.insTab = "tax"; v = "insights"; } else if (v0 === "insights" && isNew() && S.insTab === "tax") S.insTab = hist() && Date.now() - popAt < 400 && insWas ? insWas : "month";   // back to the page inside Insights it was opened from
   if (v === "insights" && S.insTab !== "tax") insWas = String(S.insTab || "month");
   if (!isView(v)) v = "home";
   if (box && !box.hidden) scrolls.set(S.view, box.scrollTop);
@@ -253,6 +250,7 @@ function ensureBox(): HTMLElement {
       const plan = S.view === "plan" ? String(S.planTab || "month") : "";
       addTip(v, `money:${S.view}${plan ? `:${plan === "ready" ? "cashflow" : plan}` : ""}`);
       if (plan === "cashflow" || plan === "ready") markSeen("cashflow");
+      const r2 = v.querySelector<HTMLElement>(".o-row2"), b2 = r2?.querySelector<HTMLElement>("[aria-pressed=true]"); if (r2 && b2) r2.scrollLeft = b2.offsetLeft - r2.offsetLeft - (r2.clientWidth - b2.offsetWidth) / 2;   // large text: the open one stays in view
       levelStep();
     },
   });
@@ -450,6 +448,9 @@ export const money: Module = {
     root.querySelector("#moneyAdd")!.addEventListener("click", () => addTxn());
     start();
     // the bottom bar's Money (#/money) never reopens Money settings: that's a Settings page (owner, 10 Dec 2026)
+    // a link or the tab opens the first page of a second row; Back returns to the one that was open
+    const fresh = byLink() && isNew();
+    if (fresh && want === "plan") S.planTab = "month"; if (fresh && want === "insights") S.insTab = "month";
     go(want ? want : S.view === "more" ? "home" : S.view);
   },
 };

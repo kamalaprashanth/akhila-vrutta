@@ -33,6 +33,7 @@ export function dayPoints(d: MoneyData): { date: Day; bal: Paise }[] {
     const at = itemDate(r, ym) || end, day = at < td ? td : at > end ? end : at;
     by.set(day, (by.get(day) ?? 0) + (into ? 1 : -1) * num(r.amount));
   }
+  for (const x of f.moves) by.set(x.by, (by.get(x.by) ?? 0) - x.amt);
   const pts = [{ date: td, bal: f.cb }];
   let bal = f.cb;
   for (const day of [...by.keys()].sort()) { bal += by.get(day)!; if (day === td) pts.push({ date: td, bal }); else pts.push({ date: day, bal }); }

@@ -57,7 +57,8 @@ export interface ParkCheck { ok: boolean; diff: Paise; shown: Paise; expect: Pai
 export function parkCheck(d: MoneyData): ParkCheck | null {
   const a = parkAcc(d), m = mainAcc(d);
   if (!a || !m || a.id === m.id) return null;
-  const shown = mainFigures(d)?.end ?? 0;
+  // what other accounts need from the main one can differ with and without parking, so it's left out of both
+  const own = (x: MoneyData): Paise => { const f = mainFigures(x); return f ? f.end + f.moveS : 0; }, shown = own(d);
   const kept = sumBy(Object.values(a.parkKept ?? {}), (v) => num(v)), h = parkHeldRaw(d);
   // the account's own bills still waiting for this month's park are funded by it (the Park card), not from its savings
   const msa = monthSetAside(d), pend = msa?.park ? Math.min(msa.bills, sumBy([...msa.park.cards, ...msa.park.budgets].filter((l) => l.acc !== m.id), (l) => l.amt)) : 0;
@@ -65,7 +66,7 @@ export function parkCheck(d: MoneyData): ParkCheck | null {
   // interest (20 Dec 2026, KP's phone): parked money earns in the parking account, not the main one, so the main
   // account's interest estimate is lower by what that money would have earned there. A real difference, not a fault.
   const u = mainFigures(unparked(d)), lost = (u?.intIn ?? 0) - (mainFigures(d)?.intIn ?? 0);
-  const expect = (u?.end ?? 0) - lost - moved, diff = shown - expect;
+  const expect = (u ? u.end + u.moveS : 0) - lost - moved, diff = shown - expect;
   return { ok: Math.abs(diff) <= 100, diff, shown, expect };
 }
 
