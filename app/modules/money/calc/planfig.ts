@@ -1,7 +1,7 @@
 /** Plan's figures, worked out once for every page and both designs: the month's list, regular items, big months, goals. In paise. Nothing here draws. */
 import { addM, diffM, ymOf, type Day, type YM } from "./dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "./data.ts";
-import { catTop, FREQ, type Recurring } from "./plan.ts";
+import { amountIn, catTop, FREQ, type Recurring } from "./plan.ts";
 import { forecast, type ForecastRow } from "./forecast.ts";
 import { bigBills, isBigItem } from "./reserve.ts";
 import { propList, type Property } from "./properties.ts";
@@ -25,18 +25,18 @@ export function planCounts(d: MoneyData): { list: ReturnType<typeof monthList>; 
 }
 
 /* ---------- regular items ---------- */
-/** A regular item as an amount a month (one that comes once: nothing). */
-export const monthlyOf = (r: Recurring): number => (r.freq === "once" ? 0 : num(r.amount) / (FREQ[String(r.freq)] || 1));
+/** A regular item as an amount a month, at what it is in month `ym` (one that comes once: nothing). */
+export const monthlyOf = (r: Recurring, ym: string): number => (r.freq === "once" ? 0 : amountIn(r as never, ym) / (FREQ[String(r.freq)] || 1));
 /** Regular items by kind, the largest first (ended ones apart), and what they come to in a month: in, and out (bills, budgets and investments). */
 export function regularList(d: MoneyData): { groups: { id: string; items: Recurring[]; month: number }[]; ended: Recurring[]; out: number; in: number; monthly: number; longer: number } {
   const now = ymOf(d.today), all = d.live<Recurring>("recurring"), on = all.filter((r) => !r.end || r.end >= now), mo = (r: Recurring): boolean => (FREQ[String(r.freq)] || 1) === 1 && r.freq !== "once";
-  const pick = (id: string, f: (r: Recurring) => boolean) => { const items = on.filter(f).sort((a, b) => num(b.amount) - num(a.amount)); return { id, items, month: sumBy(items, monthlyOf) }; };
+  const pick = (id: string, f: (r: Recurring) => boolean) => { const items = on.filter(f).sort((a, b) => amountIn(b as never, now) - amountIn(a as never, now)); return { id, items, month: sumBy(items, (r) => monthlyOf(r, now)) }; };
   const groups = [pick("in", (r) => r.type === "income"), pick("bills", (r) => r.type === "expense" && !r.budget && mo(r)), pick("longer", (r) => r.type === "expense" && !r.budget && !mo(r)), pick("budgets", (r) => r.type === "expense" && !!r.budget), pick("invest", (r) => r.type === "investment"), pick("moves", (r) => r.type === "transfer")];
   const goes = groups.filter((g) => ["bills", "longer", "budgets", "invest"].includes(g.id));
   return { groups, ended: all.filter((r) => r.end && r.end < now), out: sumBy(goes, (g) => g.month), in: groups[0]!.month, monthly: sumBy(goes, (g) => g.items.filter(mo).length), longer: sumBy(goes, (g) => g.items.filter((r) => !mo(r)).length) };
 }
 /** The investments you make every month, together. */
-export const monthlySips = (d: MoneyData): Paise => sumBy(d.live<Recurring>("recurring").filter((r) => r.type === "investment" && (!r.end || r.end >= ymOf(d.today)) && (FREQ[String(r.freq)] || 1) === 1), (r) => num(r.amount));
+export const monthlySips = (d: MoneyData): Paise => sumBy(d.live<Recurring>("recurring").filter((r) => r.type === "investment" && (!r.end || r.end >= ymOf(d.today)) && (FREQ[String(r.freq)] || 1) === 1), (r) => amountIn(r as never, ymOf(d.today)));
 /** The big bills as an amount a year. */
 export const renewalsYear = (d: MoneyData): Paise => sumBy(bigBills(d), (x) => x.amt * 12 / x.step);
 const normNote = (s: unknown): string => String(s || "").toLowerCase().replace(/\d+/g, " ").replace(/[^a-zऀ-ॿ ]+/g, " ").replace(/\b(the|and|for|of|to|payment|bill|paid|monthly|month|renewal|recharge)\b/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 3).join(" ");
@@ -67,9 +67,9 @@ export function findRepeats(d: MoneyData, ignored: string[]): Repeat[] {
       if (freq === "monthly" && months.length < 4) continue;
       if (diffM(months[months.length - 1]!, now) > (FREQ[freq] || 1) + 1) continue;
       const last = ts.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]!, words = new Set(normNote(last.note).split(" "));
-      const inPlan = rec.some((r) => r.type === "expense" && (!r.end || r.end >= now) && (normNote(r.name).split(" ").some((w) => w.length > 2 && words.has(w)) || (r.categoryId === last.categoryId && Math.abs(num(r.amount) - med) <= med * .1)
+      const inPlan = rec.some((r) => r.type === "expense" && (!r.end || r.end >= now) && (normNote(r.name).split(" ").some((w) => w.length > 2 && words.has(w)) || (r.categoryId === last.categoryId && Math.abs(amountIn(r as never, now) - med) <= med * .1)
         // the same group, account and amount (a charity ₹500 under Donations is the Donation item, 9 Dec 2026)
-        || (!!r.categoryId && !!last.categoryId && r.accountId === last.accountId && catTop(d, r.categoryId) === catTop(d, last.categoryId) && Math.abs(num(r.amount) - med) <= med * .1)));
+        || (!!r.categoryId && !!last.categoryId && r.accountId === last.accountId && catTop(d, r.categoryId) === catTop(d, last.categoryId) && Math.abs(amountIn(r as never, now) - med) <= med * .1)));
       if (inPlan || d.live<Loan & { name?: string }>("loans").some((l) => !l.closedOn && normNote(l.name).split(" ").some((w) => w.length > 2 && words.has(w)))) continue;
       const days = ts.map((t) => +String(t.date).slice(8)).sort((a, b) => a - b);
       out.push({ key, name: String(last.note).trim(), amount: med, freq, day: days[Math.floor(days.length / 2)]!, categoryId: last.categoryId, accountId: last.accountId || "", n: ts.length, last: last.date!, monthly: med / (FREQ[freq] || 1) });

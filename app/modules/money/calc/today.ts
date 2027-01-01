@@ -36,13 +36,14 @@ export function mainFigures(d: MoneyData): MainFigures | null {
 
 /** The main account's month (owner, 31 Dec 2026): what it had and got, what goes out of it, and what's left at the month's end, which is
  *  Today's own month-end figure. Money moved to his other accounts is out of this one; `moved` is how much. Months that are over end at their last balance. */
-export function mainMonth(d: MoneyData, ym: YM): { name: string; in: Paise; out: Paise; left: Paise; moved: Paise; used: number } | null {
+export function mainMonth(d: MoneyData, ym: YM): { name: string; in: Paise; out: Paise; left: Paise; moved: Paise; used: number; /** part of `in`: what the month began with */ start: Paise } | null {
   const m = mainAcc(d), f = mainFigures(d), now = ymOf(d.today); if (!m || !f || ym > now) return null;
   const T = d.live<Tx>("txns").filter((t) => ymOf(t.date ?? "") === ym), e = T.map((t) => accEff(m.id, t as never)), got = sumBy(e.filter((v) => v > 0), (v) => v), gone = -sumBy(e.filter((v) => v < 0), (v) => v);
   const cur = ym === now, end = cur ? f.cb + f.later : balances(d, lastDay(ym)).get(m.id) ?? 0, start = end - got + gone;   // what it had before the month's entries
   const inn = start + got + (cur ? f.inS - f.early : 0), out = gone + (cur ? f.outS : 0);
+  const carried = sumBy(T.filter((t, i) => t.type === "carry" && e[i]! > 0), (t) => num(t.amount));
   const moved = sumBy(T.filter((t, i) => e[i]! < 0 && t.type === "transfer" && d.byId<Rec & { type?: string }>("accounts", t.toAccountId ?? "")?.type !== "card"), (t) => num(t.amount));
-  return { name: f.name, in: inn, out, left: cur ? f.end : end, moved, used: inn > 0 ? Math.max(0, Math.min(1, out / inn)) : out > 0 ? 1 : 0 };
+  return { name: f.name, in: inn, out, left: cur ? f.end : end, moved, start: start + carried, used: inn > 0 ? Math.max(0, Math.min(1, out / inn)) : out > 0 ? 1 : 0 };
 }
 type Due = ReturnType<typeof obligations>[number];
 /** What Pay by Tuesday holds: the bills to pay before the Tuesday after it, those that pay themselves, and next week's. */

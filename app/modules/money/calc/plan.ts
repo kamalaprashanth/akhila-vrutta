@@ -251,6 +251,8 @@ export interface PlanItem {
   sub?: string;
   canMiss?: boolean;
   paidC?: boolean;
+  /** A card bill from before, planned for now: when it was really due. */
+  dueOn?: Day;
 }
 
 /** Card bills due in month ym: generated bills show what's left; the next statement shows what's built up so far. */
@@ -277,7 +279,7 @@ export function cardBills(d: MoneyData, ym: YM): PlanItem[] {
         if (billed < 50) continue;
         if ((overdue || older) && left < 50) continue;
         out.push({ key, src: "c", id: a.id, name: `${a.name} bill`, type: "expense", amount: left > 50 ? left : billed, accountId: (a as Account & { pfx?: Record<string, string> }).pfx?.[st] || a.payFrom || null,
-          day: overdue ? 1 : num(a.dueDay) || null, ends: false, paidC: left < 50,
+          day: overdue ? 1 : num(a.dueDay) || null, ends: false, paidC: left < 50, ...(overdue ? { dueOn: due } : {}),
           sub: `Statement ${fmtD(d, st)} · ${overdue ? "overdue since" : "due"} ${fmtD(d, due)}` });
       } else {
         const sofar = c && st === c.next ? c.unbilled : 0;

@@ -10,7 +10,7 @@ import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, mLabel, ymOf } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { balances, cardInfo, type Account } from "../calc/accounts.ts";
-import { accName, catName, FREQ, type Recurring } from "../calc/plan.ts";
+import { accName, amountIn, catName, FREQ, type Recurring } from "../calc/plan.ts";
 import { readiness, reserveState } from "../calc/reserve.ts";
 import { catLbl, emBase, emExcluded, emMonths, monthFigures, offBook } from "../calc/insights.ts";
 import { holdingSum, type Holding } from "../calc/invest.ts";
@@ -88,7 +88,7 @@ export function advContext(d: MoneyData, nextLbl: (r: Recurring) => string = (r)
     if (p.fund) L.push(`Funding plan: bank lends ${p.fund.ltv}%${p.fund.by ? `, the user's share ready by ${p.fund.by}` : ""}`);
   }
   L.push("", "REGULAR ITEMS (name: amount type freq, next due):");
-  for (const r of d.live<Recurring & { auto?: boolean }>("recurring").filter((r) => !r.end || r.end >= now)) L.push(`${r.name}: ${r0(r.amount)} ${r.type}${r.budget ? " budget" : ""} ${r.freq}${r.auto ? " auto" : ""}${(FREQ[String(r.freq)] || 1) >= 2 ? `, next ${nextLbl(r)}` : ""}`);
+  for (const r of d.live<Recurring & { auto?: boolean }>("recurring").filter((r) => !r.end || r.end >= now)) L.push(`${r.name}: ${r0(amountIn(r as never, now))} ${r.type}${r.budget ? " budget" : ""} ${r.freq}${r.auto ? " auto" : ""}${(FREQ[String(r.freq)] || 1) >= 2 ? `, next ${nextLbl(r)}` : ""}`);
   const Rd = readiness(d, 45);
   if (Rd.length) L.push("", "SHORTFALLS NEXT 45 DAYS: " + Rd.map((s) => `${s.acc.name} short ${r0(s.first)} on ${s.date}${s.last !== s.date && s.need > s.first + 50 ? `, ${r0(s.need)} by ${s.last}` : ""} (${s.item.name})`).join("; "));
   if (full) {   // every transaction, as the planner sent it (the parity tests compare this form)

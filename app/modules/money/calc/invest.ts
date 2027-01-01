@@ -277,7 +277,8 @@ export function holdingSum(d: MoneyData, h: Holding): HoldingSum {
   const usdValue = isUsd ? units * num(h.price) : null;
   const linesValue = lines ? lines.reduce((a, l) => a + num(l.units) * num(l.price), 0) : 0;
   // units × price is in rupees (dollars × rate for US shares): × 100 for paise
-  const value = (isUsd ? usdValue! * num(h.fx) * 100 : byUnits ? units * num(h.price) * 100 : lines ? linesValue * 100 : num(h.value)) + atCost;
+  // to the paisa, so a list and its total always agree (1 Jan 2027: a total could differ by a paisa)
+  const value = Math.round((isUsd ? usdValue! * num(h.fx) * 100 : byUnits ? units * num(h.price) * 100 : lines ? linesValue * 100 : num(h.value)) + atCost);
   const asOf = lines ? lines.reduce<string>((m, l) => (!m || (l.priceDate && l.priceDate < m) ? l.priceDate || m : m), "") || null : byUnits ? h.priceDate : h.valueDate;
   return { inv, units, value, gain: value - inv, pct: inv > 0 ? ((value - inv) / inv) * 100 : 0, byUnits, asOf, age: ageDays(d, asOf), lastBuy, isUsd, usdValue,
     fxMissing: isUsd && !(num(h.fx) > 0), atCost, lines };

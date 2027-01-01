@@ -4,6 +4,7 @@
  * or card is open) lives here too. Writes go straight to the store, then the automatic entries are made
  * and the page is drawn again; other devices' changes redraw it as well.
  */
+import { stepFor, type Step } from "../../core/steps.ts";
 import { isNew } from "../../core/look.ts";
 import { moneySpot } from "../../orbit/frame.ts";
 import { loansVisible } from "../../core/adminkey.ts";
@@ -128,7 +129,7 @@ let started = false;
 /* ---------- going back (29 Dec 2026, owner's choice: the header arrow and the browser's Back, everywhere in Money) ---------- */
 /** The Money address shown last, and when the browser's Back or Forward last moved. */
 let lastHash = "", popAt = 0;
-type Hist = { mvFrom?: string; mvLevel?: number } | null;
+type Hist = Step | null;
 const hist = (): Hist => history.state as Hist;
 /** A deeper level open inside a page, and how to close it: Insights › Tax › Deductions, a category in Trends. */
 function level(): (() => void) | null {
@@ -172,8 +173,12 @@ if (typeof window !== "undefined") window.addEventListener("popstate", () => {
   if (dropping) { dropping = false; return; }
   // the address didn't change (a level's step): close the level; an address change is routed by the shell
   if (shown && location.hash === `#/money/${S.view}` && !hist()?.mvLevel && stepUp()) levelKey = "";
+  // the same address with another page under it (Wealth's pages, Tax and Insights): the page this step was for
+  else if (isNew() && shown && location.hash === `#/money/${S.view}` && hist()?.at) { const at = hist()!.at!, now = S.view === "accounts" ? (S.accTab === "overview" ? "wealth" : S.accTab) : S.insTab === "tax" ? "taxes" : "insights"; if (at !== now) go(at); }
 });
 
+/** Insights' page before Tax was opened from it. */
+let insWas = "";
 /** Goes to a money page (the planner's go(): Forecast is Plan › Cash flow, Year is an Insights tab, Properties an Accounts tab). */
 function go(v0: string): void {
   let v = v0;
@@ -182,10 +187,13 @@ function go(v0: string): void {
   if (v === "props") { S.accTab = "props"; v = "accounts"; }
   // the new design's places name these pages themselves (31 Dec 2026): the same pages as Accounts' and Insights' own buttons
   if (["banks", "invest", "loans", "wealth"].includes(v)) { S.accTab = v === "wealth" ? "overview" : v; prefSet("accTab", S.accTab); v = "accounts"; }
-  if (v === "taxes") { S.insTab = "tax"; v = "insights"; } else if (v0 === "insights" && isNew() && S.insTab === "tax") S.insTab = "month";
+  if (v === "taxes") { S.insTab = "tax"; v = "insights"; } else if (v0 === "insights" && isNew() && S.insTab === "tax") S.insTab = hist()?.mvLevel && insWas ? insWas : "month";   // back to the page inside Insights it was opened from
+  if (v === "insights" && S.insTab !== "tax") insWas = String(S.insTab || "month");
   if (!isView(v)) v = "home";
   if (box && !box.hidden) scrolls.set(S.view, box.scrollTop);
-  const changed = v !== S.view;
+  const changed = v !== S.view, parent = money.back?.() ?? "";
+  // a page that shows under another's address (Wealth, Tax, Banks) keeps the one asked for, so coming back shows it again
+  const at: Step = !isNew() ? {} : v === "accounts" ? { at: { banks: "banks", invest: "invest", loans: "loans", props: "props" }[String(S.accTab)] ?? "wealth" } : v === "insights" ? { at: S.insTab === "tax" ? "taxes" : "insights" } : {};
   if (v === "accounts") S.gainUp = "";   // opened from Invest: the back arrow returns there
   S.view = v;
   if (SUBTABS.some(([id]) => id === v)) { try { localStorage.setItem("av.mtab", v); } catch { /* private window */ } }
@@ -202,12 +210,14 @@ function go(v0: string): void {
     // a page opened from another adds a step to the browser's history, so its Back (and the header arrow) returns
     // there (29 Dec 2026: it replaced the address, and Back left Money); a swipe from tab to tab doesn't
     const from = location.hash.split("?")[0]!, tab = (x: string): boolean => SUBTABS.some(([id]) => `#/money/${id}` === x);
-    if (changed && !(tab(from) && tab(want)) && from !== "#/money") history.pushState({ mvFrom: from }, "", want);
-    else history.replaceState(null, "", want);
+    // that address, just opened by a link, becomes the page's own: a second step here would send Back round in a circle (1 Jan 2027)
+    if (isNew() && from === `#/money/${v0}`) history.replaceState({ ...hist(), ...at }, "", want);
+    else if (changed && !(tab(from) && tab(want)) && from !== "#/money") history.pushState(isNew() ? { ...stepFor(from, want, parent), ...at } : { mvFrom: from }, "", want);
+    else history.replaceState(isNew() ? { seen: 1, ...at } : null, "", want);
   } else if (changed && !history.state && Date.now() - popAt > 400 && lastHash && lastHash !== want && lastHash.startsWith("#/money/")) {
     // a link went here (the address already changed): remember where from, so the arrow steps back in the history
     history.replaceState({ mvFrom: lastHash }, "", want);
-  }
+  } else if (at.at && location.hash === want && hist()?.at !== at.at) history.replaceState({ seen: 1, ...hist(), ...at }, "", want);
   lastHash = want;
   // the shell follows: Money settings sits under Settings (More lit, back to Settings, no Money tabs)
   window.dispatchEvent(new Event("av:shell"));
@@ -433,7 +443,7 @@ export const money: Module = {
         <p>This version stores a few more amounts in paise and couldn't convert them here. Close the app and open it again; if this stays, tell us from Help.</p></section>`;
       return;
     }
-    const want = location.hash.split("/")[2];
+    const want = hist()?.at ?? location.hash.split("/")[2];
     root.innerHTML = html`    <button class="fab" id="moneyAdd" type="button" aria-label="Add transaction">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>`;
     // + : the add form, into the main account, from every money page.

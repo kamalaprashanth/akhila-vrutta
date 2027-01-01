@@ -7,7 +7,7 @@ import { addDays, addM, dayDiff, dayIn, diffM, lastDay, ymOf, type Day, type YM 
 import { num, type Loan, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { balances, countsAcc, dueOf, stmtFor, type Account } from "./accounts.ts";
 import { kindOf } from "./loans.ts";
-import { cardBills, FREQ, paidMap, planned, type PlanItem, type Recurring } from "./plan.ts";
+import { amountIn, cardBills, FREQ, paidMap, planned, type PlanItem, type Recurring } from "./plan.ts";
 import { forecast, mainAcc, type ForecastRow } from "./forecast.ts";
 import { parkAcc, parkHeld, potMoves, propFundHeld, propFundNeed, propList, propPlanDue, reserveAcc, type PotMove, type Property } from "./properties.ts";
 export { parkAcc, parkHeld, potMoves, type PotMove, type MovePart } from "./properties.ts";
@@ -82,7 +82,7 @@ export function bigBills(d: MoneyData): BigBill[] {
     if (next === now && paid.has(`r:${r.id}|${now}`)) next = addM(next, step);
     const left = Math.max(0, diffM(now, next));
     // Months you can still put money aside: this month up to the month before it's due (at least 1).
-    return { r, step, next, left, amt: num(r.amount), months: Math.max(1, left) };
+    return { r, step, next, left, amt: amountIn(r as never, next), months: Math.max(1, left) };
   }).sort((a, b) => a.next.localeCompare(b.next));
 }
 

@@ -11,7 +11,7 @@ import { esc } from "../../../core/dom.ts";
 import { addM, dayIn, dLabel, lastDay, mShort, ymOf, type Day } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { cardInfo, countsAcc, dueOf, type Account } from "../calc/accounts.ts";
-import { cardBills, catName, fmtD, FREQ, NSE_HOL, recurs, type Recurring } from "../calc/plan.ts";
+import { amountIn, cardBills, catName, fmtD, FREQ, NSE_HOL, recurs, type Recurring } from "../calc/plan.ts";
 import { bigBills, itemDate } from "../calc/reserve.ts";
 import { forecast } from "../calc/forecast.ts";
 import { propList, reserveAcc, type Property } from "../calc/properties.ts";
@@ -79,7 +79,7 @@ export function reminderItems(d: MoneyData): { t: string; d: Day; rr: string; s:
     }
     return null;
   };
-  for (const r of d.live<Recurring>("recurring")) if ((!r.end || r.end >= now) && r.day && r.freq !== "once") { const st = FREQ[String(r.freq)] || 1, fd = firstDue(r); if (!fd) continue; out.push({ t: `${r.name}${r.type === "income" ? "" : " due"}`, d: fd, rr: `FREQ=MONTHLY;INTERVAL=${st};BYMONTHDAY=${+r.day}${r.end ? `;UNTIL=${lastDay(r.end).replace(/-/g, "")}` : ""}`, s: `${money(num(r.amount))} · ${FREQ_LBL[String(r.freq)]}` }); }
+  for (const r of d.live<Recurring>("recurring")) if ((!r.end || r.end >= now) && r.day && r.freq !== "once") { const st = FREQ[String(r.freq)] || 1, fd = firstDue(r); if (!fd) continue; out.push({ t: `${r.name}${r.type === "income" ? "" : " due"}`, d: fd, rr: `FREQ=MONTHLY;INTERVAL=${st};BYMONTHDAY=${+r.day}${r.end ? `;UNTIL=${lastDay(r.end).replace(/-/g, "")}` : ""}`, s: `${money(amountIn(r as never, now))} · ${FREQ_LBL[String(r.freq)]}` }); }
   for (const a of d.live<Account & { dueDay?: number }>("accounts")) if (a.type === "card" && countsAcc(a) && num(a.dueDay)) out.push({ t: `${a.name} bill due`, d: nextDate(d, num(a.dueDay)), rr: `FREQ=MONTHLY;BYMONTHDAY=${num(a.dueDay)}`, s: "Credit card · every month" });
   for (const l of d.live<Loan & { name?: string }>("loans")) {
     const b = bankOf(l) as { day?: number } | null, s = schedule(d, l);

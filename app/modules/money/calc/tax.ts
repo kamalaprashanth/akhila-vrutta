@@ -34,13 +34,15 @@ export const usDivs = (d: MoneyData): UsDiv[] => d.live<UsDiv>("settings").filte
 export const usInr = (x: UsDiv, v = num(x.usd)): Paise => Math.round(v * num(x.rate) * 100);
 
 const isInterest = (d: MoneyData, id: string | undefined): boolean => { const c = id ? d.byId<Rec & { name?: string; parentId?: string }>("categories", id) : undefined; return !!c && (/interest/i.test(String(c.name)) || (!!c.parentId && /interest/i.test(catName(d, c.parentId)))); };
-export interface IntRow { acc: string; got: Paise; due: Paise }
+export interface IntRow { acc: string; /** what it came from when that isn't a bank balance: Bonds, FD / RD */ of?: string; got: Paise; due: Paise }
+/** The kind inside an Interest category that isn't a bank's own interest, by its name. */
+const intKind = (d: MoneyData, id: string | undefined): string => { const c = id ? d.byId<Rec & { name?: string; parentId?: string }>("categories", id) : undefined, n = String(c?.name ?? ""); return !c?.parentId || /interest|sav|bank/i.test(n) ? "" : n; };
 /** Savings interest by account: recorded this tax year, and still planned until March. */
 export function interestYear(d: MoneyData, fy: number): IntRow[] {
-  const R = new Map<string, IntRow>(), at = (a: string): IntRow => { if (!R.has(a)) R.set(a, { acc: a, got: 0, due: 0 }); return R.get(a)!; };
-  for (const t of d.live<Txn & { categoryId?: string; paidBy?: string }>("txns")) if (t.type === "income" && !t.paidBy && fyOf(t.date ?? "") === fy && isInterest(d, t.categoryId) && !isDividend(d, t)) at(t.accountId ?? "").got += num(t.amount);
+  const R = new Map<string, IntRow>(), at = (a: string, id?: string): IntRow => { const of = intKind(d, id), k = `${a}|${of}`; if (!R.has(k)) R.set(k, { acc: a, ...(of ? { of } : {}), got: 0, due: 0 }); return R.get(k)!; };
+  for (const t of d.live<Txn & { categoryId?: string; paidBy?: string }>("txns")) if (t.type === "income" && !t.paidBy && fyOf(t.date ?? "") === fy && isInterest(d, t.categoryId) && !isDividend(d, t)) at(t.accountId ?? "", t.categoryId).got += num(t.amount);
   const paid = paidMap(d), now = ymOf(d.today);
-  for (const ym of fyMonths(fy)) if (ym >= now) for (const it of planFor(d, ym)) if (it.type === "income" && !paid.has(it.key) && isInterest(d, it.categoryId ?? undefined)) at((it as { accountId?: string }).accountId ?? "").due += num(it.amount);
+  for (const ym of fyMonths(fy)) if (ym >= now) for (const it of planFor(d, ym)) if (it.type === "income" && !paid.has(it.key) && isInterest(d, it.categoryId ?? undefined)) at((it as { accountId?: string }).accountId ?? "", it.categoryId ?? undefined).due += num(it.amount);
   return [...R.values()].filter((r) => r.got + r.due > 0).sort((a, b) => b.got + b.due - a.got - a.due);
 }
 

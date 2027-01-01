@@ -43,7 +43,7 @@ function money(v: HomeView): string {
   const PAY = 4, rest = dm.pay.slice(PAY);
   const pays = dm.pay.slice(0, PAY).map((o) => row("receipt", o.name, `${formatINR(o.amount)}, ${due(o.date)}`, html`<button type="button" class="btn sm pri" data-ptpay="${o.key}" aria-label="Pay ${o.name}">Pay</button>`, { late: o.date < td })).join("")
     + (rest.length ? html`<a class="s-more" href="#/money/home">${String(rest.length)} more, ${formatINR(sumBy(rest, (o) => o.amount))}</a>` : "");
-  const moves = dm.moves.map((x, i) => row("bank", `${x.from} to ${x.to}`, `Move by Tue ${tue}`, html`${raw(amt(`mv${String(i)}`, x.amt, `${x.from} to ${x.to}`))}<button type="button" class="btn sm pri" ${raw(x.act)}>Move</button>`, { under: why(`mv${String(i)}`, x.why) })).join("");
+  const moves = dm.moves.map((x, i) => row("bank", `${x.from} to ${x.to}`, `Move by ${v.weekday(x.by)} ${v.short(x.by)}`, html`${raw(amt(`mv${String(i)}`, x.amt, `${x.from} to ${x.to}`))}<button type="button" class="btn sm pri" ${raw(x.act)}>Move</button>`, { under: why(`mv${String(i)}`, x.why) })).join("");
   // what to move comes first: the bills are paid from it (approved mockup)
   const pay = dm.pay.length || dm.moves.length ? card(dm.isTue ? "Pay today" : "Pay by Tuesday", moves + pays, html`<a class="s-link" href="#/money/home">${dm.isTue ? "Money" : tue}</a>`, "dbmc") : "";
   const pk = dm.park;

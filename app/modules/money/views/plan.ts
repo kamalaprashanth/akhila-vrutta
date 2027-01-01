@@ -350,7 +350,7 @@ export function planHtml(d: MoneyData, st: PlanState, h: PageHost): string {
   <div class="btns" style="margin-top:12px"><button class="btn addw" type="button" id="addRec">+ Add regular item</button></div><input class="lsearch" type="search" data-lsearch placeholder="Search by name" aria-label="Search this list" autocomplete="off">
   <p class="note">Set these up once. Each one appears in Plan › Month on its schedule, in Cash flow, and in Insights.</p>
   ${active.length ? "" : startersHtml()}${repeatsSection(d, h)}
-  ${groups.map(([ttl, hint, list]) => `<div class="sh"><h3 aria-level="2">${ttl}</h3>${sumBy(list, monthlyOf) > 50 ? `<span class="note" style="margin:0">${money(sumBy(list, monthlyOf))} a month</span>` : ""}</div>
+  ${groups.map(([ttl, hint, list]) => `<div class="sh"><h3 aria-level="2">${ttl}</h3>${sumBy(list, (r) => monthlyOf(r, now)) > 50 ? `<span class="note" style="margin:0">${money(sumBy(list, (r) => monthlyOf(r, now)))} a month</span>` : ""}</div>
     <div class="list">${list.length ? list.sort((a, b) => num(b.amount) - num(a.amount)).map(rline).join("") : `<div class="empty" style="padding:12px 14px">${hint}. None yet.</div>`}</div>`).join("")}
   ${past.length ? `<details class="fm" style="margin-top:20px"><summary><span class="mn">Ended</span><span class="sub" style="text-align:right">${past.length}</span></summary><div class="list" style="border-radius:0">${past.map(rline).join("")}</div></details>` : ""}`;
   return regularFolded(d, st, seg, active, past, rline, groups, h);
@@ -360,7 +360,7 @@ export function planHtml(d: MoneyData, st: PlanState, h: PageHost): string {
  *  an open group shows its five biggest, then "Show all". Searching opens what matches. */
 function regularFolded(d: MoneyData, st: PlanState, seg: string, active: Recurring[], past: Recurring[],
   rline: (r: Recurring) => string, groups0: [string, string, Recurring[]][], h: PageHost): string {
-  const F = st.regF || "all", oneOff = (r: Recurring): boolean => r.freq === "once", isMo = (r: Recurring): boolean => r.freq === "monthly" || !r.freq;
+  const now = ymOf(d.today), F = st.regF || "all", oneOff = (r: Recurring): boolean => r.freq === "once", isMo = (r: Recurring): boolean => r.freq === "monthly" || !r.freq;
   const fOk = (r: Recurring): boolean => F === "all" || (F === "monthly" ? isMo(r) : F === "longer" ? !isMo(r) && !oneOff(r) : F === "once" ? oneOff(r) : false);
   const chips: [string, string, number][] = [["all", "All", active.length], ["monthly", "Monthly", active.filter(isMo).length], ["longer", "Quarterly & yearly", active.filter((r) => !isMo(r) && !oneOff(r)).length], ["once", "Once", active.filter(oneOff).length], ["ended", "Ended", past.length]];
   const chipHtml = `<div class="rgf" role="group" aria-label="Show">${chips.filter(([k, , n]) => n || k === "all" || k === F).map(([k, l, n]) => `<button type="button" class="chip chipbtn" data-rgf="${k}" aria-pressed="${F === k}">${l} ${n}</button>`).join("")}</div>`;
@@ -368,7 +368,7 @@ function regularFolded(d: MoneyData, st: PlanState, seg: string, active: Recurri
   const groups: [string, string, string, Recurring[]][] = [...groups0.map(([t, hnt, L], i) => [["inc", "bill", "bud", "inv"][i]!, t, hnt, L] as [string, string, string, Recurring[]]), ...(transfers.length ? [["tr", "Transfers", "Money moved between your accounts", transfers] as [string, string, string, Recurring[]]] : [])];
   const open = new Set(st.regOpen ?? []), all = new Set(st.regAll ?? []);
   const groupHtml = ([k, ttl, hint, L0]: [string, string, string, Recurring[]]): string => {
-    const L = L0.filter(fOk).sort((a, b) => num(b.amount) - num(a.amount)), on = open.has(k), mo = sumBy(L, monthlyOf);
+    const L = L0.filter(fOk).sort((a, b) => amountIn(b as never, now) - amountIn(a as never, now)), on = open.has(k), mo = sumBy(L, (r) => monthlyOf(r, now));
     if (!L.length && F !== "all") return "";
     const rows = L.map((r, i) => { const x = rline(r); return i >= 5 && !all.has(k) ? x.replace('<div class="row tap"', '<div class="row tap rmore" hidden') : x; }).join("");
     return `<div class="rgrp"><button type="button" class="rgh" data-rgo="${k}" aria-expanded="${on}"><span class="rgt">${ttl.replace(/<[^>]+>/g, "")}</span><span class="rgn">${L.length}</span><span class="rga">${mo > 50 ? `${money(mo)}<small>/mo</small>` : ""}</span><span class="rgc" aria-hidden="true">${on ? "⌄" : "›"}</span></button>

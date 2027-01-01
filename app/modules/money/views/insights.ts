@@ -260,7 +260,7 @@ function vYear(d: MoneyData, st: InsState): string {
     ${F.map((f, i) => `<tr class="tap ${months[i] === now ? "cur" : ""} ${f.kind === "plan" ? "pl" : ""}" data-ym="${months[i]}" role="button" tabindex="0"><td>${MN[i]} ${kindTag(f)}</td><td class="in">${nb(f.income)}</td><td>${nb(f.expense)}</td><td>${nb(f.investment)}</td>${SA ? `<td>${nb(f.setAside || 0)}</td>` : ""}<td class="${f.balance < -50 ? "neg" : ""}">${nb(f.balance)}</td></tr>`).join("")}
     <tr class="tot"><td>Total</td><td class="in">${nb(T.income)}</td><td>${nb(T.expense)}</td><td>${nb(T.investment)}</td>${SA ? `<td>${nb(T.setAside)}</td>` : ""}<td class="${T.balance < -50 ? "neg" : ""}">${nb(T.balance)}</td></tr>
   </tbody></table></div>
-  <p class="note">Balance = income − expenses − investments${SA ? " − set aside for big bills" : ""} for that month. Past months use your entries; ${mLabel(now)} adds what's still due; later months show the plan (EMIs, SIPs, budgets, salary). Tap a month to see its transactions. Card spends count in the month their bill is due, under their own categories.</p>`
+  <p class="note">Balance = income − expenses − investments${SA ? " − set aside for big bills" : ""} for that month. Income includes what was left from the month before, when you carry it over. Past months use your entries; ${mLabel(now)} adds what's still due; later months show the plan (EMIs, SIPs, budgets, salary). Tap a month to see its transactions. Card spends count in the month their bill is due, under their own categories.</p>`
     : `<div style="height:12px"></div>${catTable(tab === "income" ? "byInc" : "byCat", tab === "income")}
   <p class="note">Main categories; subcategories are added into their main category. Shaded columns are planned, not yet spent.</p>`}`;
 }

@@ -336,7 +336,7 @@ html.orb .hbv :is(.hbmore b,.hbct){font-size:17px;font-weight:600}html.orb .hbv 
 html.orb .o-rval{background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;min-height:44px;cursor:pointer}html.orb .o-rbtn{display:flex;gap:6px}html.orb .o-rnote{flex-basis:100%;font-size:17px;color:var(--o-ink)}
 html.orb .o-one .o-old>.rcact{display:flex;align-items:center;gap:10px}html.orb .o-one .o-old>.rcact>.lnk{margin-left:auto}html.orb a.o-link.o-nochev::after{content:none}
 html.orb .o-one>.o-sec>.o-ob{width:100%}
-.o-pic{display:flex;gap:14px;align-items:center}.o-acts,.o-nums{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}html.orb .o-chips .o-chip{flex:none}.o-row .o-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}html.orb .o-row button.o-link{border:0;font-family:inherit;min-height:40px;cursor:pointer}.o-two{display:grid;gap:12px}
+.o-pic{display:flex;gap:14px;align-items:center}.o-acts:not(.o-two),.o-nums{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}html.orb .o-chips .o-chip{flex:none}.o-row .o-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}html.orb .o-row button.o-link{border:0;font-family:inherit;min-height:40px;cursor:pointer}
 html.big .o-row:has(>.o-done:last-child){position:relative;padding-right:32px}html.big .o-row>.o-done:last-child{position:absolute;right:0;top:18px}html.orb .o-row>.bksw,html.orb label.o-row.bksw{flex-wrap:nowrap}
 .o-pick1.on{background:var(--o-tint);border-color:var(--o-link);color:var(--o-link)}
 /* Admin */
@@ -369,3 +369,9 @@ html.orb input.hdsw:checked{background:var(--o-tick)!important}html.orb .hdc .bt
 /* Messages: the line under the title (drawings Sync, Offline) */
 html.orb .syncline{background:none!important;color:var(--o-ink)!important;margin:-4px 0 10px;padding:0 20px;gap:8px;font-size:15px;font-weight:600;border-radius:0}html.orb .syncline svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}html.orb .syncline #slSignIn{margin-left:8px;color:var(--o-link);background:none;border:0;padding:8px 4px;min-height:44px;font:700 15px/1.2 var(--sans);text-decoration:underline;cursor:pointer}
 html.orb .o-pinsw{display:flex;flex-direction:column;align-items:flex-end;gap:6px}html.orb .o-sec>.o-ob{width:100%}
+/* 1 Jan 2027, the check of every page: tables behind a graph, the payoff plan's figures, the last old card edges */
+html.orb #moneyView .o-old .o-tbl table{width:100%;border-collapse:collapse;font-size:14px}.o-tbl .tw{overflow-x:auto}html.orb #moneyView .o-tbl :is(th,td){padding:10px 8px;text-align:right;white-space:nowrap;border-top:1px solid #E4E6F2}html.orb #moneyView .o-tbl :is(th,td):first-child{text-align:left;position:sticky;left:0;background:#fff}html.orb #moneyView .o-tbl thead th{border-top:0;color:var(--o-soft);font-weight:600}
+html.orb #moneyView .o-old .simout .k{font-size:14px;color:var(--o-soft)}html.orb #moneyView .o-old .simout .v{font-size:17px;font-weight:800;color:var(--o-ink)}html.orb #moneyView .o-old .simout .v.in{color:var(--o-good)}
+html.orb .o-pg .ptcard{border:1px solid rgba(70,54,217,.08)!important;border-radius:26px!important}
+.o-side .o-two{display:grid;gap:8px}.o-side .o-two .o-ob{width:100%}
+html.orb .o-old .kv>b{display:block;text-align:right}

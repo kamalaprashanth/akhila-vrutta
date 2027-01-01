@@ -10,7 +10,7 @@ import { MONEY_COLLECTIONS } from "../../../core/store.ts";
 import { mLabel } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Rec, type Txn } from "../calc/data.ts";
 import { balances, type Account } from "../calc/accounts.ts";
-import { accName, catName } from "../calc/plan.ts";
+import { accName, amountIn, catName } from "../calc/plan.ts";
 import { holdingSum, invTypeOf, netWorth, type Holding } from "../calc/invest.ts";
 import { kindOf, loanSum } from "../calc/loans.ts";
 import { monthFigures } from "../calc/insights.ts";
@@ -56,7 +56,7 @@ export function excelSheets(d: MoneyData): XlSheet[] {
   type A = Account & { opening?: number; stmtDay?: number; dueDay?: number; main?: boolean };
   const acc = d.live<A>("accounts").map((a) => [a.name, ACC_LBL[String(a.type)] || a.type, R(bal.get(a.id) || 0), R(a.opening || 0), a.stmtDay || "", a.dueDay || "", a.main ? "Yes" : ""]);
   type RR = Rec & { name: string; budget?: boolean; type: string; amount?: number; freq?: string; day?: number; start?: string; end?: string; accountId?: string; instrument?: string; categoryId?: string; invType?: string };
-  const rec = d.live<RR>("recurring").map((r) => [r.name, r.budget ? "Budget" : (TYPE_LBL[r.type] || r.type), R(r.amount), FREQ_LBL[String(r.freq)] || r.freq, r.day || "", r.start || "", r.end || "", r.accountId ? accName(d, r.accountId) : "", r.type === "investment" ? (r.instrument || "") : (r.categoryId ? catName(d, r.categoryId) : ""), r.type === "investment" ? (r.invType || "") : ""]);
+  const rec = d.live<RR>("recurring").map((r) => [r.name, r.budget ? "Budget" : (TYPE_LBL[r.type] || r.type), R(amountIn(r as never, d.today.slice(0, 7))), FREQ_LBL[String(r.freq)] || r.freq, r.day || "", r.start || "", r.end || "", r.accountId ? accName(d, r.accountId) : "", r.type === "investment" ? (r.instrument || "") : (r.categoryId ? catName(d, r.categoryId) : ""), r.type === "investment" ? (r.invType || "") : ""]);
   const loans = d.live<Loan & { name?: string; lender?: string }>("loans").map((l) => { const x = loanSum(d, l); return [l.name, KIND_LBL[kindOf(l)] || "", l.lender || "", R(x.out), x.emiNow ? R(x.emiNow) : "", x.rateNow || "", x.end || "", isClosed(d, l, x) ? "Closed" : "Open"]; });
   const hold = d.live<Holding & { platform?: string }>("holdings").map((h) => { const x = holdingSum(d, h); return [h.name, h.type, h.platform || "", x.byUnits ? x.units : "", R(x.inv), R(x.value), x.isUsd ? x.usdValue : "", x.isUsd ? (+(h.fx ?? 0) || "") : "", R(x.gain), x.inv > 0 ? x.gain / x.inv : "", x.asOf || "", h.excludeNW ? "No" : "Yes"]; });
   const y = d.today.slice(0, 4), months = Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`).map((ym) => { const f = monthFigures(d, ym); return [mLabel(ym), f.kind === "actual" ? "Actual" : f.kind === "projected" ? "So far + still due" : "Plan", R(f.income), R(f.expense), R(f.investment), R(f.income - f.expense - f.investment)]; });

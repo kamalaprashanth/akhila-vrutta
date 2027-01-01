@@ -1,4 +1,5 @@
 /** The shell: unlock, then header, tab bar and routing between modules. */
+import { markStep, noteStep, stepBack } from "./core/steps.ts";
 import { isNew } from "./core/look.ts";
 import { backTo, bar, me, rail, spotOf, tabs, titleOf } from "./orbit/frame.ts";
 import { greetNow, meSheet } from "./orbit/me.ts";
@@ -178,6 +179,7 @@ function installShell(): void {
   // the header's back arrow on a section under More
   $("#backBtn")?.addEventListener("click", (e) => {
     if (MODULES.find((m) => m.id === routeId())?.up?.()) return;   // Money: a level inside a page, or a step back in the history
+    if (stepBack()) return;   // the new design: the page this one was opened from
     location.hash = (e.currentTarget as HTMLElement).dataset.to || "#/more";
   });
   // the left-edge swipe and the side menu on a phone are gone: More is in the bottom bar (owner, 10 Dec 2026)
@@ -206,6 +208,7 @@ async function boot(): Promise<void> {
     render();
     window.dispatchEvent(new Event("av:refresh"));
   });
+  markStep(); window.addEventListener("hashchange", markStep); window.addEventListener("av:shell", noteStep);   // first: what opened this page
   window.addEventListener("hashchange", () => onRoute(location.hash));   // before render: leaving Admin or Money hides them again
   window.addEventListener("hashchange", render);
   if (!config().firebase) { hideBoot(); render(); return; } // local and test builds run without the cloud

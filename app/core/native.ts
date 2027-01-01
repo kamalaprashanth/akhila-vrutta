@@ -65,6 +65,8 @@ export function backTo(here: string, up: string, home: string): string {
 }
 async function back(home: string, hint: (t: string) => void): Promise<void> {
   for (const c of closers) if (c()) return;
+  // the page's own arrow, exactly as if tapped: a page inside a page (Plan, Cash flow) closes first (1 Jan 2027: it went to Today)
+  const arrow = document.getElementById("backBtn"); if (arrow && !arrow.hidden && arrow.dataset.to) { arrow.click(); return; }
   const to = backTo(location.hash, document.getElementById("backBtn")?.dataset.to ?? "", home);
   if (to) { location.hash = to; return; }
   if (Date.now() - exitArmed < 2000) { await nativeCall("App", "exitApp"); return; }

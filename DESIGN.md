@@ -242,6 +242,11 @@ colours and type.
 - **Admin, the plan page, the activity log** (`admin.ts`): Admin says what's wrong first. Emails show only when a person is opened.
 - **Lock** (`core/lock.ts`): the same forms in both looks; only the picture and colours change. **Chats**: the PIN is six dots; the list
   never shows a message, since each chat has its own PIN; your own messages are light violet.
+- **Back** (1 Jan 2027, `app/core/steps.ts`): the arrow, the browser's Back and the phone's Back return to the page this one was opened
+  from; a page opened straight from its address uses its fixed parent. Going up to a parent never leads back down.
+- **Say what a total covers** (1 Jan 2027): a figure for the month's end, with what's still due, or for one account says so beside it, and
+  money left from the month before has its own line. A graph over months has "See every month" under it, with the table. An old card bill shows
+  the day it was really due.
 - **Check**: `tests/e2e/newlook.mjs`, the longer jobs in `newflows.mjs`, Life in `newlife.mjs`, Admin in `newadmin.mjs`.
 
 ## Keyboard and screen reader (Phase 5, approved 23 Dec 2026)

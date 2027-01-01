@@ -119,7 +119,7 @@ function propBody(d: MoneyData, S: PropState): string | null {
   }
   /* loan */
   const l = IL;
-  if (!l) { body = `${acts}${seg}<div class="epfb"><div class="list"><div class="empty">No loan linked. If this property has a loan, add it in Plan, then pick it here.</div></div><div class="btns" style="margin-top:12px"><button class="btn sm pri" type="button" data-pact="edit">Link a loan</button></div></div>`; return head + body; }
+  if (!l) { body = `${acts}${seg}<div class="epfb"><div class="list"><div class="empty">No loan linked. If this property has a loan, add it in ${isNew() ? "Wealth, Loans" : "Accounts, Loans"}, then pick it here.</div></div><div class="btns" style="margin-top:12px"><button class="btn sm pri" type="button" data-pact="edit">Link a loan</button></div></div>`; return head + body; }
   const x = loanSum(d, l), st = I.st as (NonNullable<Property["stmt"]> & { bank?: string }) | null;
   const chgItems = sumBy(propCats(d).filter((k) => k.g === "loan" && pcHow(k) === "cost"), (k) => c.by[k.k] || 0);
   body = `${acts}${seg}<div class="epfb"><div class="card"><b>${esc(l.name)} · ${esc(l.lender || "")}</b><div class="kv">

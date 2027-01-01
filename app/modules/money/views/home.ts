@@ -146,7 +146,7 @@ function tueReadiness(d: MoneyData): Shortfall[] {
 export interface DashMoney {
   name: string; cb: Paise; end: Paise; endWhy: string;
   tue: Day; isTue: boolean; pay: { key: string; name: string; amount: Paise; date: Day }[];
-  moves: { from: string; to: string; amt: Paise; act: string; why: string }[];
+  moves: { from: string; to: string; amt: Paise; /** the last day to move it */ by: Day; act: string; why: string }[];
   park: { to: string; amt: Paise; till: Day | null; earns: Paise; why: string } | null;
   confirm: { key: string; t: string; s: string; a: Paise; act: string }[];
   /** investments whose value is older than a month or not set, of how many */ toValue: { left: string[]; of: number } | null;
@@ -155,10 +155,10 @@ export function dashMoney(d: MoneyData): DashMoney | null {
   const f = mainFigures(d), mn = mainAcc(d);
   if (!f || !mn) return null;
   const td = d.today, T = payTue(d), end = addDays(T, 6), endM = lastDay(ymOf(td));
-  const pay = weekBills(d).pay.map((o) => ({ key: o.key, name: o.name, amount: o.amount, date: o.date }));
+  const pay = weekBills(d).pay.map((o) => ({ key: o.key, name: o.name, amount: o.amount, date: o.dueOn ?? o.date }));
   const moves = tueReadiness(d).filter((s) => s.from && s.by! <= end).map((s) => isBringBack(d, s)
-    ? { from: String(s.from!.name), to: String(s.acc.name), amt: s.first, act: `data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(parkedFor(d, s))}"`, why: `Parked for ${esc(parkedFor(d, s))}; ${esc(s.acc.name)} pays them on ${dShort(s.date)}.` }
-    : { from: String(s.from!.name), to: String(s.acc.name), amt: s.first, act: `data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(s.item.name)}"`, why: `${esc(s.acc.name)} is ${shortHead(s)}: ${shortWhy(s)}.` });
+    ? { from: String(s.from!.name), to: String(s.acc.name), amt: s.first, by: s.by!, act: `data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(parkedFor(d, s))}"`, why: `Parked for ${esc(parkedFor(d, s))}; ${esc(s.acc.name)} pays them on ${dShort(s.date)}.` }
+    : { from: String(s.from!.name), to: String(s.acc.name), amt: s.first, by: s.by!, act: `data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(s.item.name)}"`, why: `${esc(s.acc.name)} is ${shortHead(s)}: ${shortWhy(s)}.` });
   let park: DashMoney["park"] = null;
   const m = monthSetAside(d);
   if (m?.park) {
@@ -193,7 +193,7 @@ export function payTueParts(d: MoneyData, st: HomeState) {
     ${st.ptNext ? `<div class="ptnl">${next.map((o) => `<div><span>${esc(o.name)}</span><b>${rs0(o.amount)}</b></div>`).join("")}</div>` : ""}` : "";
   const n = pay.length;
   const split = (o: typeof O[number]): [string, string] => { const i = o.name.indexOf(" · "); return (o.src as string) === "pp" && i > 0 ? [o.name.slice(i + 3), o.name.slice(0, i)] : [o.name, ""]; };
-  const when = (o: typeof O[number]): string => { if (o.date < td) return `<span class="ccbad">was due ${dShort(o.date)}</span>`; if (o.anyDay) return `any day in ${MN[+o.ym.slice(5) - 1]}`; if (!isTue && o.date < T) return `<span class="ccbad">due ${dShort(o.date)} · before Tue</span>`; return `due ${dLabel(o.date)}`; };
+  const when = (o: typeof O[number]): string => { const was = o.dueOn ?? o.date; if (was < td) return `<span class="ccbad">was due ${dShort(was)}</span>`; if (o.anyDay) return `any day in ${MN[+o.ym.slice(5) - 1]}`; if (!isTue && o.date < T) return `<span class="ccbad">due ${dShort(o.date)} · before Tue</span>`; return `due ${dLabel(o.date)}`; };
   const row = (main: string, sub: string, amt: string, btn: string): string => `<div class="ptrow"><div class="main"><div class="t">${main}</div><div class="s">${sub}</div></div><div class="amt">${amt}</div>${btn}</div>`;
   // with parking (7 Dec 2026), each card bill says which account pays it: where it's parked, or the main account
   const pa = parkAcc(d), mn = mainAcc(d);
@@ -202,7 +202,7 @@ export function payTueParts(d: MoneyData, st: HomeState) {
     const st = o.key.split("|")[1] ?? "", b = (id: string, n: string): string => `<button type="button" class="${o.acc === id ? "on" : ""}" aria-pressed="${o.acc === id}" data-ptsrc="${esc(o.id!)}|${esc(st)}|${esc(id)}">${esc(n)}</button>`;
     return `<span class="pksw" role="group" aria-label="Pay from">${b(pa.id, String(pa.name))}${b(mn.id, String(mn.name))}</span>`;
   };
-  const payRows = pay.map((o) => { const [m, pre] = split(o), sw = src(o), r = row(`${o.date < td ? "⚠ " : ""}${esc(m)}`, `${pre ? esc(pre) + " · " : ""}${when(o)}`, rs0(o.amount), `<button class="btn sm pri" type="button" data-ptpay="${esc(o.key)}">Pay</button>`);
+  const payRows = pay.map((o) => { const [m, pre] = split(o), sw = src(o), r = row(`${(o.dueOn ?? o.date) < td ? "⚠ " : ""}${esc(m)}`, `${pre ? esc(pre) + " · " : ""}${when(o)}`, rs0(o.amount), `<button class="btn sm pri" type="button" data-ptpay="${esc(o.key)}">Pay</button>`);
     void sw; return r; }).join("");   // no "Pay from" switch on the card (owner, 11 Dec 2026)
   const moveRows = moves.map((s) => isBringBack(d, s)
     ? row(`↩ Bring back from ${esc(s.from!.name)}`, `parked for ${esc(parkedFor(d, s))} · ${esc(s.acc.name)} pays them · ${dShort(s.date)}`, rs0(s.first), `<button class="btn sm pri" type="button" data-ptmove="${esc(s.acc.id)}|${esc(s.from!.id)}|${s.first / 100}|${esc(parkedFor(d, s))}">Bring back</button>`)

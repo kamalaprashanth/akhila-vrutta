@@ -1,4 +1,6 @@
 /** Investments as one place to start (approved mockup 72, 29 Dec 2026): what needs a look, and where the money is kept. The holdings, charts and tax line are in accounts.ts. */
+import { isNew } from "../../../core/look.ts";
+import { tile } from "../../../orbit/parts.ts";
 import { divsTotal } from "../calc/stocks.ts";
 import { usCheck, usRec, usSite, usWork } from "../calc/us.ts";
 import { long } from "../ui/npsset.ts";
@@ -18,7 +20,9 @@ import { money } from "./txlist.ts";
 
 const CHEV = '<span class="chev" style="transform:rotate(-90deg)" aria-hidden="true"></span>';
 const head = (t: string): string => `<div class="sh"><h3 aria-level="2">${t}</h3></div>`;
-const tap = (t: string, s: string, attrs: string, right: string): string => `<div class="row tap" ${attrs} role="button" tabindex="0"><div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${right}</div>`;
+/** The new design's rows have a picture, like every other list there (1 Jan 2027). */
+const pic = (attrs: string): string => (!isNew() ? "" : /ivf/.test(attrs) ? tile("warn", "amber") : /kite/.test(attrs) ? tile("line", "blue") : /vested|indus/.test(attrs) ? tile("globe", "aqua") : /data-hold/.test(attrs) ? tile("bank", "blue") : tile("bars", "pink"));
+const tap = (t: string, s: string, attrs: string, right: string): string => `<div class="row tap" ${attrs} role="button" tabindex="0">${pic(attrs)}<div class="main"><div class="t">${t}</div><div class="s">${s}</div></div>${right}</div>`;
 const fix = '<span class="pill warn">Fix</span>', n = (c: number, w: string): string => `${c} ${w}${c === 1 ? "" : "s"}`;
 
 export function lookHtml(d: MoneyData): string {
