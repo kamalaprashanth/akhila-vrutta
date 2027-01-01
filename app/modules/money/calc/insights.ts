@@ -53,8 +53,11 @@ const txnsOf = (d: MoneyData, ym: YM): InvTxn[] => d.memo("txmonths", () => {
   return by;
 }).get(ym) ?? [];
 
-export function monthFigures(d: MoneyData, ym: YM): MonthFigures {
-  return d.memo(`mf:${ym}`, () => {
+/** How much of an amount counts, by the account it goes through (and whether it's still planned). Given by calc/hdfc.ts; all of it otherwise. */
+export type Share = (acc: string | null | undefined, v: Paise, plan: boolean) => Paise;
+const WHOLE: Share = (_a, v) => v;
+export const monthFigures = (d: MoneyData, ym: YM): MonthFigures => d.memo(`mf:${ym}`, () => figuresBy(d, ym, WHOLE));
+export function figuresBy(d: MoneyData, ym: YM, w: Share, inc: (acc: string | null | undefined) => boolean = (a) => countsIncome(d, a)): MonthFigures {
     const now = ymOf(d.today);
     const r: MonthFigures = { income: 0, expense: 0, investment: 0, kind: ym < now ? "actual" : ym === now ? "projected" : "plan",
       byCat: new Map(), byInc: new Map(), sub: new Map(), byInv: new Map(), setAside: 0, balance: 0, outside: 0, outAcc: [], extra: new Map() };
@@ -71,12 +74,12 @@ export function monthFigures(d: MoneyData, ym: YM): MonthFigures {
 
     for (const t of txnsOf(d, ym)) {
       if (offBook(t) || histCovered(d, t)) continue;
-      if (resvPaid(d, t)) { const v = sav.get(t.id) ?? 0, k = top(t.categoryId); if (v) { r.expense += v; addC(r.byCat, k, v); addS(k, t.categoryId || "none", v); addC(r.extra, k, v); } continue; }
-      if (isRepay(t)) { const v = num(t.amount); r.expense += v; addC(r.byCat, "repay", v); addS("repay", "repay", v); addC(r.extra, "repay", v); continue; }
-      if (t.type === "expense") { r.expense += num(t.amount); addC(r.byCat, top(t.categoryId), num(t.amount)); addS(top(t.categoryId), t.categoryId || "none", num(t.amount)); }
-      else if (t.type === "income" && !countsIncome(d, t.accountId)) out(t.accountId, num(t.amount));
+      if (resvPaid(d, t)) { const v = w(t.accountId, sav.get(t.id) ?? 0, false), k = top(t.categoryId); if (v) { r.expense += v; addC(r.byCat, k, v); addS(k, t.categoryId || "none", v); addC(r.extra, k, v); } continue; }
+      if (isRepay(t)) { const v = w(t.accountId, num(t.amount), false); if (!v) continue; r.expense += v; addC(r.byCat, "repay", v); addS("repay", "repay", v); addC(r.extra, "repay", v); continue; }
+      if (t.type === "expense") { const v = w(t.accountId, num(t.amount), false); if (!v && num(t.amount)) continue; r.expense += v; addC(r.byCat, top(t.categoryId), v); addS(top(t.categoryId), t.categoryId || "none", v); }
+      else if (t.type === "income" && !inc(t.accountId)) out(t.accountId, num(t.amount));
       else if (t.type === "income") { r.income += num(t.amount); addC(r.byInc, top(t.categoryId), num(t.amount)); addS(top(t.categoryId), t.categoryId || "none", num(t.amount)); }
-      else if (t.type === "investment") { r.investment += invNet(t); addC(r.byInv, t.instrument || "Investment", invNet(t)); const c = invChg(t); if (c) fee(c); }
+      else if (t.type === "investment") { const v = w(t.accountId, invNet(t), false); if (!v && invNet(t)) continue; r.investment += v; addC(r.byInv, t.instrument || "Investment", v); const c = w(t.accountId, invChg(t), false); if (c) fee(c); }
       else if (t.type === "carry" && t.dir === "in") { r.income += num(t.carry); addC(r.byInc, "carry", num(t.carry)); }
     }
     // Balances brought in from Money Manager are owed for past card spends: they count in the bill they fall into.
@@ -91,12 +94,12 @@ export function monthFigures(d: MoneyData, ym: YM): MonthFigures {
       const paid = paidMap(d);
       for (const it of planFor(d, ym)) {
         if (it.src === "c" || it.type === "transfer" || paid.has(it.key)) continue;
-        const v = resvPlanned(d, it) ? sav.get(it.key) ?? 0 : num(it.amount);
+        const acc = (it as { accountId?: string }).accountId, v0 = resvPlanned(d, it) ? sav.get(it.key) ?? 0 : num(it.amount), v = it.type === "income" ? v0 : w(acc, v0, true);
         if (!v) continue;
-        if (it.type === "income" && !countsIncome(d, (it as { accountId?: string }).accountId)) out((it as { accountId?: string }).accountId, v);
+        if (it.type === "income" && !inc((it as { accountId?: string }).accountId)) out((it as { accountId?: string }).accountId, v);
         else if (it.type === "income") { r.income += v; addC(r.byInc, top(it.categoryId), v); addS(top(it.categoryId), it.categoryId || "none", v); }
         else if (it.type === "investment") {
-          const c = Math.min(v, it.chg || 0);
+          const c = Math.min(v, w(acc, it.chg || 0, true));
           r.investment += v - c;
           addC(r.byInv, d.byId<Recurring & { instrument?: string }>("recurring", it.id)?.instrument || it.name, v - c);
           if (c) fee(c);
@@ -112,7 +115,6 @@ export function monthFigures(d: MoneyData, ym: YM): MonthFigures {
     r.setAside = setAsideOf(d, ym);
     r.balance = r.income - r.expense - r.investment - r.setAside;
     return r;
-  });
 }
 
 /** Names for the special category keys used in figures. */

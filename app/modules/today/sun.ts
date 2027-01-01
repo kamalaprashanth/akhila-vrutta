@@ -3,6 +3,7 @@
  * so every design shows the same amounts and does the same things.
  */
 import { sumBy } from "../money/calc/lists.ts";
+import { endOn } from "../money/calc/mainbank.ts";
 import { html, raw } from "../../core/dom.ts";
 import { formatINR } from "../../core/money.ts";
 import type { dashMoney, moneySummary } from "../money/views/home.ts";
@@ -38,7 +39,7 @@ function money(v: HomeView): string {
   const low = m.end < -5000;
   const hero = html`<section class="s-card s-bal"><a class="s-open" href="#/money/home"><span>${m.name} today</span><span class="s-go">Money</span></a>
     <b class="s-big">${formatINR(m.cb)}</b>
-    <button type="button" class="s-end${low ? " low" : ""}" data-why="end" aria-expanded="${String(v.why.has("end"))}">${raw(low ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>` : "")}<span>${low ? `Short by ${formatINR(-m.end)} at month end` : `${formatINR(m.end)} left at month end`}</span></button>
+    <button type="button" class="s-end${low ? " low" : ""}" data-why="end" aria-expanded="${String(v.why.has("end"))}">${raw(low ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>` : "")}<span>${endOn(m.name, td.slice(0, 7), low)}: ${formatINR(Math.abs(m.end))}</span></button>
     ${raw(why("end", dm.endWhy))}<p class="s-spent">${formatINR(m.spent)} spent this month</p></section>`;
   const PAY = 4, rest = dm.pay.slice(PAY);
   const pays = dm.pay.slice(0, PAY).map((o) => row("receipt", o.name, `${formatINR(o.amount)}, ${due(o.date)}`, html`<button type="button" class="btn sm pri" data-ptpay="${o.key}" aria-label="Pay ${o.name}">Pay</button>`, { late: o.date < td })).join("")

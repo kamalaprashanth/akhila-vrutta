@@ -133,7 +133,7 @@ export const ARTICLES: Article[] = [
     "<b>Net worth</b> is everything you have minus everything you owe; the Accounts overview shows how it changes month by month.",
   ] },
   { id: "insights", area: "money", title: "Insights", sub: "Where the money went", body: [
-    "Activity › <b>Insights</b> shows a month's spending by category, how it compares with earlier months (<b>Trends</b>), and the whole year (<b>Year</b>) including the reserve. <b>Tax</b> there has this year's tax, tax if you sell (LTCG and STCG), interest and dividends, and deductions.",
+    "Activity › <b>Insights</b> shows a month's spending by category, how it compares with earlier months (<b>Trends</b>), and the whole year (<b>Year</b>) including the reserve. It counts only your main bank: what came into it, what left it and what's left at the month's end, the same amount Home and Money show. Money sent to another account counts as what it pays for. <b>Tax</b> there has this year's tax, tax if you sell (LTCG and STCG), interest and dividends, and deductions.",
     "<b>Dividends</b>: open a stock in Accounts › Invest, tap <b>Purchases, dividends and tax</b>, then <b>Add a dividend</b>. An Indian one is saved as income and linked to that stock. A US one is typed in dollars, with the US tax cut and the dollar rate; it counts in your tax in rupees and doesn't change any bank balance.",
     "Categories can have <b>limits</b>: set one and Insights shows how much of it is used this month.",
   ] },

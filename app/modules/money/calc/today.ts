@@ -9,7 +9,7 @@ import { reserveAcc } from "./properties.ts";
 import { sumBy } from "./lists.ts";
 
 type Row = ForecastRow;
-export interface MainFigures { name: string; cb: Paise; inS: Paise; outS: Paise; end: Paise; back: Paise; intIn: Paise; later: Paise; early: Paise; /** part of `outS`: what other accounts still need from it this month */ moves: MoveOut[]; moveS: Paise }
+export interface MainFigures { name: string; cb: Paise; inS: Paise; outS: Paise; end: Paise; back: Paise; intIn: Paise; later: Paise; early: Paise; /** part of `outS`: what other accounts still need from it this month */ moves: MoveOut[]; moveS: Paise; /** part of `outS`: parked for bills another account pays (they leave for good) */ parked: Paise }
 export interface MoveOut { to: string; amt: Paise; by: Day }
 /** What the main account must still give his other accounts this month, so that their EMIs, bills and purchases can go out: the moves the
  *  app itself asks for (owner, 1 Jan 2027). Once a move is recorded, the other account has the money and it leaves this list. */
@@ -43,7 +43,7 @@ export function mainFigures(d: MoneyData): MainFigures | null {
   const amt = (r: Row): Paise => num(r.amount);
   const inS = sumBy(pend.filter(isIn), amt) + saIn + back, moves = movesOut(d), moveS = sumBy(moves, (x) => x.amt), outS = sumBy(pend.filter((r) => !isIn(r)), amt) + saOut + moveS;
   const intIn = sumBy(pend.filter((r) => r.src === "i"), amt);
-  return { name: String(m.name), cb: cbToday, inS, outS, end: cbToday + later + inS - outS - early, back, intIn, later, early, moves, moveS };
+  return { name: String(m.name), cb: cbToday, inS, outS, end: cbToday + later + inS - outS - early, back, intIn, later, early, moves, moveS, parked: ra && ra.id !== m.id ? pk : 0 };
 }
 
 /** The main account's month (owner, 31 Dec 2026): what it had and got, what goes out of it, and what's left at the month's end, which is

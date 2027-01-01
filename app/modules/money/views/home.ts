@@ -24,6 +24,7 @@ import { kindOf, schedule } from "../calc/loans.ts";
 import { money, txLine, type Tx } from "./txlist.ts";
 import { CC, rs0, short } from "./accounts.ts";
 import { sumBy } from "../calc/lists.ts";
+import { endOn } from "../calc/mainbank.ts";
 import { mainFigures, moveNames, spentIn, weekBills } from "../calc/today.ts";
 import { catJump, expenseTree, incOf, limitRows, mfigI, usualSpend } from "../calc/months.ts";
 import { nwHistory, staleValues } from "../calc/wealth.ts";
@@ -394,7 +395,7 @@ export function homeParts(d: MoneyData, st: HomeState, h: PageHost): Record<"fir
     // simpler (approved mockup, 11 Dec 2026): today's balance, and one line for the month's end; the rest on a tap
     void inS; void outS; void back; void intIn;
     hero = `<div class="hero"><div class="lbl">${esc(m.name)} balance today <button class="chg" type="button" id="pickMain">Change</button></div><div class="big">${money(cb)}</div>
-      <button class="heroend${end < -50 ? " bad" : ""}" type="button" id="heroMore"><b>${end < -50 ? `Short by ${rs0(-end)}` : "On track"} · ${rs0(end)} at month end</b><span aria-hidden="true">›</span></button></div>`;
+      <button class="heroend${end < -50 ? " bad" : ""}" type="button" id="heroMore"><b>${esc(endOn(String(m.name), ymOf(d.today), end < -50))}: ${rs0(Math.abs(end))}</b><span aria-hidden="true">›</span></button></div>`;
   }
   const need = needsYou(d), shown = need.slice(0, 4);
   const needs = `<div class="sh"><h3 aria-level="2">To confirm &amp; budgets</h3>${need.length > 4 ? `<button class="lnk" type="button" data-go="plan">See all ${need.length} ›</button>` : ""}</div>

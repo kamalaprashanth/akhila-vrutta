@@ -103,7 +103,7 @@ Everyone's look since 25 Dec 2026. Mockups: "Akhila Vrutta Sunrise, every screen
 - Private Settings: plain rows with no icons or descriptions; a row with more than a switch opens its own page (Secret word, Notifications). Forms there sit on a full page, never a sheet over the phone's buttons.
 - Photos at the PIN (24 Dec 2026): three in a row; a tap opens one; Select or press and hold ticks several, Select all, "Delete 3", asked once.
 - The PIN screen fits one screen: nothing scrolls, nothing sits under the status bar.
-- Money's hero: today's balance large, and one line for the month's end ("On track · ₹X at month end ›"); the working sits behind the tap.
+- Money's hero: today's balance large, and one line for the month's end ("Left in HDFC on 31 January: ₹X ›"); the working sits behind the tap.
 - Summaries that grow (Transactions) show one line and fold the rest under "More ▾"; the choice is remembered on the phone.
 - Shared loans show the other person only what's still owed and each payment (date, amount, an optional purpose).
 - Admin › Accounts: two count tiles (Android app, Website only) above the list; each person has a small tag (Android, Website, Android + web).
@@ -209,8 +209,11 @@ colours and type.
 - **Type**: Anek Latin (`/fonts/anek.woff2`, OFL). At large text amounts and buttons go below the words; the ring keeps its size.
 - **Words**: the app never sends money, so a button says "Mark paid", "Mark moved" or "Mark set aside", never Pay. Paid, Moved and Done are only for
   what's done (owner, 31 Dec 2026). Green, and a tick in a circle, mean done: a button or an empty circle still to press is never green.
-- **Left at month end** (Money's ring, Entries) is the main account's, the same figure as Today's, after the money his other accounts
-  still need from it this month (`movesOut`, the moves the app asks for; owner, 1 Jan 2027). Insights adds up every account and says so.
+- **Left in <bank> on <date>** (`endOn`) is the one name for the month's end, on Today, Money, Entries, Insights and By year. It's the main account's, the same figure as Today's, after the money his other accounts
+  still need from it this month (`movesOut`, the moves the app asks for; owner, 1 Jan 2027). Insights counts only that account too (`calc/mainbank.ts`): what came
+  into it, what left it (another account's bills as far as it sent the money), and what's left, so every page shows the same amount. A coming month starts
+  with what was left before it; an old month with no bank lines says Not known; a shortage is red with a minus; loans and other moves have their own line.
+  Wealth and Tax count every account. Months before it was the main bank count every account, as before.
 - **Wealth** (`app/orbit/wealth.ts`): the net worth ring is owed out of owned; Investments is a ring with a piece for each kind, largest first, in the
   colour of its row. Loans shows what is owed now and after this month's payments, the second being net worth's figure.
 - **Life**: its first page is a ring of today's habits, the week, what's coming up, then everything in Life. Household's appliances, vehicles and lists,

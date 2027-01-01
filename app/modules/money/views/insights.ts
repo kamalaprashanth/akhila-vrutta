@@ -12,7 +12,9 @@ import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, mLabel, MN, mShort, pad, ymOf, type YM } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { accName, catName, fmtD, paidMap, planned, recurs, rateTxt, type Recurring } from "../calc/plan.ts";
-import { catLbl, monthFigures, type MonthFigures } from "../calc/insights.ts";
+import { mainAcc } from "../calc/forecast.ts";
+import { catLbl, type MonthFigures } from "../calc/insights.ts";
+import { bankExpenses, bankFigures, bankInvested, endOn, SMALL, spentShown } from "../calc/mainbank.ts";
 import { reserveState, resvOn } from "../calc/reserve.ts";
 import { fyOf } from "../calc/invest.ts";
 import { isEmiLike, kindOf } from "../calc/loans.ts";
@@ -23,7 +25,7 @@ import { AX, barChart, chartCard, donutChart, fmtMoney, legendHtml, lineChart, m
 import { lastMonths, sumBy } from "../calc/lists.ts";
 import { newReview, sunReview } from "../../../orbit/yearreview.ts";
 import { reviewPdf } from "../ui/reviewfile.ts";
-import { addUp, averageDone, dailySpend, expenseTree, homeYear, incOf, investTree, limitRows, plannedAmt, resvMonth, resvYearRows, runningSpend, savingsRate, whereWent, yearTotals } from "../calc/months.ts";
+import { addUp, averageDone, dailySpend, homeYear, incOf, limitRows, plannedAmt, resvMonth, resvYearRows, runningSpend, savingsRate, whereWent, yearTotals } from "../calc/months.ts";
 import { oldFound } from "../calc/olddeductions.ts";
 import { KIND_LBL, short } from "./accounts.ts";
 import { taxHub } from "./tax.ts";
@@ -116,7 +118,7 @@ function monthItems(d: MoneyData, ym: YM): string {
   const grp = (ttl: string, list: It[]): string => (list.length ? `<div class="sh"><h3 aria-level="2">${ttl}</h3><span class="note" style="margin:0">${money(sumBy(list, plannedAmt))}</span></div><div class="list">${list.map(row).join("")}</div>` : "");
   // income into an account not counted as income (21 Dec 2026: Slice's interest showed under Income here while the
   // month's Income figure left it out) goes in its own group, so the Income group's total matches the figure
-  const counted = (i: It): boolean => countsIncome(d, (i as { accountId?: string }).accountId);
+  const mainId = bankFigures(d, ym).name ? mainAcc(d)?.id : undefined, counted = (i: It): boolean => { const a = (i as { accountId?: string }).accountId; return mainId ? !a || a === mainId : countsIncome(d, a); };
   const its = items as It[], inc = its.filter((i) => i.type === "income" && counted(i)), outInc = its.filter((i) => i.type === "income" && !counted(i)), exp = its.filter((i) => i.type === "expense"), inv = its.filter((i) => i.type === "investment");
   return `<div class="sh" style="margin-top:28px"><h3 aria-level="2">Everything planned for ${mLabel(ym)}</h3></div>
     <p class="note" style="margin-top:0">Tap a regular item to change its amount or skip it for ${MN[+ym.slice(5) - 1]} only. EMIs and card bills open their loan or card.${ym < now ? " For what actually happened, see the month's transactions." : ""}</p>
@@ -126,7 +128,7 @@ function monthItems(d: MoneyData, ym: YM): string {
 }
 /** Expenses, income or investments of a month, each part opening to what's inside. */
 function monthSplit(d: MoneyData, st: InsState): string {
-  const ym = st.hm || ymOf(d.today), f = monthFigures(d, ym), tab = st.hmTab || "expense";
+  const ym = st.hm || ymOf(d.today), f = bankFigures(d, ym), tab = st.hmTab || "expense";
   const nm = (k: string): string => (k === "none" ? "Uncategorised" : k === "cardopen" ? "Card balances from Money Manager" : k === "repay" ? "Loan repayments" : k === "carry" ? "Last month balance" : catName(d, k));
   const subNm = (top: string, id: string): string => (id === top ? `${nm(top)} (general)` : id === "none" ? "Uncategorised" : id === "repay" ? "Loan repayments" : d.byId<Rec & { name?: string }>("categories", id)?.name || nm(id));
   const list = [...f.byInc.entries()];
@@ -138,7 +140,7 @@ function monthSplit(d: MoneyData, st: InsState): string {
   const arrow = (on: boolean): string => ` <span class="cpm">${on ? "▾" : "›"}</span>`;
   let rows: string;
   if (tab === "expense") {
-    const T = expenseTree(d, ym), gmax = T[0]?.[1].total || 1;
+    const T = bankExpenses(d, ym), gmax = T[0]?.[1].total || 1;
     rows = T.map(([gk, g]) => {
       const gOpen = open === gk, cats = [...g.cats.entries()].sort((a, b) => b[1].total - a[1].total);
       return `<div class="row tap" data-hmo="${esc(gk)}" role="button" tabindex="0" aria-expanded="${gOpen}"><div class="main"><div class="t">${esc(g.name)}${arrow(gOpen)}</div><div class="bar"><i style="width:${(g.total / gmax * 100).toFixed(1)}%"></i></div></div><div class="ccamt"><div class="amt">${money(g.total)}</div>${pct(g.total)}</div></div>
@@ -149,7 +151,7 @@ function monthSplit(d: MoneyData, st: InsState): string {
       }).join("") : ""}`;
     }).join("");
   } else if (tab === "invest") {
-    const T = investTree(d, ym), gmax = Math.max(1, T[0]?.[1].total ?? 0);
+    const T = bankInvested(d, ym), gmax = Math.max(1, T[0]?.[1].total ?? 0);
     rows = T.map(([type, g]) => {
       const gOpen = open === type;
       return `<div class="row tap" data-hmo="${esc(type)}" role="button" tabindex="0" aria-expanded="${gOpen}"><div class="main"><div class="t">${esc(type)}${arrow(gOpen)}</div><div class="bar"><i style="width:${(Math.max(0, g.total) / gmax * 100).toFixed(1)}%"></i></div></div><div class="ccamt"><div class="amt">${g.total < -50 ? "−" + money(-g.total) : money(g.total)}</div>${g.total < 0 ? '<div class="cclbl">sold</div>' : pct(g.total)}</div></div>
@@ -165,20 +167,23 @@ function monthSplit(d: MoneyData, st: InsState): string {
   <div class="list" style="margin-top:8px">${rows || `<div class="empty">No ${tab === "invest" ? "investments" : tab === "income" ? "income" : "expenses"} ${f.kind === "plan" ? "planned" : "recorded"} for ${mLabel(ym)}.</div>`}</div>`;
 }
 function monthView(d: MoneyData, st: InsState): string {
-  const now = ymOf(d.today), ym = st.hm || now, f = monthFigures(d, ym);
+  const now = ymOf(d.today), ym = st.hm || now, f = bankFigures(d, ym);
   const kind = f.kind === "actual" ? "Actual" : f.kind === "projected" ? "So far + still due" : "Planned";
   const sa = f.setAside > 50 || resvOn(d);
   return `
   <div class="monthbar"><button class="btn sm" type="button" data-hm="-1" aria-label="Previous month">‹</button><div class="m">${mLabel(ym)}<div class="note" style="margin:0;font-weight:400;font-size:12px">${kind}</div></div><button class="btn sm" type="button" data-hm="1" aria-label="Next month">›</button></div>
   <div class="cols wide-left"><div>
   <div class="kp4">
+    ${ym > now && f.name && Math.abs(f.start) > 50 ? `<div class="kpw"><div class="k">Left from ${MN[+addM(ym, -1).slice(5) - 1]}</div><div class="v ${f.start < 0 ? "neg" : ""}">${money(f.start)}</div></div>` : ""}
     <div><div class="k">Income</div><div class="v in">${money(f.income)}</div></div>
-    <div><div class="k">Expenses</div><div class="v">${money(f.expense)}</div></div>
+    <div><div class="k">Expenses</div><div class="v">${money(spentShown(f))}</div></div>
     <div><div class="k">Invested</div><div class="v">${money(f.investment)}</div></div>
     ${sa ? `<div><div class="k">Set aside</div><div class="v">${money(f.setAside)}</div></div>` : ""}
-    <div class="${sa ? "kpw" : ""}"><div class="k">Balance</div><div class="v ${f.balance < -50 ? "neg" : ""}">${money(f.balance)}</div></div>
+    ${Math.abs(f.other) >= SMALL ? `<div><div class="k">${f.other > 0 ? "Other money out" : "Other money in"}</div><div class="v ${f.other < 0 ? "in" : ""}">${money(Math.abs(f.other))}</div></div>` : ""}
+    <div class="kpw"><div class="k">${f.name ? esc(endOn(f.name, ym)) : "In less out"}</div><div class="v ${(f.left ?? 0) < -50 ? "neg" : ""}">${f.left == null ? "Not known" : money(f.left)}</div></div>
   </div>
-  ${f.outside > 50 ? `<p class="note outinc">Not counted as income: ${money(f.outside)} into ${esc(f.outAcc.map((a) => accName(d, a)).join(", "))}. Accounts › edit to change.</p>` : ""}
+  ${Math.abs(f.other) >= SMALL ? `<p class="note">Other money: loans taken or given, moves with your other accounts, a salary that came early, and card bills paid in another month.</p>` : ""}
+  ${f.outside > 50 ? `<p class="note outinc">Not counted here: ${money(f.outside)} into ${esc(f.outAcc.map((a) => accName(d, a)).join(", "))}. ${f.name ? `Only ${esc(f.name)} counts.` : "Accounts › edit to change."}</p>` : ""}
   <div class="btns" style="margin-top:10px"><button class="btn sm" type="button" data-ym="${ym}">See ${MN[+ym.slice(5) - 1]} transactions ›</button></div>
   ${resvMonthCard(d, ym)}
   </div><div>
@@ -239,8 +244,8 @@ function taxPanel(d: MoneyData, st: InsState): string {
 function vYear(d: MoneyData, st: InsState): string {
   if (st.yearTab === "review") return sunReview(d, st.year || +d.today.slice(0, 4));
   const y = st.year || +d.today.slice(0, 4), tab = !st.yearTab || st.yearTab === "tax" ? "summary" : st.yearTab, now = ymOf(d.today);
-  const months = Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`), F = months.map((m) => monthFigures(d, m));
-  const T = yearTotals(F), SA = T.setAside > 50;
+  const months = Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`), F = months.map((m) => bankFigures(d, m));
+  const T = yearTotals(F), SA = T.setAside > 50, bank = F.find((f) => f.name)?.name ?? "";
   const nb = (v: Paise): string => (Math.abs(v) < 0.5 ? '<span class="mut">—</span>' : money(v).replace("₹", ""));
   const kindTag = (f: MonthFigures): string => (f.kind === "actual" ? "" : f.kind === "projected" ? '<span class="ykind">so far + due</span>' : '<span class="ykind">plan</span>');
   const nm = (k: string): string => (k === "none" ? "Uncategorised" : k === "cardopen" ? "Card balances from Money Manager" : k === "repay" ? "Loan repayments" : k === "carry" ? "Last month balance" : catName(d, k));
@@ -257,11 +262,11 @@ function vYear(d: MoneyData, st: InsState): string {
   <div class="seg" role="group" aria-label="Year view" style="margin-top:10px">${[["summary", "Summary"], ["expense", "Expenses"], ["income", "Income"], ["reserve", "Reserve"]].map(([k, l]) => `<button type="button" data-ytab="${k}" aria-pressed="${tab === k}">${l}</button>`).join("")}</div>
   ${tab === "reserve" ? resvYear(d, y) : tab === "summary" ? `
   <div class="btns" style="margin-top:12px"><button class="btn sm" type="button" data-ytab="review">Year in review ›</button></div>
-  <div class="ywrap" style="margin-top:12px"><table class="ytab ysum ${SA ? "y5" : ""}"><thead><tr><th>Month</th><th>Income ₹</th><th>Expenses ₹</th><th>Invest ₹</th>${SA ? "<th>Aside ₹</th>" : ""}<th>Balance ₹</th></tr></thead><tbody>
-    ${F.map((f, i) => `<tr class="tap ${months[i] === now ? "cur" : ""} ${f.kind === "plan" ? "pl" : ""}" data-ym="${months[i]}" role="button" tabindex="0"><td>${MN[i]} ${kindTag(f)}</td><td class="in">${nb(f.income)}</td><td>${nb(f.expense)}</td><td>${nb(f.investment)}</td>${SA ? `<td>${nb(f.setAside || 0)}</td>` : ""}<td class="${f.balance < -50 ? "neg" : ""}">${nb(f.balance)}</td></tr>`).join("")}
-    <tr class="tot"><td>Total</td><td class="in">${nb(T.income)}</td><td>${nb(T.expense)}</td><td>${nb(T.investment)}</td>${SA ? `<td>${nb(T.setAside)}</td>` : ""}<td class="${T.balance < -50 ? "neg" : ""}">${nb(T.balance)}</td></tr>
+  <div class="ywrap" style="margin-top:12px"><table class="ytab ysum ${SA ? "y5" : ""}"><thead><tr><th>Month</th><th>${bank ? `Left in ${esc(bank)}` : "In less out"} ₹</th><th>Income ₹</th><th>Expenses ₹</th><th>Invest ₹</th>${SA ? "<th>Aside ₹</th>" : ""}</tr></thead><tbody>
+    ${F.map((f, i) => `<tr class="tap ${months[i] === now ? "cur" : ""} ${f.kind === "plan" ? "pl" : ""}" data-ym="${months[i]}" role="button" tabindex="0"><td>${MN[i]} ${kindTag(f)}</td><td class="left ${(f.left ?? 0) < -50 ? "neg" : ""}"><b>${f.left == null ? "Not known" : nb(f.left)}</b></td><td class="in">${nb(f.income)}</td><td>${nb(spentShown(f))}</td><td>${nb(f.investment)}</td>${SA ? `<td>${nb(f.setAside || 0)}</td>` : ""}</tr>`).join("")}
+    <tr class="tot"><td>Total</td><td></td><td class="in">${nb(T.income)}</td><td>${nb(sumBy(F, spentShown))}</td><td>${nb(T.investment)}</td>${SA ? `<td>${nb(T.setAside)}</td>` : ""}</tr>
   </tbody></table></div>
-  <p class="note">Balance = income − expenses − investments${SA ? " − set aside for big bills" : ""} for that month. Income includes what was left from the month before, when you carry it over. Past months use your entries; ${mLabel(now)} adds what's still due; later months show the plan (EMIs, SIPs, budgets, salary). Tap a month to see its transactions. Card spends count in the month their bill is due, under their own categories.</p>`
+  <p class="note">${bank ? `Left in ${esc(bank)} is its balance on the last day of each month: what was left from the month before, plus what comes into it, less what goes out of it. Only ${esc(bank)} counts.` : "In less out = income − expenses − investments."} ${months[0]! <= now && now <= months[11]! ? `${mLabel(now)} has what's still due; later months are planned.` : ""} ${months[11]! < now && bank ? "An old month whose bank lines are missing says Not known, and loans and moves with your other accounts change what's left too." : ""} Red is a shortage. Card spends count in the month their bill is due. Tap a month to see its entries.</p>`
     : `<div style="height:12px"></div>${catTable(tab === "income" ? "byInc" : "byCat", tab === "income")}
   <p class="note">Main categories; subcategories are added into their main category. Shaded columns are planned, not yet spent.</p>`}`;
 }
@@ -271,10 +276,10 @@ const TRP: [string, string][] = [["month", "This month"], ["last", "Last month"]
 function wherePanel(d: MoneyData, st: InsState): string {
   const p = st.trP || "month", now = ymOf(d.today), drill = st.trD || "";
   const ms = p === "month" ? [now] : p === "last" ? [addM(now, -1)] : p === "3m" ? lastMonths(d, 3, addM(now, -1)) : p === "ytd" ? Array.from({ length: +now.slice(5) }, (_, i) => `${now.slice(0, 4)}-${pad(i + 1)}`) : lastMonths(d, 12, addM(now, -1));
-  const { top, total: tot } = whereWent(d, ms, drill);
+  const { top, total: tot } = whereWent(d, ms, drill, bankFigures);
   const color = (k: string, i: number): string => (k === "__other" ? "var(--vO)" : VC[i]!);
   const name = (k: string): string => (drill ? (k === drill ? `${catLbl(d, drill)} (general)` : catLbl(d, k).replace(/^.*› /, "")) : catLbl(d, k));
-  const canDrill = (k: string): boolean => !drill && k !== "__other" && (() => { let n = 0; for (const ym of ms) { const s = monthFigures(d, ym).sub.get(k); if (s && (s.size > 1 || !s.has(k))) n++; } return n > 0; })();
+  const canDrill = (k: string): boolean => !drill && k !== "__other" && (() => { let n = 0; for (const ym of ms) { const s = bankFigures(d, ym).sub.get(k); if (s && (s.size > 1 || !s.has(k))) n++; } return n > 0; })();
   const items = top.map(([k, v], i) => ({ name: name(k), value: v, color: color(k, i), attrs: canDrill(k) ? `data-trd="${esc(k)}"` : "" }));
   const range = ms.length === 1 ? mLabel(ms[0]!) : `${mShort(ms[0]!)} – ${mShort(ms[ms.length - 1]!)}`;
   const pills = `<div class="chsel"><div class="pills" role="group" aria-label="Period">${TRP.map(([k, l]) => `<button type="button" data-trp="${k}" aria-pressed="${p === k}">${l}</button>`).join("")}</div></div>`;
@@ -297,7 +302,7 @@ function catTrendPanel(d: MoneyData, st: InsState, M: YM[], F: MonthFigures[]): 
 }
 function yoyPanel(d: MoneyData): string {
   const now = ymOf(d.today), y = +now.slice(0, 4), m = +now.slice(5);
-  const a = runningSpend(d, y, m), b = runningSpend(d, y - 1, 12);
+  const a = runningSpend(d, y, m, bankFigures), b = runningSpend(d, y - 1, 12, bankFigures);
   if (!b.some((v) => v! > 0.5)) return "";
   const ser = [{ name: String(y), color: "var(--v1)", values: a, width: 2.5 }, { name: String(y - 1), color: "var(--vLast)", values: b }];
   const diff = a[m - 1]! - b[m - 1]!;
@@ -307,7 +312,7 @@ function yoyPanel(d: MoneyData): string {
     legendHtml(ser) + `<p class="cnote">Running total of spending from January. ${MN[m - 1]} ${y} includes what's still due.</p>` + tableHtml(MN.map((x) => x), ser));
 }
 function trendsPanel(d: MoneyData, st: InsState): string {
-  const N = st.trN || 12, now = ymOf(d.today), M = lastMonths(d, N), F = M.map((ym) => monthFigures(d, ym));
+  const N = st.trN || 12, now = ymOf(d.today), M = lastMonths(d, N), F = M.map((ym) => bankFigures(d, ym));
   const lbl = M.map(mShort), tick = M.map(mTick);
   const inc = F.map((f) => R(incOf(f))), exp = F.map((f) => R(f.expense)), inv = F.map((f) => R(Math.max(0, f.investment)));
   const dimCur = (i: number): boolean => M[i] === now;

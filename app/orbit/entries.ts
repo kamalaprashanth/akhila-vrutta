@@ -3,7 +3,7 @@ import { html, raw } from "../core/dom.ts";
 import { ymOf, type YM } from "../modules/money/calc/dates.ts";
 import type { MoneyData, Paise } from "../modules/money/calc/data.ts";
 import { entriesTotal } from "../modules/money/calc/lists.ts";
-import { monthLeft } from "../modules/money/calc/months.ts";
+import { bankFigures, endOn } from "../modules/money/calc/mainbank.ts";
 import { mainMonth } from "../modules/money/calc/today.ts";
 import { bulkBar, dress, entriesMore, TX_TYPES, txData, txKind, txMoreOn, txWords, viewChips, type Tx, type TxState } from "../modules/money/views/txlist.ts";
 import type { Icon } from "./icons.ts";
@@ -26,7 +26,8 @@ export function newEntries(d: MoneyData, st: TxState): string {
   const io = (i: Paise, o: Paise): string => (i ? stat("In", signed(i), { good: true }) : "") + stat("Out", o ? `− ${rs(o)}` : rs(0));
   let top: string;
   if (month && asIs) {
-    const x1 = mainMonth(d, st.month), m = x1 ?? monthLeft(d, st.month), name = monthName(st.month, false), over = m.left < -50, at = x1 ? `${over ? "Short at the end of" : "Left at the end of"} ${name}, in ${x1.name}` : st.month < now ? `In less out in ${name}, all your accounts` : `${over ? "Over" : "Left"} in ${name}, as planned`, size = x1 || st.month >= now ? big(Math.abs(m.left)) : `${m.left < 0 ? "− " : ""}${big(Math.abs(m.left))}`;
+    const x1 = mainMonth(d, st.month), b = bankFigures(d, st.month), name = monthName(st.month, false), out = x1?.out ?? b.expense + b.investment + b.setAside, inn = x1?.in ?? b.income, left = x1 ? x1.left : b.left, over = (left ?? 0) < -50, m = { in: inn, out, used: inn > 0 ? Math.max(0, Math.min(1, out / inn)) : 0 };
+    const at = b.name ? `${endOn(b.name, st.month, over)}${st.month > now ? ", as planned" : ""}` : `In less out in ${name}`, size = left == null ? "Not known" : `${!b.name && over ? "− " : ""}${big(Math.abs(left))}`;
     top = html`<section class="o-panel o-total"><p class="o-lbl">${at}</p><p class="o-fig">${raw(size)}</p>${raw(m.in > 0 ? html`<span class="o-track" aria-hidden="true"><i style="width:${String(Math.round(m.used * 100))}%;background:linear-gradient(90deg,#FFD25E,#FF8FB8)"></i></span><p class="o-mut">Out is ${pctOf(m.out, m.in)} of what it had and got${st.month === now ? ", with what's still planned" : ""}${x1 && x1.moved > 50 ? `. ${rs(x1.moved)} was moved to your other accounts` : ""}</p>` : "")}${raw(io(m.in, m.out))}</section>`;
   } else {
     const net = x.li - x.lo;

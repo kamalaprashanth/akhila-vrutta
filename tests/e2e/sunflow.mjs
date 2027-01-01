@@ -96,7 +96,7 @@ for (const [name, extra] of [["the sample data", null], ["a short bank, moves an
   ok(s.money.length > 4 && s.acts.length > 4 && s.links.length > 2, `${name}: ${s.money.length} amounts, ${s.acts.length} things to tap, ${s.links.length} links`);
   ok(n.length > 0 && why >= n.length, `${name}: every amount with a reason opens it (${why} of ${n.length})`);
   ok(all.length >= s.money.length, `${name}: See all only adds`);
-  if (extra) ok(s.acts.some((x) => x.split("|")[1]) && /Short by ₹/.test(s.text), "…with money to move among them, and a bank that runs short");
+  if (extra) ok(s.acts.some((x) => x.split("|")[1]) && /Short in .+: ₹/.test(s.text), "…with money to move among them, and a bank that runs short");
   await close(p);
 }
 

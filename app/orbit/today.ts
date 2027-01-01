@@ -2,7 +2,7 @@
 import { esc, html, raw } from "../core/dom.ts";
 import type { HomeView } from "../modules/today/sun.ts";
 import type { Area, Item } from "../modules/today/index.ts";
-import { big, discWords, due, gold, hero, key, orbit, over, paid, panel, quiet, row, rs, section, segments, tick, tile, type Tint } from "./parts.ts";
+import { big, discWords, due, gold, hero, key, monthName, orbit, over, paid, panel, quiet, row, rs, section, segments, tick, tile, type Tint } from "./parts.ts";
 import type { Icon } from "./icons.ts";
 import { billTile, habitTile } from "./tiles.ts";
 
@@ -27,7 +27,7 @@ export function newToday(v: HomeView, again: boolean): string {
   if (v.money) {
     const { m: s, dm } = v.money, k = dm.pay.length, days2 = [...dm.pay.map((o) => o.date), ...v.next.filter((x) => x.area === "Money").map((x) => x.date)].filter((d) => d.slice(0, 7) === t.slice(0, 7)).map((d) => +d.slice(8));
     const low = s.end < -5000, button = k ? gold(`See ${k} bill${k === 1 ? "" : "s"} · ${rs(s.tot)}`, 'id="tdBills"', "#/money/tue") : gold("See this month's plan", 'id="tdBills"', "#/money/plan");
-    top = hero("today", orbit(day, days, days2, discWords(`${s.name} today`, big(s.cb), low ? "Short at month end" : "At month end", rs(Math.abs(s.end))), `The month as an orbit: day ${day} of ${days}${days2.length ? `, bills due on ${[...new Set(days2)].sort((a, b) => a - b).join(", ")}` : ""}`),
+    top = hero("today", orbit(day, days, days2, discWords(`${s.name} today`, big(s.cb), `${low ? "Short" : "Left"} on ${days} ${monthName(t.slice(0, 7), false)}`, rs(Math.abs(s.end))), `The month as an orbit: day ${day} of ${days}${days2.length ? `, bills due on ${[...new Set(days2)].sort((a, b) => a - b).join(", ")}` : ""}`),
       key("sun", `Today, ${day}`) + (days2.some((d) => d !== day) ? key("moon", "Bill due, with its date") : ""), button);
     const rows = dm.pay.slice(0, 6).map((o) => row(o.name, { tile: billTile(o.name), subHtml: when(o.date, t, v), amount: rs(o.amount), button: paid("Mark paid", html`data-ptpay="${o.key}"`, `Mark ${o.name} as paid`) }));
     if (rows.length > 1) rows.push(`<div class="o-row o-stat b o-lap"><span class="o-name">Total</span><span class="o-amt">${rs(s.tot)}</span></div>`);

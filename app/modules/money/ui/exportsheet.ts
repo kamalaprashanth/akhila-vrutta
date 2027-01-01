@@ -60,7 +60,7 @@ export function exportSheet(excel = false): void {
   openSheet(excel ? "Download as Excel" : "Download your data", html`
     <p class="note">Choose what the file holds.</p>
     ${raw(opt("checkup", "For a check-up", "The same amounts and dates, with names, notes and numbers taken out. Safe to send to someone looking into a problem.", true))}
-    ${raw(opt("readable", "Everything, readable", native ? "Your full data as it is. Anyone who gets the file can read it, so it stays inside the app and you share it from here. Removed after 7 days." : "Your full data as it is. Anyone who gets the file can read it."))}
+    ${raw(opt("readable", "Everything, readable", native ? "Your full data as it is, saved to Downloads, in the Akhila Vrutta folder. Anyone who opens the file can read it, and it stays there until you delete it. You can also share it from here for 7 days." : "Your full data as it is. Anyone who gets the file can read it."))}
     ${raw(excel ? "" : opt("locked", "Everything, locked", "An encrypted backup that only your account can open. Use this to keep or restore your data."))}
     <div class="btns"><button type="button" class="btn pri" id="xGo">${native ? "Make the file" : "Download"}</button><button type="button" class="btn" id="xNo">Cancel</button></div>
     <div id="xList"></div>`, (s) => {
@@ -85,7 +85,7 @@ export function exportSheet(excel = false): void {
       const btn = ev.currentTarget as HTMLButtonElement, k = (s.querySelector<HTMLInputElement>("input[name=xk]:checked")?.value ?? "checkup") as Kind;
       btn.disabled = true;
       try {
-        const d = E().data();
+        const d = E().data(), at = new Date(), hm = `${d.today}_${String(at.getHours()).padStart(2, "0")}${String(at.getMinutes()).padStart(2, "0")}`;   // the time too: two copies of a day are told apart (owner, 1 Jan 2027)
         if (k === "locked") {
           const bytes = await backupNow(), name = fileName();
           const where = await saveBlob(name, "application/octet-stream", new Blob([bytes]));
@@ -93,11 +93,14 @@ export function exportSheet(excel = false): void {
         }
         const src = k === "checkup" ? checkupData(d) : d, tag = k === "checkup" ? " check-up" : "";
         const [name, mime, body]: [string, string, BlobPart] = excel
-          ? [`Akhila Vrutta Money${tag} ${d.today}.xlsx`, XLSX, XL.book(excelSheets(src)) as BlobPart]
-          : [`Akhila_Vrutta_Money${tag.replace(" ", "_")}_${d.today}.json`, "application/json", jsonFile(src, k === "checkup")];
+          ? [`Akhila Vrutta Money${tag} ${hm.replace("_", " ")}.xlsx`, XLSX, XL.book(excelSheets(src)) as BlobPart]
+          : [`Akhila_Vrutta_Money${tag.replace(" ", "_")}_${hm}.json`, "application/json", jsonFile(src, k === "checkup")];
         if (k === "readable" && native) {
-          const c = await keepCopy(name, mime, new Blob([body], { type: mime }));
-          await draw(); await share(c); return;
+          // into Downloads, where it can be picked (owner, 1 Jan 2027); the copy here is for Share. Android 9 and older can't save there: the share sheet
+          const b = new Blob([body], { type: mime }), c = await keepCopy(name, mime, b);
+          await draw();
+          try { toast(await saveBlob(name, mime, b)); } catch { await share(c); }
+          return;
         }
         closeModal(); await saveFile(name, body, mime);
       } catch (e) { toast(`Couldn't make the file: ${e instanceof Error ? e.message : String(e)}`); }

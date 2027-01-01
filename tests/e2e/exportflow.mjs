@@ -47,7 +47,7 @@ const down = async (btn, kind) => {
 };
 { const { name, bytes } = await down("#dlMine", "readable"), j = JSON.parse(bytes), t = j.data.txns.find((x) => x.id === "ex1");
   const all = await p.evaluate(() => FAKE.all("txns").filter((x) => !x.deleted).length);
-  ok(/^Akhila_Vrutta_Money_\d{4}-\d\d-\d\d\.json$/.test(name) && j.data.txns.filter((x) => !x.deleted).length === all && t.amount === 123.45, `the full copy has every entry, in rupees (${all} entries)`);
+  ok(/^Akhila_Vrutta_Money_\d{4}-\d\d-\d\d_\d{4}\.json$/.test(name) && j.data.txns.filter((x) => !x.deleted).length === all && t.amount === 123.45, `the full copy has every entry, in rupees (${all} entries)`);
   const c = await down("#dlMine", "checkup"), k = JSON.parse(c.bytes);
   ok(/check-up/.test(c.name) && k.checkup === true && !/Ravi|Test flat|Uncle Test/.test(c.bytes.toString()) && k.data.txns.find((x) => x.amount === 123.45), "the check-up copy keeps amounts and leaves out names, lenders and notes (a share's public name stays)"); }
 { const { name, bytes } = await down("#dlMineX", "readable");
@@ -99,6 +99,16 @@ ok((await now()).deleted === true && await p.evaluate((id) => FAKE.all("txns").f
 console.log("Typing");
 await p.evaluate(() => window.go("home")); await settle(); await p.click("#moneyAdd"); await settle();
 await p.fill(`${L} #f_amount`, "−₹1,500.50"); ok(await p.inputValue(`${L} #f_amount`) === "-1,500.50", "a pasted minus stays a minus");
+await p.keyboard.press("Escape"); await p.evaluate(() => document.querySelectorAll("#mvLayer .scrim").forEach((x) => x.click())); await settle(300);
+console.log("On the phone: the readable copy goes to Downloads, with the time in its name (1 Jan 2027)");
+await p.evaluate(() => { window.PH = { parts: [], saved: [], shared: [], old: false }; window.Capacitor = { isNativePlatform: () => true, Plugins: { AkhilaNative: {
+  filePiece: async (o) => { if (o.first) PH.parts = []; PH.parts.push(o.data); return {}; }, saveFile: async (o) => { if (PH.old) throw new Error("needs Android 10"); PH.saved.push({ ...o, text: PH.parts.map((x) => new TextDecoder().decode(Uint8Array.from(atob(x), (c) => c.charCodeAt(0)))).join("") }); return { folder: "Download/Akhila Vrutta" }; }, shareFile: async (o) => { PH.shared.push(o.name); return {}; } } } }; });
+const make = async () => { await p.evaluate(() => { location.hash = "#/money/home"; }); await settle(300); await p.evaluate(() => { location.hash = "#/settings/data"; }); await p.waitForSelector("#dlMine"); await settle(300); await p.click("#dlMine"); await p.check(`${L} input[value="readable"]`); await p.click(`${L} #xGo`); await settle(900); };
+await make();
+{ const r = await p.evaluate(() => ({ n: PH.saved.length, name: PH.saved[0]?.name, data: PH.saved[0] && JSON.parse(PH.saved[0].text).data.txns.some((t) => t.id === "ex1"), shared: PH.shared.length, rows: document.querySelectorAll("#mvLayer .xrow").length }));
+  ok(r.n === 1 && /^Akhila_Vrutta_Money_\d{4}-\d\d-\d\d_\d{4}\.json$/.test(r.name) && r.data && r.shared === 0, `saved whole to Downloads (${r.name})`);
+  await p.click(`${L} .xrow [data-a="share"]`); await settle(300); ok(r.rows === 1 && await p.evaluate(() => PH.shared.length === 1), "and it can still be shared from there"); }
+await p.evaluate(() => { PH.old = true; document.querySelectorAll("#mvLayer .scrim").forEach((x) => x.click()); }); await make(); ok(await p.evaluate(() => PH.saved.length === 1 && PH.shared.length === 2), "where the phone can't save there, the share sheet opens instead");
 ok(errors.length === 0, `no errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
 await browser.close(); server.close();
 console.log(failed ? `✗ ${failed} failed` : "exportflow: all passed"); process.exit(failed ? 1 : 0);

@@ -10,6 +10,7 @@ import { dLabel, lastDay, MN, ymOf, type Day } from "../calc/dates.ts";
 import { num, type MoneyData, type Paise } from "../calc/data.ts";
 import { forecast, mainAcc, type ForecastRow } from "../calc/forecast.ts";
 import { mainFigures } from "../calc/today.ts";
+import { endOn } from "../calc/mainbank.ts";
 import { itemDate, reserveState } from "../calc/reserve.ts";
 import { money } from "./txlist.ts";
 import { rs0 } from "./accounts.ts";
@@ -56,7 +57,7 @@ function dayChart(d: MoneyData): string {
 export function sunOverview(d: MoneyData, st: HomeState, h: PageHost): string {
   const p = homeParts(d, st, h), f = mainFigures(d), t = payTueParts(d, st), low = !!f && f.end < -50;
   const hero = f ? `<section class="s-card s-bal"><div class="s-h"><span class="s-lbl">${esc(f.name)} today</span><button class="s-mini" type="button" id="pickMain">Change</button></div><b class="s-big">${money(f.cb)}</b>
-    <button type="button" class="s-end${low ? " low" : ""}" id="heroMore"><span>${low ? `Short by ${rs0(-f.end)} at month end` : `${rs0(f.end)} at month end`}</span>${GO}</button>${dayChart(d)}</section>` : "";
+    <button type="button" class="s-end${low ? " low" : ""}" id="heroMore"><span>${esc(endOn(f.name, ymOf(d.today), low))}: ${rs0(Math.abs(f.end))}</span>${GO}</button>${dayChart(d)}</section>` : "";
   // the bills have a page of their own; with nothing to pay or move, its one line shows here
   const busy = t && (t.n || t.moveRows || t.backRows || t.asideRows);
   const pay = !t ? "" : !busy ? payTueCard(d, st) : `<section class="s-card"><div class="s-h"><h2>${t.isTue ? "Pay today" : "Pay by Tuesday"}</h2>${t.n ? `<span class="s-tag">${t.n} to pay</span>` : ""}</div>

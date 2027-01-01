@@ -2,7 +2,8 @@
 import { histCovered } from "./accounts.ts";
 import { num, type MoneyData, type Paise, type Txn } from "./data.ts";
 import { lastDay, pad, ymOf, type Day, type YM } from "./dates.ts";
-import { monthFigures, offBook } from "./insights.ts";
+import { offBook } from "./insights.ts";
+import { bankFigures } from "./mainbank.ts";
 import { sumBy, topN } from "./lists.ts";
 import { addUp, dailySpend, incOf, yearKept } from "./months.ts";
 import { nwHistory } from "./wealth.ts";
@@ -29,8 +30,8 @@ function largest(d: MoneyData, y: number): YearReview["large"] {
 }
 export function yearReview(d: MoneyData, y: number): YearReview {
   return d.memo(`yreview:${y}`, () => {
-    const now = ymOf(d.today), M = yearMonths(d, y), F = M.map((m) => monthFigures(d, m)), K = yearKept(F), whole = M.length === 12, ins = F.map(incOf), outs = F.map((f) => f.expense), done = (m: YM): boolean => m < now || d.today === lastDay(now);
-    const P = M.map((m) => monthFigures(d, `${y - 1}${m.slice(4)}`)), pk = yearKept(P), before = pk.in > 50 || pk.spent > 50 ? { in: pk.in, spent: pk.spent, rate: pk.rate, cats: new Map(addUp(P.map((f) => f.byCat))) } : null;
+    const now = ymOf(d.today), M = yearMonths(d, y), F = M.map((m) => bankFigures(d, m)), K = yearKept(F), whole = M.length === 12, ins = F.map(incOf), outs = F.map((f) => f.expense), done = (m: YM): boolean => m < now || d.today === lastDay(now);
+    const P = M.map((m) => bankFigures(d, `${y - 1}${m.slice(4)}`)), pk = yearKept(P), before = pk.in > 50 || pk.spent > 50 ? { in: pk.in, spent: pk.spent, rate: pk.rate, cats: new Map(addUp(P.map((f) => f.byCat))) } : null;
     const had = M.map((m, i) => ({ m, i })).filter(({ i }) => outs[i]! > 50), hi = [...had].sort((a, b) => outs[b.i]! - outs[a.i]!)[0], over = had.filter(({ m }) => done(m)), lo = [...over].sort((a, b) => outs[a.i]! - outs[b.i]!)[0], avg = over.length ? sumBy(over, ({ i }) => outs[i]!) / over.length : 0;
     // what made the heaviest month heavy: the category furthest above its own average of the other months
     let cat = ""; if (hi && had.length > 1) { let most = 0; for (const [k, v] of F[hi.i]!.byCat) { const x = v - sumBy(had.filter((h) => h.i !== hi.i), (h) => F[h.i]!.byCat.get(k) ?? 0) / (had.length - 1); if (x > most) { most = x; cat = k; } } }

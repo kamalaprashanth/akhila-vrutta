@@ -377,3 +377,5 @@ html.orb .o-pg .ptcard{border:1px solid rgba(70,54,217,.08)!important;border-rad
 html.orb .o-old .kv>b{display:block;text-align:right}
 /* the second row of tabs: one line that scrolls sideways when it doesn't fit (large text) */
 html.orb .o-row2{flex-wrap:nowrap;gap:5px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px}.o-row2::-webkit-scrollbar{display:none}.o-row2 .o-pick1{flex:none;padding:0 8px;font-size:13.5px;white-space:nowrap}@media (min-width:900px){.o-row2 .o-pick1{padding:0 18px;font-size:15px}}
+/* a shortage in the main account: red, with its minus (owner, 1 Jan 2027) */
+html.orb .o-total .o-fig.o-short{color:var(--o-bad)}html.orb .ysum td.neg,html.orb .ysum td.neg b{color:var(--o-bad)}

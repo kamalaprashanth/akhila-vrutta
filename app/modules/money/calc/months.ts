@@ -7,7 +7,7 @@ import { addM, pad, ymOf, type YM } from "./dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Tx } from "./data.ts";
 import { countsAcc, dueOf, expMonth, histCovered, openDateOf, stmtFor, type Account } from "./accounts.ts";
 import { catTop, cemiDue, paidMap, planFor, planned, type Recurring } from "./plan.ts";
-import { feeCat, invChg, invNet, isRepay, monthFigures, offBook, type MonthFigures } from "./insights.ts";
+import { feeCat, invChg, invNet, isRepay, monthFigures, offBook, type MonthFigures, type Share } from "./insights.ts";
 import { fromSavings, potMoves, reserveHeld, resvPaid, resvPlanned } from "./reserve.ts";
 import { reserveAcc } from "./properties.ts";
 import { invTypeOf } from "./invest.ts";
@@ -18,30 +18,30 @@ export const incOf = (f: MonthFigures): Paise => f.income - (f.byInc.get("carry"
 
 /* ---------- spending ---------- */
 type Grp = { name: string; order: number; total: Paise; cats: Map<string, { total: Paise; subs: Map<string, Paise> }> };
-export function expenseTree(d: MoneyData, ym: YM): [string, Grp][] {
+export function expenseTree(d: MoneyData, ym: YM, w: Share = (_a, v) => v): [string, Grp][] {
   const now = ymOf(d.today), G = new Map<string, Grp>();
   const grp = (k: string, name: string, order: number): Grp => { if (!G.has(k)) G.set(k, { name, order, total: 0, cats: new Map() }); return G.get(k)!; };
   const add = (g: Grp, top: string, sub: string | null, v: Paise): void => { g.total += v; if (!g.cats.has(top)) g.cats.set(top, { total: 0, subs: new Map() }); const c = g.cats.get(top)!; c.total += v; if (sub != null) c.subs.set(sub, (c.subs.get(sub) || 0) + v); };
   const accGrp = (id?: string | null): Grp => { const a = id ? d.byId<Account>("accounts", id) : undefined; return a ? grp("a:" + a.id, String(a.name), a.type === "card" ? 1 : 0) : grp("a:none", "No account", 2); };
   type T = Tx & { link?: string };
   const sav = fromSavings(d);
-  for (const t of d.live<T & { loanId?: string }>("txns")) if (isRepay(t) && !offBook(t) && ymOf(t.date ?? "") === ym) { const l = d.byId<Rec & { name?: string; lender?: string }>("loans", t.loanId ?? ""); add(grp("repay", "Loan repayments", 4), l ? `Repay ${l.lender || l.name}` : "Repayment", null, num(t.amount)); }
+  for (const t of d.live<T & { loanId?: string }>("txns")) if (isRepay(t) && !offBook(t) && ymOf(t.date ?? "") === ym && w(t.accountId, num(t.amount), false)) { const l = d.byId<Rec & { name?: string; lender?: string }>("loans", t.loanId ?? ""); add(grp("repay", "Loan repayments", 4), l ? `Repay ${l.lender || l.name}` : "Repayment", null, w(t.accountId, num(t.amount), false)); }
   for (const t of d.live<T>("txns")) if (t.type === "expense" && !offBook(t) && !histCovered(d, t) && expMonth(d, t) === ym) {
-    const v = resvPaid(d, t) ? sav.get(t.id) ?? 0 : num(t.amount);
+    const v = w(t.accountId, resvPaid(d, t) ? sav.get(t.id) ?? 0 : num(t.amount), false);
     if (!v) continue;
     if (t.link && t.link.startsWith("l:")) { const l = d.byId<Rec & { name?: string }>("loans", t.link.slice(2).split("|")[0]!); add(grp("emi", "EMIs", 3), l ? `${l.name} EMI` : "EMI", null, v); continue; }
     if (t.link && t.link.startsWith("p:")) { const l = d.byId<Rec & { name?: string; lender?: string }>("loans", t.link.slice(2).split(":")[0]!); add(grp("repay", "Loan repayments", 4), l ? `Repay ${l.lender || l.name}` : "Repayment", null, v); continue; }
     const top = (t.categoryId ? catTop(d, t.categoryId) : "") || "none";
     add(accGrp(t.accountId), top, t.categoryId || "none", v);
   }
-  for (const t of d.live<T>("txns")) if (t.type === "investment" && invChg(t) && ymOf(t.date ?? "") === ym) { const f = feeCat(d); add(accGrp(t.accountId), (f ? catTop(d, f) : "") || "none", f || "none", invChg(t)); }
+  for (const t of d.live<T>("txns")) if (t.type === "investment" && invChg(t) && ymOf(t.date ?? "") === ym && w(t.accountId, invChg(t), false)) { const f = feeCat(d); add(accGrp(t.accountId), (f ? catTop(d, f) : "") || "none", f || "none", w(t.accountId, invChg(t), false)); }
   for (const a of d.live<Account & { stmtDay?: number }>("accounts")) { const od = openDateOf(a); if (a.type === "card" && countsAcc(a) && num(a.stmtDay) >= 1 && num(a.opening) < 0 && od && ymOf(dueOf(a, stmtFor(a, od))) === ym) add(accGrp(a.id), "cardopen", null, -num(a.opening)); }
   if (ym >= now) {
     const paid = paidMap(d);
     for (const it of planFor(d, ym)) {
-      if (it.type === "investment" && it.chg && !paid.has(it.key)) { const f = feeCat(d); add(accGrp(it.accountId), (f ? catTop(d, f) : "") || "none", f || "none", Math.min(num(it.amount), it.chg)); continue; }
+      if (it.type === "investment" && it.chg && !paid.has(it.key)) { const c = w(it.accountId, Math.min(num(it.amount), it.chg), true); if (!c) continue; const f = feeCat(d); add(accGrp(it.accountId), (f ? catTop(d, f) : "") || "none", f || "none", c); continue; }
       if (it.type !== "expense" || it.src === "c" || paid.has(it.key)) continue;
-      const v = resvPlanned(d, it) ? sav.get(it.key) ?? 0 : num(it.amount);
+      const v = w(it.accountId, resvPlanned(d, it) ? sav.get(it.key) ?? 0 : num(it.amount), true);
       if (!v) continue;
       if (it.src === "l") add(grp("emi", "EMIs", 3), it.name, null, v);
       else if (it.src === "p") add(grp("repay", "Loan repayments", 4), it.name, null, v);
@@ -102,9 +102,9 @@ export function addUp(L: Map<string, number>[]): [string, number][] {
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 }
 /** Where the money went in these months, in rupees: by category, or inside one (`drill`). The largest five and the rest. */
-export function whereWent(d: MoneyData, ms: YM[], drill = ""): { top: [string, number][]; total: number } {
+export function whereWent(d: MoneyData, ms: YM[], drill = "", figs: (d: MoneyData, ym: YM) => MonthFigures = monthFigures): { top: [string, number][]; total: number } {
   const agg = new Map<string, number>();
-  for (const ym of ms) { const f = monthFigures(d, ym); if (drill) { const sub = f.sub.get(drill); if (sub) for (const [k, v] of sub) agg.set(k, (agg.get(k) || 0) + v / 100); } else for (const [k, v] of f.byCat) agg.set(k, (agg.get(k) || 0) + v / 100); }
+  for (const ym of ms) { const f = figs(d, ym); if (drill) { const sub = f.sub.get(drill); if (sub) for (const [k, v] of sub) agg.set(k, (agg.get(k) || 0) + v / 100); } else for (const [k, v] of f.byCat) agg.set(k, (agg.get(k) || 0) + v / 100); }
   const top = topN([...agg.entries()], 6);
   return { top, total: sumBy(top, ([, v]) => v) };
 }
@@ -119,20 +119,20 @@ export function savingsRate(d: MoneyData, M: YM[], inc: number[], exp: number[])
   return { rate, average: done.length ? total(done) / done.length : null };
 }
 /** Spending added up from January, in rupees, for the first `upto` months (null after them). */
-export function runningSpend(d: MoneyData, year: number, upto: number): (number | null)[] {
+export function runningSpend(d: MoneyData, year: number, upto: number, figs: (d: MoneyData, ym: YM) => MonthFigures = monthFigures): (number | null)[] {
   let s = 0;
-  return Array.from({ length: 12 }, (_, i) => { if (i >= upto) return null; s += monthFigures(d, `${year}-${pad(i + 1)}`).expense / 100; return s; });
+  return Array.from({ length: 12 }, (_, i) => { if (i >= upto) return null; s += figs(d, `${year}-${pad(i + 1)}`).expense / 100; return s; });
 }
 
 /* ---------- investing ---------- */
 /** What was (and will be) invested in a month, by kind and by investment. */
-export function investTree(d: MoneyData, ym: YM): [string, { total: Paise; items: Map<string, Paise> }][] {
+export function investTree(d: MoneyData, ym: YM, w: Share = (_a, v) => v): [string, { total: Paise; items: Map<string, Paise> }][] {
   const now = ymOf(d.today), G = new Map<string, { total: Paise; items: Map<string, Paise> }>();
   const add = (type: string | null | undefined, name: string, v: Paise): void => { const k = type || "Unassigned"; if (!G.has(k)) G.set(k, { total: 0, items: new Map() }); const g = G.get(k)!; g.total += v; g.items.set(name, (g.items.get(name) || 0) + v); };
-  for (const t of d.live<Tx>("txns")) if (t.type === "investment" && ymOf(t.date ?? "") === ym) add(invTypeOf(d, t), t.instrument || "Investment", invNet(t));
+  for (const t of d.live<Tx>("txns")) if (t.type === "investment" && ymOf(t.date ?? "") === ym) { const v = w(t.accountId, invNet(t), false); if (v) add(invTypeOf(d, t), t.instrument || "Investment", v); }
   if (ym >= now) {
     const paid = paidMap(d);
-    for (const it of planned(d, ym)) if (it.type === "investment" && !(ym === now && paid.has(it.key))) { const r = d.byId<Recurring & { invType?: string; instrument?: string }>("recurring", it.id) ?? ({} as Recurring & { invType?: string; instrument?: string }); add(r.invType, r.instrument || it.name, num(it.amount) - Math.min(num(it.amount), it.chg || 0)); }
+    for (const it of planned(d, ym)) if (it.type === "investment" && !(ym === now && paid.has(it.key))) { const r = d.byId<Recurring & { invType?: string; instrument?: string }>("recurring", it.id) ?? ({} as Recurring & { invType?: string; instrument?: string }); add(r.invType, r.instrument || it.name, w((it as { accountId?: string }).accountId, num(it.amount) - Math.min(num(it.amount), it.chg || 0), true)); }
   }
   return [...G.entries()].sort((a, b) => b[1].total - a[1].total);
 }
