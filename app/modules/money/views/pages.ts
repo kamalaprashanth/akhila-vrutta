@@ -2,6 +2,8 @@
  * Money pages drawn by Akhila Vrutta. Each page builds its HTML from the stored data and the shared page
  * state, and handles its own taps; the rest (forms, links to other pages) are answered by ui/actions.ts.
  */
+import { notOpened } from "../../../orbit/messages.ts";
+import { report } from "../../../core/errlog.ts";
 import { isNew } from "../../../core/look.ts";
 import type { MoneyData } from "../calc/data.ts";
 import { dress } from "./txlist.ts";
@@ -48,7 +50,8 @@ export function mountPages(box: HTMLElement, pages: Record<string, Page>, host: 
     const same = !first && shownView === S.view;
     const before = same ? new Set([...v.querySelectorAll(KEYS)].map(keyOf)) : null;
     resetCharts();
-    let body = page.html(host.data(), host);
+    let body: string;
+    try { body = page.html(host.data(), host); } catch (e) { if (!isNew()) throw e; console.error(e); report(e); body = notOpened("This page"); }
     // in the new design a page not drawn again has its own parts in the new panels, one under the other
     if (isNew() && !body.includes('class="o-pg')) body = `<div class="o-pg o-one"><div class="o-old">${dress(body)}</div></div>`;
     const drawn = body.includes('class="o-pg');

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyPlan, leftNow, outside, recordNotes, timeline, upcoming, yearsSince, type Reader } from "../../app/modules/records/data.ts";
+import { copyPlan, hasCard, leftNow, outside, pinLines, recordNotes, timeline, upcoming, yearsSince, type Reader } from "../../app/modules/records/data.ts";
 import { textPdf } from "../../app/modules/records/pdf.ts";
 
 const store = (d: Record<string, Record<string, unknown>[]>): Reader => ({
@@ -77,4 +77,11 @@ test("Records › Habits: a linked habit gets the item's times and icon; a day t
   store.habits = [fix[0]!.r as never];
   assert.equal(habitFixes(r).length, 0);
   assert.deepEqual(slotsOn(r, fix[0]!.r as Habit, "2026-12-10"), ["Morning", "After lunch"]);
+});
+
+test("pins: a detail follows its heading until it has its own choice", () => {
+  const mk = (head: object, a: object, b: object) => store({ rcHeads: [{ id: "h", who: "me", title: "D", kind: "details", ...head }], rcFields: [{ id: "a", head: "h", label: "A", type: "text", order: 0, ...a }, { id: "b", head: "h", label: "B", type: "text", order: 1, ...b }], rcVals: [{ id: "va", field: "a", v: "1", date: "2026-12-01" }, { id: "vb", field: "b", v: "2", date: "2026-12-01" }] });
+  const says = (r: Reader): string => { const h = r.get("rcHeads", "h") as never; return `${hasCard(r, h)}:${pinLines(r, h, "2026-12-10").map((x) => x[0]).join("")}`; };
+  assert.equal(says(mk({}, {}, {})), "false:"); assert.equal(says(mk({ pin: 1 }, {}, {})), "true:AB");
+  assert.equal(says(mk({}, { pin: 1 }, {})), "true:A"); assert.equal(says(mk({ pin: 1 }, { pin: 0 }, {})), "true:B"); assert.equal(says(mk({ pin: 1 }, { pin: 0 }, { pin: 0 })), "false:");
 });

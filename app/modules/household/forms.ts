@@ -54,14 +54,15 @@ export function starterSheet(home: string): void {
 }
 
 /* ---------- jobs ---------- */
-export function jobForm(id?: string, home0?: string): void {
+/** `appl0`: a new job for this appliance. */
+export function jobForm(id?: string, home0?: string, appl0?: string): void {
   if (!id && needHome()) return;
   const r = reader(), j = id ? r.get<Job>("hhJobs", id) : undefined, t = today();
   const home = j?.home ?? home0 ?? homes(r)[0]!.id;
   const appl = (h: string): [string, string][] => [["", "None"], ...live<Appliance>(r, "hhAppliances").filter((a) => a.home === h).map((a) => [a.id, a.name] as [string, string])];
   openSheet(j ? j.name : "Add a job", html`${raw(ownLine("hhJobs", j, j?.name ?? "", guess(j?.name ?? "", "🔧")))}${raw(field(["jname", "What", "text", { value: j?.name, ph: "e.g. AC service, pest control" }]))}
     <div class="grid2">${raw(field(["jhome", "Home", "select", { value: home, options: homeOpts() }]))}${raw(field(["jevery", "Repeats", "select", { value: String(j?.every ?? 6), options: EVERY }]))}</div>
-    <div class="grid2">${raw(field(["jdue", "Next due", "date", { value: j?.due ?? addMonths(t, 1) }]))}${raw(field(["jappl", "For an appliance (optional)", "select", { value: j?.applianceId ?? "", options: appl(home) }]))}</div>
+    <div class="grid2">${raw(field(["jdue", "Next due", "date", { value: j?.due ?? addMonths(t, 1) }]))}${raw(field(["jappl", "For an appliance (optional)", "select", { value: j?.applianceId ?? appl0 ?? "", options: appl(home) }]))}</div>
     ${raw(field(["jnote", "Note (optional)", "text", { value: j?.note, ph: "e.g. 2 units; tenant arranges" }]))}${raw(btns(!j))}`, (s) => {
     $(s, "f_jhome").onchange = () => { $(s, "f_jappl").innerHTML = appl(val("jhome")).map(([k, l]) => html`<option value="${k}">${l}</option>`).join(""); };
     $(s, "cx").onclick = closeModal;
@@ -192,18 +193,19 @@ export function applianceForm(id?: string, home0?: string, again?: { draft: Appl
 }
 
 /** An appliance serviced or repaired (not a repeating job). */
-export function serviceForm(applianceId: string): void {
+/** `onPage`: opened from the appliance's own page (the new design), so it goes back there. */
+export function serviceForm(applianceId: string, onPage = false): void {
   const r = reader(), a = r.get<Appliance>("hhAppliances", applianceId); if (!a) return;
   const t = today();
   openSheet(`Service · ${a.name}`, html`${raw(field(["ddate", "Done on", "date", { value: t }]))}${raw(field(["dwhat", "What was done", "text", { ph: "e.g. drum clean, gas top-up" }]))}${raw(costFields())}${raw(field(["dnote", "Note (optional)", "text", { ph: "e.g. under warranty; LG technician" }]))}${raw(btns(true))}`, (s) => {
-    $(s, "cx").onclick = () => { closeModal(); applianceForm(a.id); };
+    $(s, "cx").onclick = () => { closeModal(); if (!onPage) applianceForm(a.id); };
     $(s, "sv").onclick = () => {
       const date = val("ddate") || t, what = val("dwhat") || "Service";
       const c = costOps(s, `${a.name}: ${what}`, date);
       closeModal();
       hhWrite([{ c: "hhDone", r: { id: uid(), home: a.home, date, applianceId: a.id, what, ...c, ...(val("dnote") ? { note: `${what} · ${val("dnote")}` } : { note: what }) } as Rec }]);
       toast(`Saved${c.txnId ? " · added to Money" : ""}`);
-      applianceForm(a.id);
+      if (!onPage) applianceForm(a.id);
     };
   });
 }

@@ -76,7 +76,9 @@ export function headForm(who: string, id?: string): void {
       const o: Head = { ...(h ?? { id: uid(), who, kind, order: headsOf(r, who).length }), title } as Head;
       if (checked(s, "hsum")) o.sum = 1; else delete o.sum;
       if (o.kind === "details" && checked(s, "hpin")) o.pin = 1; else delete o.pin;
-      closeModal(); rcWrite([{ c: "rcHeads", r: o }]);
+      // the heading's own pin, when it is changed here, speaks for all of its details again
+      const own: Op[] = h && !!h.pin !== !!o.pin ? fieldsOf(r, h.id).filter((f) => f.pin != null).map((f) => { const x = { ...f }; delete x.pin; return { c: "rcFields", r: x }; }) : [];
+      closeModal(); rcWrite([{ c: "rcHeads", r: o }, ...own]);
       if (!h) location.hash = `#/records/${who}/h/${o.id}`;
     };
     s.querySelector<HTMLElement>("#dl")?.addEventListener("click", () => askConfirm(`Delete "${h!.title}" and everything under it?`, "Delete", () => { closeModal(); rcWrite(dropHead(h!)); location.hash = `#/records/${who}`; }));

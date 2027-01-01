@@ -17,7 +17,7 @@ import { freshStart, markDelivered, pvRooms } from "./core/private.ts";
 import { focusSoon, installPhone, setRefresh, takePendingRoute } from "./core/phone.ts";
 import { refreshAi } from "./core/ai.ts";
 import { plan, refreshPlan, syncPurchases } from "./core/plan.ts";
-import { installErrorReports } from "./core/errlog.ts";
+import { installErrorReports, report } from "./core/errlog.ts";
 import { MODULES } from "./modules/pages.ts";
 import { MORE_APP, MORE_SECTIONS } from "./modules/more/index.ts";
 import { barLabel, dockTabs } from "./core/bar.ts";
@@ -28,6 +28,7 @@ import { html, raw, $, toast } from "./core/dom.ts";
 import { AWAY_OK_MS, awayExpected, installNative, isNative } from "./core/native.ts";
 import { config, initFirebase, signOutNow } from "./core/firebase.ts";
 import { onRoute } from "./core/adminkey.ts";
+import { notOpened } from "./orbit/messages.ts";
 import { installSyncLine } from "./core/syncline.ts";
 import { ctx } from "./core/app.ts";
 import { closeLock, lockProgress, unlock } from "./core/lock.ts";
@@ -117,7 +118,9 @@ function render(): void {
   if (mod.id !== "money") hideMoney();
   const sb = $("#searchBtn"); if (sb) sb.hidden = mod.id === "search";
   if (main) {
-    mod.render(main);
+    if (!isNew()) mod.render(main);
+    // in the new design a page that breaks says so, with Try again; what broke still goes to the errors list
+    else try { mod.render(main); } catch (e) { console.error(e); report(e); main.innerHTML = notOpened(mod.title?.() || mod.label); }
     // a new user's note on top of the page (Money puts its own)
     if (mod.id !== "money") addTip(main, [mod.id, mod.sub?.()].filter(Boolean).join(":"));
     main.focus({ preventScroll: true });
@@ -126,6 +129,8 @@ function render(): void {
   // after the page: a section may pick its tab while rendering (Money, Household)
   chrome(mod);
 }
+
+document.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest?.("#oRetry")) render(); });
 
 /** The same in the new design: four places, the place's pages as tabs, Search and Me. */
 function newChrome(mod: Module): void {

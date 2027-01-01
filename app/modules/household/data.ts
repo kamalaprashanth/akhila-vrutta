@@ -22,6 +22,13 @@ export interface Item extends Rec { list: "todo" | "grocery"; text: string; home
 /** What a reader of the store gives this module. */
 export interface Reader { all<T extends Rec = Rec>(c: string): T[]; get<T extends Rec = Rec>(c: string, id: string): T | undefined }
 
+/** Everything done for one appliance: services logged on it, and its repeating jobs each time they were done. Newest first, with what it came to. */
+export function serviceOf(r: Reader, id: string): { done: Done[]; spent: Paise; jobs: Job[] } {
+  const jobs = live<Job>(r, "hhJobs").filter((j) => j.applianceId === id).sort((a, b) => a.due.localeCompare(b.due)), mine = new Set(jobs.map((j) => j.id));
+  const done = live<Done>(r, "hhDone").filter((x) => (x.applianceId ? x.applianceId === id : !!x.jobId && mine.has(x.jobId))).sort((a, b) => b.date.localeCompare(a.date));
+  return { done, spent: done.reduce((t, x) => t + (x.cost ?? 0), 0), jobs };
+}
+
 export const live = <T extends Rec>(r: Reader, c: string): T[] => r.all<T>(c).filter((x) => !(x as { deleted?: boolean }).deleted);
 
 /** Money's properties first, then the homes added here. */

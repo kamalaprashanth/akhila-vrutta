@@ -1,6 +1,6 @@
 /** Life › Household in the new design (round "Life", approved 31 Dec 2026): the next job, what's due, then appliances, vehicles and lists. */
 import { html, raw } from "../core/dom.ts";
-import { due, ic, over, panel, quiet, row, section, stat, tile, type Tint } from "./parts.ts";
+import { due, ic, over, panel, quiet, row, rs, section, stat, tile, type Tint } from "./parts.ts";
 import type { Icon } from "./icons.ts";
 
 export type Soon = "late" | "soon" | "";
@@ -47,4 +47,15 @@ export function newLists(o: { homes: Homes; list: "todo" | "grocery"; todo: numb
     section(o.list === "todo" ? "To do" : "To buy", panel(...(o.open.length ? o.open.map(line) : [quiet(o.list === "todo" ? "Nothing to do." : "Nothing to buy.")])), { n: 3 })];
   if (o.done.length) L.push(section("Done", panel(...o.done.map(line)), { ...(o.list === "grocery" ? { countHtml: '<button class="o-link" type="button" id="clearDone">Clear</button>' } : {}), n: 4 }));
   return `<div class="o-pg o-one">${L.join("")}</div>`;
+}
+
+/** One appliance: its warranty, its repeating jobs, and everything done to it with what it came to (drawing App). */
+export interface AppliancePage { id: string; name: string; says: string; big: string; over: boolean; soon: string; facts: [string, string][]; note: string; jobs: { id: string; name: string; sub: string; when: string; soon: Soon }[]; done: { what: string; when: string; note: string; cost: number }[]; spent: number; files: number }
+export function newAppliance(o: AppliancePage): string {
+  const id = o.id;
+  return `<div class="o-pg o-one">${html`<section class="o-panel o-total o-sec" style="--n:0"><p class="o-lbl">${o.says}</p><p class="o-fig o-word">${o.big}</p>${raw(o.soon ? html`<p class="o-mix">${raw(due(o.soon))}</p>` : "")}${raw(o.facts.map(([a, b]) => stat(a, b)).join(""))}${raw(o.note ? html`<p class="o-mut">${o.note}</p>` : "")}</section>`}
+    ${section("Repeating jobs", panel(...(o.jobs.length ? o.jobs.map((j) => html`<div class="o-row">${raw(homeTile(j.name, "job"))}<span class="o-grow"><span class="o-name">${j.name}</span><span class="o-mut o-mix"><span>${j.sub}</span>${raw(says(j.soon, j.when))}</span></span><span class="o-side"><button type="button" class="o-paid" data-job="${j.id}" aria-label="Mark done: ${j.name}">Done</button></span></div>`) : [quiet("None yet. Add one, like a filter change every 3 months.")])), { countHtml: html`<button type="button" class="o-link" data-apjob="${id}">Add a job</button>`, n: 1 })}
+    ${section("Service history", panel(...(o.done.length ? [...o.done.map((x) => row(x.what, { sub: [x.when, x.note].filter(Boolean).join(", "), amount: x.cost ? rs(x.cost) : "No cost noted" })), row("Spent on service", { amount: rs(o.spent), bold: true })] : [quiet("Nothing logged yet.")])), { countHtml: html`<button type="button" class="o-link" data-apsvc="${id}">Log a service</button>`, n: 2 })}
+    <div class="o-sec" style="--n:3">${panel(row("Papers", { tile: tile("file", "amber"), sub: o.files ? `${o.files} file${o.files === 1 ? "" : "s"}: bill, warranty card, photos` : "Add the bill and the warranty card", act: html`data-apedit="${id}"` }))}</div>
+    <div class="o-sec" style="--n:4"><button type="button" class="o-ob" data-apedit="${id}">Edit</button></div></div>`;
 }

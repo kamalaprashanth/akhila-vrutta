@@ -6,6 +6,8 @@
 import { ctx } from "./app.ts";
 import { html } from "./dom.ts";
 import { config, onUser, signIn } from "./firebase.ts";
+import { isNew } from "./look.ts";
+import { syncLine } from "../orbit/messages.ts";
 
 export type SyncKind = "wait" | "sync" | "stuck" | "out";
 const SHOW_AFTER = 10_000, STUCK_AFTER = 30 * 60_000;
@@ -45,12 +47,13 @@ function draw(): void {
   if (!el) return;
   if (out) {
     el.hidden = false; el.className = "syncline out";
+    if (isNew()) { el.innerHTML = syncLine("out", outText((st as { lastSynced?(): number } | null)?.lastSynced?.() ?? 0, Date.now())); return; }
     el.innerHTML = html`<span class="sldot" aria-hidden="true"></span><span>${outText((st as { lastSynced?(): number } | null)?.lastSynced?.() ?? 0, Date.now())}</span><button type="button" class="lnk" id="slSignIn">Sign in</button>`;
     return;
   }
   const now = Date.now(), s = !st ? null : syncState(st.pending, st.pendingSince, navigator.onLine, now) ?? (st.answered === false ? openText(now - opened, st.openedFrom, navigator.onLine, now) : null);
   el.hidden = !s;
-  if (s) { el.className = `syncline ${s.kind}`; el.innerHTML = html`<span class="sldot" aria-hidden="true"></span><span>${s.text}</span>`; }
+  if (s) { el.className = `syncline ${s.kind}`; el.innerHTML = isNew() ? syncLine(s.kind, s.text) : html`<span class="sldot" aria-hidden="true"></span><span>${s.text}</span>`; }
 }
 /** Once, after unlocking. */
 export function installSyncLine(since = Date.now()): void {

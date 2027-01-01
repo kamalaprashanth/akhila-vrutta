@@ -29,6 +29,8 @@ export interface Head extends Rec { who: string; title: string; kind: Kind; orde
 export interface Field extends Rec { head: string; label: string; type: FType; options?: string[]; unit?: string; hist?: 1; lo?: number; hi?: number; order?: number; sum?: 1; deleted?: boolean;
   /** pair: two numbers (120/80); calc: worked out from other fields by a formula (17 Dec 2026) */
   shape?: "pair" | "calc"; lo2?: number; hi2?: number; formula?: string;
+  /** a detail on its own: 1 pinned to the top of the name's page, 0 not; left out, it follows its heading (1 Jan 2027) */
+  pin?: 0 | 1;
   /** words a value can carry (before food, after a walk) */
   tags?: string[];
   /** planned checks, by your own names, from a day; each can be reminded some minutes after an item's time (22 Dec 2026) */
@@ -218,10 +220,15 @@ const rng = (lo?: number, hi?: number): string => (lo != null && hi != null ? `$
 export const rangeText = (f: Field): string => f.shape === "pair" && (f.lo2 != null || f.hi2 != null || f.lo != null || f.hi != null) ? `${rng(f.lo, f.hi) || "any"} / ${rng(f.lo2, f.hi2) || "any"}` : rangeOne(f);
 const rangeOne = (f: Field): string => rng(f.lo, f.hi);
 
-/** A pinned card's lines: each filled-in field, label and value (a date of birth with the age). */
+/** Is this detail at the top of its name's page? Its own choice, or else its heading's. */
+export const pinned = (h: Head, f: Field): boolean => (f.pin != null ? !!f.pin : !!h.pin);
+/** Does this heading have a card at the top? */
+export const hasCard = (r: Reader, h: Head): boolean => { const fs = fieldsOf(r, h.id); return h.kind === "details" && (fs.length ? fs.some((f) => pinned(h, f)) : !!h.pin); };
+/** A pinned card's lines: each pinned, filled-in field, label and value (a date of birth with the age). */
 export function pinLines(r: Reader, h: Head, today: Day): [string, string][] {
   const out: [string, string][] = [];
   for (const f of fieldsOf(r, h.id)) {
+    if (!pinned(h, f)) continue;
     const v = latest(r, f.id), shown = show(f, v); if (!shown) continue;
     out.push([f.label, f.type === "date" && /birth|born|dob/i.test(f.label) ? `${shown} · ${yearsSince(String(v!.v), today)} years` : shown]);
   }

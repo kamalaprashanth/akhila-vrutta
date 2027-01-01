@@ -17,7 +17,7 @@ import { setReminderSource, scheduleReminders } from "../../core/reminders.ts";
 import { ensureLayer, toast } from "../../core/ui.ts";
 import { startMoney } from "../money/index.ts";
 import {
-  dayLabel, dayOf, type Doc, docsOf, type Event as REvent, eventsOf, type Field, fieldsOf, habitFixes, type Head, headsOf, type Item, itemsOf, kindOf, latest, listOf, epSummary, epLines, periodLines, dueOf, dobOf, nextDue, afterNotes, hm, mins, skipsOf, dayParts, takeOn, type Val, dueText, stockLine, skipped, refillOn, leftNow, type Log, logOf, names, offOf, pinLines, places, rangeText, type Reader, recordNotes, type RName, running, show, shownVals, timeline, upcoming, valsOf, yearsSince,
+  dayLabel, dayOf, type Doc, docsOf, type Event as REvent, eventsOf, type Field, fieldsOf, pinned, hasCard, habitFixes, type Head, headsOf, type Item, itemsOf, kindOf, latest, listOf, epSummary, epLines, periodLines, dueOf, dobOf, nextDue, afterNotes, hm, mins, skipsOf, dayParts, takeOn, type Val, dueText, stockLine, skipped, refillOn, leftNow, type Log, logOf, names, offOf, pinLines, places, rangeText, type Reader, recordNotes, type RName, running, show, shownVals, timeline, upcoming, valsOf, yearsSince,
 } from "./data.ts";
 import { docForm, dueForm, epLogForm, eventForm, fieldForm, headForm, itemForm, listForm, nameForm, placeForm, valueForm, showCard } from "./forms.ts";
 import { textPdf } from "./pdf.ts";
@@ -77,7 +77,7 @@ function namePage(r: Reader, n: RName, t: string): string {
     return html`<a class="row morow" href="#/records/${n.id}/h/${h.id}">${raw(ownTile(h as OwnLook, guess(h.title, RC_EMO[h.kind] ?? "📋")))}<span class="main"><span class="t">${h.title}</span><span class="s">${k.label} · ${what}${raw(off ? html` · <b class="rcoff">${String(off)} outside your range</b>` : "")}</span></span>${raw(chev)}</a>`;
   };
   // pinned Details headings as cards (17 Dec 2026)
-  const pins = hs.filter((h) => h.kind === "details" && h.pin).map((h) => { const ls = pinLines(r, h, t); return html`<div class="card rcpin"><div class="rcpinh"><b>${h.title}</b><button type="button" class="lnk" data-showcard="${h.id}">Show</button></div>${raw(ls.length ? html`<div class="rcpinl">${raw(ls.slice(0, 6).map(([k, v]) => html`<span>${k}: <b>${v}</b></span>`).join(""))}</div>` : html`<a class="note" href="#/records/${n.id}/h/${h.id}">Fill in its fields</a>`)}</div>`; }).join("");
+  const pins = hs.filter((h) => hasCard(r, h)).map((h) => { const ls = pinLines(r, h, t); return html`<div class="card rcpin"><div class="rcpinh"><b>${h.title}</b><button type="button" class="lnk" data-showcard="${h.id}">Show</button></div>${raw(ls.length ? html`<div class="rcpinl">${raw(ls.slice(0, 6).map(([k, v]) => html`<span>${k}: <b>${v}</b></span>`).join(""))}</div>` : html`<a class="note" href="#/records/${n.id}/h/${h.id}">Fill in its fields</a>`)}</div>`; }).join("");
   if (isNew()) { const p = dayParts(r, n.id); return newName({ id: n.id, name: n.name, pins, day: !!(p.items.length || p.fields.length), up: up.slice(0, 4).map((u) => ({ title: u.title, when: dayLabel(u.date, t), late: !!u.late, href: u.href })),
     heads: hs.map((h) => { const c = h.kind === "details" || h.kind === "values" ? fieldsOf(r, h.id).length : h.kind === "routine" ? itemsOf(r, h.id).filter((x) => running(x, t)).length : h.kind === "events" ? eventsOf(r, h.id).length : h.kind === "files" ? docsOf(r, h.id).length : h.kind === "due" ? dueOf(r, h.id).length : listOf(r, h.id).length;
       return { href: `#/records/${n.id}/h/${h.id}`, title: h.title, kind: h.kind, sub: `${kindOf(h.kind).label}, ${c}${h.kind === "routine" ? " running" : ""}`, off: h.kind === "values" ? fieldsOf(r, h.id).filter((f) => { const vs = shownVals(r, f); return !!offOf(f, vs[vs.length - 1]); }).length : 0 }; }) }); }
@@ -94,7 +94,7 @@ function headPage(r: Reader, n: RName, h: Head, t: string): string {
   const sub = "";
   if (h.kind === "details") {
     const fs = fieldsOf(r, h.id), says = (f: Field): string => { const v = latest(r, f.id); return f.type === "date" && v && /birth|born|dob/i.test(f.label) ? `${show(f, v)}, ${yearsSince(String(v.v), t)} years` : show(f, v); };
-    if (isNew()) return newDetails({ top, fields: fs.map((f) => ({ id: f.id, label: f.label, value: says(f), dated: f.hist ? valsOf(r, f.id).length : 0, hist: f.hist ? `#/records/${n.id}/f/${f.id}` : "" })) });
+    if (isNew()) return newDetails({ top, who: n.name, fields: fs.map((f) => ({ id: f.id, label: f.label, value: says(f), pin: pinned(h, f), dated: f.hist ? valsOf(r, f.id).length : 0, hist: f.hist ? `#/records/${n.id}/f/${f.id}` : "" })) });
     return html`${raw(top)}${raw(sub)}${raw(fs.length ? html`<div class="list">${raw(fs.map((f) => {
       const v = latest(r, f.id), shown = f.type === "date" && v && /birth|born|dob/i.test(f.label) ? `${show(f, v)} · ${yearsSince(String(v.v), t)} years` : show(f, v);
       return html`<div class="row tap" data-field="${f.id}"><div class="main"><div class="t" role="button" tabindex="0">${f.label}${f.hist ? " ⟲" : ""}</div><div class="s">${shown || "Not filled in"}${f.hist && valsOf(r, f.id).length > 1 ? ` · ${String(valsOf(r, f.id).length)} dated` : ""}</div></div>${raw(f.hist ? html`<a class="lnk" href="#/records/${n.id}/f/${f.id}">History</a>` : "")}<button type="button" class="lnk rcfe" data-fedit="${f.id}" aria-label="Change the field ${f.label}">⋯</button></div>`;
@@ -282,6 +282,7 @@ function onTap(ev: Event): void {
   if (el.id === "rcEditHead") return headForm(who!, d.head);
   if (el.id === "rcAddField") return fieldForm(head);
   if (d.fedit) return fieldForm(r.get<Field>("rcFields", d.fedit)?.head ?? head, d.fedit);
+  if (d.fpin) { const f = r.get<Field>("rcFields", d.fpin), h = f && r.get<Head>("rcHeads", f.head); if (f && h) rcWrite([{ c: "rcFields", r: { ...f, pin: pinned(h, f) ? 0 : 1 } }]); return; }
   if (d.field) { const f = r.get<Field>("rcFields", d.field); if (f) return valueForm(f.id); }
   if (el.id === "rcAddVal") { const f = r.get<Field>("rcFields", id!); return f?.plan?.length ? noteCheck(f.id) : valueForm(id!); }
   if (d.val) { const v = r.get<Val>("rcVals", d.val); return v && (v.at || v.slot || v.skip || r.get<Field>("rcFields", v.field)?.plan?.length) ? noteCheck(v.field, undefined, v.date, v.id) : valueForm(id!, d.val); }

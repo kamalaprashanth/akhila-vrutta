@@ -233,6 +233,11 @@ colours and type.
   says its visits, and its address and number wait until it's opened (Call is on the row).
 - **A person's, home's or policy's papers** (`docs.ts`, `newPapers`): how many main papers are in place, what's still to add (Add, Not
   needed), those in place with a green tick, then what isn't needed. An ID number stays hidden until Show number.
+- **An appliance's own page** (`household.ts`, `newAppliance`; `#/household/appl/<id>`): its warranty, its repeating jobs, then all that was
+  done to it and what that came to (`serviceOf` in Household's `data.ts`). A service without a cost says so; it is never called free.
+- **A detail's pin** (Records): its own switch; until it has been used, a detail follows its heading's pin.
+- **Messages** (`messages.ts`): the line under the title shows only while something isn't sent, and says it in plain words. A page that breaks
+  says so with Try again, and what broke still goes to Admin's errors.
 - **A habit's own page**: its streak, then its month (a tick under each day done), what can be done, then the look back.
 - **Admin, the plan page, the activity log** (`admin.ts`): Admin says what's wrong first. Emails show only when a person is opened.
 - **Lock** (`core/lock.ts`): the same forms in both looks; only the picture and colours change. **Chats**: the PIN is six dots; the list

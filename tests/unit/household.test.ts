@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMonths, dueChip, dueGroups, dueRows, homes, householdNotes, nextDue, type Reader } from "../../app/modules/household/data.ts";
+import { addMonths, dueChip, dueGroups, dueRows, homes, householdNotes, nextDue, serviceOf, type Reader } from "../../app/modules/household/data.ts";
 import type { Rec } from "../../app/core/store.ts";
 
 const store = (d: Record<string, Rec[]>): Reader => ({
@@ -48,4 +48,12 @@ test("phone notes: 9 AM, day before and the day; warranty 30 days before; names 
   const n = householdNotes(r, now);
   assert.deepEqual(n.map((x) => [x.title, x.at.getDate(), x.at.getHours()]), [["AC service due tomorrow", 29, 9], ["AC service due today", 30, 9], ["Washer warranty ends in 30 days", 3, 9]]);
   assert.ok(n.every((x) => !/₹|\d{4}/.test(x.title)));
+});
+
+test("an appliance's history: what was logged on it and its jobs each time, newest first, with what it came to", () => {
+  const r = store({ hhJobs: [{ id: "j1", applianceId: "a1", due: "2027-01-03" }, { id: "j2", due: "2027-01-02" }, { id: "j3", applianceId: "a1", due: "2027-01-01", deleted: true }] as never, hhDone: [
+    { id: "1", applianceId: "a1", date: "2026-04-02", what: "First check" }, { id: "2", jobId: "j1", date: "2026-10-03", what: "Filter", cost: 65050 }, { id: "3", jobId: "j1", applianceId: "a1", date: "2026-07-04", what: "Filter", cost: 65000 },
+    { id: "4", jobId: "j1", applianceId: "a2", date: "2026-08-04", what: "Another's", cost: 100 }, { id: "5", jobId: "j2", date: "2026-08-04", what: "Not its job", cost: 100 }, { id: "6", applianceId: "a1", date: "2026-08-04", what: "Removed", cost: 100, deleted: true }] as never });
+  const s = serviceOf(r, "a1");
+  assert.deepEqual(s.done.map((x) => x.id), ["2", "3", "1"]); assert.equal(s.spent, 130050); assert.deepEqual(s.jobs.map((j) => j.id), ["j1"]);
 });

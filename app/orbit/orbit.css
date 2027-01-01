@@ -366,3 +366,6 @@ html.orb .o-old .hbmonth button.today{opacity:1!important;box-shadow:none!import
 /* Hide details: the paper's page */
 html.orb .o-old .btn.pri.wide,html.orb [data-mod="docs"] .o-old>.btn.pri,html.orb [data-mod="docs"] .o-old .card>.btn{width:100%;min-height:52px;font-size:17px}
 html.orb input.hdsw:checked{background:var(--o-tick)!important}html.orb .hdc .btn:not(.pri),html.orb .hdw .btn{border:2px solid var(--o-ink)!important;border-radius:16px!important;color:var(--o-ink);background:#fff;min-height:44px}html.orb .hdc .hdw .t{font-size:17px;font-weight:500}html.orb .hdc .hdw .s{font-size:14px}
+/* Messages: the line under the title (drawings Sync, Offline) */
+html.orb .syncline{background:none!important;color:var(--o-ink)!important;margin:-4px 0 10px;padding:0 20px;gap:8px;font-size:15px;font-weight:600;border-radius:0}html.orb .syncline svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}html.orb .syncline #slSignIn{margin-left:8px;color:var(--o-link);background:none;border:0;padding:8px 4px;min-height:44px;font:700 15px/1.2 var(--sans);text-decoration:underline;cursor:pointer}
+html.orb .o-pinsw{display:flex;flex-direction:column;align-items:flex-end;gap:6px}html.orb .o-sec>.o-ob{width:100%}
