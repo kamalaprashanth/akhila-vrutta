@@ -99,11 +99,11 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   const dataFile = (txns) => ({ name: "data.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ app: "KP Money Planner", exported: "2026-12-30T10:00:00.000Z", partsRupees: true, data: { schema: 1, txns } })) }), mine = (await recs("txns"))[0];
   const load = async (f) => { await p.click(`${C} #bkLoad`); await p.setInputFiles(`${C} #bkData`, f); await p.waitForTimeout(500); };
   await load({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") }); ok(/isn't a data file from this app/.test(await toast()), "a file that isn't one of ours is refused");
-  await load(dataFile([{ id: "lf1", type: "expense", amount: 250.5, date: "2026-12-29", note: "From the file", updatedAt: Date.now() }, { ...mine, amount: 1, updatedAt: 0 }])); const chk = await p.innerText(`${C} #bkCheck`);
+  await load(dataFile([{ id: "lf1", type: "expense", amount: 250.5, date: "2026-12-29", note: "From the file", split: { pot: 1.18 }, updatedAt: Date.now() }, { ...mine, amount: 1, updatedAt: 0 }])); const chk = await p.innerText(`${C} #bkCheck`);
   ok(/1 change to save/.test(chk) && /From the file, 29 December 2026, ₹250\.50/.test(chk) && /1 new, 1 the same as here, or older/.test(chk) && !(await recs("txns")).some((t) => t.id === "lf1"), `the check page says what will change, and nothing is saved yet (${chk.replace(/\s+/g, " ").slice(0, 200)})`);
   if (name === "phone") await p.screenshot({ path: "test-results/load-file.png", fullPage: true });
   await p.click(`${C} #bkSaveFile`); await p.waitForFunction(() => /Saved 1 change/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 10000 }); await p.waitForTimeout(300);
-  ok((await recs("txns")).find((t) => t.id === "lf1")?.amount === 25050 && (await recs("txns")).find((t) => t.id === mine.id)?.amount === mine.amount, "Save adds what's new, in paise, and keeps the newer copy here");
+  ok((await recs("txns")).find((t) => t.id === "lf1")?.amount === 25050 && (await recs("txns")).find((t) => t.id === mine.id)?.amount === mine.amount, "Save adds what's new, in paise, and keeps the newer copy here"); ok((await recs("txns")).find((t) => t.id === "lf1")?.split?.pot === 118, "and a pot's part of it in paise too");
   await p.waitForSelector(`${C} #bkUndo`); await p.click(`${C} #bkUndo`); await p.waitForTimeout(300); await p.click("#mvLayer .btn.danger, #mvLayer #cfYes, #mvLayer #ok, #mvLayer .btn.pri"); await p.waitForFunction(() => /load is undone/.test(document.querySelector("#toast")?.textContent ?? ""), null, { timeout: 10000 });
   ok(!(await recs("txns")).some((t) => t.id === "lf1"), "and Undo takes it back");
 

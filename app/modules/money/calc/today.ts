@@ -2,6 +2,7 @@
 import { addDays, lastDay, ymOf, type Day, type YM } from "./dates.ts";
 import { num, type MoneyData, type Paise, type Rec, type Tx } from "./data.ts";
 import { accEff, balances } from "./accounts.ts";
+import { bankMonth, inHistory } from "./bankend.ts";
 import { balancesToday, earlyIn, forecast, mainAcc, type ForecastRow } from "./forecast.ts";
 import { monthSetAside, obligations, parkComingBack, payTue, reserveState } from "./reserve.ts";
 import { reserveAcc } from "./properties.ts";
@@ -35,15 +36,20 @@ export function mainFigures(d: MoneyData): MainFigures | null {
 }
 
 /** The main account's month (owner, 31 Dec 2026): what it had and got, what goes out of it, and what's left at the month's end, which is
- *  Today's own month-end figure. Money moved to his other accounts is out of this one; `moved` is how much. Months that are over end at their last balance. */
+ *  Today's own month-end figure. Money moved to his other accounts is out of this one; `moved` is how much. A month that's over ends at
+ *  the balance here, the carry-overs left out; a month of history at the bank's own balance, when its entries are linked to a statement
+ *  (1 Jan 2027). Null for history with no statement: its real balance isn't known. */
 export function mainMonth(d: MoneyData, ym: YM): { name: string; in: Paise; out: Paise; left: Paise; moved: Paise; used: number; /** part of `in`: what the month began with */ start: Paise } | null {
   const m = mainAcc(d), f = mainFigures(d), now = ymOf(d.today); if (!m || !f || ym > now) return null;
-  const T = d.live<Tx>("txns").filter((t) => ymOf(t.date ?? "") === ym), e = T.map((t) => accEff(m.id, t as never)), got = sumBy(e.filter((v) => v > 0), (v) => v), gone = -sumBy(e.filter((v) => v < 0), (v) => v);
-  const cur = ym === now, end = cur ? f.cb + f.later : balances(d, lastDay(ym)).get(m.id) ?? 0, start = end - got + gone;   // what it had before the month's entries
+  const say = (inn: Paise, out: Paise, left: Paise, moved: Paise, start: Paise): NonNullable<ReturnType<typeof mainMonth>> => ({ name: f.name, in: inn, out, left, moved, start, used: inn > 0 ? Math.max(0, Math.min(1, out / inn)) : out > 0 ? 1 : 0 });
+  const cur = ym === now;
+  if (!cur && inHistory(d, m.id, ym)) { const b = bankMonth(d, m.id, ym); return b && say(b.end + b.out, b.out, b.end, b.moved, b.end - b.in + b.out); }
+  const all = d.live<Tx>("txns"), T = all.filter((t) => ymOf(t.date ?? "") === ym && (cur || (t.type !== "carry" && !(t as { hist?: boolean }).hist))), e = T.map((t) => accEff(m.id, t as never)), got = sumBy(e.filter((v) => v > 0), (v) => v), gone = -sumBy(e.filter((v) => v < 0), (v) => v);
+  const upto = lastDay(ym), end = cur ? f.cb + f.later : (balances(d, upto).get(m.id) ?? 0) - sumBy(all.filter((t) => t.type === "carry" && (t.date ?? "") <= upto && !(t as { hist?: boolean }).hist), (t) => accEff(m.id, t as never)), start = end - got + gone;   // what it had before the month's entries
   const inn = start + got + (cur ? f.inS - f.early : 0), out = gone + (cur ? f.outS : 0);
   const carried = sumBy(T.filter((t, i) => t.type === "carry" && e[i]! > 0), (t) => num(t.amount));
   const moved = sumBy(T.filter((t, i) => e[i]! < 0 && t.type === "transfer" && d.byId<Rec & { type?: string }>("accounts", t.toAccountId ?? "")?.type !== "card"), (t) => num(t.amount));
-  return { name: f.name, in: inn, out, left: cur ? f.end : end, moved, start: start + carried, used: inn > 0 ? Math.max(0, Math.min(1, out / inn)) : out > 0 ? 1 : 0 };
+  return say(inn, out, cur ? f.end : end, moved, start + carried);
 }
 type Due = ReturnType<typeof obligations>[number];
 /** What Pay by Tuesday holds: the bills to pay before the Tuesday after it, those that pay themselves, and next week's. */

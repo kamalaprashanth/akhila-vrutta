@@ -110,7 +110,8 @@ export function restoreWrites(d: MoneyData, j: unknown, replace: boolean, now = 
   if (x && x.checkup) throw new Error("This is a check-up copy, with names and notes taken out. Restore from a full copy instead.");
   if (x && x.data && typeof x.data === "object" && !MONEY_COLLECTIONS.some((c) => Array.isArray(x[c]))) x = x.data as Record<string, unknown>;   // a "Download data" file
   if (!x || !MONEY_COLLECTIONS.some((c) => Array.isArray(x[c]))) throw new Error("");
-  const { records } = parseOldExport({ data: x });
+  // the file's own mark goes with its data: without it, pots, parts and interest splits were read 100 times too small (1 Jan 2027)
+  const { records } = parseOldExport({ data: x, ...((j as { partsRupees?: boolean }).partsRupees ? { partsRupees: true } : {}) });
   const ops: { c: string; r: Rec }[] = [];
   for (const c of MONEY_COLLECTIONS) {
     const got = records[c] ?? [], ids = new Set(got.map((r) => r.id));
