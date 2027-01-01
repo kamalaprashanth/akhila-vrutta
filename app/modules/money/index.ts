@@ -250,7 +250,8 @@ function ensureBox(): HTMLElement {
       const plan = S.view === "plan" ? String(S.planTab || "month") : "";
       addTip(v, `money:${S.view}${plan ? `:${plan === "ready" ? "cashflow" : plan}` : ""}`);
       if (plan === "cashflow" || plan === "ready") markSeen("cashflow");
-      const r2 = v.querySelector<HTMLElement>(".o-row2"), b2 = r2?.querySelector<HTMLElement>("[aria-pressed=true]"); if (r2 && b2) r2.scrollLeft = b2.offsetLeft - r2.offsetLeft - (r2.clientWidth - b2.offsetWidth) / 2;   // large text: the open one stays in view
+      // large text: the open tab of the second row stays in view (a frame later, once the row is in its panel)
+      requestAnimationFrame(() => requestAnimationFrame(() => { const r = v.querySelector<HTMLElement>(".o-row2"), b = r?.querySelector<HTMLElement>("[aria-pressed=true]"); if (!r || !b) return; const x = r.getBoundingClientRect(), y = b.getBoundingClientRect(); r.scrollLeft += y.left + y.width / 2 - x.left - x.width / 2; }));
       levelStep();
     },
   });
