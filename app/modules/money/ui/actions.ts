@@ -82,6 +82,7 @@ export function appAct(el: HTMLElement, d: MoneyData): boolean {
   if (x.go !== undefined) { go(x.go); return true; }
   if (x.ins !== undefined) { const S = st(); if (x.ins === "forecast") { S.planTab = "cashflow"; go("plan"); } else { S.insTab = x.ins; go("insights"); } return true; }
   if (x.acct !== undefined) { st().accTab = x.acct; prefSet("accTab", x.acct); go("accounts"); return true; }
+  if (x.tnow) { Object.assign(st(), { tFy: fyOf(d.today) }); go("taxfile"); return true; }   // this year's return, as far as it goes (2 Jan 2027)
   if (x.tfy) { if (+x.tfy === fyOf(d.today)) go("taxes"); else { Object.assign(st(), { tFy: +x.tfy }); go("taxfile"); } return true; }   // a tax year, on the new design's Tax pages
   if (x.prop !== undefined) { Object.assign(st(), { propId: x.prop, propTab: "overview" }); go("prop"); return true; }
   if (x.card !== undefined) { Object.assign(st(), { cardId: x.card, cyc: 0, cardTab: "billed" }); go("card"); return true; }

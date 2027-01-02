@@ -6,13 +6,13 @@
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { addM, ymOf, type YM } from "./dates.ts";
 
-/** What a payslip says. `gross` includes the bonus; `other` is any other deduction. */
-export interface Pay { gross: Paise; bonus: Paise; epf: Paise; pt: Paise; tds: Paise; other: Paise }
+/** What a payslip says. `gross` includes the bonus and the meal card; `meal` is what went to the card (Sodexo, Pluxee), which isn't taxed (2 Jan 2027); `other` is any other deduction. */
+export interface Pay { gross: Paise; bonus: Paise; epf: Paise; pt: Paise; tds: Paise; other: Paise; meal?: Paise }
 export interface PayRec extends Rec, Partial<Pay> { src?: "pdf" | "hand" }
 export interface PayMonth extends Pay { ym: YM; kind: "payslip" | "hand" | "estimate" | "none"; net: Paise; bonusDue: Paise; bank: Paise | null }
-export const netOf = (p: Pay): Paise => p.gross - p.epf - p.pt - p.tds - p.other;
+export const netOf = (p: Pay): Paise => p.gross - p.epf - p.pt - p.tds - p.other - num(p.meal);
 export const fyMonths = (fy: number): YM[] => Array.from({ length: 12 }, (_, i) => addM(`${fy}-04`, i));
-const PAY = (r: PayRec): Pay => ({ gross: num(r.gross), bonus: num(r.bonus), epf: num(r.epf), pt: num(r.pt), tds: num(r.tds), other: num(r.other) });
+const PAY = (r: PayRec): Pay => ({ gross: num(r.gross), bonus: num(r.bonus), epf: num(r.epf), pt: num(r.pt), tds: num(r.tds), other: num(r.other), meal: num(r.meal) });
 
 export const payRecs = (d: MoneyData): (PayRec & { ym: YM })[] => d.live<PayRec>("settings").filter((r) => /^pay:\d{4}-\d\d$/.test(r.id)).map((r) => ({ ...r, ym: r.id.slice(4) as YM })).sort((a, b) => a.ym.localeCompare(b.ym));
 export const payRec = (d: MoneyData, ym: YM): PayRec | undefined => { const r = d.byId<PayRec>("settings", `pay:${ym}`); return r && !r.deleted ? r : undefined; };
@@ -46,7 +46,7 @@ const SLABS: [Paise, number][] = [[40000000, 0], [80000000, 0.05], [120000000, 0
 /** The highest new-regime rate this year's salary reaches; null when no payslip is known. */
 export function salarySlab(d: MoneyData, fy: number): number | null {
   const M = payYear(d, fy); if (!M.length) return null;
-  const t = M.reduce((a, m) => a + m.gross, 0) - NEW_STD; if (t <= 120000000) return 0;   // the rebate covers it
+  const t = M.reduce((a, m) => a + m.gross - num(m.meal), 0) - NEW_STD; if (t <= 120000000) return 0;   // the rebate covers it
   return SLABS.find(([to]) => t <= to)![1];
 }
 export { SLABS as NEW_SLABS };
@@ -56,7 +56,8 @@ export const nowYm = (d: MoneyData): YM => ymOf(d.today);
 export interface Slip extends Partial<Pay> { ym?: YM; net?: Paise; sure: boolean }
 const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const NUM = /(?:₹|rs\.?|inr)?\s*(-?\(?\d[\d,]*(?:\.\d{1,2})?\)?)(?![\d/%-])/gi;
-const LABEL: Record<"gross" | "ded" | "net" | "epf" | "pt" | "tds" | "bonus", RegExp> = {
+const LABEL: Record<"gross" | "ded" | "net" | "epf" | "pt" | "tds" | "bonus" | "meal", RegExp> = {
+  meal: /\bsodexo\b|\bpluxee\b|\b(meal|food)\s*(card|coupons?|vouchers?|pass)\b/i,
   gross: /\bgross\s*(pay|salary|earnings?|amount|wages|total)?\b|\btotal\s*(gross\s*)?(earnings?|gross)\b/i,
   ded: /\b(total|gross)\s*deductions?\b/i,
   net: /\bnet\s*(pay|salary|amount|payable|pay\s*amount|take.?home|transfer)\b|\btake.?home\b|\bnet\s*paid\b/i,
@@ -69,7 +70,7 @@ const SKIP: Partial<Record<keyof typeof LABEL, RegExp>> = { epf: /employer|\b(no
 const paise = (s: string): Paise => Math.round(parseFloat(s.replace(/[(),]/g, "")) * 100);
 /** Finds gross, EPF, taxes and net pay in a payslip's lines. `sure`: gross minus all deductions is the net pay it states. */
 export function readSlip(lines: string[]): Slip {
-  const C: Record<string, Paise[]> = { gross: [], ded: [], net: [], epf: [], pt: [], tds: [], bonus: [] };
+  const C: Record<string, Paise[]> = { gross: [], ded: [], net: [], epf: [], pt: [], tds: [], bonus: [], meal: [] };
   let ym: YM | undefined;
   for (const l of lines) {
     if (!ym) { const m = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,.'’|-]*((?:20)?\d\d)\b/i.exec(l) ?? /\b(\d{1,2})[/-](20\d\d)\b/.exec(l); if (m) { const mo = /^\d/.test(m[1]!) ? +m[1]! : MON.indexOf(m[1]!.toLowerCase().slice(0, 3)) + 1, y = m[2]!.length === 2 ? `20${m[2]}` : m[2]!; if (mo >= 1 && mo <= 12) ym = `${y}-${String(mo).padStart(2, "0")}` as YM; } }
@@ -87,7 +88,7 @@ export function readSlip(lines: string[]): Slip {
   find: for (const g of C.gross!) for (const n of C.net!) for (const x of C.ded!) if (g > 0 && Math.abs(g - x - n) <= 100) { gross = g; net = n; ded = x; sure = true; break find; }
   const top = gross ?? Infinity, epf = first("epf", top) ?? 0, pt = first("pt", Math.min(top, 300000)) ?? 0, tds = first("tds", top) ?? 0, bonus = C.bonus!.filter((x) => x > 0 && x < top).reduce((a, x) => a + x, 0);
   if (ded === undefined && gross !== undefined && net !== undefined) ded = gross - net;
-  const other = ded !== undefined ? ded - epf - pt - tds : 0;
+  const meal = first("meal", top) ?? 0, other = ded !== undefined ? ded - epf - pt - tds - meal : 0;
   if (other < -100) sure = false;
-  return { ym, gross, bonus, epf, pt, tds, other: Math.max(0, other), net, sure };
+  return { ym, gross, bonus, epf, pt, tds, other: Math.max(0, other), ...(meal ? { meal } : {}), net, sure };
 }

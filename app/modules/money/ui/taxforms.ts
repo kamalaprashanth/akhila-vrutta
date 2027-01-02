@@ -35,10 +35,10 @@ export function payForm(x: PayIn): void {
     ${f("pg", "Gross pay, bonus included", p.gross)}
     <div class="grid2">${f("pe", "Your EPF", p.epf)}${f("pp", "Professional tax", p.pt)}</div>
     <div class="grid2">${f("px", "Income tax (TDS)", p.tds)}${f("po", "Other deductions", p.other)}</div>
-    ${f("pb", "Bonus in this month", p.bonus)}
+    <div class="grid2">${f("pb", "Bonus in this month", p.bonus)}${f("pm", "Meal card (Sodexo, Pluxee)", p.meal)}</div>
     <div class="card gsum" id="psum" aria-live="polite"></div>${pdf ? '<p class="note">The PDF was read on this phone and isn\'t kept or uploaded. Only these figures are saved, encrypted.</p>' : ""}
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button>${had && !pdf ? '<button class="btn danger" id="dl" type="button">Delete</button>' : ""}<button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
-    const now = (): Pay => ({ gross: P("pg"), epf: P("pe"), pt: P("pp"), tds: P("px"), other: P("po"), bonus: P("pb") });
+    const now = (): Pay => ({ gross: P("pg"), epf: P("pe"), pt: P("pp"), tds: P("px"), other: P("po"), bonus: P("pb"), meal: P("pm") });
     const draw = (): void => {
       const q = now(), net = netOf(q), ym = val("pym") as YM, b = net > 0 ? bankFor(d, ym, net) : null;
       s.querySelector("#psum")!.innerHTML = `<div class="kv" style="margin-top:0"><span>Net pay</span><b>${net < 0 ? "−" : ""}${money(Math.abs(net))}</b></div>${b === null ? '<p class="note">No salary entry found for it in your bank yet.</p>' : Math.abs(b - net) <= 100 ? '<p class="note"><b>Matches your bank.</b></p>' : `<p class="note gwarn">Your bank got ${money(b)}, a difference of ${money(Math.abs(b - net))}.</p>`}${!pdf && had ? "" : payRec(d, ym) ? `<p class="note gwarn">${mLabel(ym)} is already here. Saving replaces it.</p>` : ""}`;
@@ -46,7 +46,7 @@ export function payForm(x: PayIn): void {
     s.addEventListener("input", draw); s.addEventListener("change", draw); draw();
     act(s, "sv", () => {
       const q = now(), ym = val("pym") as YM;
-      if (Object.values(q).some((v) => v < 0)) { toast("Amounts can't be negative."); return; }
+      if (Object.values(q).some((v) => num(v) < 0)) { toast("Amounts can't be negative."); return; }
       if (netOf(q) < 0) { toast("The deductions are more than the gross pay."); return; }
       if (q.bonus > q.gross) { toast("Gross pay should include the bonus."); return; }
       const now0 = Date.now(), ops = [{ c: "settings", r: { id: `pay:${ym}`, ...q, src: x.src, updatedAt: now0 } as Rec }];
@@ -59,7 +59,7 @@ export function payForm(x: PayIn): void {
 export function handMonth(ym0?: YM): void {
   const d = E().data(), now = ymOf(d.today), R = payRecs(d), ym = ym0 ?? fyMonths(fyOf(d.today)).filter((m) => m <= now && !payRec(d, m)).pop() ?? now, had = payRec(d, ym);
   const near = had ?? R.filter((r) => r.ym < ym && num(r.gross) > 0).pop() ?? R.find((r) => num(r.gross) > 0);
-  const p: Partial<Pay> = near ? { gross: num(near.gross), epf: num(near.epf), pt: num(near.pt), tds: num(near.tds), other: num(near.other), bonus: num(near.bonus) } : {};
+  const p: Partial<Pay> = near ? { gross: num(near.gross), epf: num(near.epf), pt: num(near.pt), tds: num(near.tds), other: num(near.other), bonus: num(near.bonus), meal: num(near.meal) } : {};
   if (!had && near && num(near.bonus)) { const m = payYear(d, fyOf(`${ym}-01`)).find((q) => q.ym === ym); p.gross = num(near.gross) - num(near.bonus); p.bonus = 0; if (m) p.tds = m.tds; }
   payForm({ ym, pay: p, src: "hand" });
 }
@@ -77,7 +77,7 @@ export async function payslipFile(file: File, password?: string): Promise<void> 
     return;
   }
   const d = E().data();
-  payForm({ ym: r.ym && r.ym <= ymOf(d.today) ? r.ym : addM(ymOf(d.today), -1), src: "pdf", slip: r, pay: { gross: r.gross ?? 0, epf: r.epf, pt: r.pt, tds: r.tds, other: r.other, bonus: r.bonus } });
+  payForm({ ym: r.ym && r.ym <= ymOf(d.today) ? r.ym : addM(ymOf(d.today), -1), src: "pdf", slip: r, pay: { gross: r.gross ?? 0, epf: r.epf, pt: r.pt, tds: r.tds, other: r.other, bonus: r.bonus, meal: r.meal } });
 }
 function askPassword(file: File, wrong: boolean): void {
   openSheet("This PDF has a password", `<p class="note" style="margin-top:0">${wrong ? "That password didn't open it. " : ""}It's used once to open the file and isn't saved.</p>${field(["ppw", "PDF password", "password", {}])}<div class="btns"><button class="btn pri" id="sv" type="button">Open</button><button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
@@ -98,7 +98,7 @@ export function bonusForm(ym0?: YM): void {
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button>${had ? '<button class="btn danger" id="dl" type="button">Remove</button>' : ""}<button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
     const draw = (): void => {
       const a = P("ba"); if (!(a > 0)) { s.querySelector("#bsum")!.innerHTML = '<p class="note" style="margin:0">Enter the bonus to see its tax.</p>'; return; }
-      const T = taxYear(d, fy, (e) => oldDeductions(d, fy, e)), base = T.salary - had, inc = (g: Paise): number => Math.max(0, g - 7500000) + T.interest + T.indDiv + T.usDiv, x = regimeTax(inc(base + a), T.gains, false).tax - regimeTax(inc(base), T.gains, false).tax;
+      const T = taxYear(d, fy, (e) => oldDeductions(d, fy, e)), base = T.salary - T.meal - had, inc = (g: Paise): number => Math.max(0, g - 7500000) + T.interest + T.indDiv + T.usDiv, x = regimeTax(inc(base + a), T.gains, false).tax - regimeTax(inc(base), T.gains, false).tax;
       s.querySelector("#bsum")!.innerHTML = `<div class="kv" style="margin-top:0"><span>Extra tax, new regime</span><b>${money(x)}</b><span>You get</span><b>${money(a - x)}</b></div><p class="note">Your employer usually cuts this tax from the bonus, so what's left to pay stays about the same.</p>`;
     };
     s.addEventListener("input", draw); draw();

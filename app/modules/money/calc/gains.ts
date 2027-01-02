@@ -10,6 +10,7 @@ import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { fyOf, holdingSum, type Holding } from "./invest.ts";
 import { salarySlab } from "./salary.ts";
 import { invNet } from "./insights.ts";
+import { otherSales } from "./taxdetails.ts";
 
 export type TaxKind = "equity" | "listed" | "other" | "debt" | "us";
 export const KIND_LBL: Record<TaxKind, string> = {
@@ -154,31 +155,34 @@ export function taxOn(b0: Buckets, slab: number): number {
 export const slabOf = (d: MoneyData): number => { const s = d.byId<Rec & { slab?: number }>("settings", "tax")?.slab; return s == null ? salarySlab(d, fyOf(d.today)) ?? 0.3 : num(s) / 100; };
 export const slabSet = (d: MoneyData): boolean => d.byId<Rec & { slab?: number }>("settings", "tax")?.slab != null;
 
-export interface YearGains { b: Buckets; rows: { name: string; hid: string; d: string; q: number; got: number; lt: number; st: number }[]; unknown: { name: string; q: number }[]; freeLeft: Paise; tax: number }
+export interface YearGains { b: Buckets; rows: { name: string; hid: string; d: string; q: number; got: number; lt: number; st: number }[]; unknown: { name: string; q: number }[]; freeLeft: Paise; tax: number; /** every purchase sold, on its own line */ lots: SoldLot[] }
+export interface SoldLot extends Sold { name: string; isin: string; kind: TaxKind; long: boolean }
 /** Everything sold in a tax year (April to March), including shares you no longer hold. */
 export function yearGains(d: MoneyData, fy: number = fyOf(d.today)): YearGains {
   return d.memo(`gainsyear:${fy}`, () => {
-    const b = none(), rows: YearGains["rows"] = [], unknown: YearGains["unknown"] = [], seen = new Set<string>(), inFy = (x: string): boolean => fyOf(x) === fy;
-    const add = (name: string, hid: string, kind: TaxKind, sold: Sold[], short: { d: string; q: number }[]): void => {
+    const b = none(), lots: SoldLot[] = [], rows: YearGains["rows"] = [], unknown: YearGains["unknown"] = [], seen = new Set<string>(), inFy = (x: string): boolean => fyOf(x) === fy;
+    const add = (name: string, hid: string, kind: TaxKind, sold: Sold[], short: { d: string; q: number }[], isin = ""): void => {
       const by = new Map<string, YearGains["rows"][number]>();
       for (const s of sold) if (inFy(s.d)) {
         const long = isLong(kind, s.bought, s.d), g = s.got - s.cost, r = by.get(s.d) ?? { name, hid, d: s.d, q: 0, got: 0, lt: 0, st: 0 };
-        put(b, kind, long, g); r.q += s.q; r.got += s.got; if (long) r.lt += g; else r.st += g; by.set(s.d, r);
+        put(b, kind, long, g); lots.push({ ...s, name, isin, kind, long }); r.q += s.q; r.got += s.got; if (long) r.lt += g; else r.st += g; by.set(s.d, r);
       }
       rows.push(...by.values());
       const q = short.filter((x) => inFy(x.d)).reduce((a, x) => a + x.q, 0); if (q > EPS) unknown.push({ name, q });
     };
     for (const h of d.live<GHold>("holdings")) if (GAIN_TYPES.includes(String(h.type))) {
       const g = holdGains(d, h); for (const e of g.evs) seen.add(e.id);
-      add(String(h.name ?? ""), h.id, g.kind, g.sold, g.short);
+      add(String(h.name ?? ""), h.id, g.kind, g.sold, g.short, String(holdTrades(d, h).find((t) => t.isin)?.isin ?? ""));
     }
     // sold out: shares in a tradebook with no holding any more
     const fx = num(d.live<GHold>("holdings").find((h) => h.type === "US Stocks" && num(h.fx) > 0)?.fx), rest = new Map<string, GTrade[]>();
     for (const t of d.live<GTrade>("trades")) if (t.side !== "split" && !seen.has(t.id)) { const k = t.hold || t.isin || sym(t.sym); rest.set(k, [...(rest.get(k) ?? []), t]); }
     for (const T of rest.values()) {
       const f = fifo(T.map((t) => tradeEv(t, fx)), offsOf(String(T[0]!.isin ?? ""), [sym(T[0]!.sym)])), us = T[0]!.ccy === "USD", name = String(T[0]!.sym ?? "");
-      add(name, "", us ? "us" : kindOfTax({ id: "", type: "Stock", name } as GHold), f.sold, f.short);
+      add(name, "", us ? "us" : kindOfTax({ id: "", type: "Stock", name } as GHold), f.sold, f.short, String(T[0]!.isin ?? ""));
     }
+    // sold outside the brokers' files, such as bonds (2 Jan 2027)
+    for (const s of otherSales(d)) add(String(s.name ?? "Sold"), "", s.listed === false ? "other" : "listed", [{ d: s.sold!, bought: s.bought!, q: num(s.units), cost: num(s.cost), got: num(s.got), id: s.id }], [], String(s.isin ?? ""));
     // a holding removed after it was sold off, with its entries still there
     const gone = new Map<string, Ev[]>();
     for (const t of d.live<GTxn & { invType?: string }>("txns")) if (t.type === "investment" && num(t.units) && !seen.has(t.id) && GAIN_TYPES.includes(String(t.invType)) && !d.live<GHold>("holdings").some((h) => lc(h.instrument || h.name) === lc(t.instrument))) {
@@ -186,9 +190,9 @@ export function yearGains(d: MoneyData, fy: number = fyOf(d.today)): YearGains {
       gone.set(k, [...(gone.get(k) ?? []), { d: String(t.date), side: num(t.units) < 0 ? "sell" : "buy", q, p: Math.abs(invNet(t as never)) / q, src: "entry", id: t.id }]);
     }
     for (const [k, ev] of gone) { const [type, ...n] = k.split("|"), f = fifo(ev), name = n.join("|"); add(name, "", kindOfTax({ id: "", type, name } as GHold), f.sold, f.short); }
-    rows.sort((x, y) => y.d.localeCompare(x.d));
+    rows.sort((x, y) => y.d.localeCompare(x.d)); lots.sort((x, y) => x.d.localeCompare(y.d) || x.name.localeCompare(y.name));
     const slab = slabOf(d);
-    return { b, rows, unknown, freeLeft: Math.max(0, LT_FREE - Math.max(0, netOf(b, slab).ltFree)), tax: taxOn(b, slab) };
+    return { b, rows, lots, unknown, freeLeft: Math.max(0, LT_FREE - Math.max(0, netOf(b, slab).ltFree)), tax: taxOn(b, slab) };
   });
 }
 

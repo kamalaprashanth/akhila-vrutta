@@ -4,18 +4,21 @@ import type { XlSheet } from "../ui/xlsxw.ts";
 
 const r2 = (v: number): number => Math.round(v * 100) / 100, dm = (d: string): string => d.split("-").reverse().join("-"), R = "'SBI rates'!$C$";
 export const CA_FILL = "To be filled in";
-export function caSheets(P: CaPack): XlSheet[] {
+/** `cos`: addresses typed in, by the name on the sheet. The form numbers countries: the USA is 2. */
+const land = (x: string): string => (/^united states/i.test(x) ? `2, ${x}` : x);
+export function caSheets(P: CaPack, cos: Record<string, string> = {}): XlSheet[] {
+  const addr = (k: string): string => cos[k] || CA_FILL;
   const at = new Map(P.rates.map((r, i) => [r.want, i + 2])), ref = (on: string): string => `${R}${at.get(on) ?? 1}`, rate = (on: string) => ({ f: ref(on), v: rateOf(P, on) });
   const sum = (L: Amt[]) => (L.length ? { f: `ROUND(${L.map((a) => `${+a.usd.toFixed(6)}*${ref(a.on)}`).join("+")},2)`, v: r2(L.reduce((s, a) => s + inrOf(P, a), 0)) } : 0), mul = (usd: string, rt: string, a: Amt) => ({ f: `ROUND(${usd}*${rt},2)`, v: r2(inrOf(P, a)) });
   const total = (cols: string[], n: number, L: (number | null)[]) => L.map((v, i) => (v === null || !n ? "" : { f: `SUM(${cols[i]}2:${cols[i]}${n + 1})`, v: r2(v) }));
   const S = (L: (Amt & { k?: string })[], k: string): Amt[] => L.filter((c) => c.k === k), inr = (L: Amt[]): number => L.reduce((a, x) => a + inrOf(P, x), 0);
-  const a2: unknown[][] = P.accounts.map((a, i) => { const n = i + 2; return [a.at, a.who, CA_FILL, CA_FILL, "Owner", a.opened, a.peak.usd, a.peak.on, rate(a.peak.on), mul(`G${n}`, `I${n}`, a.peak), a.close.usd, rate(a.close.on), mul(`K${n}`, `L${n}`, a.close), sum(S(a.cred, "div")), sum(S(a.cred, "int")), sum(S(a.cred, "sale")), sum(S(a.cred, "other"))]; });
-  const a3: unknown[][] = P.lots.map((l, i) => { const n = i + 2; return [l.site.at, l.name, l.sym, CA_FILL, l.etf ? "Exchange-traded fund" : "Listed company", l.d, l.q, l.first.usd, rate(l.first.on), mul(`H${n}`, `I${n}`, l.first), l.peak.usd, l.peak.on, rate(l.peak.on), mul(`K${n}`, `M${n}`, l.peak), l.close.usd, rate(l.close.on), mul(`O${n}`, `P${n}`, l.close), sum(l.divs), sum(l.sale), l.site.name]; });
+  const a2: unknown[][] = P.accounts.map((a, i) => { const n = i + 2; return [land(a.at), a.who, addr(a.site.name), CA_FILL, "Owner", a.opened, a.peak.usd, a.peak.on, rate(a.peak.on), mul(`G${n}`, `I${n}`, a.peak), a.close.usd, rate(a.close.on), mul(`K${n}`, `L${n}`, a.close), sum(S(a.cred, "div")), sum(S(a.cred, "int")), sum(S(a.cred, "sale")), sum(S(a.cred, "other"))]; });
+  const a3: unknown[][] = P.lots.map((l, i) => { const n = i + 2; return [land(l.site.at), l.name, l.sym, addr(l.name), l.etf ? "Exchange-traded fund" : "Listed company", l.d, l.q, l.first.usd, rate(l.first.on), mul(`H${n}`, `I${n}`, l.first), l.peak.usd, l.peak.on, rate(l.peak.on), mul(`K${n}`, `M${n}`, l.peak), l.close.usd, rate(l.close.on), mul(`O${n}`, `P${n}`, l.close), sum(l.divs), sum(l.sale), l.site.name]; });
   const inc: unknown[][] = [
     ...P.divs.map((v) => ["Dividend", v.name, "", v.d, r2(v.usd), v, null, r2(v.tax)] as const), ...P.gains.map((g) => [g.long ? "Long-term capital gain" : "Short-term capital gain", g.name, g.bought, g.sold, g.got.usd, g.got, g.cost, 0] as const), ...P.other.map((o) => [o.what === "Interest" ? "Interest" : "Other income", o.what, "", o.d, o.usd, o, null, 0] as const),
   ].map(([k, nm, b, s, got, g, c, tax], i) => { const n = i + 2, ga = { usd: got, on: g.on }; return [k, nm, b, s, got, rate(g.on), mul(`E${n}`, `F${n}`, ga), c ? c.usd : "", c ? rate(c.on) : "", c ? mul(`H${n}`, `I${n}`, c) : "", { f: `G${n}-N(J${n})`, v: r2(inrOf(P, ga)) - (c ? r2(inrOf(P, c)) : 0) }, tax || "", tax ? mul(`L${n}`, `F${n}`, { usd: tax, on: g.on }) : ""]; });
   const nI = inc.length; if (nI) inc.push(["Total", "", "", "", "", "", "", "", "", "", ...total(["K", "", "M"], nI, [P.divs.reduce((a, v) => a + inrOf(P, v), 0) + P.gains.reduce((a, g) => a + inrOf(P, g.got) - inrOf(P, g.cost), 0) + P.other.reduce((a, o) => a + inrOf(P, o), 0), null, inr(P.divs.map((v) => ({ usd: v.tax, on: v.on })))])]);
-  const T = P.divs.filter((v) => v.tax > 0), tx: unknown[][] = T.map((v, i) => { const n = i + 2; return [v.site.at, v.name, v.d, r2(v.usd), rate(v.on), mul(`D${n}`, `E${n}`, v), r2(v.tax), mul(`G${n}`, `E${n}`, { usd: v.tax, on: v.on }), "Section 90"]; });
+  const T = P.divs.filter((v) => v.tax > 0), tx: unknown[][] = T.map((v, i) => { const n = i + 2; return [land(v.site.at), v.name, v.d, r2(v.usd), rate(v.on), mul(`D${n}`, `E${n}`, v), r2(v.tax), mul(`G${n}`, `E${n}`, { usd: v.tax, on: v.on }), "Section 90"]; });
   if (T.length) tx.push(["Total", "", "", ...total(["D", "", "F", "G", "H"], T.length, [T.reduce((a, v) => a + v.usd, 0), null, inr(T), T.reduce((a, v) => a + v.tax, 0), inr(T.map((v) => ({ usd: v.tax, on: v.on })))]), ""]);
   const m = (h: string, w = 15) => ({ h, t: "m" as const, w }), n4 = (h: string, w = 11) => ({ h, t: "n" as const, w }), dt = (h: string) => ({ h, t: "d" as const, w: 13 }), s = (h: string, w = 18) => ({ h, w });
   return [
