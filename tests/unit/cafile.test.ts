@@ -7,6 +7,7 @@ import { freeIncome, isPpf } from "../../app/modules/money/calc/taxdetails.ts";
 import { fileParts } from "../../app/modules/money/calc/taxfile.ts";
 import { taxYear } from "../../app/modules/money/calc/tax.ts";
 import { payYear, readSlip } from "../../app/modules/money/calc/salary.ts";
+import { tablePdf } from "../../app/modules/records/pdf.ts";
 import { XL } from "../../app/modules/money/ui/xlsxw.ts";
 
 const cats = [{ id: "in", name: "Interest", kind: "income" }, { id: "bo", name: "Bonds", parentId: "in", kind: "income" }, { id: "pf", name: "PPF", parentId: "in", kind: "income" }, { id: "gi", name: "Gift Received", kind: "income" }];
@@ -38,6 +39,6 @@ test("the file has every part, adds up to the tax page, and says what's missing"
   const d = md([inc("a", "2025-07-01", 100000, "in"), inc("b", "2025-07-20", 20000, "in"), inc("g", "2025-08-01", 6000000, "gi")], [...all(2025), { id: "taxsale:1", name: "Test bond", bought: "2025-01-01", sold: "2025-07-01", cost: 1000000, got: 1030000 }]), t = T(d), f = caFile(d, 2025, t), at = (n: string) => f.sheets.find((s) => s.name.startsWith(n))!;
   for (const n of ["Summary", "1 ", "2 ", "2b", "3 ", "3b", "4 ", "5 ", "7 ", "8 ", "9 "]) assert.ok(at(n), n); assert.equal(f.sheets.length, new Set(f.sheets.map((s) => s.name)).size); assert.ok(f.sheets.every((s) => s.name.length <= 31));
   assert.equal(at("1 ").rows.find((r) => r[0] === "Total")![1], t.salary / 100); assert.deepEqual(at("2b").rows[3]!.slice(1), [0, 300, 0, 0, 0, 300]); assert.equal(at("4 ").rows[0]![3], 1200);   // the month's two credits together
-  assert.equal(t.interest, 120000); assert.ok(f.checks.some((c) => c.what === "Gifts" && /60,000/.test(c.why))); assert.ok(f.checks.some((c) => c.what === "Employer")); assert.ok(XL.book(f.sheets).length > 2000); assert.ok(f.lines.every(([k, v]) => !/undefined|NaN|\[object/.test(k + v)));
+  assert.equal(t.interest, 120000); assert.ok(f.checks.some((c) => c.what === "Gifts" && /60,000/.test(c.why))); assert.ok(f.checks.some((c) => c.what === "Employer")); assert.ok(XL.book(f.sheets).length > 2000); assert.ok(f.tables.every((x) => x.rows.flat().every((v) => !/undefined|NaN|\[object/.test(v)))); const pdf = new TextDecoder("latin1").decode(tablePdf("T", "s", f.tables, [["a", "b"]])); assert.ok(pdf.startsWith("%PDF") && /31,?/.test(pdf) && !/NaN|undefined/.test(pdf));
 });
 test("rent answered no closes the House part", () => { const d = md([], [...all(2025), { id: "taxfile:2025", ans: { rent: "n" } }]); assert.equal(fileParts(d, 2025, T(d)).find((p) => p.id === "house")!.says, "No rent, you said"); assert.equal(fileParts(d, 2025, T(d)).find((p) => p.id === "asks")!.state, "look"); });

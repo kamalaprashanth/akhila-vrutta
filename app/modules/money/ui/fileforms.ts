@@ -68,7 +68,7 @@ const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 /** The whole return as one file, through the share sheet; where there isn't one, it's saved. */
 export async function returnShare(fy: number, T: TaxYear, kind: "xlsx" | "pdf"): Promise<void> {
   try {
-    const d = E().data(), F = caFile(d, fy, T), name = `${caName(fy)}.${kind}`, blob = kind === "xlsx" ? new Blob([XL.book(F.sheets) as BlobPart], { type: XLSX }) : new Blob([(await import("../../records/pdf.ts")).textPdf(`Tax return details, ${fyName(fy)}`, "For form ITR-2. Worked out from the owner's records, to be checked before filing", F.lines)], { type: "application/pdf" });
+    const d = E().data(), F = caFile(d, fy, T), name = `${caName(fy)}.${kind}`, blob = kind === "xlsx" ? new Blob([XL.book(F.sheets) as BlobPart], { type: XLSX }) : new Blob([(await import("../../records/pdf.ts")).tablePdf(`Tax return details, ${fyName(fy)}`, "For form ITR-2, amounts in rupees. Worked out from the owner's records, to be checked before filing", F.tables, F.lines)], { type: "application/pdf" });
     if (canShareBlobs([{ name, blob }])) { await shareBlobs([{ name, blob }]); return; } toast(await saveBlob(name, blob.type, blob));
   } catch (e) { toast(`Couldn't share it: ${e instanceof Error ? e.message : String(e)}`); }
 }

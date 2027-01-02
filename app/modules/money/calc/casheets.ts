@@ -41,11 +41,11 @@ export function caNotes(P: CaPack): string[] {
     ...P.missing.map((x) => `Not complete: ${x.replace(/\d{4}-\d\d-\d\d/g, dm)}.`), ...P.rates.filter((r) => !r.rate).map((r) => `No SBI rate yet for ${dm(r.want)}. Its rupees show as 0.`), "Prepared from the owner's records to help with filing. The return itself is for the CA to check.",
   ];
 }
-export function caLines(P: CaPack): [string, string][] {
+export function caLines(P: CaPack, cos: Record<string, string> = {}): [string, string][] {
   const rs = (v: number): string => `Rs ${(Math.round(v * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`, a = (x: Amt): string => `${rs(inrOf(P, x))} ($${x.usd.toFixed(2)} at ${rateOf(P, x.on).toFixed(2)}, ${dm(x.on)})`, tot = (L: Amt[]): string => rs(L.reduce((s, x) => s + inrOf(P, x), 0)), of = (x: CaPack["accounts"][number], k: string): Amt[] => x.cred.filter((c) => c.k === k), gain = (g: CaPack["gains"][number]): number => inrOf(P, g.got) - inrOf(P, g.cost);
   return [
-    ...P.accounts.map((x): [string, string] => [`Table A2: ${x.who} (${x.site.name}), ${x.at}`, `Peak: ${a(x.peak)}\nClosing: ${a(x.close)}\nCredited: dividends ${tot(of(x, "div"))}, interest ${tot(of(x, "int"))}, sale money ${tot(of(x, "sale"))}, other ${tot(of(x, "other"))}`]),
-    ...P.lots.map((l): [string, string] => [`Table A3: ${l.name}, bought ${dm(l.d)}`, `${+l.q.toFixed(6)} shares. Initial: ${a(l.first)}\nPeak: ${a(l.peak)}\nClosing: ${a(l.close)}\nDividends ${tot(l.divs)}, sale money ${tot(l.sale)}`]),
+    ...P.accounts.map((x): [string, string] => [`Table A2: ${x.who} (${x.site.name}), ${x.at}`, `${cos[x.site.name] ? `Address: ${cos[x.site.name]!}\n` : ""}Peak: ${a(x.peak)}\nClosing: ${a(x.close)}\nCredited: dividends ${tot(of(x, "div"))}, interest ${tot(of(x, "int"))}, sale money ${tot(of(x, "sale"))}, other ${tot(of(x, "other"))}`]),
+    ...P.lots.map((l): [string, string] => [`Table A3: ${l.name}, bought ${dm(l.d)}`, `${cos[l.name] ? `Address: ${cos[l.name]!}\n` : ""}${+l.q.toFixed(6)} shares. Initial: ${a(l.first)}\nPeak: ${a(l.peak)}\nClosing: ${a(l.close)}\nDividends ${tot(l.divs)}, sale money ${tot(l.sale)}`]),
     ...P.divs.map((v): [string, string] => [`Dividend: ${v.name}, ${dm(v.d)}`, `${a(v)}\nUS tax: ${a({ usd: v.tax, on: v.on })}`]),
     ...P.gains.map((g): [string, string] => [`${g.long ? "Long-term" : "Short-term"} gain: ${g.name}, sold ${dm(g.sold)}`, `Bought ${dm(g.bought)}. Received ${a(g.got)}\nCost ${a(g.cost)}\n${gain(g) < 0 ? "Loss" : "Gain"} ${rs(Math.abs(gain(g)))}`]),
     ...P.other.map((o): [string, string] => [`Other income: ${o.what}, ${dm(o.d)}`, a(o)]), ["Notes", caNotes(P).filter((x) => !/on the sheet/.test(x)).join("\n")],
