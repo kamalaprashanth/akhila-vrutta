@@ -175,6 +175,7 @@ for (const [name, vp] of [["phone", { width: 390, height: 844 }], ["laptop", { w
   ok(await p.$eval(V, (e) => e.textContent.includes("All time ✕")), "tapping the saved view brings its filter back");
   await p.click(`${V} [data-fclear="all"]`); await settle();
 
+  ok(await p.$eval(`${V} .txdots`, (e) => !e.open), "the ⋯ menu doesn't stay open when the page is drawn again");
   await p.click(`${V} .txdots>summary`); await p.click(`${V} #txClean`); await settle();   // Clean up is behind ⋯
   ok((await p.textContent(`${L} h3`)) === "Clean up", "Clean up opens");
   await p.click(`${L} #cx`); await settle();
