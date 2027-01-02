@@ -12,7 +12,7 @@ import { cutOf, cuts, INTEREST_CUT, isPpf, ownPaid, type CutKind } from "./taxde
 import { isDividend, LT_FREE, netOf as netGains, yearGains, type Buckets, type GHold } from "./gains.ts";
 import { epfTaxable } from "./epftax.ts";
 import { fyOf } from "./invest.ts";
-import { fyMonths, NEW_SLABS, NEW_STD, payYear } from "./salary.ts";
+import { fyMonths, mealFree, NEW_SLABS, NEW_STD, payYear } from "./salary.ts";
 
 const OLD_SLABS: [Paise, number][] = [[25000000, 0], [50000000, 0.05], [100000000, 0.2], [Infinity, 0.3]];
 const bySlab = (x: number, S: [number, number][]): number => { let t = 0, a = 0; for (const [to, r] of S) { if (x > a) t += (Math.min(x, to) - a) * r; a = to; } return t; };
@@ -50,30 +50,30 @@ export function interestYear(d: MoneyData, fy: number): IntRow[] {
 }
 
 export interface TaxYear {
-  fy: number; salary: Paise; /** the meal card's part of it, which isn't taxed */ meal: Paise; slips: number; est: number; epf: Paise; pt: Paise; interest: Paise; indDiv: Paise; usDiv: Paise; usTax: Paise; epfInt: Paise; gains: Buckets; lt: Paise; st: Paise;
+  fy: number; salary: Paise; /** the meal card's part of it that isn't taxed in the cheaper regime, and in the new one */ meal: Paise; mealNew: Paise; /** all that went to the card */ card: Paise; slips: number; est: number; epf: Paise; pt: Paise; interest: Paise; indDiv: Paise; usDiv: Paise; usTax: Paise; epfInt: Paise; gains: Buckets; lt: Paise; st: Paise;
   newTax: Paise; oldTax: Paise; oldDed: Paise; best: "new" | "old"; tax: Paise; tds: Paise; tdsDone: Paise; other: Paise; advance: Paise; credit: Paise; left: Paise;
 }
 /** `ded`: the old regime's deductions besides EPF and professional tax, as Insights › Year › Tax finds them (EPF under 80C is in it). */
 export function taxYear(d: MoneyData, fy: number, ded: (epf: Paise) => Paise): TaxYear {
   const M = payYear(d, fy), sum = (f: (m: (typeof M)[number]) => number): number => M.reduce((a, m) => a + f(m), 0), now = ymOf(d.today), Y = taxYearRec(d, fy);
-  const C = cuts(d, fy), salary = sum((m) => m.gross), meal = sum((m) => num(m.meal)), epf = sum((m) => m.epf), pt = sum((m) => m.pt), interest = interestYear(d, fy).reduce((a, r) => a + r.got + r.due, 0) + cutOf(C, INTEREST_CUT);
+  const C = cuts(d, fy), salary = sum((m) => m.gross), card = sum((m) => num(m.meal)), mealNew = mealFree(fy, false, card), epf = sum((m) => m.epf), pt = sum((m) => m.pt), interest = interestYear(d, fy).reduce((a, r) => a + r.got + r.due, 0) + cutOf(C, INTEREST_CUT);
   let indDiv = 0, usDiv = 0, usTax = 0;
   for (const x of allDivs(d)) if (fyOf(x.t.date ?? "") === fy) { if (x.hid && d.byId<GHold>("holdings", x.hid)?.type === "US Stocks") usDiv += num(x.t.amount); else indDiv += num(x.t.amount); }
   const KD = divTax(d, fy, new Set(allDivs(d).map((x) => x.t.id))); indDiv += KD.more;   // the full amount of Kite's dividends, before the companies' tax
   for (const x of usDivs(d)) if (fyOf(x.date ?? "") === fy) { usDiv += usInr(x); usTax += usInr(x, num(x.usTax)); }
   const g = yearGains(d, fy), epfInt = epfTaxable(d, fy), rest = interest + indDiv + usDiv + epfInt, net = netGains(g.b, 0.3);
-  const nw = regimeTax(Math.max(0, salary - meal - NEW_STD) + rest, g.b, false), oldDed = Math.round(Math.min(salary - meal, 5000000 + pt) + ded(epf) + num(Y.hra) + Math.min(1000000, interest)), od = regimeTax(Math.max(0, salary - meal + rest - oldDed), g.b, true);
-  const best = od.tax < nw.tax ? "old" : "new", tax = Math.min(nw.tax, od.tax), total = (best === "old" ? od : nw).total;
+  const nw = regimeTax(Math.max(0, salary - mealNew - NEW_STD) + rest, g.b, false), oldDed = Math.round(Math.min(salary - card, 5000000 + pt) + ded(epf) + num(Y.hra) + Math.min(1000000, interest)), od = regimeTax(Math.max(0, salary - card + rest - oldDed), g.b, true);
+  const best = od.tax < nw.tax ? "old" : "new", meal = mealFree(fy, best === "old", card), tax = Math.min(nw.tax, od.tax), total = (best === "old" ? od : nw).total;
   // the tax of a bonus still to come is taken as cut from it by the employer
-  const due = sum((m) => m.bonusDue), bonusTax = due > 0 ? nw.tax - regimeTax(Math.max(0, salary - meal - due - NEW_STD) + rest, g.b, false).tax : 0;
+  const due = sum((m) => m.bonusDue), bonusTax = due > 0 ? nw.tax - regimeTax(Math.max(0, salary - mealNew - due - NEW_STD) + rest, g.b, false).tax : 0;
   const tds = sum((m) => m.tds) + bonusTax, credit = total > 0 ? Math.round(Math.min(usTax, (usDiv * tax) / total)) : 0, DIV: CutKind[] = ["div", "reitInt", "reitDiv", "reitOth"], divCut = cutOf(C, DIV), other = Math.max(num(Y.tds), Math.max(KD.tds, divCut) + C.reduce((a, r) => a + num(r.tax), 0) - divCut), advance = Math.max(num(Y.advance), ownPaid(d, fy).reduce((a, r) => a + num(r.amount), 0));
-  return { fy, salary, meal, slips: M.filter((m) => m.kind === "payslip" || m.kind === "hand").length, est: M.filter((m) => m.kind === "estimate").length, epf, pt, interest, indDiv, usDiv, usTax, epfInt, gains: g.b, lt: net.ltFree + net.lt, st: net.st20 + net.slab,
+  return { fy, salary, meal, mealNew, card, slips: M.filter((m) => m.kind === "payslip" || m.kind === "hand").length, est: M.filter((m) => m.kind === "estimate").length, epf, pt, interest, indDiv, usDiv, usTax, epfInt, gains: g.b, lt: net.ltFree + net.lt, st: net.st20 + net.slab,
     newTax: nw.tax, oldTax: od.tax, oldDed, best, tax, tds, tdsDone: M.filter((m) => m.kind !== "estimate" && m.ym <= now).reduce((a, m) => a + m.tds, 0), other, advance, credit, left: tax - tds - other - advance - credit };
 }
 /** The extra tax of `x` more income in the year (new regime); undefined with no salary known. */
 export function extraTax(d: MoneyData, fy: number, x: Paise): Paise | undefined {
   const T = taxYear(d, fy, () => 0); if (!(T.salary > 0)) return undefined;
-  const inc = Math.max(0, T.salary - T.meal - NEW_STD) + T.interest + T.indDiv + T.usDiv + T.epfInt; return Math.max(0, regimeTax(inc + x, T.gains, false).tax - T.newTax);
+  const inc = Math.max(0, T.salary - T.mealNew - NEW_STD) + T.interest + T.indDiv + T.usDiv + T.epfInt; return Math.max(0, regimeTax(inc + x, T.gains, false).tax - T.newTax);
 }
 /** The next advance-tax date and the share due by then; "" once the year's last one (15 March) has passed. */
 export function advanceDue(d: MoneyData, fy: number): { date: string; share: number } {

@@ -6,7 +6,7 @@
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { addM, ymOf, type YM } from "./dates.ts";
 
-/** What a payslip says. `gross` includes the bonus and the meal card; `meal` is what went to the card (Sodexo, Pluxee), which isn't taxed (2 Jan 2027); `other` is any other deduction. */
+/** What a payslip says. `gross` includes the bonus and the meal card; `meal` is what went to the card (Sodexo, Pluxee; `mealFree` says when it isn't taxed); `other` is any other deduction. */
 export interface Pay { gross: Paise; bonus: Paise; epf: Paise; pt: Paise; tds: Paise; other: Paise; meal?: Paise }
 export interface PayRec extends Rec, Partial<Pay> { src?: "pdf" | "hand" }
 export interface PayMonth extends Pay { ym: YM; kind: "payslip" | "hand" | "estimate" | "none"; net: Paise; bonusDue: Paise; bank: Paise | null }
@@ -42,11 +42,13 @@ export function payYear(d: MoneyData, fy: number): PayMonth[] {
   });
 }
 export const NEW_STD: Paise = 7500000;
+/** The part of the meal card that isn't taxed. The new regime taxes it until 2025-26 (old rule 3(7)(iii)); the 2026 rules free it from 2026-27 (rule 15). */
+export const mealFree = (fy: number, old: boolean, meal: Paise): Paise => (old || fy >= 2026 ? meal : 0);
 const SLABS: [Paise, number][] = [[40000000, 0], [80000000, 0.05], [120000000, 0.1], [160000000, 0.15], [200000000, 0.2], [240000000, 0.25], [Infinity, 0.3]];
 /** The highest new-regime rate this year's salary reaches; null when no payslip is known. */
 export function salarySlab(d: MoneyData, fy: number): number | null {
   const M = payYear(d, fy); if (!M.length) return null;
-  const t = M.reduce((a, m) => a + m.gross - num(m.meal), 0) - NEW_STD; if (t <= 120000000) return 0;   // the rebate covers it
+  const t = M.reduce((a, m) => a + m.gross - mealFree(fy, false, num(m.meal)), 0) - NEW_STD; if (t <= 120000000) return 0;   // the rebate covers it
   return SLABS.find(([to]) => t <= to)![1];
 }
 export { SLABS as NEW_SLABS };

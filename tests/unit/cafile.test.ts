@@ -17,9 +17,12 @@ const all = (fy: number) => Array.from({ length: 12 }, (_, i) => pay(`${i < 9 ? 
 const md = (txns: unknown[], settings: unknown[] = [], today = "2026-12-31") => new MoneyData({ accounts: [{ id: "b", name: "Bank", type: "bank", main: true, opening: 0 }, { id: "p", name: "PPF", type: "invest", opening: 0 }], txns, categories: cats, holdings: [], settings } as never, today);
 const T = (d: MoneyData, fy = 2025) => taxYear(d, fy, () => 0);
 
-test("the meal card is in the gross and never in the tax", () => {
-  const a = md([], all(2025)), b = md([], all(2025).map((r) => ({ ...r, gross: r.gross - 220000, meal: 0 })));
-  assert.equal(T(a).salary - T(a).meal, T(b).salary); assert.equal(T(a).newTax, T(b).newTax); assert.equal(T(a).oldTax, T(b).oldTax); assert.equal(payYear(a, 2025)[0]!.net, payYear(b, 2025)[0]!.net);
+test("the meal card is taxed in the new regime until 2025-26, and free from 2026-27", () => {
+  const all = (fy: number) => Array.from({ length: 12 }, (_, i) => pay(`${i < 9 ? fy : fy + 1}-${String(((i + 3) % 12) + 1).padStart(2, "0")}`, { gross: 20220000 })), no = (r: ReturnType<typeof pay>) => ({ ...r, gross: r.gross - 220000, meal: 0 }), plain = (r: ReturnType<typeof pay>) => ({ ...r, meal: 0 });
+  const a = md([], all(2025)), b = md([], all(2025).map(no)), c = md([], all(2025).map(plain)), n = md([], all(2026), "2027-04-02"), m = md([], all(2026).map(no), "2027-04-02");
+  assert.equal(T(a).newTax, T(c).newTax); assert.ok(T(a).newTax > T(b).newTax); assert.equal(T(a).oldTax, T(b).oldTax); assert.equal(T(a).best, "new"); assert.equal(T(a).meal, 0); assert.equal(T(a).card, 2640000);
+  assert.equal(T(n, 2026).newTax, T(m, 2026).newTax); assert.equal(T(n, 2026).meal, 2640000); assert.equal(T(n, 2026).salary - T(n, 2026).meal, T(m, 2026).salary); assert.equal(payYear(a, 2025)[0]!.net, payYear(b, 2025)[0]!.net);
+  assert.ok(caFile(a, 2025, T(a)).checks.some((x) => x.what === "Meal card")); assert.ok(!caFile(n, 2026, T(n, 2026)).checks.some((x) => x.what === "Meal card"));
   const s = readSlip(["Payslip Mar 2026", "Total Earnings | 1,02,200.00", "PF Employee | 6,000.00", "Professional Tax | 200.00", "Sodexo | 2,200.00", "Total Income Tax | 5,000.00", "Total Deductions | 13,400.00", "Net Salary Payable | 88,800.00"]); assert.equal(s.meal, 220000); assert.equal(s.other, 0); assert.ok(s.sure);
 });
 test("PPF interest isn't taxed, by its category or its account, and is listed apart", () => {
