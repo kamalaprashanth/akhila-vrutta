@@ -6,6 +6,7 @@
 import { num, type MoneyData, type Paise, type Rec, type Txn } from "./data.ts";
 import { epfC, epfShare } from "./epftax.ts";
 import { ppfYear } from "./funds.ts";
+import type { Buckets } from "./gains.ts";
 import { fyOf, ppfCalc, type Holding } from "./invest.ts";
 
 export type CutKind = "savings" | "fd" | "bond" | "reitInt" | "reitDiv" | "reitOth" | "div" | "other";
@@ -19,8 +20,22 @@ export interface PaidRec extends Rec { kind?: "advance" | "self"; fy?: number; d
 export interface SaleRec extends Rec { name?: string; isin?: string; units?: number; bought?: string; sold?: string; got?: Paise; cost?: Paise; listed?: boolean }
 export interface TaxInfo extends Rec { emp?: string; tan?: string; addr?: string; /** companies and brokers abroad: address and ZIP */ cos?: Record<string, string> }
 
+/** Interest paid by someone who isn't an account here, or that a bank reported and didn't pay out. It counts for the tax and never touches a balance. */
+export interface MoreInt extends Rec { kind?: "savings" | "fd" | "bond"; from?: string; date?: string; amount?: Paise }
+/** A return as it was filed and accepted, from the tax office's order: what the year really came to, and the losses it carries forward. */
+export interface DoneRec extends Rec { on?: string; salary?: Paise; other?: Paise; tax?: Paise; late?: Paise; cut?: Paise; paid?: Paise; lossSt?: Paise; lossLt?: Paise }
+
 const all = <T extends Rec>(d: MoneyData, p: string): T[] => d.live<T>("settings").filter((r) => r.id.startsWith(p));
 export const cuts = (d: MoneyData, fy: number): CutRec[] => all<CutRec>(d, "taxcut:").filter((r) => fyOf(String(r.date ?? "")) === fy).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+export const moreInt = (d: MoneyData, fy: number): MoreInt[] => all<MoreInt>(d, "taxinc:").filter((r) => fyOf(String(r.date ?? "")) === fy).sort((a, b) => num(b.amount) - num(a.amount));
+export const doneRec = (d: MoneyData, fy: number): DoneRec | null => { const r = d.byId<DoneRec>("settings", `taxdone:${fy}`); return r && !r.deleted ? r : null; };
+/** The losses last year's return carries into this year. */
+export const lossIn = (d: MoneyData, fy: number): { st: Paise; lt: Paise } => { const r = doneRec(d, fy - 1); return { st: num(r?.lossSt), lt: num(r?.lossLt) }; };
+/** This year's gains after them: a short-term loss comes off any gain, the highest taxed first; a long-term one only off long-term gains. */
+export function afterLoss(b0: Buckets, l: { st: Paise; lt: Paise }): { b: Buckets; st: Paise; lt: Paise } {
+  const b = { ...b0 }, use = (v: Paise, K: (keyof Buckets)[]): Paise => { let left = v; for (const k of K) { const u = Math.min(left, Math.max(0, b[k])); b[k] -= u; left -= u; } return v - left; };
+  const lt = use(l.lt, ["lt", "ltFree"]), st = use(l.st, ["slab", "st20", "lt", "ltFree"]); return { b, st, lt };
+}
 export const ownPaid = (d: MoneyData, fy: number): PaidRec[] => all<PaidRec>(d, "taxpaid:").filter((r) => r.fy === fy).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 export const otherSales = (d: MoneyData): SaleRec[] => all<SaleRec>(d, "taxsale:").filter((r) => !!r.sold && !!r.bought);
 export const taxInfo = (d: MoneyData): TaxInfo => { const r = d.byId<TaxInfo>("settings", "taxinfo"); return r && !r.deleted ? r : { id: "taxinfo" }; };

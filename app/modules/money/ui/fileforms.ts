@@ -1,7 +1,7 @@
 /** The forms behind "File it yourself" (approved 2 Jan 2027): your employer, tax cut by others, tax you paid, a sale outside the brokers' files, company addresses, the site's questions; and the whole return handed over as Excel or PDF. */
 import { type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { caFile, caName } from "../calc/cafile.ts";
-import { ASKS, CUT_LBL, SECTIONS, taxInfo, type CutKind, type CutRec, type PaidRec, type SaleRec } from "../calc/taxdetails.ts";
+import { ASKS, CUT_LBL, doneRec, SECTIONS, taxInfo, type CutKind, type CutRec, type DoneRec, type MoreInt, type PaidRec, type SaleRec } from "../calc/taxdetails.ts";
 import { filedRec } from "../calc/taxfile.ts";
 import type { TaxYear } from "../calc/tax.ts";
 import { caPack, caYears, fyName } from "../calc/usca.ts";
@@ -32,6 +32,22 @@ export function cutForm(fy: number, id?: string, kind0: CutKind = "bond"): void 
     s.querySelector<HTMLSelectElement>("#f_ck")!.addEventListener("change", () => { s.querySelector<HTMLInputElement>("#f_cs")!.value = SECTIONS[val("ck") as CutKind]; });
     btn(s, "sv", () => { const tan = val("ct").toUpperCase().replace(/\s/g, ""), income = P("ci"), tax = P("cx1"), date = val("cd"); if (!val("cf")) { toast("Enter who cut it."); return; } if (!(income > 0) || tax < 0 || tax >= income) { toast("The tax must be less than the amount before it."); return; } if (!inYear(fy, date) || !tanOk(tan)) return; const rec = { ...r, id: id ?? `taxcut:${uid()}`, kind: val("ck"), from: val("cf"), tan, sec: val("cs"), date, income, tax } as Rec; closeModal(); upsert("settings", rec); toast("Saved"); });
     btn(s, "dl", () => { closeModal(); del("settings", id!); toast("Deleted"); }); btn(s, "cx", closeModal);
+  });
+}
+export function moreIntForm(fy: number, id?: string): void {
+  const d = E().data(), r: Partial<MoreInt> = (id ? d.byId<MoreInt>("settings", id) : undefined) ?? {};
+  openSheet(id ? "Edit interest" : "Interest not in your accounts", `<p class="note" style="margin-top:0">For interest in your AIS that no account here shows. It counts for the tax only. No bank balance changes.</p>${field(["mf", "Paid by", "text", { value: r.from ?? "" }])}${field(["mk", "Kind", "select", { value: r.kind ?? "savings", options: [["savings", CUT_LBL.savings], ["fd", CUT_LBL.fd], ["bond", CUT_LBL.bond]] }])}<div class="grid2">${field(["md", "Date", "date", { value: r.date ?? first(d, fy) }])}${field(["ma", "Amount (₹)", "number", { value: rs(r.amount ?? ""), step: "0.01" }])}</div>${foot(!!id)}`, (s) => {
+    btn(s, "sv", () => { const amount = P("ma"), date = val("md"); if (!val("mf")) { toast("Enter who paid it."); return; } if (!(amount > 0)) { toast("Enter the amount."); return; } if (!inYear(fy, date)) return; const rec = { ...r, id: id ?? `taxinc:${uid()}`, from: val("mf"), kind: val("mk"), date, amount } as Rec; closeModal(); upsert("settings", rec); toast("Saved"); });
+    btn(s, "dl", () => { closeModal(); del("settings", id!); toast("Deleted"); }); btn(s, "cx", closeModal);
+  });
+}
+const DONE: [Exclude<keyof DoneRec, "on" | "id" | "updatedAt" | "deleted">, string, string][] = [["salary", "Salary, after the standard deduction", ""], ["other", "Income from other sources", ""], ["tax", "Tax, with cess", ""], ["late", "Interest for paying late", "Sections 234A, 234B and 234C"], ["cut", "Tax already cut (TDS)", ""], ["paid", "Tax you paid yourself", ""], ["lossSt", "Short-term loss carried forward", "Schedule CFL, the last row"], ["lossLt", "Long-term loss carried forward", "Schedule CFL, the last row"]];
+/** The return as the tax office accepted it. */
+export function doneForm(fy: number): void {
+  const r = doneRec(E().data(), fy) ?? ({ id: `taxdone:${fy}` } as DoneRec), had = !!doneRec(E().data(), fy);
+  openSheet(`${fyName(fy)}, as filed`, `<p class="note" style="margin-top:0">From the filed form, or the tax office's order (the intimation mail). Losses carried forward come off next year's gains.</p>${field(["nd", "Accepted on", "date", { value: r.on ?? "" }])}${DONE.map(([k, l, hint]) => field([`n_${String(k)}`, `${l} (₹)`, "number", { value: rs((r[k] as number | undefined) ?? ""), step: "1", ...(hint ? { hint } : {}) }])).join("")}${foot(had)}`, (s) => {
+    btn(s, "sv", () => { const rec = { ...r, on: val("nd") } as Record<string, unknown>; let any = false; for (const [k] of DONE) { if (val(`n_${String(k)}`) === "") { delete rec[k as string]; continue; } const v = P(`n_${String(k)}`); if (v < 0) { toast("Type each amount without a minus."); return; } rec[k as string] = v; any = true; } if (!any) { toast("Enter at least one amount."); return; } closeModal(); upsert("settings", rec as unknown as Rec); toast("Saved"); });
+    btn(s, "dl", () => { closeModal(); del("settings", r.id); toast("Deleted"); }); btn(s, "cx", closeModal);
   });
 }
 export function ownPaidForm(fy: number, id?: string): void {

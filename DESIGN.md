@@ -230,6 +230,7 @@ colours and type.
   deleting in red outline. The + opens a list, each with a line saying what it's for. The page behind is darkened, not blurred.
 - **Year in review** (`yearreview.ts`, sums in `calc/yearreview.ts`): By year's totals without the months to come. A line shows only when there's something
   to say, and this year is set against the same months of last year. Sunrise has it in its own parts (`sunReview`).
+- **As filed** (approved 2 Jan 2027): once the tax office has accepted a return, its figures show on that year's page with the app's own below each where they differ, and the app's "about" figures step back. Losses it carries forward come off the next year's gains. Interest only the AIS knows is added under Other income and never touches a balance.
 - **A tax year that has ended** (`taxfile.ts`, `calc/taxfile.ts`): the return's parts in the tax site's order, each saying what's missing. Copy gives whole rupees.
   A new year is offered only after its slabs are checked with the tax site.
 - **Match with bank** (`app/orbit/match.ts`): eight steps, each with the same top panel (Step n of 8, its name, eight segments, one line, "App and bank differ by"), then

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
 import { boxOf, caFile, interestLines } from "../../app/modules/money/calc/cafile.ts";
-import { freeIncome, isPpf } from "../../app/modules/money/calc/taxdetails.ts";
+import { afterLoss, freeIncome, isPpf } from "../../app/modules/money/calc/taxdetails.ts";
 import { fileParts } from "../../app/modules/money/calc/taxfile.ts";
 import { taxYear } from "../../app/modules/money/calc/tax.ts";
 import { payYear, readSlip } from "../../app/modules/money/calc/salary.ts";
@@ -45,3 +45,15 @@ test("the file has every part, adds up to the tax page, and says what's missing"
   assert.equal(t.interest, 120000); assert.ok(f.checks.some((c) => c.what === "Gifts" && /60,000/.test(c.why))); assert.ok(f.checks.some((c) => c.what === "Employer")); assert.ok(XL.book(f.sheets).length > 2000); assert.ok(f.tables.every((x) => x.rows.flat().every((v) => !/undefined|NaN|\[object/.test(v)))); const pdf = new TextDecoder("latin1").decode(tablePdf("T", "s", f.tables, [["a", "b"]])); assert.ok(pdf.startsWith("%PDF") && /31,?/.test(pdf) && !/NaN|undefined/.test(pdf));
 });
 test("rent answered no closes the House part", () => { const d = md([], [...all(2025), { id: "taxfile:2025", ans: { rent: "n" } }]); assert.equal(fileParts(d, 2025, T(d)).find((p) => p.id === "house")!.says, "No rent, you said"); assert.equal(fileParts(d, 2025, T(d)).find((p) => p.id === "asks")!.state, "look"); });
+
+test("losses of last year's return come off this year's gains, the highest taxed first", () => {
+  const sale = { id: "taxsale:1", name: "Test bond", isin: "", units: 1, bought: "2026-04-10", sold: "2026-06-01", cost: 5000000, got: 7000000, listed: true }, big = all(2026).map((r) => ({ ...r, gross: 20220000 }));
+  const a = T(md([], [...big, sale], "2027-04-02"), 2026), none = T(md([], big, "2027-04-02"), 2026), b = T(md([], [...big, sale, { id: "taxdone:2025", lossSt: 2600000, lossLt: 100000 }], "2027-04-02"), 2026);
+  assert.ok(a.newTax > none.newTax); assert.equal(b.newTax, none.newTax); assert.equal(b.lossSt, 2000000); assert.equal(b.lossLt, 0); assert.equal(b.gains.slab, 2000000); assert.equal(b.taxGains.slab, 0);
+  const d = md([], [...big, sale, { id: "taxdone:2025", lossSt: 2600000 }], "2027-04-02"), g = fileParts(d, 2026, T(d, 2026)).find((p) => p.id === "gains")!.groups.find((x) => /earlier/.test(x.t))!; assert.deepEqual(g.lines.map((l) => l.v), [2000000, 600000]);
+  assert.deepEqual(afterLoss({ st20: 100, slab: 0, ltFree: 50, lt: 70 }, { st: 0, lt: 100 }), { b: { st20: 100, slab: 0, ltFree: 20, lt: 0 }, st: 0, lt: 100 });
+});
+test("interest only the AIS knows is taxed, listed, and changes no balance", () => {
+  const t0 = T(md([inc("a", "2025-07-01", 100000, "in")], all(2025))), d = md([inc("a", "2025-07-01", 100000, "in")], [...all(2025), { id: "taxinc:1", kind: "fd", from: "Test Bank", date: "2026-03-31", amount: 50000 }]), t = T(d);
+  assert.equal(t.interest - t0.interest, 50000); const L = interestLines(d, 2025); assert.equal(L.reduce((a, x) => a + x.full, 0), t.interest); assert.ok(L.some((x) => x.from === "Test Bank" && x.got === 0));
+});

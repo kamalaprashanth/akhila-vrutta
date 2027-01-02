@@ -10,7 +10,7 @@ import { yearGains, type SoldLot } from "./gains.ts";
 import { accName, catName } from "./plan.ts";
 import { NEW_STD, payYear } from "./salary.ts";
 import { interestTxns, type TaxYear } from "./tax.ts";
-import { ASKS, CUT_LBL, cuts, freeIncome, giftsOf, ownPaid, PAPERS, SECTIONS, taxInfo } from "./taxdetails.ts";
+import { ASKS, CUT_LBL, cuts, freeIncome, giftsOf, moreInt, ownPaid, PAPERS, SECTIONS, taxInfo } from "./taxdetails.ts";
 import { divDays, filedRec, spans } from "./taxfile.ts";
 import { caPack, caYears, formNo, fyName, type CaPack } from "./usca.ts";
 import type { PdfTable } from "../../records/pdf.ts";
@@ -33,6 +33,7 @@ export function interestLines(d: MoneyData, fy: number): IntLine[] {
   for (const t of interestTxns(d, fy)) { const c = catName(d, t.categoryId), kind = /bond/i.test(`${c} ${t.note ?? ""}`) ? CUT_LBL.bond : /\b(fd|rd|fixed|deposit)\b/i.test(c) ? CUT_LBL.fd : CUT_LBL.savings, k = `${t.accountId}|${kind}|${String(t.date).slice(0, 7)}|${kind === CUT_LBL.savings ? "" : t.id}`; const g = day.get(k) ?? { acc: accName(d, t.accountId), kind, L: [] }; g.L.push(t); day.set(k, g); }
   for (const g of day.values()) { const v = g.L.reduce((a, t) => a + num(t.amount), 0), last = g.L.map((t) => String(t.date)).sort().at(-1)!; out.push({ kind: g.kind, from: g.kind === CUT_LBL.bond ? String(g.L[0]!.note || "Bonds") : g.acc, d: last, full: v, tax: 0, got: v, note: g.L.length > 1 ? `${g.L.length} credits in the month, added up` : "" }); }
   for (const c of cuts(d, fy)) if (c.kind === "savings" || c.kind === "fd" || c.kind === "bond") out.push({ kind: CUT_LBL[c.kind], from: String(c.from ?? ""), d: String(c.date), full: num(c.tax), tax: num(c.tax), got: 0, note: "Tax cut before it reached the bank, so it's added back" });
+  for (const x of moreInt(d, fy)) out.push({ kind: CUT_LBL[x.kind ?? "savings"], from: String(x.from ?? ""), d: String(x.date), full: num(x.amount), tax: 0, got: 0, note: "Typed in: it isn't in an account here" });
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
 export interface Check { what: string; why: string }
@@ -62,6 +63,7 @@ export function caFile(d: MoneyData, fy: number, T: TaxYear): { sheets: XlSheet[
   S.push({ name: "Summary", cols: [s("What", 46), s("Where it goes in ITR-2", 40), s("From", 34), m("Amount (Rs)", 17)], rows: [
     ["Gross salary", "Schedule S, salary u/s 17(1)", `${T.slips} months known, ${T.est} estimated`, r2(T.salary)], ...(T.meal ? [["Meal card, not taxed", "Schedule S, exempt allowances", "Payslips", -r2(T.meal)]] : []),
     ["Standard deduction", "Schedule S", T.best === "old" ? "Old regime" : "New regime", -r2(Math.min(T.salary - T.meal, T.best === "old" ? 5000000 : NEW_STD))], ...BOX.map((b) => [`Gains: ${b.replace(/^Schedule 112A, /, "").toLowerCase()}`, b.startsWith("Sch") ? "Schedule 112A and CG" : "Schedule CG", `${g.lots.filter((l) => boxOf(l) === b).length} purchases sold`, by((l) => boxOf(l) === b)]).filter((r) => r[2] !== "0 purchases sold"),
+    ...(T.lossSt + T.lossLt > 50 ? [["Losses of earlier years, used", "Schedule BFLA", "Last year's return", -r2(T.lossSt + T.lossLt)]] : []),
     ["Interest", "Schedule OS", `${int.length} lines${due > 1 ? ", and what's planned until March" : ""}`, r2(T.interest)], ...(T.epfInt > 50 ? [["EPF interest above the limit", "Schedule OS, provident fund", "EPF passbook", r2(T.epfInt)]] : []), ["Dividends, Indian companies and REITs", "Schedule OS", `${ind.length} payments`, r2(T.indDiv)], ["Dividends from US shares, before US tax", "Schedule OS and FSI", `${usd.length} payments`, r2(T.usDiv)],
     ...(free.length ? [["Income that isn't taxed", "Schedule EI", free.map((f) => f.what.replace(/,.*/, "")).join(", "), tot(free.map((f) => r2(f.v)))]] : []), ["Tax cut by your employer", "Schedule TDS 1", "Payslips", r2(T.tds)], ["Tax cut by others", "Schedule TDS 2", `${K.length} entered`, r2(T.other)], ["Tax you paid yourself", "Schedule IT", `${own.length} challans`, r2(T.advance)], ...(T.usTax > 0 ? [["US tax", "Schedule TR, and " + formNo(fy), "US statements", r2(T.usTax)]] : []),
     ["", "", "", ""], ["Tax in the new regime, with cess", "Estimate", "", r2(T.newTax)], ["Tax in the old regime, with cess", "Estimate", `After Rs ${r2(T.oldDed).toLocaleString("en-IN")} of deductions`, r2(T.oldTax)], [T.left < 0 ? "Refund" : "Left to pay", "Estimate, in the cheaper regime", "", r2(Math.abs(T.left))] ] });

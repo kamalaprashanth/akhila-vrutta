@@ -98,7 +98,7 @@ export function bonusForm(ym0?: YM): void {
     <div class="btns"><button class="btn pri" id="sv" type="button">Save</button>${had ? '<button class="btn danger" id="dl" type="button">Remove</button>' : ""}<button class="btn" id="cx" type="button">Cancel</button></div>`, (s) => {
     const draw = (): void => {
       const a = P("ba"); if (!(a > 0)) { s.querySelector("#bsum")!.innerHTML = '<p class="note" style="margin:0">Enter the bonus to see its tax.</p>'; return; }
-      const T = taxYear(d, fy, (e) => oldDeductions(d, fy, e)), base = T.salary - T.mealNew - had, inc = (g: Paise): number => Math.max(0, g - 7500000) + T.interest + T.indDiv + T.usDiv, x = regimeTax(inc(base + a), T.gains, false).tax - regimeTax(inc(base), T.gains, false).tax;
+      const T = taxYear(d, fy, (e) => oldDeductions(d, fy, e)), base = T.salary - T.mealNew - had, inc = (g: Paise): number => Math.max(0, g - 7500000) + T.interest + T.indDiv + T.usDiv, x = regimeTax(inc(base + a), T.taxGains, false).tax - regimeTax(inc(base), T.taxGains, false).tax;
       s.querySelector("#bsum")!.innerHTML = `<div class="kv" style="margin-top:0"><span>Extra tax, new regime</span><b>${money(x)}</b><span>You get</span><b>${money(a - x)}</b></div><p class="note">Your employer usually cuts this tax from the bonus, so what's left to pay stays about the same.</p>`;
     };
     s.addEventListener("input", draw); draw();
