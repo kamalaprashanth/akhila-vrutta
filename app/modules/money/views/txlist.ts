@@ -26,7 +26,7 @@ export interface TxFilter {
   min?: string; max?: string; hist?: string; uncat?: boolean;
 }
 /** What the page shows: the filter, the month, how many rows, and selection mode. */
-export interface TxState { f: TxFilter; month: YM; txLimit?: number; selOn?: boolean; sel?: Set<string>; cv?: CatView; pkOpen?: boolean; intOpen?: string[] }
+export interface TxState { f: TxFilter; month: YM; txLimit?: number; selOn?: boolean; sel?: Set<string>; cv?: CatView; pkOpen?: boolean; intOpen?: string[]; txFind?: boolean }
 
 export const TX_TYPES: [string, string][] = [["all", "All"], ["expense", "Expense"], ["income", "Income"], ["transfer", "Transfer"], ["investment", "Investment"], ["loan", "Loan"], ["epf", "EPF & PPF"], ["trade", "Trades"]];
 export const PERIODS: [string, string][] = [["month", "Month"], ["3m", "Last 3 months"], ["year", "This year"], ["all", "All time"], ["custom", "Custom range"]];

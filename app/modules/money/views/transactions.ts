@@ -22,7 +22,7 @@ export const txPage: Page = {
     const S = h.state();
     S.f = S.f || blankFilter();
     S.cv = S.cv || {};
-    return (isNew() ? newEntries : activityHtml)(d, { f: S.f, month: S.month, txLimit: S.txLimit, selOn: S.selOn, sel: S.sel, cv: S.cv, pkOpen: S.pkOpen, intOpen: S.intOpen });
+    return (isNew() ? newEntries : activityHtml)(d, { f: S.f, month: S.month, txLimit: S.txLimit, selOn: S.selOn, sel: S.sel, cv: S.cv, pkOpen: S.pkOpen, intOpen: S.intOpen, txFind: S.txFind });
   },
   after(root) {
     if (!keepFocus) return;
@@ -83,8 +83,9 @@ export const txPage: Page = {
     if (d.intfold !== undefined) { const o = new Set(s.intOpen ?? []); if (o.has(d.intfold)) o.delete(d.intfold); else o.add(d.intfold); s.intOpen = [...o]; return redraw(); }
     if (d.m !== undefined) { s.month = addM(s.month, Number(d.m)); return redraw(); }
     switch (el.id) {
+      case "txFind": if (s.txFind || f.q) { s.txFind = false; f.q = ""; return reset(); } s.txFind = true; keepFocus = true; return redraw();
       case "txFilters": return txFilterSheet();
-      case "txClean": return cleanupSheet();
+      case "txClean": el.closest("details")?.removeAttribute("open"); return cleanupSheet();
       case "txMoreSum": txMoreSet(!txMoreOn()); return redraw();
       case "txSel": s.selOn = true; s.sel = s.sel || new Set(); s.sel.clear(); return redraw();
       case "pkFold": s.pkOpen = !s.pkOpen; return redraw();
@@ -95,7 +96,7 @@ export const txPage: Page = {
   input(t, h, redraw) {
     if (t.id !== "txq") return false;
     window.clearTimeout(qTimer);
-    qTimer = window.setTimeout(() => { h.state().f.q = t.value.trim(); h.state().txLimit = 0; keepFocus = true; redraw(); }, 250);
+    qTimer = window.setTimeout(() => { h.state().f.q = t.value.trim(); h.state().txLimit = 0; h.state().txFind = true; keepFocus = true; redraw(); }, 250);
   },
   change(t, h, redraw) {
     if (t.id === "mpick" && /^\d{4}-\d{2}$/.test(t.value)) { h.state().month = t.value; redraw(); }

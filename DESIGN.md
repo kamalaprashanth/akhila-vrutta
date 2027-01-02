@@ -210,6 +210,7 @@ colours and type.
 - **Type**: Anek Latin (`/fonts/anek.woff2`, OFL). At large text amounts and buttons go below the words; the ring keeps its size.
 - **Words**: the app never sends money, so a button says "Mark paid", "Mark moved" or "Mark set aside", never Pay. Paid, Moved and Done are only for
   what's done (owner, 31 Dec 2026). Green, and a tick in a circle, mean done: a button or an empty circle still to press is never green.
+- **Entries, the list first** (owner's pick, 2 Jan 2027): one row with the month, Search and Filters as round buttons (Filters shows how many are on), the kinds in a row that slides, then the list. On a phone the month's totals and "By category" come after the list; on a laptop they stay beside it. Clean up and Download are under More.
 - **Left in <bank> on <date>** (`endOn`) is the one name for the month's end, on Today, Money, Entries, Insights and By year. It's the main account's, the same figure as Today's, after the money his other accounts
   still need from it this month (`movesOut`, the moves the app asks for; owner, 1 Jan 2027). Insights counts only that account too (`calc/mainbank.ts`): what came
   into it, what left it (another account's bills as far as it sent the money), and what's left, so every page shows the same amount. A coming month starts
