@@ -58,6 +58,11 @@ const ok = (c, what) => { if (c) console.log(`  ✓ ${what}`); else { failed++; 
   await p.click("#pvMSelOn"); ok(/0 selected/.test(await p.innerText(".pvsel")) && await p.isDisabled("#pvMSelDel"), "a chat's photos: Select, nothing ticked yet");
   await p.click("[data-item] >> nth=0"); await p.click("[data-item] >> nth=1"); ok(/2 selected/.test(await p.innerText(".pvsel")) && await p.locator("[data-item].picked").count() === 2, "…two ticked"); await p.waitForTimeout(300); await shot("media-picked");
   await p.click("#pvMSelDel"); await p.click("#cy"); await p.waitForTimeout(400); ok(await m() === all - 2 && !(await p.$(".pvsel")), `…and deleted together (${all} to ${await m()})`);
+  // the phone locks with a photo or a video open: it's gone at once, and still gone on coming back (2 Jan 2027)
+  await p.evaluate(() => { location.hash = "#/today"; }); await p.waitForTimeout(300); await p.evaluate(() => { Object.assign(window.PV, { open: true, active: "r1", media: true }); location.hash = "#/private"; }); await p.waitForTimeout(500);
+  await p.click("#pvMenu"); await p.click("#pvMedia"); await p.waitForSelector("#pvMSelOn");
+  const lock = (h) => p.evaluate((v) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => v }); Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (v ? "hidden" : "visible") }); document.dispatchEvent(new Event("visibilitychange")); }, h);
+  for (const k of [0, 1]) { await p.click(`[data-item] >> nth=${k}`); await p.waitForSelector("#pvFull"); await lock(true); const gone = !(await p.$("#pvFull")); await lock(false); await p.waitForTimeout(300); ok(gone && !(await p.$("#pvFull")), `locking the phone hides ${k ? "the next one too" : "what's open"}, and it stays hidden after unlocking`); }
   // the activity log: in Admin's list, and Select in sight
   await p.evaluate(() => { localStorage.setItem("av.own.u1", "1"); localStorage.removeItem("av.admin.more"); CTX.session = { uid: "u1", home: "u1" }; CTX.store.own ??= () => []; location.hash = "#/settings/admin"; }); await p.waitForSelector("#acOpen");
   ok(!(await p.$('#adCard a[href$="/pv"]')), "Admin lists the Activity log without the 7 taps; Private space stays hidden"); await p.click("#acOpen"); await p.waitForSelector(".acrow"); await p.waitForTimeout(300); await shot("act");

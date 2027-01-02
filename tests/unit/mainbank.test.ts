@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
-import { bankExpenses, bankFigures, bankShares, endOn, plannedHere } from "../../app/modules/money/calc/mainbank.ts";
+import { bankExpenses, bankFigures, bankShares, cardCashback, endOn, plannedHere } from "../../app/modules/money/calc/mainbank.ts";
 import { mainFigures } from "../../app/modules/money/calc/today.ts";
 
 const accounts = [{ id: "a", name: "Main", type: "bank", main: true, opening: 100000 }, { id: "b", name: "Loans", type: "bank", opening: 20000 }, { id: "s", name: "Savings", type: "bank", opening: 500000 }];
@@ -32,3 +32,9 @@ test("where it went adds up, and a loan received isn't spending", () => {
 });
 test("the month's end has one name", () => { assert.equal(endOn("Main", "2027-02"), "Left in Main on 28 February"); assert.equal(endOn("Main", "2027-01", true), "Short in Main on 31 January"); });
 test("another account's planned income isn't in the main account's month, its bills are", () => { const d = D(), f = plannedHere(d, "2027-01"); assert.ok(!f({ type: "income", accountId: "s" })); assert.ok(f({ type: "income", accountId: "a" })); assert.ok(f({ type: "expense", accountId: "b" })); });
+test("cashback on a card is named that; a refund to the bank isn't", () => {
+  const cats = [...categories, { id: "g", name: "Gifts", kind: "expense" }, { id: "k", name: "Cashback", kind: "expense", parentId: "g" }], card = { id: "c", name: "Card", type: "card", opening: 0, stmtDay: 6, dueDay: 26 };
+  const at = (accountId: string, categoryId: string): MoneyData => new MoneyData({ accounts: [...accounts, card], categories: cats, recurring: [], holdings: [], loans: [], txns: [pay, food, { id: "t7", type: "expense", date: "2027-01-04", amount: -11790, accountId, categoryId }] } as never, "2027-01-10");
+  const d = at("c", "k"); assert.ok(cardCashback(d, ["2027-01"])); assert.deepEqual(bankShares(d, "2027-01").rows.at(-1), ["__back", -11790]); assert.equal(bankShares(d, "2027-01").total, 200000 - 11790);
+  assert.ok(!cardCashback(at("a", "k"), ["2027-01"])); assert.ok(!cardCashback(at("c", "g"), ["2027-01"])); assert.ok(!cardCashback(D(), ["2027-01"]));
+});

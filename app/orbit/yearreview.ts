@@ -6,7 +6,7 @@ import { yearReview, type YearReview } from "../modules/money/calc/yearreview.ts
 import { MN } from "../modules/money/calc/dates.ts";
 import { catLbl } from "../modules/money/calc/insights.ts";
 import { installLines, lineOver } from "./line.ts";
-import { mostly, outName } from "./money.ts";
+import { backNote, mostly, outName } from "./money.ts";
 import { bar, big, ic, monthName, outline, panel, pctOf, plain, quiet, row, rs, section, signed, stat, tile, type Tint } from "./parts.ts";
 import type { Icon } from "./icons.ts";
 import { billTile } from "./tiles.ts";
@@ -44,7 +44,7 @@ export function newReview(d: MoneyData, y: number): string {
   if (F.length) add(L, `The year in ${W[F.length]!}`, panel(...F.map((x) => row(x.t, { tile: tile(...x.pic), sub: x.s, amount: x.v, good: x.good, top: true }))));
   if (r.months.length > 1) add(R, "Month by month", lineOver({ aria: `Money in and spent in each month of ${y}`, title: r.best ? `You kept the most in ${monthName(r.best, false)}.` : "", ticks: r.months.map((m) => MN[+m.slice(5) - 1]!), full: r.months.map((m) => monthName(m)), lines: [{ name: "In", color: "#087A6E", v: r.ins, says: r.ins.map(signed) }, { name: "Spent", color: "#2F56D0", v: r.outs, says: r.outs.map((v) => `− ${rs(v)}`) }], foot: `Tap a month for its figures.${r.months.includes(ymOf(d.today)) ? ` ${monthName(ymOf(d.today), false)} includes what's still due.` : ""}` }));
   const hi = r.cats[0]?.[1] ?? 0, ch = changed(r), head = mostly(d, r.cats, r.catTotal);
-  if (r.cats.length) add(R, "Where it went", `<div class="o-panel o-bars">${head ? html`<p>${head}</p>` : ""}${r.cats.map(([k, v], i) => bar(outName(d, k), plain(v), pctOf(v, r.catTotal), hi > 0 ? v / hi : 0, k.startsWith("__") ? 6 : i % 6, { noteHtml: ch?.k === k ? html`<span>${ch.s}</span>` : "" })).join("")}</div>`);
+  if (r.cats.length) add(R, "Where it went", `<div class="o-panel o-bars">${head ? html`<p>${head}</p>` : ""}${r.cats.map(([k, v], i) => bar(outName(d, k, r.cashback), plain(v), pctOf(v, r.catTotal), hi > 0 ? v / hi : 0, k.startsWith("__") ? 6 : i % 6, { noteHtml: ch?.k === k ? html`<span>${ch.s}</span>` : backNote(k, r.cashback) })).join("")}</div>`);
   if (r.large.length) add(R, "Largest things you paid for", panel(...r.large.map((x) => row(name(d, x), { tile: billTile(`${x.note} ${x.cat ? catLbl(d, x.cat) : ""}`), sub: day(x.d), amount: `− ${rs(x.v)}`, act: html`data-tx="${x.id}"`, top: true }))) + '<p class="o-mut" style="padding:10px 6px 0">What you pay month after month, such as rent and EMIs, isn\'t listed here.</p>', { countHtml: html`<button type="button" class="o-link" data-yall="${String(y)}">See all ›</button>` });
   if (r.before) { const b = r.before; add(L, `Against ${y - 1}`, panel(row("Came in", { sub: `${rs(b.in)} in ${y - 1}${r.whole ? "" : ", in the same months"}`, amount: signed(r.in - b.in), good: r.in > b.in, top: true }), row("Spent", { sub: `${rs(b.spent)} in ${y - 1}${r.whole ? "" : ", in the same months"}`, amount: signed(r.spent - b.spent), top: true }))); }
   L.push(`<div class="o-ord" style="--n:90">${outline("Save this page as a PDF", html`data-ypdf="${String(y)}" style="width:100%"`)}</div><p class="o-mut o-ord" style="padding:0 6px;--n:98">${FOOT}</p>`);
@@ -59,7 +59,7 @@ export function sunReview(d: MoneyData, y: number): string {
   const ch = changed(r);
   return `${top}<div class="sumcard" style="margin-top:12px">${sr(r.kept < 0 ? "Spent above what came in" : `You kept${r.whole ? "" : " so far"}`, rs(r.kept), r.kept < 0 ? "" : "in")}${sr("Came in", rs(r.in))}${sr("Spent", rs(r.spent))}${sr("Invested", rs(r.invested))}</div><p class="note">${rateLine(r)}</p>
     ${h("The year in short")}<div class="list">${five(d, r).map((x) => line(x.t, x.s, x.v)).join("")}</div>
-    ${h("Where it went")}<div class="list">${r.cats.map(([k, v]) => line(outName(d, k), `${pctOf(v, r.catTotal)}${ch?.k === k ? ` · ${ch.s}` : ""}`, plain(v))).join("")}</div>
+    ${h("Where it went")}<div class="list">${r.cats.map(([k, v]) => line(outName(d, k, r.cashback), `${pctOf(v, r.catTotal)}${ch?.k === k ? ` · ${ch.s}` : ""}`, plain(v))).join("")}</div>
     ${r.large.length ? `${h("Largest things you paid for")}<div class="list">${r.large.map((x) => line(name(d, x), day(x.d), rs(x.v), `data-tx="${esc(x.id)}" role="button" tabindex="0"`)).join("")}</div>` : ""}
     ${r.before ? `${h(`Against ${y - 1}`)}<div class="list">${line("Came in", `${rs(r.before.in)} in ${y - 1}`, signed(r.in - r.before.in))}${line("Spent", `${rs(r.before.spent)} in ${y - 1}`, signed(r.spent - r.before.spent))}</div>` : ""}
     <div class="btns" style="margin-top:14px"><button class="btn" type="button" data-ypdf="${y}">Save this page as a PDF</button></div><p class="note">${FOOT}</p>`;

@@ -3,7 +3,7 @@ import { histCovered } from "./accounts.ts";
 import { num, type MoneyData, type Paise, type Txn } from "./data.ts";
 import { lastDay, pad, ymOf, type Day, type YM } from "./dates.ts";
 import { offBook } from "./insights.ts";
-import { bankFigures } from "./mainbank.ts";
+import { bankFigures, cardCashback } from "./mainbank.ts";
 import { sumBy, topN } from "./lists.ts";
 import { addUp, dailySpend, incOf, yearKept } from "./months.ts";
 import { nwHistory } from "./wealth.ts";
@@ -17,7 +17,7 @@ export interface YearReview {
   heavy: { ym: YM; v: Paise; cat: string } | null; light: { ym: YM; v: Paise; under: Paise } | null; best: YM | "";
   net: { from: Paise; to: Paise; at: YM; est: boolean } | null; loans: { from: Paise; to: Paise; at: YM } | null;
   day: { d: Day; v: Paise; cat: string; note: string } | null;
-  cats: [string, Paise][]; catTotal: Paise; large: { id: string; d: Day; v: Paise; note: string; cat: string }[];
+  cats: [string, Paise][]; catTotal: Paise; /** what lowers the spending is only card cashback */ cashback: boolean; large: { id: string; d: Day; v: Paise; note: string; cat: string }[];
 }
 const yearMonths = (d: MoneyData, y: number): YM[] => Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`).filter((m) => m <= ymOf(d.today));
 const LARGE = 5;
@@ -44,7 +44,7 @@ export function yearReview(d: MoneyData, y: number): YearReview {
     return { y, months: M, whole, any: K.in > 50 || K.spent > 50, in: K.in, spent: K.spent, kept: K.kept, rate: K.rate, invested: sumBy(F, (f) => f.investment), ins, outs, before,
       heavy: hi && had.length > 1 ? { ym: hi.m, v: outs[hi.i]!, cat } : null, light: lo && over.length > 1 && lo.m !== hi?.m ? { ym: lo.m, v: outs[lo.i]!, under: Math.max(0, Math.round(avg - outs[lo.i]!)) } : null, best: had.length > 1 && kept[bi]! > 50 ? M[bi]! : "",
       net: two ? { from: two.start.total, to: two.end.total, at: two.start.ym, est: two.start.est || two.end.est } : null, loans: two && (two.start.loans > 50 || two.end.loans > 50) ? { from: two.start.loans, to: two.end.loans, at: two.start.ym } : null,
-      day, cats, catTotal: sumBy(cats, ([, v]) => v), large: largest(d, y) };
+      day, cats, catTotal: sumBy(cats, ([, v]) => v), cashback: !!back && cardCashback(d, M), large: largest(d, y) };
   });
 }
 /** The page as lines, for its PDF. */

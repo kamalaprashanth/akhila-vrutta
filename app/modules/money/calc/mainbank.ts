@@ -71,6 +71,13 @@ export function bankFigures(d: MoneyData, ym: YM): BankFigures {
     return { ...f, income, byInc, name, left: q.left, balance: q.left, start, other: income - f.expense - f.investment - f.setAside - q.left };
   });
 }
+/** What lowers a month's spending is only cashback on cards: it's named that, as it's already off their bills (owner, 2 Jan 2027). */
+export function cardCashback(d: MoneyData, ms: YM[]): boolean {
+  const ids = new Set<string>(); for (const ym of ms) { const f = bankFigures(d, ym); for (const [top, v] of f.byCat) if (v < 0) for (const [id, x] of f.sub.get(top) ?? [[top, v]]) if (x < 0) ids.add(id); }
+  if (!ids.size || [...ids].some((id) => !/cash ?back/i.test(d.byId<Rec & { name?: string }>("categories", id)?.name ?? ""))) return false;
+  const card = new Set(d.live<Account>("accounts").filter((a) => a.type === "card").map((a) => a.id));
+  return d.live<Tx>("txns").every((t) => !(t.type === "expense" && num(t.amount) < 0 && ids.has(t.categoryId ?? "") && !offBook(t)) || card.has(t.accountId ?? ""));
+}
 /** Everything that leaves the main account in a month, by kind, the largest first: it adds up to what was spent, invested, set aside and
  *  otherwise sent out. Other money that came in (a loan, say) isn't a kind of spending, so it isn't here. */
 export function bankShares(d: MoneyData, ym: YM, n = 7): { rows: [string, Paise][]; total: Paise } {

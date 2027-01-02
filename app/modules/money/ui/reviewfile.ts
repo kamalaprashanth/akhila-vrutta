@@ -9,7 +9,7 @@ import { toast } from "./kit.ts";
 
 export async function reviewPdf(d: MoneyData, y: number): Promise<void> {
   try {
-    const r = yearReview(d, y), lines = reviewLines(r, { rs: (v) => formatINR(v, { paise: true }), cat: (k) => outName(d, k || "none"), month: (m) => monthName(m), day: (x) => `${+x.slice(8)} ${monthName(x.slice(0, 7))}` });
+    const r = yearReview(d, y), lines = reviewLines(r, { rs: (v) => formatINR(v, { paise: true }), cat: (k) => outName(d, k || "none", r.cashback), month: (m) => monthName(m), day: (x) => `${+x.slice(8)} ${monthName(x.slice(0, 7))}` });
     const name = `Year in review ${y}.pdf`, blob = new Blob([(await import("../../records/pdf.ts")).textPdf(`Year in review, ${y}`, r.whole ? "January to December" : `January to ${monthName(r.months[r.months.length - 1]!, false)}`, lines)], { type: "application/pdf" });
     if (canShareBlobs([{ name, blob }])) { await shareBlobs([{ name, blob }]); return; } toast(await saveBlob(name, blob.type, blob));
   } catch (e) { toast(`Couldn't save it: ${e instanceof Error ? e.message : String(e)}`); }

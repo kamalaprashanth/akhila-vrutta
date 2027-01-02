@@ -4,7 +4,7 @@ import { aiOn } from "../core/ai.ts";
 import type { MoneyData, Paise } from "../modules/money/calc/data.ts";
 import { addM, MN, pad, ymOf, type YM } from "../modules/money/calc/dates.ts";
 import { catLbl } from "../modules/money/calc/insights.ts";
-import { bankFigures, bankShares, endOn, plannedHere, SMALL, spentShown } from "../modules/money/calc/mainbank.ts";
+import { bankFigures, bankShares, cardCashback, endOn, plannedHere, SMALL, spentShown } from "../modules/money/calc/mainbank.ts";
 import { lastMonths } from "../modules/money/calc/lists.ts";
 import { addUp, averageDone, homeYear, incOf, limitRows, plannedAmt, resvYearRows, runningDays, runningSpend, savingsRate, whereWent, yearKept, yearTotals } from "../modules/money/calc/months.ts";
 import { mainFigures, moveNames } from "../modules/money/calc/today.ts";
@@ -12,7 +12,7 @@ import { paidMap, planned } from "../modules/money/calc/plan.ts";
 import { homeTag, othersName, type InsState } from "../modules/money/views/insights.ts";
 import { dress } from "../modules/money/views/txlist.ts";
 import { installLines, lineOver } from "./line.ts";
-import { mostly, outName } from "./money.ts";
+import { backNote, mostly, outName } from "./money.ts";
 import { bar, BARS, big, doneMark, due, ic, monthName, over, panel, pctOf, plain, quiet, row, rs, section, signed, stat, tile } from "./parts.ts";
 
 export const nav = (label: string, back: string, next: string, stop = false): string => html`<div class="o-month"><button type="button" class="o-round back" ${raw(back)} aria-label="Earlier">${raw(ic("chev"))}</button><b class="o-name">${label}</b><button type="button" class="o-round" ${raw(next)} aria-label="Later"${raw(stop ? " disabled" : "")}>${raw(ic("chev"))}</button></div>`;
@@ -25,7 +25,7 @@ export const everyMonth = (months: string[], cols: [string, number[]][], n: numb
 const two = (l: string[], r: string[], cls = "half"): string => `<div class="o-cols ${cls}"><div class="o-col">${l.join("")}</div><div class="o-col">${r.join("")}</div></div>`;
 
 export function newMonth(d: MoneyData, st: InsState, old: { split: string; days: string; reserve: string }): string {
-  const now = ymOf(d.today), ym = st.hm || now, out = bankShares(d, ym, 11), name = monthName(ym, false), f = bankFigures(d, ym), carry = Math.max(0, f.income - incOf(f)), mv = ym === now ? mainFigures(d) : null, other = Math.abs(f.other) >= SMALL;
+  const now = ymOf(d.today), ym = st.hm || now, out = bankShares(d, ym, 11), cb = cardCashback(d, [ym]), name = monthName(ym, false), f = bankFigures(d, ym), carry = Math.max(0, f.income - incOf(f)), mv = ym === now ? mainFigures(d) : null, other = Math.abs(f.other) >= SMALL;
   const L: string[] = [], R: string[] = []; let k = 0; const add = (to: string[], title: string, body: string, o: Parameters<typeof section>[2] = {}): void => { to.push(section(title, body, { ...o, n: k++ })); };
   L.push(nav(monthName(ym), 'data-hm="-1"', 'data-hm="1"'));
   // one amount for the month's end on every page: what the main account is left with (owner, 1 Jan 2027)
@@ -34,7 +34,7 @@ export function newMonth(d: MoneyData, st: InsState, old: { split: string; days:
   L.push(html`<section class="o-panel o-total o-sec"><p class="o-lbl">${head}</p><p class="o-fig${neg ? " o-short" : f.left == null ? " o-word" : ""}">${raw(f.left == null ? "Not known" : `${neg ? "− " : ""}${big(Math.abs(f.left))}`)}</p>${raw((ym > now && f.name && Math.abs(f.start) > 50 ? stat(`Left from ${monthName(addM(ym, -1), false)}`, signed(f.start)) : "") + stat("In", signed(f.income), { good: true, sub: carry > 50 ? `With ${rs(carry)} left from ${monthName(addM(ym, -1), false)}` : "" }) + stat("Spent", `− ${rs(spentShown(f))}`) + (f.investment ? stat("Invested", f.investment > 0 ? `− ${rs(f.investment)}` : signed(-f.investment)) : "") + (f.setAside > 50 ? stat("Set aside for big bills", `− ${rs(f.setAside)}`) : "") + (other ? stat(f.other > 0 ? "Other money out" : "Other money in", f.other > 0 ? `− ${rs(f.other)}` : signed(-f.other), { sub: "Loans, moves with your other accounts, an early salary, and card bills paid in another month" }) : "") + stat(f.name ? `Left in ${f.name}` : "In less out", left, { bold: true }))}<p class="o-mut">${about}</p></section>`);
   const lim = new Map(limitRows(d, ym).map((x) => [x.c.id, x])), overN = [...lim.values()].filter((x) => x.p > 100).length, most = out.rows[0]?.[1] ?? 0, line = [mostly(d, out.rows, out.total, ym >= now), overN ? `${overN} ${overN === 1 ? "category is" : "categories are"} over ${overN === 1 ? "its" : "their"} limit.` : ""].filter(Boolean).join(" ");
   const note = (c: string): string => { const x = lim.get(c); return !x ? "" : x.p > 100 ? due(`Over by ${rs(x.sp - x.lim)}`) + html`<span>limit ${rs(x.lim)}</span>` : html`<span>${rs(x.lim - x.sp)} left of ${rs(x.lim)}</span>`; };
-  add(L, "Categories", `<div class="o-panel o-bars">${line ? html`<p>${line}</p>` : ""}${out.rows.length ? out.rows.map(([c, v], i) => bar(outName(d, c), plain(v), pctOf(v, out.total), most ? v / most : 0, c.startsWith("__") && c !== "__inv" && c !== "__aside" ? 6 : i % 6, { noteHtml: note(c), ...(d.byId("categories", c) ? { act: html`data-ymc="${`${ym}|${c}`}"` } : {}) })).join("") : quiet("Nothing goes out this month.")}</div>`, { count: String(out.rows.length) });
+  add(L, "Categories", `<div class="o-panel o-bars">${line ? html`<p>${line}</p>` : ""}${out.rows.length ? out.rows.map(([c, v], i) => bar(outName(d, c, cb), plain(v), pctOf(v, out.total), most ? v / most : 0, c.startsWith("__") && c !== "__inv" && c !== "__aside" ? 6 : i % 6, { noteHtml: note(c) + backNote(c, cb), ...(d.byId("categories", c) ? { act: html`data-ymc="${`${ym}|${c}`}"` } : {}) })).join("") : quiet("Nothing goes out this month.")}</div>`, { count: String(out.rows.length) });
   L.push(fold("By account, income and investments", old.split, k++));
   const run = runningDays(d, ym);
   if (run.length > 1 && run[run.length - 1]! > 0) add(R, "Daily spending", lineOver({ aria: `Spent so far by each day of ${name}`, ticks: run.map((_, i) => String(i + 1)), full: run.map((_, i) => `Spent by ${i + 1} ${name}`), lines: [{ name: "Spent", color: "#2F56D0", v: run, says: run.map((v) => `− ${rs(v)}`) }], foot: "By the date it was spent, cards too. Tap a day for its total." }));

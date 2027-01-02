@@ -13,7 +13,7 @@ import { isNew } from "../../core/look.ts";
 import { petals } from "../../sun/parts.ts";
 import type { Module } from "../types.ts";
 import { config } from "../../core/firebase.ts";
-import { onBackClose } from "../../core/native.ts";
+import { isNative, nativeOn, onBackClose } from "../../core/native.ts";
 import { html, raw, toast } from "../../core/dom.ts";
 import { askConfirm, closeModal, ensureLayer, openSheet } from "../../core/ui.ts";
 import { notePrivate } from "../../core/activity.ts";
@@ -671,6 +671,15 @@ async function showDoc(r: PvItem, u: string, box: HTMLElement): Promise<void> {
   box.querySelector("#pvOut")!.addEventListener("click", () => askConfirm("The other app gets an unencrypted copy, outside the private space. Open it there?", "Open", () => {
     void shareCopy({ name: r.name, mime: r.mime } as FileRec, blob).catch((e) => toast(e instanceof Error ? e.message : String(e)));
   }));
+}
+/** The phone locked or the app was left: a photo, video or file on screen goes at once, whatever page is under it
+    (owner's report, 2 Jan 2027: it was still there after unlocking). Also when the space closes, and on coming back. */
+function hideOpened(): void { closeFull(); if (viewing) closeViewer(); }
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => { if (document.hidden || !pvOpen()) hideOpened(); });
+  window.addEventListener("pagehide", hideOpened);
+  if (isNative()) void nativeOn("App", "appStateChange", (d) => { if (!(d as { isActive?: boolean }).isActive || !pvOpen()) hideOpened(); });
+  onPrivate(() => { if (!pvOpen()) hideOpened(); });
 }
 function closeViewer(): void { viewing = null; if (viewUrl) { dropUrl(viewUrl); viewUrl = ""; } closeModal(); }
 
