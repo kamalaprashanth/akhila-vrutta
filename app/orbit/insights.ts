@@ -4,7 +4,7 @@ import { aiOn } from "../core/ai.ts";
 import type { MoneyData, Paise } from "../modules/money/calc/data.ts";
 import { addM, MN, pad, ymOf, type YM } from "../modules/money/calc/dates.ts";
 import { catLbl } from "../modules/money/calc/insights.ts";
-import { bankFigures, bankShares, endOn, SMALL, spentShown } from "../modules/money/calc/mainbank.ts";
+import { bankFigures, bankShares, endOn, plannedHere, SMALL, spentShown } from "../modules/money/calc/mainbank.ts";
 import { lastMonths } from "../modules/money/calc/lists.ts";
 import { addUp, averageDone, homeYear, incOf, limitRows, plannedAmt, resvYearRows, runningDays, runningSpend, savingsRate, whereWent, yearKept, yearTotals } from "../modules/money/calc/months.ts";
 import { mainFigures, moveNames } from "../modules/money/calc/today.ts";
@@ -40,7 +40,7 @@ export function newMonth(d: MoneyData, st: InsState, old: { split: string; days:
   if (run.length > 1 && run[run.length - 1]! > 0) add(R, "Daily spending", lineOver({ aria: `Spent so far by each day of ${name}`, ticks: run.map((_, i) => String(i + 1)), full: run.map((_, i) => `Spent by ${i + 1} ${name}`), lines: [{ name: "Spent", color: "#2F56D0", v: run, says: run.map((v) => `− ${rs(v)}`) }], foot: "By the date it was spent, cards too. Tap a day for its total." }));
   R.push(fold("Day by day", old.days, k++));
   if (old.reserve) R.push(fold("Big-bills money this month", old.reserve, k++));
-  const items = planned(d, ym) as (ReturnType<typeof planned>[number] & { paidC?: boolean; changed?: boolean; day?: number | null })[], paid = paidMap(d);
+  const items = planned(d, ym).filter(plannedHere(d, ym)) as (ReturnType<typeof planned>[number] & { paidC?: boolean; changed?: boolean; day?: number | null })[], paid = paidMap(d);
   const planRow = (it: (typeof items)[number]): string => { const p = paid.get(it.key) as { act?: string } | undefined, done = !!p || !!it.paidC, late = !done && ym === now && !!it.day && it.day < +d.today.slice(8);
     const act = it.src === "r" || it.src === "b" ? html`data-mi="${`${it.id}|${ym}`}"` : it.src === "c" ? html`data-card="${it.id}"` : it.src === "l" || it.src === "p" ? html`data-loan="${it.id}"` : "";
     const o = { subHtml: (p?.act === "missed" ? over("Missed") : done ? doneMark() : it.src === "b" ? html`<span>Budget</span>` : late ? due("Still to confirm") : "") + (it.day && it.src !== "c" ? html`<span>${String(it.day)} ${name}</span>` : "") + (it.changed ? due("Changed this month") : ""), amount: it.type === "income" ? signed(plannedAmt(it)) : rs(plannedAmt(it)), good: it.type === "income" };

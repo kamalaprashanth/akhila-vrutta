@@ -82,6 +82,8 @@ export function bankShares(d: MoneyData, ym: YM, n = 7): { rows: [string, Paise]
 const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** "Left in HDFC on 31 January": the one name for a month's end, on every page. */
 export const endOn = (name: string, ym: YM, short = false): string => `${short ? "Short" : "Left"} in ${name} on ${+lastDay(ym).slice(8)} ${MON[+ym.slice(5) - 1]}`;
+/** Planned income that lands in another account (Slice's interest) isn't part of a month counted by the main account. */
+export const plannedHere = (d: MoneyData, ym: YM): ((it: { type?: string; accountId?: string | null }) => boolean) => { const m = bankFigures(d, ym).name ? mainAcc(d)?.id : undefined; return (it) => !m || it.type !== "income" || !it.accountId || it.accountId === m; };
 /** Below this (₹10) the other moves are only rounding: they're shown inside what's spent. */
 export const SMALL = 1000;
 export const spentShown = (f: BankFigures): Paise => f.expense + (Math.abs(f.other) < SMALL ? f.other : 0);

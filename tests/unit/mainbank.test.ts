@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MoneyData } from "../../app/modules/money/calc/data.ts";
-import { bankExpenses, bankFigures, bankShares, endOn } from "../../app/modules/money/calc/mainbank.ts";
+import { bankExpenses, bankFigures, bankShares, endOn, plannedHere } from "../../app/modules/money/calc/mainbank.ts";
 import { mainFigures } from "../../app/modules/money/calc/today.ts";
 
 const accounts = [{ id: "a", name: "Main", type: "bank", main: true, opening: 100000 }, { id: "b", name: "Loans", type: "bank", opening: 20000 }, { id: "s", name: "Savings", type: "bank", opening: 500000 }];
@@ -31,3 +31,4 @@ test("where it went adds up, and a loan received isn't spending", () => {
   assert.equal(f.other, -500000); assert.equal(f.left, 1300000); assert.equal(bankShares(d, "2027-01").total, 200000);   // 4,000 moved in, and the 1,000 it opened with
 });
 test("the month's end has one name", () => { assert.equal(endOn("Main", "2027-02"), "Left in Main on 28 February"); assert.equal(endOn("Main", "2027-01", true), "Short in Main on 31 January"); });
+test("another account's planned income isn't in the main account's month, its bills are", () => { const d = D(), f = plannedHere(d, "2027-01"); assert.ok(!f({ type: "income", accountId: "s" })); assert.ok(f({ type: "income", accountId: "a" })); assert.ok(f({ type: "expense", accountId: "b" })); });

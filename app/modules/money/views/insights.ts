@@ -12,9 +12,8 @@ import { esc } from "../../../core/dom.ts";
 import { addM, dLabel, mLabel, MN, mShort, pad, ymOf, type YM } from "../calc/dates.ts";
 import { num, type Loan, type MoneyData, type Paise, type Rec } from "../calc/data.ts";
 import { accName, catName, fmtD, paidMap, planned, recurs, rateTxt, type Recurring } from "../calc/plan.ts";
-import { mainAcc } from "../calc/forecast.ts";
 import { catLbl, type MonthFigures } from "../calc/insights.ts";
-import { bankExpenses, bankFigures, bankInvested, endOn, SMALL, spentShown } from "../calc/mainbank.ts";
+import { bankExpenses, bankFigures, bankInvested, endOn, plannedHere, SMALL, spentShown } from "../calc/mainbank.ts";
 import { reserveState, resvOn } from "../calc/reserve.ts";
 import { fyOf } from "../calc/invest.ts";
 import { isEmiLike, kindOf } from "../calc/loans.ts";
@@ -105,7 +104,7 @@ function resvMonthCard(d: MoneyData, ym: YM): string {
 const FREQ_LBL0: Record<string, string> = { monthly: "Monthly", quarterly: "Every 3 months", halfyearly: "Every 6 months", yearly: "Yearly", biennial: "Every 2 years", triennial: "Every 3 years", once: "One time" };
 void FREQ_LBL0;
 function monthItems(d: MoneyData, ym: YM): string {
-  const now = ymOf(d.today), items = planned(d, ym), paid = paidMap(d);
+  const now = ymOf(d.today), items = planned(d, ym).filter(plannedHere(d, ym)), paid = paidMap(d);
   type It = (typeof items)[number] & { budget?: Paise; spent?: Paise; paidC?: boolean; changed?: boolean; sub?: string; day?: number | null };
   const skipped = d.live<Recurring & { ov?: Record<string, number> }>("recurring").filter((r) => recurs(r, ym) && r.ov && +r.ov[ym]! === 0 && r.ov[ym] !== undefined);
   const row = (it: It): string => {
@@ -118,7 +117,7 @@ function monthItems(d: MoneyData, ym: YM): string {
   const grp = (ttl: string, list: It[]): string => (list.length ? `<div class="sh"><h3 aria-level="2">${ttl}</h3><span class="note" style="margin:0">${money(sumBy(list, plannedAmt))}</span></div><div class="list">${list.map(row).join("")}</div>` : "");
   // income into an account not counted as income (21 Dec 2026: Slice's interest showed under Income here while the
   // month's Income figure left it out) goes in its own group, so the Income group's total matches the figure
-  const mainId = bankFigures(d, ym).name ? mainAcc(d)?.id : undefined, counted = (i: It): boolean => { const a = (i as { accountId?: string }).accountId; return mainId ? !a || a === mainId : countsIncome(d, a); };
+  const byMain = !!bankFigures(d, ym).name, counted = (i: It): boolean => byMain || countsIncome(d, (i as { accountId?: string }).accountId);
   const its = items as It[], inc = its.filter((i) => i.type === "income" && counted(i)), outInc = its.filter((i) => i.type === "income" && !counted(i)), exp = its.filter((i) => i.type === "expense"), inv = its.filter((i) => i.type === "investment");
   return `<div class="sh" style="margin-top:28px"><h3 aria-level="2">Everything planned for ${mLabel(ym)}</h3></div>
     <p class="note" style="margin-top:0">Tap a regular item to change its amount or skip it for ${MN[+ym.slice(5) - 1]} only. EMIs and card bills open their loan or card.${ym < now ? " For what actually happened, see the month's transactions." : ""}</p>
